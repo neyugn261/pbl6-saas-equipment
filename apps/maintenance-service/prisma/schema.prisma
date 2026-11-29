@@ -19,6 +19,12 @@ datasource db {
 /// status: ACTIVE | PAUSED | INACTIVE.
 model MaintenancePlan {
   setupGroup      MaintenanceSetupGroup? @relation(fields: [tenantId, setupGroupId], references: [tenantId, registrationId], onDelete: Restrict, onUpdate: NoAction)
+  commitment      MaintenanceCommitment? @relation(fields: [tenantId, commitmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  branchId        String?                @map("branch_id") @db.Uuid
+  scheduleMode    String                 @default("RECURRING") @map("schedule_mode") @db.VarChar(20)
+  maxOccurrences  Int?                   @map("max_occurrences")
+  fixedDates      Json?                  @map("fixed_dates")
+  commitmentId    String?                @map("commitment_id") @db.Uuid
   policyVersionId String?                @map("policy_version_id") @db.Uuid
   checklist       Json?
   setupGroupId    String?                @map("setup_group_id") @db.Uuid
@@ -57,7 +63,38 @@ model MaintenancePlan {
   @@index([tenantId, nextDueDate, status], map: "idx_maintenance_plans_due")
   @@index([tenantId, equipmentId], map: "idx_maintenance_plans_equipment")
   @@index([tenantId, customerId], map: "idx_maintenance_plans_customer")
+  @@index([tenantId, branchId, status], map: "idx_maintenance_plans_branch")
   @@map("maintenance_plans")
+}
+
+model MaintenanceCommitment {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
+  registrationId    String            @map("registration_id") @db.Uuid
+  equipmentId       String            @map("equipment_id") @db.Uuid
+  customerId        String            @map("customer_id") @db.Uuid
+  customerSiteId    String?           @map("customer_site_id") @db.Uuid
+  branchId          String?           @map("branch_id") @db.Uuid
+  commitmentVersion Int               @default(1) @map("commitment_version")
+  maintenanceStatus String            @map("maintenance_status") @db.VarChar(20)
+  planningStatus    String            @default("WAITING_PLANNING") @map("planning_status") @db.VarChar(30)
+  handoverCompleted Boolean           @default(false) @map("handover_completed")
+  handoverDate      DateTime?         @map("handover_date") @db.Date
+  scheduleLocked    Boolean           @default(false) @map("schedule_locked")
+  lockedBy          String?           @map("locked_by") @db.Uuid
+  lockedAt          DateTime?         @map("locked_at") @db.Timestamptz(6)
+  maintenanceCount  Int?              @map("maintenance_count")
+  fixedDates        Json?             @map("fixed_dates")
+  sourceSnapshot    Json?             @map("source_snapshot")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  plans             MaintenancePlan[]
+
+  @@unique([tenantId, registrationId])
+  @@unique([tenantId, id])
+  @@index([tenantId, equipmentId], map: "idx_maintenance_commitments_equipment")
+  @@index([tenantId, branchId, planningStatus], map: "idx_maintenance_commitments_branch_status")
+  @@map("maintenance_commitments")
 }
 
 /// One task per plan and scheduled date. work_order_id is set from Work Order

@@ -17,7 +17,7 @@ const optional = (_: unknown, value: unknown) => value !== undefined;
 const nullable = (_: unknown, value: unknown) =>
   value !== undefined && value !== null;
 const units = ['DAY', 'WEEK', 'MONTH', 'YEAR'];
-const statuses = ['ACTIVE', 'PAUSED', 'INACTIVE'];
+const statuses = ['AWAITING_HANDOVER', 'ACTIVE', 'PAUSED', 'INACTIVE'];
 export class CreatePlanDto {
   @IsUUID() equipmentId: string;
   @IsString() @MinLength(1) @MaxLength(200) name: string;
@@ -43,6 +43,7 @@ export class PatchPlanDto {
 }
 export class ListPlansDto extends PaginationQueryDto {
   @ValidateIf(optional) @IsUUID() equipmentId?: string;
+  @ValidateIf(optional) @IsUUID() branchId?: string;
   @ValidateIf(optional) @IsIn(statuses) status?: string;
 }
 export class ListTasksDto extends PaginationQueryDto {
