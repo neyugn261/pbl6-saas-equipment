@@ -1148,7 +1148,11 @@ export function WorkspaceMaintenancePage() {
           )}
         </div>
         {tab === "planning" ? (
-          <MaintenancePlanningPanel onCommitted={query.refresh} />
+          <MaintenancePlanningPanel
+            key={query.params.get("q") ?? ""}
+            initialSearch={query.params.get("q") ?? ""}
+            onCommitted={query.refresh}
+          />
         ) : (
           <>
             <div className="ws-toolbar">

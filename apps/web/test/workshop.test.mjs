@@ -86,6 +86,7 @@ test("Field Desk selection is scoped to current queue rows and unavailable respo
       "./WorkspaceUI": ui,
       "./RequestCoveragePreview": { default: "coverage" },
       "./RequestFollowUpQueue": { default: "follow-up" },
+      "./MaintenancePlanningDeskQueue": { default: "planning-queue" },
       "./decision-queues": queues,
       "./service-detail-data": tab.load(
         "features/workspace/service-detail-data.ts",

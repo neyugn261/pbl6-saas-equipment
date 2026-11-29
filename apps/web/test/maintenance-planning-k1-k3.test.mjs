@@ -231,3 +231,103 @@ test("K1 MaintenancePlanningPanel renders queue counts and opens builder modal",
   assert.deepEqual(committedBody2.fixedDates, ["2026-12-01", "2027-06-01"]);
   void committedBody;
 });
+
+test("MaintenancePlanningDeskQueue renders waiting items on Bàn làm việc and links to planning page", () => {
+  const h = hooks();
+  const calls = [];
+  const tab = webTab(async () => {});
+  tab.session.useSession = () => ({
+    profile: {
+      id: "mgr-1",
+      tenantId: "tenant-1",
+      roles: ["SERVICE_MANAGER"],
+      userType: "TENANT_STAFF",
+    },
+  });
+  const dataMod = tab.load("features/workspace/workspace-data.ts", {
+    react: h.react,
+    "../../api/client": tab.client,
+    "../../auth/session": tab.session,
+  });
+  const icons = ["ArrowRight", "CalendarDays", "RefreshCw"];
+  const { default: DeskQueue } = tab.load(
+    "features/workspace/MaintenancePlanningDeskQueue.tsx",
+    {
+      react: h.react,
+      "react/jsx-runtime": h.jsx,
+      "react-router-dom": { Link: "a" },
+      "lucide-react": Object.fromEntries(icons.map((k) => [k, k])),
+      "../../auth/session": tab.session,
+      "./request-follow-up.css": {},
+      "./WorkspaceUI": {
+        Badge: ({ status }) => h.jsx.jsx("span", { children: String(status) }),
+        DataState: ({ children }) => h.jsx.jsx("div", { children }),
+      },
+      "./workspace-data": {
+        ...dataMod,
+        useWorkspaceData: (area, path) => {
+          calls.push({ area, path });
+          return {
+            loading: false,
+            data: {
+              items: [
+                {
+                  registrationId: "reg-1",
+                  equipmentId: "eq-1",
+                  assetCode: "TS-001",
+                  serialNumber: "SN-001",
+                  equipmentName: "Máy nén khí A",
+                  modelId: "model-1",
+                  modelCode: "M1",
+                  modelName: "Model A",
+                  customerId: "cust-1",
+                  customerName: "Công ty An Phát",
+                  customerSiteId: "site-1",
+                  customerSiteName: "Nhà máy Bình Dương",
+                  branchId: "branch-1",
+                  branchName: "Chi nhánh HCM",
+                  handoverPhase: "EXPECTED",
+                  handoverCompleted: false,
+                  effectiveDate: "2026-12-01",
+                  endDate: null,
+                  warrantyEndDate: null,
+                  maintenanceStatus: "YES",
+                  maintenanceCount: 2,
+                  fixedDates: ["2026-12-01", "2027-06-01"],
+                  frequencyUnit: "MONTH",
+                  frequencyValue: 6,
+                  scope: "Bảo trì 2 kỳ",
+                  documentNo: "BB-001",
+                  appendix: null,
+                  planningState: "WAITING_PLANNING",
+                  planCount: 0,
+                  plans: [],
+                },
+              ],
+              total: 4,
+              page: 1,
+              pageSize: 5,
+              counts: {
+                waitingPlanning: 3,
+                prepared: 1,
+                missingCommitment: 0,
+                active: 5,
+              },
+            },
+          };
+        },
+      },
+    },
+  );
+
+  const tree = h.render(DeskQueue, { revision: 0 });
+  assert.equal(calls[0].area, "maintenance");
+  assert.equal(calls[0].path, "/planning-queue?page=1&pageSize=5");
+  assert.ok(text(tree).includes("Hàng đợi chờ lập kế hoạch bảo trì"));
+  assert.ok(text(tree).includes("TS-001"));
+  assert.ok(text(tree).includes("SN-001"));
+  assert.ok(nodes(tree, (n) => n.props?.to === "/app/maintenance?tab=planning").length >= 1);
+  assert.ok(
+    nodes(tree, (n) => n.props?.to === "/app/maintenance?tab=planning&q=SN-001").length >= 1,
+  );
+});
