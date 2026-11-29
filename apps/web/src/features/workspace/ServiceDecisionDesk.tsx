@@ -112,18 +112,20 @@ function MaintenanceAttention({ revision }: { revision: number }) {
 export function QueueContents({
   queue,
   sort,
+  woType = "",
   revision,
   refresh,
 }: {
   queue: DecisionQueue;
   sort: string;
+  woType?: string;
   revision: number;
   refresh: () => void;
 }) {
   const [selected, select] = useState("");
   const state = useWorkspaceData<Page<Row>>(
     queue.area,
-    queuePath(queue, sort),
+    queuePath(queue, sort, woType),
     revision,
   );
   const rows = state.data?.items ?? [],
@@ -189,6 +191,9 @@ export function QueueContents({
                           : undefined
                       }
                     />
+                    {queue.kind === "order" && Boolean(item.type) && (
+                      <Badge status={item.type} />
+                    )}
                     {Boolean(item.priority) && (
                       <PriorityBadge priority={String(item.priority)} />
                     )}
@@ -211,7 +216,7 @@ export function QueueContents({
           )}
         </DataState>
         <div className="workshop-queue-footer">
-          <Link className="ws-text-link" to={queueListPath(queue, sort)}>
+          <Link className="ws-text-link" to={queueListPath(queue, sort, woType)}>
             Xem danh sách đầy đủ <ArrowRight size={14} />
           </Link>
         </div>
@@ -292,6 +297,31 @@ export function QueueContents({
                   )}
                 </dd>
               </div>
+              {queue.kind === "order" && (
+                <div>
+                  <dt>Nguồn công việc</dt>
+                  <dd>
+                    {Boolean(row.type) && <Badge status={row.type} />}{" "}
+                    {row.maintenanceTaskId ? (
+                      <Link
+                        className="sd-related-link"
+                        to={`/app/maintenance/${row.maintenanceTaskId}?kind=task`}
+                      >
+                        Từ kỳ bảo trì
+                      </Link>
+                    ) : row.serviceRequestId ? (
+                      <Link
+                        className="sd-related-link"
+                        to={`/app/service-requests/${row.serviceRequestId}`}
+                      >
+                        Từ yêu cầu sửa chữa
+                      </Link>
+                    ) : (
+                      "Lệnh công việc nội bộ"
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
             <h3>Thông tin đã ghi nhận</h3>
             <p className="workshop-description">
@@ -358,6 +388,7 @@ export default function ServiceDecisionDesk() {
   const [groupKey, setGroup] = useState("mine"),
     [queueKey, setQueue] = useState("review"),
     [sort, setSort] = useState("createdAt"),
+    [woType, setWoType] = useState(""),
     [revision, setRevision] = useState(0);
   const options = decisionQueues.filter((item) => item.group === groupKey),
     queue = options.find((item) => item.key === queueKey) ?? options[0];
@@ -430,11 +461,27 @@ export default function ServiceDecisionDesk() {
             </select>
           </label>
         )}
+        {queue.kind === "order" && (
+          <label>
+            Loại lệnh
+            <select
+              value={woType}
+              onChange={(event) => setWoType(event.target.value)}
+            >
+              <option value="">Tất cả (Sửa chữa & Bảo trì)</option>
+              <option value="REPAIR">Sửa chữa (từ SR)</option>
+              <option value="MAINTENANCE">Bảo trì định kỳ (từ Task)</option>
+              <option value="WARRANTY">Bảo hành</option>
+              <option value="INSPECTION">Kiểm tra</option>
+            </select>
+          </label>
+        )}
       </div>
       <QueueContents
-        key={`${queue.key}:${sort}`}
+        key={`${queue.key}:${sort}:${woType}`}
         queue={queue}
         sort={sort}
+        woType={woType}
         revision={revision}
         refresh={refresh}
       />

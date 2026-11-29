@@ -32,9 +32,7 @@ export default function MaintenancePlanningDeskQueue({
   const [localRev, setLocalRev] = useState(0);
   const allowed =
     profile?.userType === "TENANT_STAFF" &&
-    profile.roles.some((r) =>
-      ["SERVICE_MANAGER", "TENANT_ADMIN", "DISPATCHER"].includes(r),
-    );
+    profile.roles.some((r) => ["SERVICE_MANAGER", "TENANT_ADMIN"].includes(r));
 
   const state = useWorkspaceData<PlanningQueueResponse>(
     "maintenance",
@@ -51,6 +49,35 @@ export default function MaintenancePlanningDeskQueue({
     (counts?.waitingPlanning ?? 0) + (counts?.missingCommitment ?? 0);
   const tone = waitingTotal > 0 ? "amber" : "neutral";
 
+  const countFilters = counts
+    ? [
+        {
+          key: "WAITING_PLANNING",
+          label: "Có gói chưa lập",
+          count: counts.waitingPlanning,
+          to: "/app/maintenance?tab=planning&planningState=WAITING_PLANNING",
+        },
+        {
+          key: "MISSING_COMMITMENT",
+          label: "Thiếu cam kết",
+          count: counts.missingCommitment,
+          to: "/app/maintenance?tab=planning&planningState=MISSING_COMMITMENT",
+        },
+        {
+          key: "PREPARED",
+          label: "Đã chuẩn bị (chờ bàn giao)",
+          count: counts.prepared,
+          to: "/app/maintenance?tab=planning&planningState=PREPARED",
+        },
+        {
+          key: "ACTIVE",
+          label: "Đang chạy",
+          count: counts.active,
+          to: "/app/maintenance?tab=planning&planningState=ACTIVE",
+        },
+      ]
+    : [];
+
   return (
     <section
       className={`request-follow-up request-follow-up--${tone}`}
@@ -61,12 +88,14 @@ export default function MaintenancePlanningDeskQueue({
           <CalendarDays aria-hidden="true" size={18} />
           <span>Hàng đợi chờ lập kế hoạch bảo trì</span>
           {total !== undefined && (
-            <span
+            <Link
+              to="/app/maintenance?tab=planning"
               className="request-follow-up__count"
-              aria-label={`${total} thiết bị chờ lập lịch`}
+              style={{ textDecoration: "none" }}
+              aria-label={`${total} thiết bị chờ lập lịch — mở danh sách đầy đủ`}
             >
               {total}
-            </span>
+            </Link>
           )}
         </h2>
         <div className="request-follow-up__controls">
@@ -87,12 +116,34 @@ export default function MaintenancePlanningDeskQueue({
         </div>
       </header>
 
-      {counts && (
-        <small style={{ color: "var(--shop-muted)" }}>
-          Có gói chưa lập: <strong>{counts.waitingPlanning}</strong> · Thiếu cam
-          kết: <strong>{counts.missingCommitment}</strong> · Đã chuẩn bị (chờ
-          bàn giao): <strong>{counts.prepared}</strong>
-        </small>
+      {countFilters.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 8,
+          }}
+          aria-label="Bộ lọc nhanh theo số đếm lập lịch"
+        >
+          {countFilters.map((f) => (
+            <Link
+              key={f.key}
+              to={f.to}
+              className="request-follow-up__count"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "4px 10px",
+                textDecoration: "none",
+                border: "1px solid var(--shop-line, #cdd4cb)",
+              }}
+            >
+              <span>{f.label}:</span>
+              <strong>{f.count}</strong>
+            </Link>
+          ))}
+        </div>
       )}
 
       <DataState {...state} retry={() => setLocalRev((v) => v + 1)}>
@@ -122,7 +173,8 @@ export default function MaintenancePlanningDeskQueue({
                         {value(item.assetCode, "Thiết bị")} ·{" "}
                         {value(item.serialNumber)}
                       </strong>{" "}
-                      — {value(item.equipmentName ?? item.modelName, "Chưa rõ model")}
+                      —{" "}
+                      {value(item.equipmentName ?? item.modelName, "Chưa rõ model")}
                     </span>
                     <Badge status={item.planningState} />
                   </Link>
