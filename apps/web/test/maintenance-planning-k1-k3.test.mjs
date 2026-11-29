@@ -330,4 +330,19 @@ test("MaintenancePlanningDeskQueue renders waiting items on Bàn làm việc and
   assert.ok(
     nodes(tree, (n) => n.props?.to === "/app/maintenance?tab=planning&q=SN-001").length >= 1,
   );
+  for (const state of [
+    "WAITING_PLANNING",
+    "MISSING_COMMITMENT",
+    "PREPARED",
+    "ACTIVE",
+  ]) {
+    assert.ok(
+      nodes(
+        tree,
+        (n) =>
+          n.props?.to === `/app/maintenance?tab=planning&planningState=${state}`,
+      ).length >= 1,
+      `Expected clickable count link for planningState=${state}`,
+    );
+  }
 });

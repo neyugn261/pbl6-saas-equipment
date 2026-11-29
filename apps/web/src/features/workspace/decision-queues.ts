@@ -166,20 +166,22 @@ export const decisionQueues: DecisionQueue[] = [
       "Hoàn tất lệnh chưa chứng minh máy đã vận hành tốt hoặc khách đã xác nhận. Đọc báo cáo và đối soát phụ tùng.",
   },
 ];
-export function queuePath(queue: DecisionQueue, sort: string) {
+export function queuePath(queue: DecisionQueue, sort: string, woType = "") {
   const params = new URLSearchParams({
     page: "1",
     pageSize: "6",
     status: queue.status,
   });
   if (["request", "order"].includes(queue.kind)) params.set("sort", sort);
+  if (queue.kind === "order" && woType) params.set("type", woType);
   return `${queue.resource}?${params}`;
 }
-export function queueListPath(queue: DecisionQueue, sort: string) {
+export function queueListPath(queue: DecisionQueue, sort: string, woType = "") {
   const [path, search] = queue.list.split("?");
   const params = new URLSearchParams(search);
   params.set(queue.kind === "handover" ? "registrationStatus" : "status", queue.status);
   if (["request", "order"].includes(queue.kind)) params.set("sort", sort);
+  if (queue.kind === "order" && woType) params.set("type", woType);
   return `${path}?${params}`;
 }
 export function queueRecordPath(queue: DecisionQueue, row: Row) {

@@ -1150,8 +1150,9 @@ export function WorkspaceMaintenancePage() {
         </div>
         {tab === "planning" ? (
           <MaintenancePlanningPanel
-            key={query.params.get("q") ?? ""}
+            key={`${query.params.get("planningState") ?? ""}:${query.params.get("q") ?? ""}`}
             initialSearch={query.params.get("q") ?? ""}
+            initialPlanningState={query.params.get("planningState") ?? ""}
             onCommitted={query.refresh}
           />
         ) : (
