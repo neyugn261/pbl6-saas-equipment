@@ -41,11 +41,11 @@ Mã phụ tùng là mã nội bộ dùng chung giữa các kho trong tenant. M�
 
 Trong chi tiết phụ tùng, bổ sung nhóm, hãng sản xuất phụ tùng, mã hãng, thông số và những model thiết bị đã xác minh tương thích. Chưa có dữ liệu không đồng nghĩa sử dụng được cho mọi thiết bị. Màn tồn có bộ lọc theo nhóm, model, kệ và mức tồn.
 
-MVP dùng một vị trí kệ/tầng/ô cho toàn bộ cùng mặt hàng trong kho. Dùng **Vị trí lưu trữ & kiểm kê → Chuyển vị trí** để đổi kệ/tầng có lý do. Nhập vào vị trí khác sẽ bị chặn nếu vị trí hiện tại đã khai báo. Chưa hỗ trợ cùng mặt hàng ở nhiều kệ đồng thời.
+Một phụ tùng có thể nằm ở nhiều kệ/tầng/ô trong cùng kho. Bảng tồn hiển thị từng vị trí với số lượng; mở chi tiết phụ tùng tại kho để xem hàng tốt, cách ly và lô/serial theo vị trí. Trong **Vị trí lưu trữ → Chuyển một phần / kiểm kê tại vị trí**, chọn vị trí nguồn, tình trạng, lượng chuyển và vị trí đích. Chuyển kệ giữ nguyên tổng tồn và lô/serial, có lý do và lịch sử.
 
 ## Nhập hàng
 
-1. Mở đúng kho, chọn **Nhập từ file** hoặc **Nhập nhanh** cho phiếu nhỏ.
+1. Mở đúng kho, chọn **Nhập từ file** hoặc **Nhập phụ tùng, linh kiện** cho phiếu nhỏ.
 2. Nhập số chứng từ/ghi chú và **ngày thực nhập**. Đây là ngày hàng thực sự nhận tại kho. Một phiếu có một ngày; nhiều ngày tách phiếu. Thời điểm hệ thống ghi được tự lưu riêng.
 3. Tải mẫu XLSX: sheet **Thông tin phiếu** có `field/value` cho `receivedOn`, `documentReference`, `note`; sheet **Phụ tùng** chứa các dòng. CSV chỉ có bảng dòng, phần thông tin phiếu điền trên màn hình.
 4. Với mã có sẵn điền mã, số lượng, kệ/tầng. Mã mới cần tên và đơn vị; có thể bổ sung nhóm, hãng, mã hãng, thông số. Mã/serial là văn bản để giữ số 0 đầu.
@@ -55,7 +55,9 @@ MVP dùng một vị trí kệ/tầng/ô cho toàn bộ cùng mặt hàng trong 
 
 ## Xin phụ tùng từ kho khác
 
-Thủ kho xử lý phiếu ban đầu thấy thiếu hàng thì mở **Xin kho khác hỗ trợ**. Chọn phụ tùng, kho nguồn trong cùng tenant, số lượng, thời điểm cần và lý do. Hai chi nhánh cùng Đà Nẵng hoặc Đà Nẵng–Sài Gòn đều dùng cùng luồng.
+Thủ kho xử lý phiếu ban đầu thấy thiếu hàng thì mở **Xin kho khác hỗ trợ**. Chọn phụ tùng đầu tiên để tìm kho nguồn, sau đó dùng **Thêm phụ tùng** để lập nhiều dòng dưới cùng một số phiếu. Mỗi dòng có số lượng và thông tin lô/serial/hạn dùng riêng. Kho nguồn, kho nhận, cách giao, thời điểm cần và lý do dùng chung. Hai chi nhánh cùng Đà Nẵng hoặc Đà Nẵng–Sài Gòn đều dùng cùng luồng. Tối đa 100 dòng; mọi dòng phải hợp lệ mới ghi phiếu. Mỗi phiếu chỉ có một kho nguồn; xin từ kho khác cần phiếu khác.
+
+Duyệt, xuất, nhận và đối soát theo từng dòng; một dòng có thể nhận bổ sung trong khi các dòng khác đã hoàn tất. Đầu phiếu hiển thị số dòng đã xử lý; chỉ hoàn tất khi mọi dòng đã đối soát, hủy hoặc từ chối. Cùng phụ tùng ở các lô khác nhau có thể tách dòng.
 
 Thủ kho nguồn chọn lượng đồng ý. Lượng này được giữ, không thể xuất cho yêu cầu khác. Gửi lời xin chưa giữ hàng. Khi hủy hoặc từ chối trước xuất phải ghi lý do để giải phóng cam kết.
 
@@ -72,7 +74,11 @@ Nếu giao thiếu, tiếp tục nhận bổ sung hoặc ghi số thiếu đã x
 
 Đề nghị trả chưa tăng tồn. Thủ kho ghi thực nhận và tình trạng. Hàng hỏng/chưa kiểm tra vào cách ly và nằm ngoài lượng có thể cấp. Trong **Phiếu cần xử lý**, phần hàng chờ kiểm tra cho phép giải phóng sau khi có kết quả tốt hoặc loại bỏ có căn cứ, người kiểm tra và số lượng.
 
-Kiểm kê nhập số đếm hàng tốt và lý do. Hệ thống đối chiếu với mốc số lượng đã xem dưới khóa. Có giao dịch làm thay đổi số lượng thì cần đối chiếu/đếm lại. Với mặt hàng theo lô/serial/hạn dùng, chọn đúng lô ở phần kiểm kê. Kiểm kê không tự ghi đè số lượng mới.
+Kiểm kê chọn vị trí/lô, nhập số đếm hàng tốt và lý do. Hệ thống đối chiếu với mốc số lượng tại vị trí đã xem dưới khóa. Có giao dịch làm thay đổi số lượng thì cần đối chiếu/đếm lại. Kiểm kê không tự ghi đè số lượng mới.
+
+Xuất hàng không chỉ định vị trí dùng thứ tự kệ → tầng → ô; xem **Giao dịch & đối soát → Lịch sử thẻ kho → Vị trí nhập / lấy hàng** để biết số đã lấy ở từng vị trí. Trả hàng chưa có tọa độ vào **Chưa xác định vị trí**, cần chuyển về kệ thực tế. Hàng cách ly sau kiểm tra đạt vẫn ở vị trí cũ.
+
+File nhập cho phép lặp SKU/lô ở các vị trí khác nhau; cùng SKU/lô/vị trí thì gộp lượng vào một dòng. Các phiếu cũ vẫn hiện như phiếu một dòng. Xem [ADR 0027](../decisions/0027-multiple-stock-positions-and-support-lines.md).
 
 ## Áp dụng và dữ liệu cũ
 

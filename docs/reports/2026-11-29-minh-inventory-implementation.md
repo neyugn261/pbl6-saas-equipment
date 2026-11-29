@@ -45,8 +45,8 @@
 
 ## Giới hạn MVP và cách dùng
 
-- Một vị trí/mặt hàng/kho; đổi vị trí áp dụng cho toàn bộ mặt hàng đó.
-- Một phiếu hỗ trợ cho một mặt hàng. Nhiều mặt hàng lập các phiếu riêng; chưa gom thành chứng từ nhiều dòng.
+- Đã bỏ giới hạn một vị trí/mặt hàng/kho: tồn tốt và cách ly theo từng kệ/tầng/ô/lô, chuyển một phần và kiểm kê theo vị trí. Xuất không chọn vị trí lấy theo thứ tự kệ/tầng/ô và ghi phân bổ vào thẻ kho; trả không có tọa độ vào mục chưa xác định để thủ kho cất hàng.
+- Đã bỏ giới hạn một mặt hàng/phiếu: đầu phiếu nhiều dòng, cùng kho nguồn/đích/cách giao/lý do. Mỗi dòng duyệt/xuất/nhận/đối soát riêng, phiếu hoàn tất khi mọi dòng đã xử lý. Tối đa 100 dòng; xin từ nhiều kho nguồn dùng phiếu riêng.
 - Dữ liệu tương thích bổ sung trong chi tiết phụ tùng; file nhập hiện không tự suy diễn model từ tên thiết bị.
 - Một ngày thực nhập/phiếu, tối đa 100 dòng; không tự bịa ngày/lô/serial cho dữ liệu lịch sử.
 - Xem trước file sửa lượng/kệ/tầng; lỗi danh mục sửa trong file rồi tải lại. Tách dòng lỗi phải chọn rõ và được lưu ghi chú.
@@ -55,3 +55,11 @@
 - `/design/workshop` là mẫu tương tác; `/app/inventory/*` sau đăng nhập dùng API thật.
 
 Xem hướng dẫn chạy và thao tác tại [hướng dẫn kho](../user-guide/minh-warehouse-operations.md), quyết định tại [ADR 0026](../decisions/0026-warehouse-assignment-and-interbranch-support.md), contract tại [Warehouse API](../api/warehouse-operations.yaml).
+
+## Bổ sung nhiều vị trí và nhiều dòng theo yêu cầu tiếp theo
+
+- [ADR 0027](../decisions/0027-multiple-stock-positions-and-support-lines.md), migration `0013_multi_position_support_documents`, schema và contract mới đã bổ sung trong Inventory. Không thay proof hoặc schema WO.
+- API vị trí, chuyển một phần, kiểm kê theo vị trí; mọi chuyển động tồn cập nhật phân bổ và lưu `positionChanges` cùng transaction. Giải phóng cách ly giữ vị trí. Lọc kệ đọc tất cả vị trí có hàng.
+- API tạo/danh sách đầu phiếu nhiều dòng, rollback nguyên phiếu, replay theo actor/key/payload; bộ lọc/phân trang và số liệu bàn kho theo đầu phiếu. Giữ endpoint dòng và ID cũ để tiếp tục xử lý các phiếu đã có.
+- Web có bảng vị trí, form chuyển/kiểm kê, nhật ký chuyển vị trí, nhập file cùng SKU ở nhiều kệ và phân bổ vị trí trên thẻ kho. Form liên kho có thêm/xóa dòng, tồn nguồn theo từng phụ tùng, thông tin lô theo cấu hình và danh sách gom theo số phiếu.
+- Migration đã áp dụng vào `inventory_db` local, giữ số lượng và phiếu cũ. Web build, web lint, Inventory typecheck/lint và biên dịch đã chạy đạt trong lượt này; đối chiếu toàn bộ migration với Prisma schema không có khác biệt. Không thêm hoặc chạy bộ kiểm thử tự động trong lượt thay đổi này; các số kiểm thử ở phần trước thuộc phiên bản trước mở rộng.

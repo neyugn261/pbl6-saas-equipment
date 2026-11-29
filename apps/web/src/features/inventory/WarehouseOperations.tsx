@@ -20,7 +20,9 @@ import {
   ShieldAlert,
   Truck,
 } from "lucide-react";
-import { ReceiptPartPicker, type ReceiptPart } from "./ReceiptPartPicker";
+import { type ReceiptPart } from "./ReceiptPartPicker";
+import { SupportDocumentForm } from "./SupportDocumentForm";
+import { StockPositions } from "./StockPositions";
 import { EmptyState } from "../workspace/WorkspaceUI";
 
 type Warehouse = {
@@ -438,14 +440,11 @@ export function WarehouseSupport({
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
     [creating, setCreating] = useState(false);
-  const [pickedPart, setPickedPart] = useState<ReceiptPart | null>(null);
   const fixedPart = useWorkspaceData<ReceiptPart>(
     "inventory",
     partId ? `/parts/${partId}` : null,
     revision,
   );
-  const selected = pickedPart ?? fixedPart.data ?? null;
-  const selectedPart = selected?.id ?? partId ?? "";
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
@@ -457,23 +456,9 @@ export function WarehouseSupport({
     [scope, generation],
   );
   const reload = () => setRevision((v) => v + 1);
-  const list = useWorkspaceData<Page<Transfer>>(
+  const list = useWorkspaceData<Page<{ id: string; documentNo: string; isComplete: boolean; lines: Transfer[] }>>(
     "inventory",
-    `/warehouse-support?page=${page}&pageSize=20${status ? `&status=${status}` : ""}${workOrderId ? `&workOrderId=${workOrderId}` : ""}${partId ? `&partId=${partId}` : ""}${partRequestId ? `&partRequestId=${partRequestId}` : ""}`,
-    revision,
-  );
-  const availability = useWorkspaceData<
-    Page<{
-      warehouseId: string;
-      warehouseName: string;
-      warehouseCode: string;
-      quantityAvailable: string;
-    }>
-  >(
-    "inventory",
-    creating && selectedPart
-      ? `/support-availability?partId=${selectedPart}&pageSize=100`
-      : null,
+    `/warehouse-support-documents?page=${page}&pageSize=20${status ? `&status=${status}` : ""}${workOrderId ? `&workOrderId=${workOrderId}` : ""}${partId ? `&partId=${partId}` : ""}${partRequestId ? `&partRequestId=${partRequestId}` : ""}`,
     revision,
   );
   async function run(path: string, body: Record<string, unknown>) {
@@ -494,27 +479,6 @@ export function WarehouseSupport({
       locked.current = false;
       setBusy(false);
     }
-  }
-  async function create(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<
-      string,
-      string
-    >;
-    await run("/warehouse-support", {
-      sourceWarehouseId: f.sourceWarehouseId,
-      destinationWarehouseId: warehouseId,
-      partId: selectedPart,
-      partRequestId: partRequestId || undefined,
-      quantity: f.quantity.replace(",", "."),
-      reason: f.reason,
-      urgent: f.urgent === "on",
-      deliveryMode: f.deliveryMode,
-      neededOn: f.neededOn || undefined,
-      lotNumber: f.lotNumber || undefined,
-      serialNumber: f.serialNumber || undefined,
-      expiresOn: f.expiresOn || undefined,
-    });
   }
   return (
     <section className="m1-card inventory-ops-card inventory-support-panel">
@@ -584,165 +548,11 @@ export function WarehouseSupport({
           </button>
         </div>
       )}
-      {creating && (
-        <form
-          className="inventory-support-create"
-          onSubmit={(e) => void create(e)}
-        >
-          <header>
-            <h3>Yêu cầu kho khác cấp phụ tùng</h3>
-            <p>
-              Chọn phụ tùng và kho nguồn. Hàng được giữ khi thủ kho nguồn đồng
-              ý.
-            </p>
-          </header>
-          <fieldset
-            className="inventory-ops-form"
-            disabled={busy || !!mutation.pending}
-          >
-            <div className="inventory-form-span">
-              {partId ? (
-                <DataState {...fixedPart} retry={reload}>
-                  <strong>{selected?.name ?? "Phụ tùng đã chọn"}</strong>
-                  <p className="inventory-muted">
-                    {selected?.sku} · {selected?.unit}
-                  </p>
-                </DataState>
-              ) : (
-                <ReceiptPartPicker
-                  selected={selected}
-                  onSelect={setPickedPart}
-                  disabled={busy || !!mutation.pending}
-                />
-              )}
-            </div>
-            <label>
-              Kho hỗ trợ
-              <select
-                key={selectedPart}
-                name="sourceWarehouseId"
-                required
-                disabled={
-                  !selectedPart || availability.loading || !!availability.error
-                }
-              >
-                <option value="">
-                  {availability.loading
-                    ? "Đang tìm kho hỗ trợ…"
-                    : "Chọn kho còn hàng"}
-                </option>
-                {availability.data?.items
-                  .filter(
-                    (w) =>
-                      w.warehouseId !== warehouseId &&
-                      Number(w.quantityAvailable) > 0,
-                  )
-                  .map((w) => (
-                    <option key={w.warehouseId} value={w.warehouseId}>
-                      {w.warehouseName} · còn{" "}
-                      {quantityText(w.quantityAvailable)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Số lượng cần
-              <input
-                name="quantity"
-                required
-                inputMode="decimal"
-                placeholder={
-                  selected?.unit
-                    ? `Số ${selected.unit} thực cần`
-                    : "Nhập số lượng"
-                }
-              />
-            </label>
-            <label>
-              Cách nhận
-              <select name="deliveryMode">
-                <option value="WAREHOUSE">Chuyển về kho của tôi</option>
-                {partRequestId && (
-                  <option value="TECHNICIAN">
-                    Giao trực tiếp KTV của lệnh
-                  </option>
-                )}
-              </select>
-            </label>
-            {selected?.trackingMode === "LOT" && (
-              <label>
-                Mã lô cần nhận
-                <input name="lotNumber" required maxLength={100} />
-              </label>
-            )}
-            {selected?.trackingMode === "SERIAL" && (
-              <label>
-                Serial cần nhận
-                <input name="serialNumber" required maxLength={100} />
-              </label>
-            )}
-            {selected?.trackExpiry && (
-              <label>
-                Hạn dùng của lô
-                <input type="date" name="expiresOn" required />
-              </label>
-            )}
-            <label>
-              Cần trước ngày
-              <input type="date" name="neededOn" />
-            </label>
-            <label className="inventory-form-span">
-              Lý do
-              <textarea
-                name="reason"
-                rows={2}
-                required
-                maxLength={2000}
-                placeholder="Nêu phần thiếu, nhu cầu của khách và căn cứ liên quan…"
-              />
-            </label>
-            <label className="inventory-check inventory-form-span">
-              <input type="checkbox" name="urgent" /> Cần gấp cho khách
-            </label>
-            <div className="ws-actions inventory-form-span">
-              <button
-                type="button"
-                className="ws-button ws-button--secondary"
-                onClick={() => setCreating(false)}
-              >
-                Hủy
-              </button>
-              <button
-                className="ws-button"
-                disabled={
-                  !selectedPart ||
-                  availability.loading ||
-                  !!availability.error ||
-                  !availability.data?.items.some(
-                    (w) =>
-                      w.warehouseId !== warehouseId &&
-                      Number(w.quantityAvailable) > 0,
-                  )
-                }
-              >
-                {busy ? "Đang gửi…" : "Gửi yêu cầu hỗ trợ"}
-              </button>
-            </div>
-          </fieldset>
-          <DataState {...availability} retry={reload}>
-            {selectedPart &&
-              availability.data &&
-              !availability.data.items.some(
-                (w) =>
-                  w.warehouseId !== warehouseId &&
-                  Number(w.quantityAvailable) > 0,
-              ) && (
-                <p className="inventory-warning">
-                  Chưa có kho khác còn lượng có thể cấp cho phụ tùng này.
-                </p>
-              )}
-          </DataState>
-        </form>
+      {creating && warehouseId && (!partId || fixedPart.data) && (
+        <SupportDocumentForm warehouseId={warehouseId} partRequestId={partRequestId}
+          initialPart={fixedPart.data ?? null} busy={busy || !!mutation.pending}
+          onCancel={() => setCreating(false)}
+          onSubmit={body => run("/warehouse-support-documents",body)} />
       )}
       <label className="inventory-ops-filter">
         Trạng thái
@@ -776,19 +586,14 @@ export function WarehouseSupport({
             }
           />
         )}
-        {list.data?.items.map((r) => (
-          <TransferCard
-            key={`${r.id}:${r.version}`}
-            row={r}
-            warehouseId={warehouseId}
-            busy={busy || !!mutation.pending}
-            onAction={(action, body) =>
-              void run(`/warehouse-support/${r.id}/${action}`, {
-                expectedVersion: r.version,
-                ...body,
-              })
-            }
-          />
+        {list.data?.items.map(document => (
+          <section key={document.id} className="inventory-support-document" aria-label={document.documentNo}>
+            <header className="inventory-ops-heading"><div><h3>{document.documentNo}</h3><p>{document.lines[0]?.source?.name} → {document.lines[0]?.destination?.name}</p><p>{document.lines.length} dòng phụ tùng · {document.isComplete ? "Đã xử lý hết" : "Đang xử lý"}</p></div>
+              <span className="inventory-muted">{document.lines.filter(l => ["CLOSED","CANCELLED","REJECTED"].includes(l.status)).length}/{document.lines.length} dòng hoàn tất</span>
+            </header>
+            {document.lines.map(r => <TransferCard key={`${r.id}:${r.version}`} row={r} warehouseId={warehouseId} busy={busy || !!mutation.pending}
+              onAction={(action,body) => void run(`/warehouse-support/${r.id}/${action}`, {expectedVersion: r.version,...body})} />)}
+          </section>
         ))}
         {!!list.data?.total && (
           <Pagination page={page} total={list.data.total} onChange={setPage} />
@@ -1185,161 +990,11 @@ function TransferCard({
   );
 }
 
-export function StockLocationActions({
-  warehouseId,
-  partId,
-  quantity,
-  trackingMode,
-  trackExpiry,
-  shelf,
-  level,
-  bin,
-  onSaved,
-}: {
-  warehouseId: string;
-  partId: string;
-  quantity: string;
-  trackingMode?: string;
-  trackExpiry?: boolean;
-  shelf?: string | null;
-  level?: string | null;
-  bin?: string | null;
-  onSaved: () => void;
-}) {
-  const [mode, setMode] = useState("location"),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const key = useRef(crypto.randomUUID());
-  const [trace, setTrace] = useState("");
-  const batches = useWorkspaceData<
-    { traceCode: string; quantity: string; expiresOn?: string | null }[]
-  >(
-    "inventory",
-    (trackingMode && trackingMode !== "NONE") || trackExpiry
-      ? `/warehouses/${warehouseId}/parts/${partId}/batches`
-      : null,
-  );
-  const batch = batches.data?.find((b) => b.traceCode === trace);
-
-  return (
-    <details className="inventory-ops-card">
-      <summary>Vị trí lưu trữ & kiểm kê</summary>
-      <p>
-        {[shelf && `Kệ ${shelf}`, level && `Tầng ${level}`, bin && `Ô ${bin}`]
-          .filter(Boolean)
-          .join(" / ") || "Chưa có vị trí"}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = Object.fromEntries(new FormData(e.currentTarget));
-          setBusy(true);
-          setError("");
-          void api
-            .inventory(`/warehouses/${warehouseId}/parts/${partId}/${mode}`, {
-              method: mode === "location" ? "PUT" : "POST",
-              headers: { "Idempotency-Key": key.current },
-              body:
-                mode === "location"
-                  ? {
-                      shelf: f.shelf,
-                      level: f.level,
-                      bin: f.bin,
-                      reason: f.reason,
-                    }
-                  : {
-                      countedQuantity: String(f.countedQuantity).replace(
-                        ",",
-                        ".",
-                      ),
-                      expectedQuantity: batch?.quantity ?? quantity,
-                      reason: f.reason,
-                      ...(trackingMode === "SERIAL"
-                        ? { serialNumber: trace }
-                        : trackingMode === "LOT"
-                          ? { lotNumber: trace }
-                          : {}),
-                      ...(batch?.expiresOn
-                        ? { expiresOn: batch.expiresOn.slice(0, 10) }
-                        : {}),
-                    },
-            })
-            .then(() => {
-              key.current = crypto.randomUUID();
-              onSaved();
-            })
-            .catch((e) => setError(errorText(e)))
-            .finally(() => setBusy(false));
-        }}
-      >
-        <fieldset className="inventory-ops-form" disabled={busy}>
-          <label>
-            Thao tác
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="location">
-                Chuyển vị trí toàn bộ mặt hàng trong kho
-              </option>
-              <option value="count">Đối chiếu kiểm kê</option>
-            </select>
-          </label>
-          {mode === "count" &&
-            ((trackingMode && trackingMode !== "NONE") || trackExpiry) && (
-              <label>
-                Lô / serial / hạn dùng
-                <select
-                  required
-                  value={trace}
-                  onChange={(e) => setTrace(e.target.value)}
-                >
-                  <option value="">Chọn lô cần đếm</option>
-                  {batches.data?.map((b) => (
-                    <option key={b.traceCode} value={b.traceCode}>
-                      {b.traceCode} · {quantityText(b.quantity)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          {mode === "location" ? (
-            <>
-              <label>
-                Kệ
-                <input name="shelf" required defaultValue={shelf ?? ""} />
-              </label>
-              <label>
-                Tầng
-                <input name="level" required defaultValue={level ?? ""} />
-              </label>
-              <label>
-                Ô/ngăn
-                <input name="bin" defaultValue={bin ?? ""} />
-              </label>
-            </>
-          ) : (
-            <label>
-              Số đếm hàng tốt (không gồm cách ly)
-              <input name="countedQuantity" required inputMode="decimal" />
-              <small>
-                Mốc đối chiếu: {quantityText(batch?.quantity ?? quantity)}. Nếu
-                tồn thay đổi, hệ thống yêu cầu đếm lại.
-              </small>
-            </label>
-          )}
-          <label>
-            Lý do
-            <input name="reason" required maxLength={2000} />
-          </label>
-          <button className="ws-button">Xác nhận</button>
-        </fieldset>
-      </form>
-      {error && (
-        <p className="m1-error" role="alert">
-          {error}
-        </p>
-      )}
-    </details>
-  );
-}
+export function StockLocationActions(props: {
+  stockId?: string;
+  warehouseId: string; partId: string; quantity: string; trackingMode?: string; trackExpiry?: boolean;
+  shelf?: string | null; level?: string | null; bin?: string | null; manage?: boolean; onSaved: () => void;
+}) { return <StockPositions {...props} />; }
 
 export function WarehouseTabs({
   active,

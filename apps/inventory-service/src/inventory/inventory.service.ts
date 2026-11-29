@@ -252,8 +252,8 @@ export class InventoryService {
       quantity: decimal(line.quantity, true).toFixed(2),
       ...(line.unit === undefined ? {} : { unit: inventoryUnit(line.unit) }),
     }));
-    if (new Set(lines.map((line) => `${line.sku}:${line.lotNumber??line.serialNumber??""}`)).size !== lines.length)
-      throw invalid('DUPLICATE_RECEIPT_SKU', 'Enter each SKU once per receipt');
+    if (new Set(lines.map(line => JSON.stringify([line.sku, line.lotNumber ?? '', line.serialNumber ?? '', line.expiresOn ?? '', line.shelf?.trim() ?? '', line.level?.trim() ?? '', line.bin?.trim() ?? '']))).size !== lines.length)
+      throw invalid('DUPLICATE_RECEIPT_SKU', 'Gộp số lượng của cùng mã, lô và vị trí vào một dòng. Có thể nhập cùng phụ tùng ở các vị trí khác nhau.');
     return this.repo.receiveBatch(this.tenant(p), p.userId, this.key(key), {
       warehouseId, receivedOn: input.receivedOn, note: input.note, documentReference: input.documentReference, lines,
     });

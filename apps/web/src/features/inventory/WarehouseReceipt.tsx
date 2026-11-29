@@ -261,7 +261,7 @@ export function WarehouseReceipt({
           }
           onClick={() => open("manual")}
         >
-          <PackagePlus size={16} aria-hidden="true" /> Nhập tay
+          <PackagePlus size={16} aria-hidden="true" /> Nhập phụ tùng, linh kiện
         </button>
       </div>
       {result && (
@@ -306,7 +306,7 @@ export function WarehouseReceipt({
       <InventoryDialog
         dialogRef={dialog}
         title={
-          method === "file" ? "Nhập phụ tùng từ file" : "Nhập phụ tùng bằng tay"
+          method === "file" ? "Nhập phụ tùng từ file" : "Nhập phụ tùng, linh kiện"
         }
         context={warehouse.name}
         wide={method === "file" || !!review}

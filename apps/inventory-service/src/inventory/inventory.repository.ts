@@ -4,6 +4,7 @@ import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
+import { movePositions } from './stock-positions';
 import type {
   InventoryQuery,
   PartInput,
@@ -294,7 +295,7 @@ export class InventoryRepository {
       tenantId,
       warehouseId: warehouseId ?? q.warehouseId,
       partId: q.partId,
-      ...(q.shelf ? { shelf: q.shelf } : {}),
+      ...(q.shelf ? { positions: { some: { shelf: q.shelf, OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }] } } } : {}),
       ...(q.q ? { part: { OR: [
         { sku: { contains: q.q, mode: 'insensitive' } },
         { name: { contains: q.q, mode: 'insensitive' } },
@@ -311,7 +312,7 @@ export class InventoryRepository {
       [
         this.db.stock.findMany({
           where,
-          include: { part: true, warehouse: true },
+          include: { part: true, warehouse: true, positions: { where: { OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }] }, orderBy: [{ shelf: 'asc' }, { level: 'asc' }, { bin: 'asc' }, { traceCode: 'asc' }] } },
           ...toSkipTake(q),
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         }),
@@ -1159,14 +1160,8 @@ export class InventoryRepository {
       ctx.operation === 'RETURN' ||
         (ctx.operation === 'INSPECT' && r.disposition === 'SCRAP'),
     );
-    if (ctx.operation === 'RECEIVE') {
-      if ((stock.shelf && r.shelf && stock.shelf !== r.shelf) || (stock.level && r.level && stock.level !== r.level) || (stock.bin && r.bin && stock.bin !== r.bin))
-        throw conflict('LOCATION_CONFLICT', 'Phụ tùng đã có vị trí khác; chuyển vị trí trước khi nhận.');
-      await tx.stock.update({ where: { id: stock.id }, data: {
-        ...(r.shelf ? { shelf: r.shelf } : {}), ...(r.level ? { level: r.level } : {}), ...(r.bin ? { bin: r.bin } : {}),
-        ...(r.receivedOn && (!stock.lastReceivedOn || r.receivedOn > stock.lastReceivedOn.toISOString().slice(0,10)) ? { lastReceivedOn: new Date(r.receivedOn) } : {}),
-      } });
-    }
+    if (ctx.operation === 'RECEIVE' && r.receivedOn && (!stock.lastReceivedOn || r.receivedOn > stock.lastReceivedOn.toISOString().slice(0,10)))
+      await tx.stock.update({ where: { id: stock.id }, data: { lastReceivedOn: new Date(r.receivedOn) } });
     const quantity = new Prisma.Decimal(r.quantity);
     if (quantity.lte(0))
       throw invalid(
@@ -1324,8 +1319,15 @@ export class InventoryRepository {
       name: warehouse.name,
       branchId: warehouse.branchId,
     };
+    const positionChanges = await movePositions(tx, {
+      tenantId: ctx.tenantId, stockId: stock.id, traceCode: trace ?? '',
+      shelf: r.shelf, level: r.level, bin: r.bin,
+      goodDelta: after.minus(stock.quantity),
+      quarantineDelta: quarantineAfter.minus(stock.quantityQuarantined),
+    });
     const ledger = await tx.stockTransaction.create({
       data: {
+        positionChanges,
         tenantId: ctx.tenantId,
         warehouseId: r.warehouseId,
         partId: r.partId,
@@ -1345,7 +1347,7 @@ export class InventoryRepository {
         reasonCode: r.reasonCode,
         documentReference: r.documentReference,
         receivedOn: r.receivedOn ? new Date(r.receivedOn) : undefined,
-        shelf: r.shelf ?? stock.shelf, level: r.level ?? stock.level, bin: r.bin ?? stock.bin,
+        shelf: r.shelf, level: r.level, bin: r.bin,
         relatedTransactionId: r.relatedTransactionId,
         returnCondition: type === 'RETURN' ? r.condition : null,
         partSnapshot,

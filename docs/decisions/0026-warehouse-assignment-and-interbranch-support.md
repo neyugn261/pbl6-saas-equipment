@@ -4,6 +4,8 @@ Ngày: 29/11/2026. Cơ sở: yêu cầu chủ dự án trong phiên làm việc;
 
 ## Quyết định
 
+**Cập nhật:** [ADR 0027](0027-multiple-stock-positions-and-support-lines.md) thay thế giới hạn một vị trí và một dòng/phiếu dưới đây theo yêu cầu mới của chủ dự án.
+
 - Inventory sở hữu phân công kho. Một nhân viên có một phân công hiện tại trong tenant; một kho có nhiều nhân viên. Tenant Admin quản trị kho và phân công. Nhân viên phải có role Inventory Staff, trạng thái hoạt động và chi nhánh chính trùng kho; kiểm tra qua API Identity/Organization. Mỗi request đọc lại phân công và kiểm tra chi nhánh. Danh mục phụ tùng chung tenant có thể tra/bổ sung trước khi gán kho; đọc tồn và ký chứng từ cần kho được gán. Lịch sử phân công lưu actor, trước/sau và lý do; không đổi người ký chứng từ cũ.
 - Giữ cấu trúc Workshop và các route warehouse/requests/transactions hiện có. UI quản trị nằm trong phần kho; phiếu hỗ trợ được thao tác giữa hai thủ kho. Service Manager đọc tiến độ phục vụ lệnh và không ký phiếu hỗ trợ. KTV xác nhận thực nhận và báo cáo sử dụng trên lệnh.
 - `receivedOn` là ngày nghiệp vụ tại Việt Nam, kiểu PostgreSQL DATE, khác `createdAt` là timestamp ghi hệ thống. Một phiếu nhận có một ngày thực nhập; nhiều ngày tách nhiều phiếu. Ngày này nằm ở sheet thông tin phiếu trong XLSX, hoặc nhập ở màn thông tin phiếu với CSV. Ngày cũ không xác định giữ NULL.

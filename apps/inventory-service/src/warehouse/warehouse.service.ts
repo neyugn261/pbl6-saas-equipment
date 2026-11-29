@@ -24,9 +24,12 @@ import {
 import { requestAudit } from '../part-requests/requests.transactions';
 import { InventoryRequestsRepository } from '../part-requests/requests.repository';
 import { assignedWarehouseId } from './warehouse-scope';
+import { coordinates, positionSummary } from '../inventory/stock-positions';
 import type {
   AssignmentInput,
   LocationInput,
+  PositionMoveInput,
+  SupportDocumentInput,
   StockCountInput,
   SupportAction,
   SupportInput,
@@ -270,7 +273,7 @@ export class WarehouseOperationsService {
       ),
     );
   }
-  async create(p: Principal, key: string, b: SupportInput) {
+  private async prepareSupport(p: Principal, b: SupportInput) {
     this.staff(p);
     const tenantId = requireTenantId(p);
     const destination = await this.own(p, b.destinationWarehouseId);
@@ -286,6 +289,43 @@ export class WarehouseOperationsService {
       );
     const part = await this.repo.part(tenantId, b.partId);
     const quantity = decimal(b.quantity, true);
+    if (!b.reason.trim())
+      throw invalid('REASON_REQUIRED', 'Nhập lý do xin hỗ trợ.');
+    const trace =
+      part.trackingMode === 'SERIAL'
+        ? b.serialNumber
+        : part.trackingMode === 'LOT'
+          ? b.lotNumber
+          : part.trackExpiry
+            ? b.expiresOn
+            : undefined;
+    if (
+      ((part.trackingMode !== 'NONE' || part.trackExpiry) && !trace) ||
+      (part.trackExpiry && !b.expiresOn)
+    )
+      throw invalid(
+        'TRACE_REQUIRED',
+        'Chọn lô/serial/hạn dùng cho từng dòng phụ tùng.',
+      );
+    if (part.trackingMode === 'SERIAL' && !quantity.eq(1))
+      throw invalid('SERIAL_QUANTITY', 'Mỗi serial có số lượng 1.');
+    if (
+      (b.lotNumber && part.trackingMode !== 'LOT') ||
+      (b.serialNumber && part.trackingMode !== 'SERIAL')
+    )
+      throw invalid(
+        'TRACE_MODE_MISMATCH',
+        'Thông tin lô/serial phải đúng chế độ theo dõi của phụ tùng.',
+      );
+    if (
+      part.trackingMode === 'NONE' &&
+      !part.trackExpiry &&
+      (b.lotNumber || b.serialNumber || b.expiresOn)
+    )
+      throw invalid(
+        'TRACKING_NOT_ENABLED',
+        'Danh mục chưa bật theo dõi lô/serial/hạn dùng.',
+      );
     if (
       part.status !== 'ACTIVE' ||
       (!part.allowFractional && !quantity.isInteger())
@@ -324,44 +364,227 @@ export class WarehouseOperationsService {
         'DIRECT_DELIVERY_REQUIRES_ORDER',
         'Giao thẳng cần phiếu xin cấp và kỹ thuật viên đã nhận lệnh.',
       );
+    const id = randomUUID();
+    return {
+      id,
+      tenantId,
+      transferNo: `CK-${id.slice(0, 8).toUpperCase()}`,
+      sourceWarehouseId: source.id,
+      destinationWarehouseId: destination.id,
+      partId: part.id,
+      partRequestId: request?.id,
+      workOrderId: request?.workOrderId,
+      workOrderNo: request?.workOrderNo,
+      technicianUserId: wo?.currentAssignment?.technicianUserId,
+      lotNumber: b.lotNumber,
+      serialNumber: b.serialNumber,
+      expiresOn: b.expiresOn ? new Date(b.expiresOn) : null,
+      deliveryMode: b.deliveryMode,
+      quantityRequested: quantity,
+      reason: b.reason,
+      urgent: b.urgent ?? false,
+      neededOn: b.neededOn ? new Date(b.neededOn) : null,
+      requestedBy: p.userId,
+      destinationConfirmedBy: p.userId,
+    } satisfies Prisma.WarehouseTransferUncheckedCreateInput;
+  }
+  async create(p: Principal, key: string, b: SupportInput) {
+    this.staff(p);
+    await this.own(p, b.destinationWarehouseId);
+    if (
+      isUUID(key) &&
+      (await this.db.inventoryRequestCommand.findUnique({
+        where: { tenantId_key: { tenantId: requireTenantId(p), key } },
+      }))
+    )
+      return this.command(p, key, 'SUPPORT_CREATE', b, async () => {
+        throw notFound();
+      });
+    const data = await this.prepareSupport(p, b);
     return this.command(p, key, 'SUPPORT_CREATE', b, async (tx) => {
-      const id = randomUUID();
-      const row = await tx.warehouseTransfer.create({
+      await tx.warehouseSupportDocument.create({
         data: {
-          id,
-          tenantId,
-          transferNo: `CK-${id.slice(0, 8).toUpperCase()}`,
-          sourceWarehouseId: source.id,
-          destinationWarehouseId: destination.id,
-          partId: part.id,
-          partRequestId: request?.id,
-          workOrderId: request?.workOrderId,
-          workOrderNo: request?.workOrderNo,
-          technicianUserId: wo?.currentAssignment?.technicianUserId,
-          lotNumber: b.lotNumber,
-          serialNumber: b.serialNumber,
-          expiresOn: b.expiresOn ? new Date(b.expiresOn) : null,
-          deliveryMode: b.deliveryMode,
-          quantityRequested: quantity,
-          reason: b.reason,
-          urgent: b.urgent ?? false,
-          neededOn: b.neededOn ? new Date(b.neededOn) : null,
-          requestedBy: p.userId,
-          destinationConfirmedBy: p.userId,
+          id: data.id,
+          tenantId: data.tenantId,
+          documentNo: data.transferNo,
         },
+      });
+      const row = await tx.warehouseTransfer.create({
+        data: { ...data, documentId: data.id },
       });
       await requestAudit(
         tx,
-        tenantId,
+        data.tenantId,
         p.userId,
         'TRANSFER',
-        id,
+        row.id,
         'REQUEST',
         null,
         row,
       );
       return json(row);
     });
+  }
+  async createDocument(p: Principal, key: string, b: SupportDocumentInput) {
+    this.staff(p);
+    await this.own(p, b.destinationWarehouseId);
+    if (
+      isUUID(key) &&
+      (await this.db.inventoryRequestCommand.findUnique({
+        where: { tenantId_key: { tenantId: requireTenantId(p), key } },
+      }))
+    )
+      return this.command(p, key, 'SUPPORT_DOCUMENT', b, async () => {
+        throw notFound();
+      });
+    // Validate every row before a write. The entire document is one idempotent
+    // transaction; one invalid row prevents all rows from being created.
+    const identities = b.lines.map((l) =>
+      JSON.stringify([
+        l.partId,
+        l.serialNumber ?? l.lotNumber ?? l.expiresOn ?? '',
+      ]),
+    );
+    if (new Set(identities).size !== identities.length)
+      throw invalid(
+        'DUPLICATE_SUPPORT_LINE',
+        'Gộp số lượng của cùng phụ tùng và lô trong một dòng.',
+      );
+    const prepared: Prisma.WarehouseTransferUncheckedCreateInput[] = [];
+    for (const line of b.lines)
+      prepared.push(await this.prepareSupport(p, { ...b, ...line }));
+    if (
+      prepared.some(
+        (line) => line.technicianUserId !== prepared[0].technicianUserId,
+      )
+    )
+      throw conflict(
+        'ASSIGNMENT_CHANGED',
+        'Kỹ thuật viên của lệnh đã thay đổi trong khi lập phiếu. Tải lại để xác nhận người nhận.',
+      );
+    if (b.partRequestId) {
+      const request = await this.db.partRequest.findFirstOrThrow({
+        where: { tenantId: requireTenantId(p), id: b.partRequestId },
+        include: { lines: true },
+      });
+      for (const requested of request.lines) {
+        const total = prepared
+          .filter((l) => l.partId === requested.partId)
+          .reduce(
+            (n, l) => n.plus(String(l.quantityRequested)),
+            new Prisma.Decimal(0),
+          );
+        if (total.gt(requested.quantityRequested))
+          throw invalid(
+            'EXCESS_REQUEST',
+            'Tổng lượng của các lô vượt lượng trên phiếu xin cấp.',
+          );
+      }
+    }
+    return this.command(p, key, 'SUPPORT_DOCUMENT', b, async (tx) => {
+      if (b.partRequestId) {
+        await tx.$queryRaw`SELECT id FROM part_requests WHERE tenant_id=${requireTenantId(p)}::uuid AND id=${b.partRequestId}::uuid FOR UPDATE`;
+        const current = await tx.partRequest.findFirst({
+          where: {
+            tenantId: requireTenantId(p),
+            id: b.partRequestId,
+            warehouseId: b.destinationWarehouseId,
+            status: 'OPEN',
+          },
+        });
+        if (!current)
+          throw conflict(
+            'REQUEST_NOT_OPEN',
+            'Phiếu xin cấp đã đóng hoặc thay đổi kho. Tải lại trước khi lập phiếu hỗ trợ.',
+          );
+      }
+      const id = randomUUID();
+      const document = await tx.warehouseSupportDocument.create({
+        data: {
+          id,
+          tenantId: requireTenantId(p),
+          documentNo: `CK-${id.slice(0, 8).toUpperCase()}`,
+        },
+      });
+      const lines = [];
+      for (const [index, data] of prepared.entries()) {
+        const line = await tx.warehouseTransfer.create({
+          data: {
+            ...data,
+            documentId: id,
+            transferNo: `${document.documentNo}/${index + 1}`,
+          },
+        });
+        await requestAudit(
+          tx,
+          document.tenantId,
+          p.userId,
+          'TRANSFER',
+          line.id,
+          'REQUEST',
+          null,
+          line,
+        );
+        lines.push(line);
+      }
+      return json({ ...document, lines });
+    });
+  }
+  async documents(p: Principal, q: SupportQuery) {
+    const scope = await this.scope(p);
+    const matches = {
+      ...scope,
+      ...(q.partId ? { partId: q.partId } : {}),
+      ...(q.partRequestId ? { partRequestId: q.partRequestId } : {}),
+      ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}),
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const where = { tenantId: requireTenantId(p), lines: { some: matches } };
+    const [items, total] = await this.db.$transaction(
+      [
+        this.db.warehouseSupportDocument.findMany({
+          where,
+          ...toSkipTake(q),
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          include: {
+            lines: {
+              where: scope,
+              orderBy: { transferNo: 'asc' },
+              include: {
+                sourceWarehouse: {
+                  select: { id: true, name: true, code: true },
+                },
+                destinationWarehouse: {
+                  select: { id: true, name: true, code: true },
+                },
+                part: {
+                  select: { id: true, name: true, sku: true, unit: true },
+                },
+              },
+            },
+          },
+        }),
+        this.db.warehouseSupportDocument.count({ where }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return json(
+      toPage(
+        items.map((d) => ({
+          ...d,
+          isComplete: d.lines.every((l) =>
+            ['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status),
+          ),
+          lines: d.lines.map((l) => ({
+            ...l,
+            source: l.sourceWarehouse,
+            destination: l.destinationWarehouse,
+          })),
+        })),
+        total,
+        q,
+      ),
+    );
   }
   private async scope(
     p: Principal,
@@ -904,20 +1127,34 @@ export class WarehouseOperationsService {
       this.db.partReturnRequest.count({
         where: { tenantId, warehouseId: w, status: 'OPEN' },
       }),
-      this.db.warehouseTransfer.count({
+      this.db.warehouseSupportDocument.count({
         where: {
           tenantId,
-          destinationWarehouseId: w,
-          deliveryMode: 'WAREHOUSE',
-          status: 'IN_TRANSIT',
+          lines: {
+            some: {
+              destinationWarehouseId: w,
+              deliveryMode: 'WAREHOUSE',
+              status: 'IN_TRANSIT',
+            },
+          },
         },
       }),
-      this.db.warehouseTransfer.count({
+      this.db.warehouseSupportDocument.count({
         where: {
           tenantId,
-          OR: [{ sourceWarehouseId: w }, { destinationWarehouseId: w }],
-          status: {
-            in: ['REQUESTED', 'APPROVED', 'IN_TRANSIT', 'RECEIVED', 'REPORTED'],
+          lines: {
+            some: {
+              OR: [{ sourceWarehouseId: w }, { destinationWarehouseId: w }],
+              status: {
+                in: [
+                  'REQUESTED',
+                  'APPROVED',
+                  'IN_TRANSIT',
+                  'RECEIVED',
+                  'REPORTED',
+                ],
+              },
+            },
           },
         },
       }),
@@ -953,6 +1190,8 @@ export class WarehouseOperationsService {
   async location(p: Principal, w: string, partId: string, b: LocationInput) {
     this.staff(p);
     await this.own(p, w);
+    if (!b.shelf.trim() || !b.level.trim() || !b.reason.trim())
+      throw invalid('LOCATION_REQUIRED', 'Nhập kệ, tầng và lý do chuyển.');
     return this.db.$transaction(async (tx) => {
       const { stock } = await this.repo.lockStock(
         tx,
@@ -961,9 +1200,57 @@ export class WarehouseOperationsService {
         partId,
         true,
       );
-      const after = await tx.stock.update({
-        where: { id: stock.id },
-        data: { shelf: b.shelf, level: b.level, bin: b.bin ?? null },
+      const before = await tx.stockPosition.findMany({
+        where: {
+          stockId: stock.id,
+          OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }],
+        },
+      });
+      if (
+        new Set(before.map((r) => JSON.stringify([r.shelf, r.level, r.bin])))
+          .size > 1
+      )
+        throw conflict(
+          'MULTIPLE_STOCK_POSITIONS',
+          'Phụ tùng đang ở nhiều vị trí. Chọn vị trí nguồn và số lượng cần chuyển.',
+        );
+      for (const row of before) {
+        const target = coordinates(b);
+        if (
+          row.shelf === target.shelf &&
+          row.level === target.level &&
+          row.bin === target.bin
+        )
+          continue;
+        await tx.stockPosition.upsert({
+          where: {
+            stockId_shelf_level_bin_traceCode: {
+              stockId: stock.id,
+              ...target,
+              traceCode: row.traceCode,
+            },
+          },
+          create: {
+            tenantId: stock.tenantId,
+            stockId: stock.id,
+            ...target,
+            traceCode: row.traceCode,
+            quantity: row.quantity,
+            quarantine: row.quarantine,
+          },
+          update: {
+            quantity: { increment: row.quantity },
+            quarantine: { increment: row.quarantine },
+          },
+        });
+        await tx.stockPosition.update({
+          where: { id: row.id },
+          data: { quantity: 0, quarantine: 0 },
+        });
+      }
+      await positionSummary(tx, stock.id);
+      const after = await tx.stockPosition.findMany({
+        where: { stockId: stock.id },
       });
       await requestAudit(
         tx,
@@ -972,11 +1259,128 @@ export class WarehouseOperationsService {
         'STOCK',
         stock.id,
         'LOCATION_MOVED',
-        stock,
-        { ...after, reason: b.reason },
+        before,
+        { positions: after, reason: b.reason },
       );
       return json(after);
     });
+  }
+  async positions(p: Principal, w: string, partId: string) {
+    await this.own(p, w);
+    return json(
+      await this.db.stockPosition.findMany({
+        where: {
+          tenantId: requireTenantId(p),
+          stock: { warehouseId: w, partId },
+          OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }],
+        },
+        orderBy: [
+          { shelf: 'asc' },
+          { level: 'asc' },
+          { bin: 'asc' },
+          { traceCode: 'asc' },
+        ],
+      }),
+    );
+  }
+  async positionMove(
+    p: Principal,
+    key: string,
+    w: string,
+    partId: string,
+    b: PositionMoveInput,
+  ) {
+    this.staff(p);
+    await this.own(p, w);
+    return this.command(
+      p,
+      key,
+      'POSITION_MOVE',
+      { w, partId, ...b },
+      async (tx) => {
+        const { stock, part } = await this.repo.lockStock(
+          tx,
+          requireTenantId(p),
+          w,
+          partId,
+          true,
+        );
+        const from = await tx.stockPosition.findFirst({
+          where: {
+            id: b.sourcePositionId,
+            tenantId: stock.tenantId,
+            stockId: stock.id,
+          },
+        });
+        if (!from) throw notFound();
+        const field = b.condition === 'GOOD' ? 'quantity' : 'quarantine';
+        const amount = decimal(b.quantity, true);
+        if (!part.allowFractional && !amount.isInteger())
+          throw invalid(
+            'WHOLE_QUANTITY_REQUIRED',
+            'Phụ tùng yêu cầu lượng nguyên.',
+          );
+        if (!from[field].eq(decimal(b.expectedQuantity)))
+          throw conflict(
+            'POSITION_CHANGED',
+            'Số lượng tại vị trí đã thay đổi. Tải lại trước khi chuyển.',
+          );
+        if (amount.gt(from[field]))
+          throw conflict(
+            'INSUFFICIENT_POSITION_STOCK',
+            'Vị trí nguồn không đủ số lượng cần chuyển.',
+          );
+        const target = coordinates(b);
+        if (!target.shelf || !target.level || !b.reason.trim())
+          throw invalid('LOCATION_REQUIRED', 'Nhập kệ, tầng và lý do chuyển.');
+        if (
+          from.shelf === target.shelf &&
+          from.level === target.level &&
+          from.bin === target.bin
+        )
+          throw invalid('SAME_POSITION', 'Vị trí đích phải khác vị trí nguồn.');
+        const to = await tx.stockPosition.upsert({
+          where: {
+            stockId_shelf_level_bin_traceCode: {
+              stockId: stock.id,
+              ...target,
+              traceCode: from.traceCode,
+            },
+          },
+          create: {
+            tenantId: stock.tenantId,
+            stockId: stock.id,
+            ...target,
+            traceCode: from.traceCode,
+            [field]: amount,
+          },
+          update: { [field]: { increment: amount } },
+        });
+        const source = await tx.stockPosition.update({
+          where: { id: from.id },
+          data: { [field]: { decrement: amount } },
+        });
+        await positionSummary(tx, stock.id);
+        const result = {
+          source,
+          destination: to,
+          quantity: amount.toFixed(2),
+          condition: b.condition,
+          reason: b.reason,
+        };
+        await requestAudit(
+          tx,
+          stock.tenantId,
+          p.userId,
+          'STOCK',
+          stock.id,
+          'POSITION_MOVED',
+          from,
+          result,
+        );
+        return json(result);
+      },
+    );
   }
   async count(
     p: Principal,
@@ -987,20 +1391,32 @@ export class WarehouseOperationsService {
   ) {
     this.staff(p);
     await this.own(p, w);
+    if (!b.reason.trim()) throw invalid('REASON_REQUIRED', 'Nhập lý do kiểm kê.');
     return this.command(
       p,
       key,
       'STOCK_COUNT',
       { w, partId, ...b },
       async (tx) => {
-        const { stock } = await this.repo.lockStock(
+        const { stock, part } = await this.repo.lockStock(
           tx,
           requireTenantId(p),
           w,
           partId,
           true,
         );
+        const position = b.positionId
+          ? await tx.stockPosition.findFirst({
+              where: {
+                id: b.positionId,
+                stockId: stock.id,
+                tenantId: stock.tenantId,
+              },
+            })
+          : null;
+        if (b.positionId && !position) throw notFound();
         if (
+          !b.positionId &&
           !b.lotNumber &&
           !b.serialNumber &&
           !b.expiresOn &&
@@ -1010,7 +1426,8 @@ export class WarehouseOperationsService {
             'STOCK_CHANGED_DURING_COUNT',
             'Có giao dịch phát sinh sau mốc đếm. Đếm/đối chiếu lại trước khi xác nhận.',
           );
-        const trace = b.serialNumber ?? b.lotNumber ?? b.expiresOn;
+        const trace =
+          position?.traceCode || b.serialNumber || b.lotNumber || b.expiresOn;
         const batch = trace
           ? await tx.stockBatch.findUnique({
               where: {
@@ -1022,7 +1439,7 @@ export class WarehouseOperationsService {
               },
             })
           : null;
-        const base = batch?.quantity ?? stock.quantity;
+        const base = position?.quantity ?? batch?.quantity ?? stock.quantity;
         if (!base.eq(decimal(b.expectedQuantity)))
           throw conflict(
             'STOCK_CHANGED_DURING_COUNT',
@@ -1042,9 +1459,18 @@ export class WarehouseOperationsService {
             direction: difference.gt(0) ? 'ADJUST_IN' : 'ADJUST_OUT',
             reasonCode: 'COUNT_VARIANCE',
             note: b.reason,
-            lotNumber: b.lotNumber,
-            serialNumber: b.serialNumber,
-            expiresOn: b.expiresOn,
+            ...(position
+              ? {
+                  shelf: position.shelf,
+                  level: position.level,
+                  bin: position.bin,
+                }
+              : {}),
+            lotNumber: part.trackingMode === 'LOT' ? trace : b.lotNumber,
+            serialNumber:
+              part.trackingMode === 'SERIAL' ? trace : b.serialNumber,
+            expiresOn:
+              batch?.expiresOn?.toISOString().slice(0, 10) ?? b.expiresOn,
           },
         });
       },

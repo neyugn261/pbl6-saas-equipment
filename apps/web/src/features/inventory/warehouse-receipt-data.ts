@@ -163,13 +163,14 @@ export async function readWarehouseReceipt(file: File) {
   for (const [index, row] of rows.entries()) {
     try {
       const item = receiptLine(row);
+      const identity = JSON.stringify([item.sku, item.lotNumber ?? '', item.serialNumber ?? '', item.expiresOn ?? '', item.shelf ?? '', item.level ?? '', item.bin ?? '']);
       if (
         item.sku &&
-        seen.has(`${item.sku}:${item.lotNumber ?? item.serialNumber ?? ""}`)
+        seen.has(identity)
       )
-        throw new Error(`Mã ${item.sku} bị trùng trong lô.`);
+        throw new Error(`Mã ${item.sku} trùng lô và vị trí. Gộp số lượng vào một dòng.`);
       if (item.sku)
-        seen.add(`${item.sku}:${item.lotNumber ?? item.serialNumber ?? ""}`);
+        seen.add(identity);
       lines.push(item);
     } catch (error) {
       errors.push(

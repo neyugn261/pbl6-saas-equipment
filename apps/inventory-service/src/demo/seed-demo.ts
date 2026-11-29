@@ -96,6 +96,8 @@ export async function seedInventory(
           partId: part.id,
           quantity: fixture.receipts[i],
           receivedOn: new Date().toISOString().slice(0, 10),
+          shelf: `A${i + 1}`,
+          level: '1',
           note: 'Nhập tồn đầu kỳ',
         },
       });

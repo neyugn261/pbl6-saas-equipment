@@ -14,7 +14,7 @@ function validIntent(value: unknown): value is Intent {
   const item = value as Partial<Intent>
   const paths = {
     INSPECT: /^\/stock-transactions\/[\da-f-]{36}\/inspect$/i,
-    SUPPORT: /^\/warehouse-support(?:\/[\da-f-]{36}\/(?:approve|reject|cancel|ship|receive|resolve|report|return|confirm-source|confirm-destination))?$/i,
+    SUPPORT: /^(?:\/warehouse-support-documents|\/warehouse-support(?:\/[\da-f-]{36}\/(?:approve|reject|cancel|ship|receive|resolve|report|return|confirm-source|confirm-destination))?|\/warehouses\/[\da-f-]{36}\/parts\/[\da-f-]{36}\/(?:position-moves|count))$/i,
     RECEIVE: /^\/stock-transactions\/receive$/,
     RECEIVE_BATCH: /^\/warehouses\/[\da-f-]{36}\/receipts$/i,
     ADJUST: /^\/stock-transactions\/adjust$/,
@@ -42,7 +42,7 @@ export class StockMutation {
   private running = false
   readonly storageError: string
 
-  constructor(scope: string, generation: number, area?: 'requests' | 'receipts' | 'warehouse-support' | 'quarantine') {
+  constructor(scope: string, generation: number, area?: 'requests' | 'receipts' | 'warehouse-support' | 'quarantine' | 'positions') {
     this.storageKey = `pbl6.inventory.intent.${encodeURIComponent(scope)}${area ? '.' + area : ''}`
     this.generation = generation
     let error = ''

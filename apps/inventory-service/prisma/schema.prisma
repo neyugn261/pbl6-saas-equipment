@@ -105,6 +105,7 @@ model Warehouse {
 /// is set when an alert event is written and cleared on replenishment.
 /// quantity and min_quantity are >= 0 (CHECK in SQL).
 model Stock {
+  positions           StockPosition[]
   shelf               String?   @db.VarChar(50)
   level               String?   @db.VarChar(50)
   bin                 String?   @db.VarChar(50)
@@ -123,6 +124,7 @@ model Stock {
   part                Part      @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([warehouseId, partId])
+  @@unique([tenantId, id])
   @@index([tenantId, partId, warehouseId], map: "idx_stocks_part_warehouse")
   @@map("stocks")
 }
@@ -131,6 +133,7 @@ model Stock {
 ///   IN : RECEIVE, RETURN, ADJUST_IN    OUT: ISSUE, ADJUST_OUT
 /// The matching stocks.quantity change happens in the same transaction.
 model StockTransaction {
+  positionChanges      Json?           @map("position_changes")
   receivedOn           DateTime?       @map("received_on") @db.Date
   shelf                String?         @db.VarChar(50)
   level                String?         @db.VarChar(50)
@@ -411,6 +414,8 @@ model WarehouseAssignment {
 }
 
 model WarehouseTransfer {
+  documentId             String?      @map("document_id") @db.Uuid
+  document               WarehouseSupportDocument? @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   id                     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId               String       @map("tenant_id") @db.Uuid
   transferNo             String       @map("transfer_no") @db.VarChar(40)
@@ -452,7 +457,42 @@ model WarehouseTransfer {
   @@unique([tenantId, transferNo])
   @@index([tenantId, sourceWarehouseId, status])
   @@index([tenantId, destinationWarehouseId, status])
+  @@index([tenantId, documentId])
   @@map("warehouse_transfers")
+}
+
+/// A document groups independently fulfilled lines; existing transfer IDs remain
+/// stable for ledger, WO reservation proofs, idempotency and reconciliation.
+model WarehouseSupportDocument {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  documentNo  String @map("document_no") @db.VarChar(40)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lines       WarehouseTransfer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, documentNo])
+  @@map("warehouse_support_documents")
+}
+
+/// Empty coordinates explicitly mean unlocated legacy stock. Trace is the same
+/// batch key as stock_batches; empty for an untracked part.
+model StockPosition {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  stockId     String @map("stock_id") @db.Uuid
+  stock       Stock @relation(fields: [tenantId, stockId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  shelf       String @default("") @db.VarChar(50)
+  level       String @default("") @db.VarChar(50)
+  bin         String @default("") @db.VarChar(50)
+  traceCode   String @default("") @map("trace_code") @db.VarChar(100)
+  quantity    Decimal @default(0) @db.Decimal(12, 2)
+  quarantine  Decimal @default(0) @db.Decimal(12, 2)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([stockId, shelf, level, bin, traceCode])
+  @@index([tenantId, stockId])
+  @@map("stock_positions")
 }
 
 model StockBatch {

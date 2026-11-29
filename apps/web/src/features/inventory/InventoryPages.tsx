@@ -1,3 +1,5 @@
+import { PositionSummary } from "./StockPositions";
+import { positionLabel, type StockPosition } from "./stock-position-data";
 import { WarehouseDesk, WarehouseAssignmentPanel, WarehouseSupport, WarehouseTabs, QuarantinePanel, StockLocationActions } from "./WarehouseOperations";
 import { PartCatalogDetails } from "./PartCatalogDetails";
 import { PartRequestQueue } from "./PartRequests";
@@ -57,10 +59,11 @@ type Warehouse = {
 type Branch = { id: string; code: string; name: string; status: string };
 type WorkOrderOption = { id: string; workOrderNo: string; status: string };
 type Stock = {
+  id: string;
   warehouseId: string;
   partId: string;
   quantity: string;
-  quantityHeld: string; quantityAvailable: string; shelf?: string | null; level?: string | null; bin?: string | null; lastReceivedOn?: string | null;
+  positions?: StockPosition[]; quantityHeld: string; quantityAvailable: string; shelf?: string | null; level?: string | null; bin?: string | null; lastReceivedOn?: string | null;
   quantityQuarantined: string;
   minQuantity: string;
   isLowStock: boolean;
@@ -69,6 +72,7 @@ type Stock = {
   warehouse: Warehouse;
 };
 type LedgerRow = {
+  positionChanges?: (StockPosition & {positionId: string; quantityDelta: string; quarantineDelta: string})[] | null;
   id: string;
   partSnapshot?: { name?: string; sku?: string } | null;
   warehouseSnapshot?: { name?: string; code?: string } | null;
@@ -252,7 +256,7 @@ export function InventoryPartPage() {
                   { label: "Đang giữ", value: `${quantityText(row.quantityHeld ?? "0")} ${part.unit}` },
                   { label: "Cách ly", value: `${quantityText(row.quantityQuarantined)} ${part.unit}` },
                   { label: "Mức tối thiểu", value: `${quantityText(row.minQuantity)} ${part.unit}` },
-                  { label: "Vị trí", value: [row.shelf && `Kệ ${row.shelf}`, row.level && `Tầng ${row.level}`, row.bin && `Ô ${row.bin}`].filter(Boolean).join(" / ") || "Chưa khai báo" },
+                  { label: "Vị trí", value: row.positions?.length ? [...new Set(row.positions.map(positionLabel))].join("; ") : "Chưa có vị trí có hàng" },
                   { label: "Ngày nhập gần nhất", value: row.lastReceivedOn ? new Date(row.lastReceivedOn).toLocaleDateString("vi-VN", {timeZone:"UTC"}) : "Chưa có dữ liệu" },
                 ]} />
               </div>
@@ -260,7 +264,7 @@ export function InventoryPartPage() {
                 initial={quantityEntry(row.minQuantity)} onSaved={reload} />}
             </ServiceCard>
             <PartCatalogDetails key={`${part.id}:${revision}`} part={part} canManage={canManage} onSaved={reload}/>
-            {canManage&&<StockLocationActions warehouseId={row.warehouseId} partId={row.partId} quantity={row.quantity} trackingMode={part.trackingMode} trackExpiry={part.trackExpiry} shelf={row.shelf} level={row.level} bin={row.bin} onSaved={reload}/>}
+            {<StockLocationActions stockId={row.id} manage={canManage} warehouseId={row.warehouseId} partId={row.partId} quantity={row.quantity} trackingMode={part.trackingMode} trackExpiry={part.trackExpiry} shelf={row.shelf} level={row.level} bin={row.bin} onSaved={reload}/>}
             {canManage&&<div className="inventory-part-support"><WarehouseSupport warehouseId={row.warehouseId} partId={row.partId} onSaved={reload}/></div>}
             <div className="inventory-part-pricing">
               <DataState {...partDetails} retry={reload}>
@@ -547,7 +551,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                           <td data-label="Tương thích">{row.part.compatibleModels?.length ? models.data?.items.filter(m=>row.part.compatibleModels?.includes(m.id)).map(m=>m.modelCode).join(", ") || `${row.part.compatibleModels.length} model đã liên kết` : "Chưa xác minh"}</td>
                           <td data-label="Đơn vị">{row.part.unit}</td>
                           <td data-label="Khả dụng"><strong>{quantityText(row.quantityAvailable ?? row.quantity)}</strong></td>
-                          <td data-label="Đang giữ">{quantityText(row.quantityHeld??"0")}</td><td data-label="Kệ / tầng">{[row.shelf,row.level,row.bin].filter(Boolean).join(" / ")||"Chưa khai báo"}</td><td data-label="Nhập gần nhất">{row.lastReceivedOn?new Date(row.lastReceivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}):"Chưa có ngày thực nhập"}</td>
+                          <td data-label="Đang giữ">{quantityText(row.quantityHeld??"0")}</td><td data-label="Kệ / tầng">{<PositionSummary positions={row.positions}/>}</td><td data-label="Nhập gần nhất">{row.lastReceivedOn?new Date(row.lastReceivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}):"Chưa có ngày thực nhập"}</td>
                           <td data-label="Cách ly">{quantityText(row.quantityQuarantined)}</td>
                           <td data-label="Tối thiểu">{quantityText(row.minQuantity)}</td>
                           <td data-label="Cảnh báo"><StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"} label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)}` : "Đủ"} /></td>
@@ -1335,6 +1339,7 @@ export function InventoryTransactionsPage({
                         <th>Số lượng</th>
                         <th>Kho</th>
                         <th>Phụ tùng</th>
+                        <th>Vị trí nhập / lấy hàng</th>
                         <th>Tham chiếu</th>
                         <th>Ghi chú</th>
                       </tr>
@@ -1355,6 +1360,7 @@ export function InventoryTransactionsPage({
                           <td>
                             {displayName("part", row.part, row.partSnapshot)}
                           </td>
+                          <td>{row.positionChanges?.length ? <ul className="inventory-position-summary">{row.positionChanges.map((p,i) => <li key={`${p.positionId}:${i}`}>{positionLabel(p)}{p.traceCode && ` · ${p.traceCode}`}<small>Hàng tốt: {quantityText(p.quantityDelta)} · Cách ly: {quantityText(p.quarantineDelta)}</small></li>)}</ul> : "Chưa có dữ liệu vị trí"}</td>
                           <td>
                             {!row.referenceId
                               ? "Chưa có tham chiếu"
