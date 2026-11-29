@@ -17,21 +17,21 @@ datasource db {
 }
 
 model EstimatePartsSnapshot {
-  tenantId String @map("tenant_id") @db.Uuid
-  serviceRequestId String @map("service_request_id") @db.Uuid
-  sourceVersion Int @map("source_version")
-  requestHash String @map("request_hash") @db.Char(64)
-  payload Json
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  tenantId         String   @map("tenant_id") @db.Uuid
+  serviceRequestId String   @map("service_request_id") @db.Uuid
+  sourceVersion    Int      @map("source_version")
+  requestHash      String   @map("request_hash") @db.Char(64)
+  payload          Json
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@id([tenantId, serviceRequestId])
   @@map("estimate_parts_snapshots")
 }
 
 model ProcessedEvent {
-  eventId String @map("event_id") @db.Uuid
-  consumer String @db.VarChar(100)
-  eventType String @map("event_type") @db.VarChar(100)
+  eventId     String   @map("event_id") @db.Uuid
+  consumer    String   @db.VarChar(100)
+  eventType   String   @map("event_type") @db.VarChar(100)
   processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
 
   @@id([eventId, consumer])
@@ -40,24 +40,33 @@ model ProcessedEvent {
 
 /// status: ACTIVE | INACTIVE.
 model Part {
-  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId          String             @map("tenant_id") @db.Uuid
-  sku               String             @db.VarChar(100)
-  name              String             @db.VarChar(200)
-  unit              String             @db.VarChar(30)
-  allowFractional   Boolean            @default(false) @map("allow_fractional")
-  costPrice         Decimal?           @map("cost_price") @db.Decimal(14, 2)
-  standardPrice     Decimal?           @map("standard_price") @db.Decimal(14, 2)
-  currency          String             @default("VND") @db.VarChar(3)
-  pricingVersion    Int                @default(1) @map("pricing_version")
+  groupName         String?             @map("group_name") @db.VarChar(100)
+  manufacturer      String?             @db.VarChar(150)
+  manufacturerCode  String?             @map("manufacturer_code") @db.VarChar(100)
+  specifications    String?
+  compatibleModels  String[]            @default([]) @map("compatible_models")
+  trackingMode      String              @default("NONE") @map("tracking_mode") @db.VarChar(20)
+  trackExpiry       Boolean             @default(false) @map("track_expiry")
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String              @map("tenant_id") @db.Uuid
+  sku               String              @db.VarChar(100)
+  name              String              @db.VarChar(200)
+  unit              String              @db.VarChar(30)
+  allowFractional   Boolean             @default(false) @map("allow_fractional")
+  costPrice         Decimal?            @map("cost_price") @db.Decimal(14, 2)
+  standardPrice     Decimal?            @map("standard_price") @db.Decimal(14, 2)
+  currency          String              @default("VND") @db.VarChar(3)
+  pricingVersion    Int                 @default(1) @map("pricing_version")
   description       String?
-  status            String             @default("ACTIVE") @db.VarChar(30)
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  status            String              @default("ACTIVE") @db.VarChar(30)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   stocks            Stock[]
   stockTransactions StockTransaction[]
   workOrderParts    WorkOrderPart[]
   requestLines      PartRequestLine[]
+  transfers         WarehouseTransfer[]
+  batches           StockBatch[]
 
   @@unique([tenantId, sku])
   @@unique([tenantId, id])
@@ -67,16 +76,21 @@ model Part {
 
 /// status: ACTIVE | INACTIVE.
 model Warehouse {
-  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId          String             @map("tenant_id") @db.Uuid
+  assignments       WarehouseAssignment[]
+  outgoingTransfers WarehouseTransfer[]   @relation("TransferSource")
+  incomingTransfers WarehouseTransfer[]   @relation("TransferDestination")
+  batches           StockBatch[]
+  partRequests      PartRequest[]
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String                @map("tenant_id") @db.Uuid
   /// Logical reference to organization_db.branches.id
-  branchId          String             @map("branch_id") @db.Uuid
-  code              String             @db.VarChar(50)
-  name              String             @db.VarChar(150)
+  branchId          String                @map("branch_id") @db.Uuid
+  code              String                @db.VarChar(50)
+  name              String                @db.VarChar(150)
   address           String?
-  status            String             @default("ACTIVE") @db.VarChar(30)
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  status            String                @default("ACTIVE") @db.VarChar(30)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   stocks            Stock[]
   stockTransactions StockTransaction[]
   workOrderParts    WorkOrderPart[]
@@ -91,6 +105,12 @@ model Warehouse {
 /// is set when an alert event is written and cleared on replenishment.
 /// quantity and min_quantity are >= 0 (CHECK in SQL).
 model Stock {
+  positions           StockPosition[]
+  shelf               String?   @db.VarChar(50)
+  level               String?   @db.VarChar(50)
+  bin                 String?   @db.VarChar(50)
+  quantityHeld        Decimal   @default(0) @map("quantity_held") @db.Decimal(12, 2)
+  lastReceivedOn      DateTime? @map("last_received_on") @db.Date
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId            String    @map("tenant_id") @db.Uuid
   warehouseId         String    @map("warehouse_id") @db.Uuid
@@ -104,6 +124,7 @@ model Stock {
   part                Part      @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([warehouseId, partId])
+  @@unique([tenantId, id])
   @@index([tenantId, partId, warehouseId], map: "idx_stocks_part_warehouse")
   @@map("stocks")
 }
@@ -112,6 +133,15 @@ model Stock {
 ///   IN : RECEIVE, RETURN, ADJUST_IN    OUT: ISSUE, ADJUST_OUT
 /// The matching stocks.quantity change happens in the same transaction.
 model StockTransaction {
+  positionChanges      Json?           @map("position_changes")
+  receivedOn           DateTime?       @map("received_on") @db.Date
+  shelf                String?         @db.VarChar(50)
+  level                String?         @db.VarChar(50)
+  bin                  String?         @db.VarChar(50)
+  lotNumber            String?         @map("lot_number") @db.VarChar(100)
+  serialNumber         String?         @map("serial_number") @db.VarChar(100)
+  expiresOn            DateTime?       @map("expires_on") @db.Date
+  transferId           String?         @map("transfer_id") @db.Uuid
   id                   String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId             String          @map("tenant_id") @db.Uuid
   warehouseId          String          @map("warehouse_id") @db.Uuid
@@ -153,6 +183,7 @@ model StockTransaction {
 /// Parts issued for a Work Order; each row is backed by exactly one ISSUE
 /// stock transaction.
 model WorkOrderPart {
+  quantityLost          Decimal             @default(0) @map("quantity_lost") @db.Decimal(12, 2)
   id                    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId              String              @map("tenant_id") @db.Uuid
   /// Logical reference to workorder_db.work_orders.id
@@ -231,24 +262,24 @@ model InventoryAudit {
 /// No bearer token is stored. An unresolved ISSUE must be retried with a current
 /// authorized caller; it never expires automatically or releases on a timer.
 model InventoryOperation {
-  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId             String    @map("tenant_id") @db.Uuid
-  key                  String    @db.Uuid
-  operation            String    @db.VarChar(20)
-  fingerprint          String    @db.VarChar(64)
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String             @map("tenant_id") @db.Uuid
+  key                  String             @db.Uuid
+  operation            String             @db.VarChar(20)
+  fingerprint          String             @db.VarChar(64)
   request              Json
-  businessContext      Json?     @map("business_context")
-  actorId              String    @map("actor_id") @db.Uuid
-  workOrderId          String?   @map("work_order_id") @db.Uuid
-  state                String    @default("PENDING") @db.VarChar(20)
+  businessContext      Json?              @map("business_context")
+  actorId              String             @map("actor_id") @db.Uuid
+  workOrderId          String?            @map("work_order_id") @db.Uuid
+  state                String             @default("PENDING") @db.VarChar(20)
   response             Json?
-  httpStatus           Int?      @map("http_status")
-  reservationSettledAt DateTime? @map("reservation_settled_at") @db.Timestamptz(6)
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  partRequestLineId     String?   @map("part_request_line_id") @db.Uuid
-  returnRequestId       String?   @map("return_request_id") @db.Uuid
-  partRequestLine      PartRequestLine? @relation(fields: [tenantId, partRequestLineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  httpStatus           Int?               @map("http_status")
+  reservationSettledAt DateTime?          @map("reservation_settled_at") @db.Timestamptz(6)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  partRequestLineId    String?            @map("part_request_line_id") @db.Uuid
+  returnRequestId      String?            @map("return_request_id") @db.Uuid
+  partRequestLine      PartRequestLine?   @relation(fields: [tenantId, partRequestLineId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   returnRequest        PartReturnRequest? @relation(fields: [tenantId, returnRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([tenantId, key])
@@ -260,23 +291,26 @@ model InventoryOperation {
 
 /// Business demand only; neither stock reservation nor a WO terminal lock.
 model PartRequest {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId      String   @map("tenant_id") @db.Uuid
-  branchId      String   @map("branch_id") @db.Uuid
-  workOrderId   String   @map("work_order_id") @db.Uuid
-  workOrderNo   String   @map("work_order_no") @db.VarChar(100)
-  equipmentId   String   @map("equipment_id") @db.Uuid
-  customerId    String   @map("customer_id") @db.Uuid
-  requestNo     String   @map("request_no") @db.VarChar(40)
-  requestedBy   String   @map("requested_by") @db.Uuid
-  reason        String   @db.VarChar(2000)
-  status        String   @default("OPEN") @db.VarChar(20)
-  version       Int      @default(1)
-  closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
-  closedBy      String?  @map("closed_by") @db.Uuid
-  closingReason String?  @map("closing_reason") @db.VarChar(2000)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  warehouseId   String?             @map("warehouse_id") @db.Uuid
+  warehouse     Warehouse?          @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "request_warehouse_fk")
+  transfers     WarehouseTransfer[]
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  branchId      String              @map("branch_id") @db.Uuid
+  workOrderId   String              @map("work_order_id") @db.Uuid
+  workOrderNo   String              @map("work_order_no") @db.VarChar(100)
+  equipmentId   String              @map("equipment_id") @db.Uuid
+  customerId    String              @map("customer_id") @db.Uuid
+  requestNo     String              @map("request_no") @db.VarChar(40)
+  requestedBy   String              @map("requested_by") @db.Uuid
+  reason        String              @db.VarChar(2000)
+  status        String              @default("OPEN") @db.VarChar(20)
+  version       Int                 @default(1)
+  closedAt      DateTime?           @map("closed_at") @db.Timestamptz(6)
+  closedBy      String?             @map("closed_by") @db.Uuid
+  closingReason String?             @map("closing_reason") @db.VarChar(2000)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   lines         PartRequestLine[]
 
   @@unique([tenantId, id])
@@ -287,14 +321,14 @@ model PartRequest {
 }
 
 model PartRequestLine {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  partRequestId     String   @map("part_request_id") @db.Uuid
-  partId            String   @map("part_id") @db.Uuid
-  quantityRequested Decimal  @map("quantity_requested") @db.Decimal(12, 2)
-  partSnapshot      Json     @map("part_snapshot")
-  request           PartRequest @relation(fields: [tenantId, partRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
-  part              Part @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String               @map("tenant_id") @db.Uuid
+  partRequestId     String               @map("part_request_id") @db.Uuid
+  partId            String               @map("part_id") @db.Uuid
+  quantityRequested Decimal              @map("quantity_requested") @db.Decimal(12, 2)
+  partSnapshot      Json                 @map("part_snapshot")
+  request           PartRequest          @relation(fields: [tenantId, partRequestId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  part              Part                 @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   fulfillments      InventoryOperation[]
 
   @@unique([tenantId, id])
@@ -303,25 +337,25 @@ model PartRequestLine {
 }
 
 model PartReturnRequest {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  branchId          String   @map("branch_id") @db.Uuid
-  workOrderId       String   @map("work_order_id") @db.Uuid
-  workOrderPartId   String   @map("work_order_part_id") @db.Uuid
-  warehouseId       String   @map("warehouse_id") @db.Uuid
-  custodianUserId   String   @map("custodian_user_id") @db.Uuid
-  requestedBy       String   @map("requested_by") @db.Uuid
-  requestNo         String   @map("request_no") @db.VarChar(40)
-  quantityRequested Decimal  @map("quantity_requested") @db.Decimal(12, 2)
-  reason            String   @db.VarChar(2000)
-  status            String   @default("OPEN") @db.VarChar(20)
-  version           Int      @default(1)
-  closedAt          DateTime? @map("closed_at") @db.Timestamptz(6)
-  closedBy          String?  @map("closed_by") @db.Uuid
-  closingReason     String?  @map("closing_reason") @db.VarChar(2000)
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  usage             WorkOrderPart @relation(fields: [tenantId, workOrderPartId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String               @map("tenant_id") @db.Uuid
+  branchId          String               @map("branch_id") @db.Uuid
+  workOrderId       String               @map("work_order_id") @db.Uuid
+  workOrderPartId   String               @map("work_order_part_id") @db.Uuid
+  warehouseId       String               @map("warehouse_id") @db.Uuid
+  custodianUserId   String               @map("custodian_user_id") @db.Uuid
+  requestedBy       String               @map("requested_by") @db.Uuid
+  requestNo         String               @map("request_no") @db.VarChar(40)
+  quantityRequested Decimal              @map("quantity_requested") @db.Decimal(12, 2)
+  reason            String               @db.VarChar(2000)
+  status            String               @default("OPEN") @db.VarChar(20)
+  version           Int                  @default(1)
+  closedAt          DateTime?            @map("closed_at") @db.Timestamptz(6)
+  closedBy          String?              @map("closed_by") @db.Uuid
+  closingReason     String?              @map("closing_reason") @db.VarChar(2000)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  usage             WorkOrderPart        @relation(fields: [tenantId, workOrderPartId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   receipts          InventoryOperation[]
 
   @@unique([tenantId, id])
@@ -363,4 +397,118 @@ model OutboxEvent {
   publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
 
   @@map("outbox_events")
+}
+
+model WarehouseAssignment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  userName    String    @map("user_name") @db.VarChar(200)
+  warehouseId String    @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  assignedBy  String    @map("assigned_by") @db.Uuid
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, userId])
+  @@map("warehouse_assignments")
+}
+
+model WarehouseTransfer {
+  documentId             String?      @map("document_id") @db.Uuid
+  document               WarehouseSupportDocument? @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  id                     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId               String       @map("tenant_id") @db.Uuid
+  transferNo             String       @map("transfer_no") @db.VarChar(40)
+  sourceWarehouseId      String       @map("source_warehouse_id") @db.Uuid
+  destinationWarehouseId String       @map("destination_warehouse_id") @db.Uuid
+  partId                 String       @map("part_id") @db.Uuid
+  partRequestId          String?      @map("part_request_id") @db.Uuid
+  sourceWarehouse        Warehouse    @relation("TransferSource", fields: [tenantId, sourceWarehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_source_fk")
+  destinationWarehouse   Warehouse    @relation("TransferDestination", fields: [tenantId, destinationWarehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_destination_fk")
+  part                   Part         @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_part_fk")
+  request                PartRequest? @relation(fields: [tenantId, partRequestId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_request_fk")
+  workOrderId            String?      @map("work_order_id") @db.Uuid
+  workOrderNo            String?      @map("work_order_no") @db.VarChar(100)
+  technicianUserId       String?      @map("technician_user_id") @db.Uuid
+  lotNumber              String?      @map("lot_number") @db.VarChar(100)
+  serialNumber           String?      @map("serial_number") @db.VarChar(100)
+  expiresOn              DateTime?    @map("expires_on") @db.Date
+  deliveryMode           String       @map("delivery_mode") @db.VarChar(20)
+  status                 String       @default("REQUESTED") @db.VarChar(30)
+  quantityRequested      Decimal      @map("quantity_requested") @db.Decimal(12, 2)
+  quantityApproved       Decimal      @default(0) @map("quantity_approved") @db.Decimal(12, 2)
+  quantityShipped        Decimal      @default(0) @map("quantity_shipped") @db.Decimal(12, 2)
+  quantityReceived       Decimal      @default(0) @map("quantity_received") @db.Decimal(12, 2)
+  quantityUsed           Decimal      @default(0) @map("quantity_used") @db.Decimal(12, 2)
+  quantityReturned       Decimal      @default(0) @map("quantity_returned") @db.Decimal(12, 2)
+  quantityResolved       Decimal      @default(0) @map("quantity_resolved") @db.Decimal(12, 2)
+  reason                 String
+  neededOn               DateTime?    @map("needed_on") @db.Date
+  urgent                 Boolean      @default(false)
+  requestedBy            String       @map("requested_by") @db.Uuid
+  sourceConfirmedBy      String?      @map("source_confirmed_by") @db.Uuid
+  destinationConfirmedBy String?      @map("destination_confirmed_by") @db.Uuid
+  technicianReport       String?      @map("technician_report")
+  serviceReportId        String?      @map("service_report_id") @db.Uuid
+  version                Int          @default(1)
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, transferNo])
+  @@index([tenantId, sourceWarehouseId, status])
+  @@index([tenantId, destinationWarehouseId, status])
+  @@index([tenantId, documentId])
+  @@map("warehouse_transfers")
+}
+
+/// A document groups independently fulfilled lines; existing transfer IDs remain
+/// stable for ledger, WO reservation proofs, idempotency and reconciliation.
+model WarehouseSupportDocument {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  documentNo  String @map("document_no") @db.VarChar(40)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lines       WarehouseTransfer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, documentNo])
+  @@map("warehouse_support_documents")
+}
+
+/// Empty coordinates explicitly mean unlocated legacy stock. Trace is the same
+/// batch key as stock_batches; empty for an untracked part.
+model StockPosition {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  stockId     String @map("stock_id") @db.Uuid
+  stock       Stock @relation(fields: [tenantId, stockId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  shelf       String @default("") @db.VarChar(50)
+  level       String @default("") @db.VarChar(50)
+  bin         String @default("") @db.VarChar(50)
+  traceCode   String @default("") @map("trace_code") @db.VarChar(100)
+  quantity    Decimal @default(0) @db.Decimal(12, 2)
+  quarantine  Decimal @default(0) @db.Decimal(12, 2)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([stockId, shelf, level, bin, traceCode])
+  @@index([tenantId, stockId])
+  @@map("stock_positions")
+}
+
+model StockBatch {
+  quantityHeld Decimal   @default(0) @map("quantity_held") @db.Decimal(12, 2)
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  warehouseId  String    @map("warehouse_id") @db.Uuid
+  partId       String    @map("part_id") @db.Uuid
+  part         Part      @relation(fields: [tenantId, partId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "batch_part_fk")
+  warehouse    Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "batch_warehouse_fk")
+  traceCode    String    @map("trace_code") @db.VarChar(100)
+  expiresOn    DateTime? @map("expires_on") @db.Date
+  quantity     Decimal   @default(0) @db.Decimal(12, 2)
+  quarantine   Decimal   @default(0) @db.Decimal(12, 2)
+
+  @@unique([warehouseId, partId, traceCode])
+  @@index([tenantId, partId, expiresOn])
+  @@map("stock_batches")
 }

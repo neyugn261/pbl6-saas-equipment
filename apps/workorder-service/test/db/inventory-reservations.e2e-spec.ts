@@ -522,4 +522,25 @@ describe('WO Inventory reservation HTTP + PostgreSQL (explicit proof fixture)', 
       }),
     ).rejects.toThrow();
   });
+  it('accepts another branch only with source-authorized Inventory support proof and current KTV', async () => {
+    const destinationBranch=randomUUID();
+    await db.workOrder.update({where:{id:orderId},data:{branchId:destinationBranch}});
+    operation.supportBranchId=destinationBranch;
+    operation.supportSourceBranchId=FIXTURE_BRANCH;
+    operation.supportCustodianUserId=techUserId;
+    await reserve().expect(200);
+    expect((await db.workOrderInventoryReservation.findFirstOrThrow({where:{tenantId,workOrderId:orderId}})).state).toBe('HELD');
+  });
+  it('rejects cross-branch proof with the wrong source or recipient', async () => {
+    const destinationBranch=randomUUID();
+    await db.workOrder.update({where:{id:orderId},data:{branchId:destinationBranch}});
+    operation.supportBranchId=destinationBranch;
+    operation.supportSourceBranchId=randomUUID();
+    operation.supportCustodianUserId=techUserId;
+    await reserve().expect(404);
+    operation.supportSourceBranchId=FIXTURE_BRANCH;
+    operation.supportCustodianUserId=randomUUID();
+    await reserve().expect(409);
+  });
+
 });

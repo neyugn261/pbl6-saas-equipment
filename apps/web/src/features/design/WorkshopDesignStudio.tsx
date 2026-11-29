@@ -1,3 +1,4 @@
+import { InventoryDeskPreview } from "../inventory/InventoryDeskPreview";
 import { useState } from "react";
 import {
   journeys,
@@ -15,7 +16,6 @@ import {
 } from "./StudioJourneys";
 import {
   DispatchJourney,
-  StockJourney,
   MaintenanceJourney,
   ManagementJourney,
   AccountsJourney,
@@ -31,7 +31,7 @@ const views = {
   estimate: EstimateJourney,
   dispatch: DispatchJourney,
   work: WorkJourney,
-  stock: StockJourney,
+  stock: InventoryDeskPreview,
   closeout: CloseoutJourney,
   maintenance: MaintenanceJourney,
   handover: HandoverJourney,
@@ -41,8 +41,18 @@ const views = {
 };
 export type StudioProps = { role: DesignRole };
 export default function WorkshopDesignStudio() {
-  const [role, setRole] = useState<DesignRole>("CUSTOMER_USER");
-  const [selected, select] = useState<JourneyId>("request");
+  const [role, setRole] = useState<DesignRole>(() => {
+    const requested = new URLSearchParams(window.location.search).get("role");
+    return requested && Object.hasOwn(designRoles, requested)
+      ? (requested as DesignRole)
+      : "CUSTOMER_USER";
+  });
+  const [selected, select] = useState<JourneyId>(() => {
+    const requested = new URLSearchParams(window.location.search).get("journey");
+    return journeys.some((item) => item.id === requested)
+      ? (requested as JourneyId)
+      : "request";
+  });
   const [scenario, setScenario] = useState("ready");
   const available = journeys.filter((item) =>
     (item.roles as readonly string[]).includes(role),
@@ -145,7 +155,7 @@ export default function WorkshopDesignStudio() {
         <header className="ws-heading">
           <div>
             <span className="ws-eyebrow">
-              THIẾT KẾ TRƯỚC / API TRIỂN KHAI SAU
+              {active.id === "stock" ? "KHO PHỤ TÙNG / BẢN MẪU REVIEW" : "THIẾT KẾ TRƯỚC / API TRIỂN KHAI SAU"}
             </span>
             <h1>{active.name}</h1>
             <p>

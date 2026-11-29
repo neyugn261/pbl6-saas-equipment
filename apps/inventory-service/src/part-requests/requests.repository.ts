@@ -37,6 +37,7 @@ type ReturnRow = Prisma.PartReturnRequestGetPayload<{
 export type RequestScope = {
   tenantId: string;
   branchId?: string;
+  warehouseId?: string;
   requestedBy?: string;
 };
 export type CommandContext = {
@@ -98,6 +99,7 @@ export function returnRequestView(row: ReturnRow) {
   const remaining = row.quantityRequested.minus(received);
   const unreconciled = row.usage.quantityUsed
     .minus(row.usage.quantityReturned)
+    .minus(row.usage.quantityLost)
     .minus(row.usage.quantityConfirmedUsed);
   return {
     ...row,
@@ -140,7 +142,7 @@ export class InventoryRequestsRepository {
       );
     return row?.response as Record<string, Prisma.JsonValue> | undefined;
   }
-  private async command(
+  async command(
     ctx: CommandContext,
     create: (tx: Prisma.TransactionClient) => Promise<Prisma.InputJsonValue>,
   ) {
@@ -199,6 +201,7 @@ export class InventoryRequestsRepository {
           requestedBy: ctx.actorId,
           requestNo: `PR-${id.replaceAll('-', '').slice(0, 16).toUpperCase()}`,
           reason: input.reason,
+          warehouseId: input.warehouseId,
           lines: {
             create: input.lines.map((line) => {
               const part = parts.find((item) => item.id === line.partId)!;
@@ -357,6 +360,7 @@ export class InventoryRequestsRepository {
       );
       const receivable = usage.quantityUsed
         .minus(usage.quantityReturned)
+        .minus(usage.quantityLost)
         .minus(usage.quantityConfirmedUsed);
       if (outstanding.plus(quantity).gt(receivable))
         throw conflict(

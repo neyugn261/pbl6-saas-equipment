@@ -20,7 +20,8 @@ export class InventoryReservationsService {
     input: InventoryReservationDto | SettleInventoryReservationDto,
   ) {
     workOrderId = workOrderId.toLowerCase();
-    await this.repo.readable(p, workOrderId);
+
+    await this.repo.tenantOrder(p,workOrderId);
     const proof = verifyInventoryProof(
       await this.inventory.get(p, input.requestId),
       requireTenantId(p).toLowerCase(),
@@ -28,6 +29,7 @@ export class InventoryReservationsService {
       input.requestId,
       input.fingerprint,
     );
+    await this.repo.readable(p, workOrderId, proof);
     const settle = 'outcome' in input;
     if (settle && input.outcome !== proof.state) throw reservationConflict();
     const row = await this.repo.change(p, workOrderId, input, proof, settle);

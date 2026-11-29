@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: Inventory warehouse assignment and support
+  version: 1.1.0
+  description: |
+    Gateway /api/inventory. Complements inventory.yaml and inventory-part-requests.yaml.
+    TENANT_STAFF only. Warehouse Staff resolves current assignment on every request.
+    Tenant Admin manages warehouses and assignments; physical operations require assigned Staff.
+    Mutating support/count/inspection operations preserve Idempotency-Key on retry.
+servers:
+  - url: /api/inventory
+security:
+  - bearerAuth: []
+paths:
+  /warehouse-support-documents:
+    get:
+      summary: Page support documents with all visible lines, grouped before pagination
+      description: Filters match any visible line, then return every scoped line of that document. isComplete means all lines are CLOSED, REJECTED or CANCELLED. Quantities are never summed across units.
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: partId, in: query, schema: {type: string, format: uuid}}
+        - {name: partRequestId, in: query, schema: {type: string, format: uuid}}
+        - {name: workOrderId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Page of id/documentNo/createdAt/isComplete/lines. Each line contains the existing transfer ID, version, quantities, status, part, source and destination.}
+    post:
+      summary: Destination Staff creates one atomic document with 1-100 part lines
+      description: Same source, destination, mode and request for all lines. Same part/trace must be combined; different traces may be separate lines. Sum per part cannot exceed its linked request quantity. No stock is held until each line is approved. Retry same actor/key/payload returns the original document, even after request state changes.
+      parameters: [{$ref: '#/components/parameters/Key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sourceWarehouseId, destinationWarehouseId, deliveryMode, reason, lines]
+              properties:
+                sourceWarehouseId: {type: string, format: uuid}
+                destinationWarehouseId: {type: string, format: uuid}
+                partRequestId: {type: string, format: uuid}
+                deliveryMode: {type: string, enum: [WAREHOUSE, TECHNICIAN]}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                urgent: {type: boolean}
+                neededOn: {type: string, format: date}
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [partId, quantity]
+                    properties:
+                      partId: {type: string, format: uuid}
+                      quantity: {$ref: '#/components/schemas/Quantity'}
+                      lotNumber: {type: string, minLength: 1, maxLength: 100}
+                      serialNumber: {type: string, minLength: 1, maxLength: 100}
+                      expiresOn: {type: string, format: date}
+      responses:
+        '201': {description: Created document and lines; no partial creation}
+        '422': {description: Invalid line, tracking, duplicate trace or excess request quantity}
+        '409': {description: Idempotency key belongs to another actor or payload}
+  /warehouses/{warehouseId}/parts/{partId}/positions:
+    parameters:
+      - {$ref: '#/components/parameters/WarehouseId'}
+      - {$ref: '#/components/parameters/PartId'}
+    get:
+      summary: Scoped physical positions with good and quarantined quantities per trace
+      responses:
+        '200':
+          description: Nonempty positions; blank coordinates mean explicitly unlocated goods. Good quantities include held stock and are not per-position availability.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StockPosition'}
+  /warehouses/{warehouseId}/parts/{partId}/position-moves:
+    parameters:
+      - {$ref: '#/components/parameters/WarehouseId'}
+      - {$ref: '#/components/parameters/PartId'}
+    post:
+      summary: Assigned Staff moves part of a position without changing warehouse totals or trace
+      parameters: [{$ref: '#/components/parameters/Key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sourcePositionId, quantity, expectedQuantity, condition, shelf, level, reason]
+              properties:
+                sourcePositionId: {type: string, format: uuid}
+                quantity: {$ref: '#/components/schemas/Quantity'}
+                expectedQuantity: {$ref: '#/components/schemas/Quantity'}
+                condition: {type: string, enum: [GOOD, QUARANTINE]}
+                shelf: {type: string, minLength: 1, maxLength: 50}
+                level: {type: string, minLength: 1, maxLength: 50}
+                bin: {type: string, maxLength: 50}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '201': {description: Source and destination positions, quantity, condition and reason; replay is idempotent}
+        '409': {description: Changed source snapshot, insufficient location stock or balance mismatch}
+  /warehouses/{warehouseId}/desk:
+    get:
+      summary: Live counts for the assigned warehouse desk
+      parameters:
+        - {$ref: '#/components/parameters/WarehouseId'}
+      responses:
+        '200':
+          description: Counts of open requests, open return proposals, incoming warehouse transfers, active support requests, quarantined parts and low-stock parts. Open request counts do not imply an unfulfilled quantity. Same warehouse scope as stock reads.
+        '403': {description: Staff has no current warehouse assignment}
+        '404': {description: Warehouse outside assigned scope}
+  /warehouse-assignments:
+    get:
+      summary: Tenant Admin lists assignments; other staff see their own assignment
+      responses:
+        '200': {description: Array of current assignments with warehouse names}
+  /warehouse-assignments/{userId}:
+    parameters:
+      - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Tenant Admin assigns an active Inventory Staff in the same primary branch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [warehouseId, reason]
+              properties:
+                warehouseId: {type: string, format: uuid}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '200': {description: Assignment and warning if previous warehouse has no remaining assigned staff}
+        '403': {description: Tenant Admin required}
+        '422': {description: Inactive user, missing Inventory Staff role or wrong primary branch}
+  /warehouse-assignment-history:
+    get:
+      summary: Tenant Admin reads paginated assignment audit with before/after and reason
+      responses:
+        '200': {description: Page of immutable assignment audit}
+  /support-availability:
+    get:
+      summary: Assigned Staff looks up minimal availability in other warehouses of the same tenant
+      parameters:
+        - {name: partId, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Page of warehouseId/code/name/branchId and quantityAvailable. No cost or ledger.}
+  /warehouse-support:
+    get:
+      summary: Paginated support requests visible to either warehouse, assigned KTV, scoped Manager or Tenant Admin
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {name: workOrderId, in: query, schema: {type: string, format: uuid}}
+        - {name: partId, in: query, schema: {type: string, format: uuid}}
+        - {name: partRequestId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Page with quantities, business names and status}
+    post:
+      summary: Destination warehouse Staff requests support from another warehouse in tenant
+      parameters: [{$ref: '#/components/parameters/Key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sourceWarehouseId, destinationWarehouseId, partId, quantity, deliveryMode, reason]
+              properties:
+                sourceWarehouseId: {type: string, format: uuid}
+                destinationWarehouseId: {type: string, format: uuid}
+                partId: {type: string, format: uuid}
+                partRequestId: {type: string, format: uuid, description: Required for TECHNICIAN delivery; validates original request and accepted recipient}
+                quantity: {$ref: '#/components/schemas/Quantity'}
+                deliveryMode: {type: string, enum: [WAREHOUSE, TECHNICIAN]}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                urgent: {type: boolean}
+                neededOn: {type: string, format: date}
+                lotNumber: {type: string, maxLength: 100}
+                serialNumber: {type: string, maxLength: 100}
+                expiresOn: {type: string, format: date}
+      responses:
+        '201': {description: Created support request, no stock change}
+  /warehouse-support/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Scoped support request with audit
+      responses:
+        '200': {description: Request and history}
+        '404': {description: Outside visible warehouse/technician/tenant scope}
+  /warehouse-support/{id}/{action}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: action
+        in: path
+        required: true
+        schema: {type: string, enum: [approve, reject, cancel, ship, receive, resolve, report, return, confirm-source, confirm-destination]}
+    post:
+      summary: Execute the next action as the responsible warehouse Staff or designated KTV
+      description: |
+        approve reserves quantity, ship removes it from source, receive adds actual amount at destination
+        (no destination stock for direct KTV delivery). resolve records missing goods with a mandatory reason.
+        report requires the designated KTV and completed serviceReportId; source receives unused returns.
+        Both warehouses confirm reconciliation; direct requests close only when used + returned = received.
+      parameters: [{$ref: '#/components/parameters/Key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion]
+              properties:
+                expectedVersion: {type: integer, minimum: 1}
+                quantity: {$ref: '#/components/schemas/Quantity'}
+                note: {type: string, maxLength: 2000}
+                shelf: {type: string, maxLength: 50}
+                level: {type: string, maxLength: 50}
+                bin: {type: string, maxLength: 50}
+                condition: {type: string, enum: [GOOD, DAMAGED, PENDING_INSPECTION]}
+                serviceReportId: {type: string, format: uuid}
+      responses:
+        '201': {description: Result or durable Inventory ISSUE operation for direct delivery}
+        '409': {description: Version/state/quantity/stock conflict; reload before changing the intent}
+  /warehouses/{warehouseId}/parts/{partId}/batches:
+    parameters:
+      - {$ref: '#/components/parameters/WarehouseId'}
+      - {$ref: '#/components/parameters/PartId'}
+    get:
+      summary: Scoped lot/serial/date balances, including held and quarantine
+      responses:
+        '200': {description: Array of StockBatch}
+  /warehouses/{warehouseId}/parts/{partId}/location:
+    parameters:
+      - {$ref: '#/components/parameters/WarehouseId'}
+      - {$ref: '#/components/parameters/PartId'}
+    put:
+      summary: Legacy whole-stock relocation, accepted only when stock has at most one occupied location
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [shelf, level, reason]
+              properties:
+                shelf: {type: string, minLength: 1, maxLength: 50}
+                level: {type: string, minLength: 1, maxLength: 50}
+                bin: {type: string, maxLength: 50}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '200': {description: Position array and immutable audit}
+        '409': {description: Multiple occupied locations; use position-moves instead}
+  /warehouses/{warehouseId}/parts/{partId}/count:
+    parameters:
+      - {$ref: '#/components/parameters/WarehouseId'}
+      - {$ref: '#/components/parameters/PartId'}
+    post:
+      summary: Compare the counted usable stock against its original snapshot under lock
+      parameters: [{$ref: '#/components/parameters/Key'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [countedQuantity, expectedQuantity, reason]
+              properties:
+                positionId: {type: string, format: uuid, description: Count this position only. Trace and expiry are read server-side; expectedQuantity is its good quantity. Omit for legacy warehouse/batch count.}
+                countedQuantity: {$ref: '#/components/schemas/Quantity'}
+                expectedQuantity: {$ref: '#/components/schemas/Quantity'}
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                lotNumber: {type: string, maxLength: 100}
+                serialNumber: {type: string, maxLength: 100}
+                expiresOn: {type: string, format: date}
+      responses:
+        '201': {description: Adjustment or unchanged result; retry replays the same result}
+        '409': {description: Stock changed during counting; reconcile/recount}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Key: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    WarehouseId: {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
+    PartId: {name: partId, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    StockPosition:
+      type: object
+      required: [id, tenantId, stockId, shelf, level, bin, traceCode, quantity, quarantine]
+      properties:
+        id: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        stockId: {type: string, format: uuid}
+        shelf: {type: string}
+        level: {type: string}
+        bin: {type: string}
+        traceCode: {type: string}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        quarantine: {$ref: '#/components/schemas/Quantity'}
+        updatedAt: {type: string, format: date-time}
+    Quantity: {type: string, pattern: '^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$'}

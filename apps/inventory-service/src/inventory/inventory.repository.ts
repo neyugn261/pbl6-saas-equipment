@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
+import { movePositions } from './stock-positions';
 import type {
   InventoryQuery,
   PartInput,
@@ -50,6 +52,12 @@ export interface Movement {
   workOrderPartId?: string;
   reasonCode?: string;
   documentReference?: string;
+  lotNumber?: string; serialNumber?: string; expiresOn?: string;
+  transferId?: string;
+  receivedOn?: string;
+  shelf?: string;
+  level?: string;
+  bin?: string;
   relatedTransactionId?: string;
   condition?: string;
   disposition?: 'RELEASE' | 'SCRAP';
@@ -65,6 +73,9 @@ export interface RequestBusinessContext {
   partRequestLineId?: string;
   returnRequestId?: string;
   requestVersion?: number;
+  supportTransferId?: string;
+  supportBranchId?: string;
+  supportSourceBranchId?: string;
   custodianUserId?: string;
   handoverReference?: string;
 }
@@ -99,6 +110,8 @@ export class InventoryRepository {
             OR: [
               { sku: { contains: q.q, mode: 'insensitive' } },
               { name: { contains: q.q, mode: 'insensitive' } },
+        { manufacturerCode: { contains: q.q, mode: 'insensitive' } },
+        { specifications: { contains: q.q, mode: 'insensitive' } },
             ],
           }
         : {}),
@@ -145,7 +158,8 @@ export class InventoryRepository {
   }
   createPart(tenantId: string, input: PartInput, actorId: string) {
     return this.db.$transaction(async (tx) => {
-      const row = await tx.part.create({ data: { tenantId, ...input } });
+      if (!input.sku && await tx.part.findFirst({where:{tenantId,name:{equals:input.name,mode:'insensitive'},specifications:input.specifications??null}})) throw conflict('POSSIBLE_DUPLICATE_PART','Đã có phụ tùng cùng tên/thông số. Tra danh mục trước khi tạo mã mới.');
+      const row = await tx.part.create({ data: { tenantId, ...input, sku: input.sku ?? `PT-${randomUUID().slice(0, 12).replaceAll("-", "").toUpperCase()}` } });
       await this.audit(
         tx,
         tenantId,
@@ -198,6 +212,7 @@ export class InventoryRepository {
     tenantId: string,
     q: InventoryQuery,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
     const where = {
       tenantId,
@@ -206,6 +221,7 @@ export class InventoryRepository {
         ? { id: { in: [] } }
         : {}),
       status: q.status,
+      ...(warehouseId ? { id: warehouseId } : {}),
     };
     const [items, total] = await this.db.$transaction(
       [
@@ -269,28 +285,34 @@ export class InventoryRepository {
     tenantId: string,
     q: InventoryQuery,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
+    const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'});
+    const filtered=q.lowStock===undefined?null:await this.db.$queryRaw<{id:string}[]>`SELECT s.id FROM stocks s WHERE s.tenant_id=${tenantId}::uuid AND ((s.quantity-s.quantity_held-COALESCE((SELECT SUM(b.quantity-b.quantity_held) FROM stock_batches b WHERE b.tenant_id=s.tenant_id AND b.warehouse_id=s.warehouse_id AND b.part_id=s.part_id AND b.expires_on<${date}::date),0))<s.min_quantity)=${q.lowStock==='true'}`;
     const where: Prisma.StockWhereInput = {
+      ...(filtered?{id:{in:filtered.map(r=>r.id)}}:{}),
       ...(branchId ? { warehouse: { branchId } } : {}),
       tenantId,
-      warehouseId: q.warehouseId,
+      warehouseId: warehouseId ?? q.warehouseId,
       partId: q.partId,
+      ...(q.shelf ? { positions: { some: { shelf: q.shelf, OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }] } } } : {}),
       ...(q.q ? { part: { OR: [
         { sku: { contains: q.q, mode: 'insensitive' } },
         { name: { contains: q.q, mode: 'insensitive' } },
+        { manufacturerCode: { contains: q.q, mode: 'insensitive' } },
+        { specifications: { contains: q.q, mode: 'insensitive' } },
       ] } } : {}),
-      ...(q.lowStock === 'true'
-        ? { quantity: { lt: this.db.stock.fields.minQuantity } }
-        : {}),
-      ...(q.lowStock === 'false'
-        ? { quantity: { gte: this.db.stock.fields.minQuantity } }
-        : {}),
+      AND: [
+        ...(q.groupName ? [{ part: { groupName: q.groupName } }] : []),
+        ...(q.compatibleModelId ? [{ part: { compatibleModels: { has: q.compatibleModelId } } }] : []),
+      ],
+
     };
     const [items, total] = await this.db.$transaction(
       [
         this.db.stock.findMany({
           where,
-          include: { part: true, warehouse: true },
+          include: { part: true, warehouse: true, positions: { where: { OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }] }, orderBy: [{ shelf: 'asc' }, { level: 'asc' }, { bin: 'asc' }, { traceCode: 'asc' }] } },
           ...toSkipTake(q),
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         }),
@@ -298,21 +320,25 @@ export class InventoryRepository {
       ],
       { isolationLevel: 'RepeatableRead' },
     );
+    const today=new Date(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}));
+    const expired=await this.db.stockBatch.findMany({where:{tenantId,warehouseId:{in:items.map(r=>r.warehouseId)},partId:{in:items.map(r=>r.partId)},expiresOn:{lt:today}}});
     return json(
       toPage(
-        items.map((row) => ({
+        items.map((row) => { const quantityAvailable=Prisma.Decimal.max(0,row.quantity.minus(row.quantityHeld).minus(expired.filter(b=>b.warehouseId===row.warehouseId&&b.partId===row.partId).reduce((n,b)=>n.plus(b.quantity.minus(b.quantityHeld)),new Prisma.Decimal(0))));return ({
           ...row,
-          isLowStock: row.quantity.lt(row.minQuantity),
-          quantityMeaning: 'AVAILABLE_FOR_ISSUE',
+          quantityExpired: expired.filter(b=>b.warehouseId===row.warehouseId&&b.partId===row.partId).reduce((n,b)=>n.plus(b.quantity),new Prisma.Decimal(0)),
+          isLowStock: quantityAvailable.lt(row.minQuantity),
+          quantityAvailable: Prisma.Decimal.max(0,row.quantity.minus(row.quantityHeld).minus(expired.filter(b=>b.warehouseId===row.warehouseId&&b.partId===row.partId).reduce((n,b)=>n.plus(b.quantity.minus(b.quantityHeld)),new Prisma.Decimal(0)))),
+          quantityMeaning: 'USABLE_STOCK_INCLUDING_HELD',
           quarantineMeaning: 'NOT_AVAILABLE_FOR_ISSUE',
           quantityPhysicalAtWarehouse: row.quantity.plus(
             row.quantityQuarantined,
           ),
           shortageQuantity: Prisma.Decimal.max(
             0,
-            row.minQuantity.minus(row.quantity),
+            row.minQuantity.minus(quantityAvailable),
           ),
-        })),
+        });}),
         total,
         q,
       ),
@@ -322,11 +348,12 @@ export class InventoryRepository {
     tenantId: string,
     q: InventoryQuery,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
     const where = {
       tenantId,
       ...(branchId ? { warehouse: { branchId } } : {}),
-      warehouseId: q.warehouseId,
+      warehouseId: warehouseId ?? q.warehouseId,
       partId: q.partId,
       type: q.type,
       relatedTransactionId: q.relatedTransactionId,
@@ -349,18 +376,21 @@ export class InventoryRepository {
       ],
       { isolationLevel: 'RepeatableRead' },
     );
-    return json(toPage(items, total, q));
+    const processed=await this.db.stockTransaction.groupBy({by:['relatedTransactionId'],where:{tenantId,relatedTransactionId:{in:items.map(r=>r.id)},type:{in:['RELEASE','SCRAP']}},_sum:{quantity:true}});
+    return json(toPage(items.map(r=>({...r,quantityPendingInspection:r.type==='RETURN'&&r.returnCondition!=='GOOD'?r.quantity.minus(processed.find(v=>v.relatedTransactionId===r.id)?._sum.quantity??0):new Prisma.Decimal(0)})), total, q));
   }
   async usages(
     tenantId: string,
     workOrderId: string,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
     const rows = await this.db.workOrderPart.findMany({
       where: {
         tenantId,
         workOrderId,
         ...(branchId ? { warehouse: { branchId } } : {}),
+        ...(warehouseId ? { warehouseId } : {}),
       },
       include: {
         returns: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] },
@@ -372,10 +402,11 @@ export class InventoryRepository {
       rows.map((row) => ({
         ...row,
         quantityIssued: row.quantityUsed,
-        quantityOutstanding: row.quantityUsed.minus(row.quantityReturned),
+        quantityOutstanding: row.quantityUsed.minus(row.quantityReturned).minus(row.quantityLost),
         quantityConsumed: row.quantityConfirmedUsed,
         quantityUnreconciled: row.quantityUsed
           .minus(row.quantityReturned)
+          .minus(row.quantityLost)
           .minus(row.quantityConfirmedUsed),
         costMeaning: 'INTERNAL_REFERENCE_COST_NOT_CUSTOMER_PRICE',
         historicalSnapshotComplete:
@@ -408,10 +439,11 @@ export class InventoryRepository {
     tenantId: string,
     q: AuditQuery,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
     const warehouses = branchId
       ? await this.db.warehouse.findMany({
-          where: { tenantId, branchId },
+          where: { tenantId, branchId, ...(warehouseId ? { id: warehouseId } : {}) },
           select: { id: true },
         })
       : [];
@@ -517,6 +549,15 @@ export class InventoryRepository {
       legacyHistoryMayBeIncomplete: true,
     });
   }
+  private async requireSupportContext(tx: Tx, ctx: OperationContext, usageId: string) {
+    const issue = await tx.inventoryOperation.findFirst({
+      where: { tenantId: ctx.tenantId, operation: 'ISSUE', state: 'COMMITTED', response: { path: ['id'], equals: usageId } },
+      select: { businessContext: true },
+    });
+    const transferId = (issue?.businessContext as RequestBusinessContext | null)?.supportTransferId;
+    if (transferId && ctx.businessContext?.supportTransferId !== transferId)
+      throw conflict('SUPPORT_RECONCILIATION_REQUIRED', 'Phụ tùng giao thẳng cần báo cáo và nhận trả trên phiếu hỗ trợ liên kho để hai thủ kho cùng đối soát.');
+  }
   async recordUse(ctx: OperationContext, source: ConfirmationSource) {
     return this.db.$transaction(
       async (tx) => {
@@ -538,6 +579,7 @@ export class InventoryRepository {
         });
         if (!usage || usage.workOrderId !== source.workOrderId)
           throw notFound();
+        await this.requireSupportContext(tx, ctx, usage.id);
         let quantity = new Prisma.Decimal(r.quantity);
         let original;
         if (ctx.operation === 'REVERSE_USE') {
@@ -567,7 +609,7 @@ export class InventoryRepository {
           : usage.quantityConfirmedUsed.plus(quantity);
         if (
           confirmed.lt(0) ||
-          confirmed.plus(usage.quantityReturned).gt(usage.quantityUsed)
+          confirmed.plus(usage.quantityReturned).plus(usage.quantityLost).gt(usage.quantityUsed)
         )
           throw conflict(
             'EXCESS_CONFIRMED_USE',
@@ -621,10 +663,11 @@ export class InventoryRepository {
     tenantId: string,
     q: InventoryQuery,
     branchId: string | null = null,
+    warehouseId?: string,
   ) {
     const warehouses = branchId
       ? await this.db.warehouse.findMany({
-          where: { tenantId, branchId },
+          where: { tenantId, branchId, ...(warehouseId ? { id: warehouseId } : {}) },
           select: { id: true },
         })
       : [];
@@ -670,6 +713,9 @@ export class InventoryRepository {
       key: row.key,
       tenantId: row.tenantId,
       operation: row.operation,
+      supportBranchId: (row.businessContext as RequestBusinessContext | null)?.supportBranchId,
+      supportSourceBranchId: (row.businessContext as RequestBusinessContext | null)?.supportSourceBranchId,
+      supportCustodianUserId: (row.businessContext as RequestBusinessContext | null)?.supportTransferId ? (row.businessContext as RequestBusinessContext).custodianUserId : undefined,
       fingerprint: row.fingerprint,
       request: row.request,
       actorId: row.actorId,
@@ -808,6 +854,17 @@ export class InventoryRepository {
         if (row.state !== 'PENDING') return row;
         await lockFulfillment(tx, ctx);
         await reserve(row);
+        if (ctx.businessContext?.supportTransferId) {
+          const id=ctx.businessContext.supportTransferId;
+          await tx.$queryRaw`SELECT id FROM warehouse_transfers WHERE tenant_id=${ctx.tenantId}::uuid AND id=${id}::uuid FOR UPDATE`;
+          const transfer=await tx.warehouseTransfer.findUniqueOrThrow({where:{id}});
+          if(transfer.status!=='APPROVED')throw conflict('TRANSFER_STATE','Phiếu không còn chờ xuất.');
+          await this.lockStock(tx,ctx.tenantId,transfer.sourceWarehouseId,transfer.partId,false);
+          await this.holdTrace(tx,transfer,transfer.quantityApproved.negated());
+          await tx.stock.update({where:{warehouseId_partId:{warehouseId:transfer.sourceWarehouseId,partId:transfer.partId}},data:{quantityHeld:{decrement:transfer.quantityApproved}}});
+          const after=await tx.warehouseTransfer.update({where:{id},data:{quantityShipped:transfer.quantityApproved,status:'IN_TRANSIT',version:{increment:1},sourceConfirmedBy:ctx.executedBy??ctx.actorId}});
+          await requestAudit(tx,ctx.tenantId,ctx.executedBy??ctx.actorId,'TRANSFER',id,'SHIP_DIRECT',transfer,after);
+        }
         const response = await this.move(tx, { ...ctx, actorId: row.actorId });
         const committed = await tx.inventoryOperation.update({
           where: { id: row.id },
@@ -913,16 +970,16 @@ export class InventoryRepository {
       }
 
       const lines = request.lines;
-      const skus = lines.map((line) => line.sku);
+      const skus = lines.map((line) => line.sku!);
       const catalog = await tx.part.findMany({ where: { tenantId, sku: { in: skus } }, select: { sku: true } });
       const known = new Set(catalog.map((part) => part.sku));
-      const newParts = lines.filter((line) => !known.has(line.sku))
-        .sort((a, b) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0)
-        .map(({ sku, name, unit, allowFractional, description }) => {
+      const newParts = [...new Map(lines.filter(line => !known.has(line.sku!)).map(line=>[line.sku,line])).values()].filter((line) => !known.has(line.sku!))
+        .sort((a, b) => a.sku! < b.sku! ? -1 : a.sku! > b.sku! ? 1 : 0)
+        .map(({ sku, name, unit, allowFractional, description, groupName, manufacturer, manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry }) => {
           if (!name || !unit)
             throw invalid('RECEIPT_PART_DETAILS_REQUIRED', `${sku}: nhập tên và đơn vị cho phụ tùng mới.`);
           assertFractionalUnit(unit, allowFractional);
-          return { tenantId, sku, name, unit, allowFractional, description };
+          return { tenantId, sku: sku!, name, unit, allowFractional, description, groupName, manufacturer, manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry };
         });
       if (newParts.length) {
         const created = await tx.part.createManyAndReturn({ data: newParts, skipDuplicates: true });
@@ -938,7 +995,7 @@ export class InventoryRepository {
       const bySku = new Map(parts.map((part) => [part.sku, part]));
       const movements: Prisma.InputJsonValue[] = [];
       for (const line of lines) {
-        const part = bySku.get(line.sku);
+        const part = bySku.get(line.sku!);
         if (!part || part.status !== 'ACTIVE')
           throw invalid('INACTIVE_INVENTORY', `${line.sku}: phụ tùng không còn hoạt động.`);
         if ((line.unit && line.unit !== inventoryUnit(part.unit)) ||
@@ -954,10 +1011,11 @@ export class InventoryRepository {
             quantity: line.quantity,
             note: request.note,
             documentReference: request.documentReference,
+            lotNumber:line.lotNumber,serialNumber:line.serialNumber,expiresOn:line.expiresOn,receivedOn: request.receivedOn, shelf: line.shelf, level: line.level, bin: line.bin,
           },
         }));
       }
-      const response = { count: movements.length, movements };
+      const response = { count: movements.length, receivedOn: request.receivedOn, movements };
       await tx.inventoryOperation.create({
         data: {
           tenantId, actorId, key, operation, fingerprint: hash,
@@ -967,7 +1025,17 @@ export class InventoryRepository {
       return response;
     }, { timeout: 15000, maxWait: 15000 });
   }
-  private async lockStock(
+  async holdTrace(tx:Tx, row:{tenantId:string;sourceWarehouseId:string;partId:string;lotNumber:string|null;serialNumber:string|null;expiresOn:Date|null}, amount:Prisma.Decimal) {
+    const part=await tx.part.findFirstOrThrow({where:{tenantId:row.tenantId,id:row.partId}});
+    if(part.trackingMode==='NONE'&&!part.trackExpiry)return;
+    const traceCode=part.trackingMode==='SERIAL'?row.serialNumber:part.trackingMode==='LOT'?row.lotNumber:row.expiresOn?.toISOString().slice(0,10);
+    if(!traceCode)throw invalid('TRACE_REQUIRED','Chọn lô/serial/hạn dùng khi xin hỗ trợ.');
+    const batch=await tx.stockBatch.findUnique({where:{warehouseId_partId_traceCode:{warehouseId:row.sourceWarehouseId,partId:row.partId,traceCode}}});
+    if(!batch||batch.quantityHeld.plus(amount).lt(0)||batch.quantityHeld.plus(amount).gt(batch.quantity))throw conflict('INSUFFICIENT_BATCH','Lô/serial không đủ hàng có thể giữ.');
+    if(amount.gt(0)&&batch.expiresOn&&batch.expiresOn.toISOString().slice(0,10)<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}))throw conflict('EXPIRED_PART','Không được giữ hàng hết hạn.');
+    await tx.stockBatch.update({where:{id:batch.id},data:{quantityHeld:{increment:amount}}});
+  }
+  async lockStock(
     tx: Tx,
     tenantId: string,
     warehouseId: string,
@@ -1033,6 +1101,8 @@ export class InventoryRepository {
     quantity: Prisma.Decimal,
     minimum = stock.minQuantity,
   ) {
+    const held = await tx.stock.findUniqueOrThrow({ where: { id: stock.id }, select: { quantityHeld: true } });
+    if (quantity.lt(held.quantityHeld)) throw conflict('STOCK_RESERVED', 'Số lượng đã được giữ cho yêu cầu hỗ trợ khác.');
     if (quantity.lt(0))
       throw conflict('INSUFFICIENT_STOCK', 'Insufficient stock');
     if (quantity.gt(maxQuantity))
@@ -1077,11 +1147,11 @@ export class InventoryRepository {
       },
     });
   }
-  private async move(
+  async move(
     tx: Tx,
     ctx: OperationContext,
   ): Promise<Prisma.InputJsonValue> {
-    const r = ctx.request;
+    const r = {...ctx.request};
     const { part, warehouse, stock } = await this.lockStock(
       tx,
       ctx.tenantId,
@@ -1090,6 +1160,8 @@ export class InventoryRepository {
       ctx.operation === 'RETURN' ||
         (ctx.operation === 'INSPECT' && r.disposition === 'SCRAP'),
     );
+    if (ctx.operation === 'RECEIVE' && r.receivedOn && (!stock.lastReceivedOn || r.receivedOn > stock.lastReceivedOn.toISOString().slice(0,10)))
+      await tx.stock.update({ where: { id: stock.id }, data: { lastReceivedOn: new Date(r.receivedOn) } });
     const quantity = new Prisma.Decimal(r.quantity);
     if (quantity.lte(0))
       throw invalid(
@@ -1179,8 +1251,10 @@ export class InventoryRepository {
         usage.workOrderId !== r.workOrderId
       )
         throw notFound();
+      await this.requireSupportContext(tx, ctx, usage.id);
       if (
         usage.quantityReturned
+          .plus(usage.quantityLost)
           .plus(usage.quantityConfirmedUsed)
           .plus(quantity)
           .gt(usage.quantityUsed)
@@ -1190,6 +1264,28 @@ export class InventoryRepository {
           'Return exceeds the unreturned issued quantity',
         );
     }
+    if(ctx.operation==='RETURN' && usage) {
+      const original=await tx.stockTransaction.findUniqueOrThrow({where:{id:usage.stockTransactionId}});
+      r.lotNumber=original.lotNumber??undefined;r.serialNumber=original.serialNumber??undefined;r.expiresOn=original.expiresOn?.toISOString().slice(0,10);
+    }
+    if(ctx.operation==='INSPECT' && r.relatedTransactionId) {
+      const original=await tx.stockTransaction.findUniqueOrThrow({where:{id:r.relatedTransactionId}});
+      r.lotNumber=original.lotNumber??undefined;r.serialNumber=original.serialNumber??undefined;r.expiresOn=original.expiresOn?.toISOString().slice(0,10);
+    }
+    const trace=part.trackingMode==='SERIAL'?r.serialNumber:part.trackingMode==='LOT'?r.lotNumber:part.trackExpiry?r.expiresOn:undefined;
+    if(part.trackingMode!=='NONE'||part.trackExpiry) {
+      if(!trace || (part.trackExpiry&&!r.expiresOn))throw invalid('TRACE_REQUIRED','Mặt hàng yêu cầu lô/serial/hạn dùng.');
+      if(part.trackingMode==='SERIAL' && !quantity.eq(1))throw invalid('SERIAL_QUANTITY','Mỗi serial có số lượng 1.');
+      if((type==='ISSUE'||(type==='ADJUST_OUT'&&!['LOSS','DAMAGE','COUNT_VARIANCE','CORRECTION'].includes(r.reasonCode??''))) && r.expiresOn && r.expiresOn<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}))throw conflict('EXPIRED_PART','Hàng đã hết hạn, không được cấp.');
+      if(type==='RECEIVE'&&part.trackingMode==='SERIAL'&&!r.transferId && await tx.stockBatch.count({where:{tenantId:ctx.tenantId,partId:part.id,traceCode:trace}}))throw conflict('DUPLICATE_SERIAL','Serial đã được tiếp nhận; dùng luồng trả/chuyển kho.');
+      const batch=await tx.stockBatch.upsert({where:{warehouseId_partId_traceCode:{warehouseId:r.warehouseId,partId:r.partId,traceCode:trace}},create:{tenantId:ctx.tenantId,warehouseId:r.warehouseId,partId:r.partId,traceCode:trace,expiresOn:r.expiresOn?new Date(r.expiresOn):null},update:{}});
+      if(batch.expiresOn?.toISOString().slice(0,10)!==r.expiresOn)throw conflict('EXPIRY_MISMATCH','Hạn dùng khác với lô/serial đã lưu.');
+      const quarantined=type==='RETURN'&&r.condition!=='GOOD';
+      const good=type==='ISSUE'||type==='ADJUST_OUT'?batch.quantity.minus(quantity):quarantined||type==='SCRAP'?batch.quantity:batch.quantity.plus(quantity);
+      const quarantine=quarantined?batch.quarantine.plus(quantity):type==='SCRAP'||type==='RELEASE'?batch.quarantine.minus(quantity):batch.quarantine;
+      if(good.lt(batch.quantityHeld)||quarantine.lt(0))throw conflict('INSUFFICIENT_BATCH','Lô/serial không đủ số lượng.');
+      await tx.stockBatch.update({where:{id:batch.id},data:{quantity:good,quarantine}});
+    } else if(r.lotNumber||r.serialNumber||r.expiresOn)throw invalid('TRACKING_NOT_ENABLED','Danh mục chưa bật theo dõi lô/serial/hạn dùng.');
     const quarantinedReturn = type === 'RETURN' && r.condition !== 'GOOD';
     const after =
       type === 'ISSUE' || type === 'ADJUST_OUT'
@@ -1223,15 +1319,24 @@ export class InventoryRepository {
       name: warehouse.name,
       branchId: warehouse.branchId,
     };
+    const positionChanges = await movePositions(tx, {
+      tenantId: ctx.tenantId, stockId: stock.id, traceCode: trace ?? '',
+      shelf: r.shelf, level: r.level, bin: r.bin,
+      goodDelta: after.minus(stock.quantity),
+      quarantineDelta: quarantineAfter.minus(stock.quantityQuarantined),
+    });
     const ledger = await tx.stockTransaction.create({
       data: {
+        positionChanges,
         tenantId: ctx.tenantId,
         warehouseId: r.warehouseId,
         partId: r.partId,
         type,
         quantity,
-        referenceType: r.workOrderId ? 'WORK_ORDER' : null,
-        referenceId: r.workOrderId ?? null,
+        lotNumber:r.lotNumber,serialNumber:r.serialNumber,expiresOn:r.expiresOn?new Date(r.expiresOn):undefined,
+        transferId: r.transferId,
+        referenceType: r.transferId ? 'WAREHOUSE_TRANSFER' : r.workOrderId ? 'WORK_ORDER' : null,
+        referenceId: r.transferId ?? r.workOrderId ?? null,
         workOrderPartId: usage?.id ?? null,
         note: r.note ?? null,
         createdBy: ctx.actorId,
@@ -1241,6 +1346,8 @@ export class InventoryRepository {
         quarantineAfter,
         reasonCode: r.reasonCode,
         documentReference: r.documentReference,
+        receivedOn: r.receivedOn ? new Date(r.receivedOn) : undefined,
+        shelf: r.shelf, level: r.level, bin: r.bin,
         relatedTransactionId: r.relatedTransactionId,
         returnCondition: type === 'RETURN' ? r.condition : null,
         partSnapshot,

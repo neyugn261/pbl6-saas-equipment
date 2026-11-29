@@ -1,3 +1,5 @@
+import { WarehouseScopeGuard } from '../warehouse/warehouse-scope';
+import { UseGuards } from '@nestjs/common';
 import {
   Body,
   Controller,
@@ -28,6 +30,7 @@ import {
   ReturnReceiptInput,
 } from './requests.dto';
 
+@UseGuards(WarehouseScopeGuard)
 @BranchScoped()
 @Controller()
 @AllowUserTypes('TENANT_STAFF')

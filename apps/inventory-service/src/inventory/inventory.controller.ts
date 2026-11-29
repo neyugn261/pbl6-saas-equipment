@@ -1,3 +1,5 @@
+import { WarehouseScopeGuard } from '../warehouse/warehouse-scope';
+import { UseGuards } from '@nestjs/common';
 import { BranchScoped } from '@pbl6/auth';
 import {
   Body,
@@ -48,6 +50,7 @@ import {
 } from './dto';
 import { InventoryService } from './inventory.service';
 
+@UseGuards(WarehouseScopeGuard)
 @BranchScoped()
 @Controller()
 @AllowUserTypes('TENANT_STAFF')
@@ -122,12 +125,12 @@ export class InventoryController {
     return this.service.warehouse(p, id);
   }
   @Post('warehouses')
-  @RequirePermissions('inventory:manage')
+  @RequirePermissions('inventory:read')
   createWarehouse(@CurrentUser() p: Principal, @Body() input: WarehouseInput) {
     return this.service.createWarehouse(p, input);
   }
   @Patch('warehouses/:id')
-  @RequirePermissions('inventory:manage')
+  @RequirePermissions('inventory:read')
   updateWarehouse(
     @CurrentUser() p: Principal,
     @Param('id', ParseUUIDPipe) id: string,
@@ -265,6 +268,7 @@ export class InventoryController {
   }
 }
 
+@UseGuards(WarehouseScopeGuard)
 @BranchScoped()
 @Controller('work-order-parts')
 @AllowUserTypes('TENANT_STAFF')
@@ -300,6 +304,7 @@ export class ServicePartsController {
 }
 
 /** Blocked at Gateway; WO forwards the current authorized Inventory caller. */
+@UseGuards(WarehouseScopeGuard)
 @BranchScoped()
 @Controller('internal/inventory-operations')
 @AllowUserTypes('TENANT_STAFF')

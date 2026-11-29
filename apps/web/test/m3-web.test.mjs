@@ -226,7 +226,7 @@ for (const mode of ['RECEIVE', 'ADJUST', 'ISSUE', 'RETURN']) {
       react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
       'lucide-react': { Search: 'icon' }, '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
       '../../components/PageTitle': { PageTitle: 'page-title' },
-      '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+      '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock, './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
  '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
  '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },

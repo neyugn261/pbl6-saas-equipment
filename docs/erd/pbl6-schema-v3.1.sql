@@ -2365,3 +2365,21 @@ CREATE TABLE processed_events (
   processed_at timestamptz(6) NOT NULL DEFAULT now(),
   PRIMARY KEY (event_id, consumer)
 );
+
+-- ADR 0026 / Inventory migration 0012_warehouse_operations (additive evolution):
+-- ADR 0027 / Inventory migration 0013_multi_position_support_documents extends
+-- this reference with stocks 1:N stock_positions (shelf/level/bin/trace and good/
+-- quarantine balances), and warehouse_support_documents 1:N warehouse_transfers.
+-- Existing transfer IDs and ledger links stay stable; stock_transactions gains
+-- position_changes JSONB. See the owning Inventory migration and ADR 0027 for
+-- executable SQL, tenant-composite FKs and preservation/backfill rules.
+-- warehouse_assignments: current tenant/user -> warehouse with audit history.
+-- warehouse_transfers: source/destination warehouses, approved hold, shipped,
+-- received, resolved loss, KTV report and confirmations by both warehouse staff.
+-- stock_batches: optional per-lot/serial/expiry balances and holds.
+-- parts: group/manufacturer/manufacturer_code/specifications/compatible_models,
+-- tracking_mode and track_expiry. stocks: shelf/level/bin, quantity_held,
+-- last_received_on. stock_transactions: received_on (DATE, unknown legacy NULL),
+-- trace and transfer references. work_order_parts.quantity_lost distinguishes
+-- resolved transit loss from customer-visible confirmed use.
+-- Canonical executable DDL is the service-owned migration; no cross-database FK.
