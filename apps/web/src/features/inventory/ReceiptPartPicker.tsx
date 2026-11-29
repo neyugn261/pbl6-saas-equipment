@@ -10,6 +10,8 @@ export type ReceiptPart = {
   name: string;
   unit: string;
   allowFractional: boolean;
+  trackingMode?: string;
+  trackExpiry?: boolean;
 };
 
 const pageSize = 12;
@@ -110,7 +112,7 @@ export function ReceiptPartPicker({ selected, onSelect, disabled }: {
             aria-activedescendant={expanded && highlighted ? `${listId}-${highlight}` : undefined}
             autoComplete="off"
             maxLength={100}
-            placeholder="Tìm phụ tùng theo tên hoặc SKU…"
+            placeholder="Tìm mã hoặc tên phụ tùng…"
             disabled={disabled}
             value={draft}
             onFocus={() => setOpen(true)}

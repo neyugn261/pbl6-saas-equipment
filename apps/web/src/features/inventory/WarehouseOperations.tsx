@@ -9,6 +9,19 @@ import { quantityText } from "../workspace/ui-values";
 import { StockMutation } from "./stock-mutation";
 import { getSessionGeneration } from "../../auth/session";
 import "./warehouse-operations.css";
+import {
+  ArrowRight,
+  Boxes,
+  ClipboardList,
+  CornerDownLeft,
+  History,
+  PackageSearch,
+  RefreshCw,
+  ShieldAlert,
+  Truck,
+} from "lucide-react";
+import { ReceiptPartPicker, type ReceiptPart } from "./ReceiptPartPicker";
+import { EmptyState } from "../workspace/WorkspaceUI";
 
 type Warehouse = {
   id: string;
@@ -69,12 +82,14 @@ export function WarehouseDesk({
   onSupport,
   onLowStock,
   onQuarantine,
+  onRequests,
 }: {
   warehouseId: string;
   revision: number;
   onSupport: () => void;
   onLowStock: () => void;
   onQuarantine: () => void;
+  onRequests?: (kind: "issue" | "return") => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const desk = useWorkspaceData<{
@@ -89,54 +104,87 @@ export function WarehouseDesk({
     ? [
         {
           label: "Phiếu xin đang mở",
+          icon: ClipboardList,
           value: desk.data.openRequests,
-          href: "/app/inventory/requests?status=OPEN",
+          href: onRequests ? undefined : "/app/inventory/requests?status=OPEN",
+          action: onRequests ? () => onRequests("issue") : undefined,
         },
         {
           label: "Đề nghị trả đang mở",
+          icon: CornerDownLeft,
           value: desk.data.openReturns,
-          href: "/app/inventory/requests?kind=return&status=OPEN",
+          href: onRequests
+            ? undefined
+            : "/app/inventory/requests?kind=return&status=OPEN",
+          action: onRequests ? () => onRequests("return") : undefined,
         },
         {
           label: "Đang chuyển về kho",
+          icon: Truck,
           value: desk.data.incomingTransfers,
           action: onSupport,
         },
         {
           label: "Hỗ trợ cần theo dõi",
+          icon: Boxes,
           value: desk.data.supportToFollow,
           action: onSupport,
         },
         {
           label: "Mặt hàng dưới ngưỡng",
+          icon: PackageSearch,
           value: desk.data.lowStockParts,
           action: onLowStock,
         },
         {
           label: "Mặt hàng cách ly",
+          icon: ShieldAlert,
           value: desk.data.quarantinedParts,
           action: onQuarantine,
         },
       ]
     : [];
   return (
-    <DataState {...desk} retry={() => setRefresh(v => v + 1)}>
+    <DataState {...desk} retry={() => setRefresh((v) => v + 1)}>
       <div
         className="inventory-preview-stats inventory-live-stats"
         aria-label="Tổng quan việc tại kho"
       >
         {items.map((item) =>
           item.href ? (
-            <Link key={item.label} to={item.href}>
+            <Link
+              key={item.label}
+              to={item.href}
+              className={
+                item.value
+                  ? "inventory-metric inventory-metric--attention"
+                  : "inventory-metric"
+              }
+            >
+              <item.icon size={17} aria-hidden="true" />
               <span>{item.label}</span>
               <strong>{item.value}</strong>
-              <small>Mở danh sách →</small>
+              <small>
+                Xem phiếu <ArrowRight size={13} aria-hidden="true" />
+              </small>
             </Link>
           ) : (
-            <button key={item.label} type="button" onClick={item.action}>
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.action}
+              className={
+                item.value
+                  ? "inventory-metric inventory-metric--attention"
+                  : "inventory-metric"
+              }
+            >
+              <item.icon size={17} aria-hidden="true" />
               <span>{item.label}</span>
               <strong>{item.value}</strong>
-              <small>Mở danh sách →</small>
+              <small>
+                Xem chi tiết <ArrowRight size={13} aria-hidden="true" />
+              </small>
             </button>
           ),
         )}
@@ -383,12 +431,21 @@ export function WarehouseSupport({
   onSaved?: () => void;
 }) {
   const { profile } = useSession();
-  const staff = profile?.roles.includes("INVENTORY_STAFF");
+  const staff =
+    profile?.roles.includes("INVENTORY_STAFF") &&
+    !profile.roles.includes("TENANT_ADMIN");
   const [revision, setRevision] = useState(0),
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
-    [creating, setCreating] = useState(false),
-    [selectedPart, setPart] = useState(partId ?? "");
+    [creating, setCreating] = useState(false);
+  const [pickedPart, setPickedPart] = useState<ReceiptPart | null>(null);
+  const fixedPart = useWorkspaceData<ReceiptPart>(
+    "inventory",
+    partId ? `/parts/${partId}` : null,
+    revision,
+  );
+  const selected = pickedPart ?? fixedPart.data ?? null;
+  const selectedPart = selected?.id ?? partId ?? "";
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
@@ -402,14 +459,7 @@ export function WarehouseSupport({
   const reload = () => setRevision((v) => v + 1);
   const list = useWorkspaceData<Page<Transfer>>(
     "inventory",
-    `/warehouse-support?page=${page}&pageSize=20${status ? `&status=${status}` : ""}${workOrderId ? `&workOrderId=${workOrderId}` : ""}`,
-    revision,
-  );
-  const parts = useWorkspaceData<
-    Page<{ id: string; sku: string; name: string }>
-  >(
-    "inventory",
-    creating ? "/parts?pageSize=100&status=ACTIVE" : null,
+    `/warehouse-support?page=${page}&pageSize=20${status ? `&status=${status}` : ""}${workOrderId ? `&workOrderId=${workOrderId}` : ""}${partId ? `&partId=${partId}` : ""}${partRequestId ? `&partRequestId=${partRequestId}` : ""}`,
     revision,
   );
   const availability = useWorkspaceData<
@@ -467,24 +517,42 @@ export function WarehouseSupport({
     });
   }
   return (
-    <section className="m1-card inventory-ops-card">
+    <section className="m1-card inventory-ops-card inventory-support-panel">
       <div className="inventory-ops-heading">
         <div>
+          <span className="inventory-eyebrow">Giao nhận giữa các kho</span>
           <h2>Hỗ trợ liên kho</h2>
           <p>
             Hai thủ kho trao đổi và xác nhận. Lệnh công việc theo dõi cùng phiếu
             hỗ trợ.
           </p>
         </div>
-        {staff && warehouseId && (
+        <div className="ws-actions">
           <button
             type="button"
-            className="ws-button"
-            onClick={() => setCreating((v) => !v)}
+            className="ws-button ws-button--secondary"
+            onClick={reload}
+            disabled={busy}
           >
-            Xin kho khác hỗ trợ
+            <RefreshCw size={15} aria-hidden="true" />
+            Làm mới
           </button>
-        )}
+          {staff && warehouseId && (
+            <button
+              type="button"
+              className={
+                creating ? "ws-button ws-button--secondary" : "ws-button"
+              }
+              disabled={busy || !!mutation.pending}
+              onClick={() => {
+                setCreating((v) => !v);
+                setError("");
+              }}
+            >
+              {creating ? "Đóng yêu cầu mới" : "Xin kho khác hỗ trợ"}
+            </button>
+          )}
+        </div>
       </div>
       {error && (
         <p className="m1-error" role="alert">
@@ -517,32 +585,58 @@ export function WarehouseSupport({
         </div>
       )}
       {creating && (
-        <form onSubmit={(e) => void create(e)}>
+        <form
+          className="inventory-support-create"
+          onSubmit={(e) => void create(e)}
+        >
+          <header>
+            <h3>Yêu cầu kho khác cấp phụ tùng</h3>
+            <p>
+              Chọn phụ tùng và kho nguồn. Hàng được giữ khi thủ kho nguồn đồng
+              ý.
+            </p>
+          </header>
           <fieldset
             className="inventory-ops-form"
             disabled={busy || !!mutation.pending}
           >
-            <label>
-              Phụ tùng
-              <select
-                required
-                value={selectedPart}
-                onChange={(e) => setPart(e.target.value)}
-              >
-                <option value="">Chọn phụ tùng</option>
-                {parts.data?.items.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.sku} · {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="inventory-form-span">
+              {partId ? (
+                <DataState {...fixedPart} retry={reload}>
+                  <strong>{selected?.name ?? "Phụ tùng đã chọn"}</strong>
+                  <p className="inventory-muted">
+                    {selected?.sku} · {selected?.unit}
+                  </p>
+                </DataState>
+              ) : (
+                <ReceiptPartPicker
+                  selected={selected}
+                  onSelect={setPickedPart}
+                  disabled={busy || !!mutation.pending}
+                />
+              )}
+            </div>
             <label>
               Kho hỗ trợ
-              <select name="sourceWarehouseId" required>
-                <option value="">Chọn kho còn hàng</option>
+              <select
+                key={selectedPart}
+                name="sourceWarehouseId"
+                required
+                disabled={
+                  !selectedPart || availability.loading || !!availability.error
+                }
+              >
+                <option value="">
+                  {availability.loading
+                    ? "Đang tìm kho hỗ trợ…"
+                    : "Chọn kho còn hàng"}
+                </option>
                 {availability.data?.items
-                  .filter((w) => w.warehouseId !== warehouseId)
+                  .filter(
+                    (w) =>
+                      w.warehouseId !== warehouseId &&
+                      Number(w.quantityAvailable) > 0,
+                  )
                   .map((w) => (
                     <option key={w.warehouseId} value={w.warehouseId}>
                       {w.warehouseName} · còn{" "}
@@ -553,7 +647,16 @@ export function WarehouseSupport({
             </label>
             <label>
               Số lượng cần
-              <input name="quantity" required inputMode="decimal" />
+              <input
+                name="quantity"
+                required
+                inputMode="decimal"
+                placeholder={
+                  selected?.unit
+                    ? `Số ${selected.unit} thực cần`
+                    : "Nhập số lượng"
+                }
+              />
             </label>
             <label>
               Cách nhận
@@ -566,33 +669,78 @@ export function WarehouseSupport({
                 )}
               </select>
             </label>
-            <label>
-              Lô nếu mặt hàng theo dõi
-              <input name="lotNumber" />
-            </label>
-            <label>
-              Serial nếu mặt hàng theo dõi
-              <input name="serialNumber" />
-            </label>
-            <label>
-              Hạn dùng nếu theo dõi
-              <input type="date" name="expiresOn" />
-            </label>
+            {selected?.trackingMode === "LOT" && (
+              <label>
+                Mã lô cần nhận
+                <input name="lotNumber" required maxLength={100} />
+              </label>
+            )}
+            {selected?.trackingMode === "SERIAL" && (
+              <label>
+                Serial cần nhận
+                <input name="serialNumber" required maxLength={100} />
+              </label>
+            )}
+            {selected?.trackExpiry && (
+              <label>
+                Hạn dùng của lô
+                <input type="date" name="expiresOn" required />
+              </label>
+            )}
             <label>
               Cần trước ngày
               <input type="date" name="neededOn" />
             </label>
-            <label>
+            <label className="inventory-form-span">
               Lý do
-              <input name="reason" required maxLength={2000} />
+              <textarea
+                name="reason"
+                rows={2}
+                required
+                maxLength={2000}
+                placeholder="Nêu phần thiếu, nhu cầu của khách và căn cứ liên quan…"
+              />
             </label>
-            <label>
+            <label className="inventory-check inventory-form-span">
               <input type="checkbox" name="urgent" /> Cần gấp cho khách
             </label>
-            <button className="ws-button">Gửi yêu cầu</button>
+            <div className="ws-actions inventory-form-span">
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                onClick={() => setCreating(false)}
+              >
+                Hủy
+              </button>
+              <button
+                className="ws-button"
+                disabled={
+                  !selectedPart ||
+                  availability.loading ||
+                  !!availability.error ||
+                  !availability.data?.items.some(
+                    (w) =>
+                      w.warehouseId !== warehouseId &&
+                      Number(w.quantityAvailable) > 0,
+                  )
+                }
+              >
+                {busy ? "Đang gửi…" : "Gửi yêu cầu hỗ trợ"}
+              </button>
+            </div>
           </fieldset>
           <DataState {...availability} retry={reload}>
-            {null}
+            {selectedPart &&
+              availability.data &&
+              !availability.data.items.some(
+                (w) =>
+                  w.warehouseId !== warehouseId &&
+                  Number(w.quantityAvailable) > 0,
+              ) && (
+                <p className="inventory-warning">
+                  Chưa có kho khác còn lượng có thể cấp cho phụ tùng này.
+                </p>
+              )}
           </DataState>
         </form>
       )}
@@ -615,25 +763,36 @@ export function WarehouseSupport({
       </label>
       <DataState {...list} retry={reload}>
         {!list.loading && !list.error && !list.data?.items.length && (
-          <p>Chưa có phiếu hỗ trợ theo bộ lọc.</p>
+          <EmptyState
+            title={
+              status
+                ? "Không có phiếu theo trạng thái này"
+                : "Chưa có yêu cầu hỗ trợ liên kho"
+            }
+            description={
+              status
+                ? "Chọn trạng thái khác hoặc xem tất cả phiếu."
+                : "Khi thiếu phụ tùng, tạo yêu cầu để kho khác trong doanh nghiệp hỗ trợ."
+            }
+          />
         )}
-        {list.data?.items
-          .filter((r) => !partRequestId || r.partRequestId === partRequestId)
-          .map((r) => (
-            <TransferCard
-              key={`${r.id}:${r.version}`}
-              row={r}
-              warehouseId={warehouseId}
-              busy={busy || !!mutation.pending}
-              onAction={(action, body) =>
-                void run(`/warehouse-support/${r.id}/${action}`, {
-                  expectedVersion: r.version,
-                  ...body,
-                })
-              }
-            />
-          ))}
-        <Pagination page={page} total={list.data?.total} onChange={setPage} />
+        {list.data?.items.map((r) => (
+          <TransferCard
+            key={`${r.id}:${r.version}`}
+            row={r}
+            warehouseId={warehouseId}
+            busy={busy || !!mutation.pending}
+            onAction={(action, body) =>
+              void run(`/warehouse-support/${r.id}/${action}`, {
+                expectedVersion: r.version,
+                ...body,
+              })
+            }
+          />
+        ))}
+        {!!list.data?.total && (
+          <Pagination page={page} total={list.data.total} onChange={setPage} />
+        )}
       </DataState>
     </section>
   );
@@ -651,10 +810,15 @@ function TransferCard({
   onAction: (action: string, b: Record<string, unknown>) => void;
 }) {
   const { profile } = useSession();
-  const source = warehouseId === r.sourceWarehouseId,
-    destination = warehouseId === r.destinationWarehouseId;
+  const physicalStaff =
+    profile?.roles.includes("INVENTORY_STAFF") &&
+    !profile.roles.includes("TENANT_ADMIN");
+  const source = physicalStaff && warehouseId === r.sourceWarehouseId,
+    destination = physicalStaff && warehouseId === r.destinationWarehouseId;
   const technician =
-    r.technicianUserId === profile?.id && profile?.roles.includes("TECHNICIAN");
+    r.technicianUserId === profile?.id &&
+    profile?.roles.includes("TECHNICIAN") &&
+    !profile.roles.includes("TENANT_ADMIN");
   const actions: string[] = [];
   if (source && r.status === "REQUESTED") actions.push("approve", "reject");
   if (destination && ["REQUESTED", "APPROVED"].includes(r.status))
@@ -673,12 +837,15 @@ function TransferCard({
     Math.round(Number(r.quantityReceived) * 100);
   if (r.status === "REPORTED") {
     if (source && !reconciled) actions.push("return");
-    if (reconciled && source) actions.push("confirm-source");
-    if (reconciled && destination) actions.push("confirm-destination");
+    if (reconciled && source && !r.sourceConfirmedBy)
+      actions.push("confirm-source");
+    if (reconciled && destination && !r.destinationConfirmedBy)
+      actions.push("confirm-destination");
   }
   if (r.deliveryMode === "WAREHOUSE" && r.status === "RECEIVED") {
-    if (source) actions.push("confirm-source");
-    if (destination) actions.push("confirm-destination");
+    if (source && !r.sourceConfirmedBy) actions.push("confirm-source");
+    if (destination && !r.destinationConfirmedBy)
+      actions.push("confirm-destination");
   }
   const names: Record<string, string> = {
     approve: "Đồng ý & giữ hàng",
@@ -693,11 +860,77 @@ function TransferCard({
     "confirm-destination": "Kho yêu cầu xác nhận đối soát",
   };
   const [action, setAction] = useState(actions[0] ?? "");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const history = useWorkspaceData<{
+    history: {
+      id: string;
+      action: string;
+      createdAt: string;
+      after?: { note?: string };
+    }[];
+  }>(
+    "inventory",
+    historyOpen ? `/warehouse-support/${r.id}` : null,
+    historyRevision,
+  );
+  const remaining = Math.max(
+    0,
+    Number(r.quantityShipped) -
+      Number(r.quantityReceived) -
+      Number(r.quantityResolved),
+  );
+  const hasNextAction = actions.some(
+    (a) => !["cancel", "reject", "resolve"].includes(a),
+  );
+  const returning = Math.max(
+    0,
+    Number(r.quantityReceived) -
+      Number(r.quantityUsed) -
+      Number(r.quantityReturned),
+  );
+  const phase = (
+    {
+      REQUESTED: 0,
+      APPROVED: 1,
+      IN_TRANSIT: 2,
+      RECEIVED: 3,
+      REPORTED: 3,
+      CLOSED: 4,
+    } as Record<string, number>
+  )[r.status];
+  const waiting =
+    r.status === "CLOSED"
+      ? "Hai kho đã hoàn tất đối soát phiếu này."
+      : ["CANCELLED", "REJECTED"].includes(r.status)
+        ? "Phiếu đã dừng. Xem lịch sử để biết căn cứ."
+        : r.status === "REPORTED" && !reconciled
+          ? `Còn ${quantityText(String(returning))} ${r.part?.unit ?? ""} chưa dùng cần nhận trả về kho nguồn.`
+          : hasNextAction
+            ? "Đến lượt bạn xử lý. Chọn thao tác và kiểm tra số lượng bên dưới."
+            : r.status === "REQUESTED"
+              ? "Đang chờ thủ kho nguồn phản hồi yêu cầu."
+              : r.status === "APPROVED"
+                ? "Kho nguồn đã giữ hàng, đang chờ xác nhận xuất."
+                : r.status === "IN_TRANSIT"
+                  ? r.deliveryMode === "TECHNICIAN"
+                    ? "Đang chờ KTV xác nhận số thực nhận."
+                    : "Đang chờ kho nhận xác nhận hàng đến."
+                  : r.status === "RECEIVED" && r.deliveryMode === "TECHNICIAN"
+                    ? "KTV cần hoàn tất báo cáo kỹ thuật và báo số đã dùng."
+                    : "Đang chờ hai thủ kho xác nhận đối soát.";
   const report = useWorkspaceData<{ id: string }>(
     "workorders",
     technician && r.workOrderId
       ? `/work-orders/${r.workOrderId}/service-report`
       : null,
+  );
+  const order = useWorkspaceData<{ status: string }>(
+    "workorders",
+    technician && r.workOrderId ? `/work-orders/${r.workOrderId}` : null,
+  );
+  const reportReady = Boolean(
+    report.data && order.data?.status === "COMPLETED",
   );
 
   return (
@@ -713,26 +946,63 @@ function TransferCard({
               : (r.destination?.name ?? "Kho nhận")}
           </p>
         </div>
-        <span className="inventory-state">{labels[r.status] ?? r.status}</span>
+        <span
+          className={`inventory-state inventory-state--${r.status.toLowerCase()}`}
+        >
+          {labels[r.status] ?? r.status}
+        </span>
       </header>
       <p>
         <strong>{r.part?.name}</strong> · {r.part?.sku}{" "}
         {r.workOrderNo && `· ${r.workOrderNo}`}
       </p>
       <p>{r.reason}</p>
+      {phase !== undefined && (
+        <ol className="inventory-transfer-progress" aria-label="Tiến độ phiếu">
+          {["Gửi yêu cầu", "Đồng ý & giữ hàng", "Giao nhận", "Đối soát"].map(
+            (label, index) => (
+              <li
+                key={label}
+                className={index < phase ? "is-complete" : ""}
+                aria-current={index === phase ? "step" : undefined}
+              >
+                <span>{index < phase ? "✓" : index + 1}</span>
+                {label}
+              </li>
+            ),
+          )}
+        </ol>
+      )}
+      <p
+        className={
+          hasNextAction
+            ? "inventory-next-step inventory-next-step--yours"
+            : "inventory-next-step"
+        }
+      >
+        {waiting}
+      </p>
       <dl className="inventory-transfer-quantities">
         {[
           ["Xin", r.quantityRequested],
           ["Đồng ý", r.quantityApproved],
           ["Đã xuất", r.quantityShipped],
           ["Thực nhận", r.quantityReceived],
-          ["Đã dùng", r.quantityUsed],
-          ["Đã trả", r.quantityReturned],
-          ["Thiếu đã xử lý", r.quantityResolved],
+          ...(r.deliveryMode === "TECHNICIAN"
+            ? [
+                ["Đã dùng", r.quantityUsed],
+                ["Đã trả", r.quantityReturned],
+              ]
+            : []),
+          ...(Number(r.quantityResolved) > 0
+            ? [["Thiếu đã xử lý", r.quantityResolved]]
+            : []),
         ].map(([l, v]) => (
           <div key={l}>
             <dt>{l}</dt>
-            <dd>{quantityText(v)}</dd>
+            <dd>
+              {quantityText(v)} <small>{r.part?.unit}</small>
+            </dd>
           </div>
         ))}
       </dl>
@@ -755,12 +1025,17 @@ function TransferCard({
               note: f.note || undefined,
               shelf: f.shelf || undefined,
               level: f.level || undefined,
+              bin: f.bin || undefined,
               serviceReportId: f.serviceReportId || undefined,
               condition: f.condition || undefined,
             });
           }}
         >
-          <fieldset className="inventory-ops-form" disabled={busy}>
+          <fieldset
+            key={action}
+            className="inventory-ops-form inventory-transfer-action"
+            disabled={busy}
+          >
             <label>
               Thao tác tiếp theo
               <select
@@ -784,7 +1059,13 @@ function TransferCard({
                   name="quantity"
                   inputMode="decimal"
                   defaultValue={
-                    action === "approve" ? r.quantityRequested : undefined
+                    action === "approve"
+                      ? r.quantityRequested
+                      : ["receive", "resolve"].includes(action)
+                        ? String(remaining)
+                        : action === "return"
+                          ? String(returning)
+                          : undefined
                   }
                 />
               </label>
@@ -799,6 +1080,10 @@ function TransferCard({
                   Tầng
                   <input name="level" required />
                 </label>
+                <label>
+                  Ô/ngăn
+                  <input name="bin" maxLength={50} />
+                </label>
               </>
             )}
             {action === "report" && (
@@ -810,10 +1095,18 @@ function TransferCard({
                   value={report.data?.id ?? ""}
                 />
                 <span>
-                  {report.data
+                  {reportReady
                     ? "Đã có báo cáo · sẽ gắn số lượng sử dụng vào báo cáo"
                     : "Hoàn tất báo cáo kỹ thuật của lệnh trước khi xác nhận sử dụng"}
                 </span>
+                {!reportReady && r.workOrderId && (
+                  <Link
+                    className="ws-text-link"
+                    to={`/app/work-orders/${r.workOrderId}`}
+                  >
+                    Mở lệnh & báo cáo kỹ thuật →
+                  </Link>
+                )}
               </label>
             )}
             <>
@@ -832,8 +1125,10 @@ function TransferCard({
             </>
             <label>
               Ghi chú / căn cứ
-              <input
+              <textarea
+                rows={2}
                 name="note"
+                placeholder="Ghi căn cứ giao nhận hoặc nội dung cần đối soát…"
                 maxLength={2000}
                 required={[
                   "reject",
@@ -846,13 +1141,46 @@ function TransferCard({
             </label>
             <button
               className="ws-button"
-              disabled={action === "report" && !report.data}
+              disabled={action === "report" && !reportReady}
             >
-              {names[action]}
+              {busy ? "Đang ghi nhận…" : names[action]}
             </button>
           </fieldset>
         </form>
       )}
+      <details
+        className="inventory-transfer-history"
+        onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
+      >
+        <summary>
+          <History size={15} aria-hidden="true" />
+          Lịch sử giao nhận & xác nhận
+        </summary>
+        {historyOpen && (
+          <DataState
+            {...history}
+            retry={() => setHistoryRevision((v) => v + 1)}
+          >
+            <ol>
+              {history.data?.history.map((item) => (
+                <li key={item.id}>
+                  <strong>
+                    {item.action === "REQUEST"
+                      ? "Tạo yêu cầu hỗ trợ"
+                      : item.action === "SHIP_DIRECT"
+                        ? "Kho nguồn xuất trực tiếp cho KTV"
+                        : (names[
+                            item.action.toLowerCase().replaceAll("_", "-")
+                          ] ?? "Cập nhật phiếu")}
+                  </strong>
+                  <time>{formatDate(item.createdAt, true)}</time>
+                  {item.after?.note && <p>{item.after.note}</p>}
+                </li>
+              ))}
+            </ol>
+          </DataState>
+        )}
+      </details>
     </article>
   );
 }
@@ -1029,16 +1357,18 @@ export function WarehouseTabs({
         ["requests", "Phiếu cần xử lý"],
         ["support", "Hỗ trợ liên kho"],
         ["assignment", "Phân công"],
-      ].filter(([v]) => showAssignment || v !== "assignment").map(([v, l]) => (
-        <button
-          key={v}
-          type="button"
-          aria-current={active === v ? "page" : undefined}
-          onClick={() => onSelect(v)}
-        >
-          {l}
-        </button>
-      ))}
+      ]
+        .filter(([v]) => showAssignment || v !== "assignment")
+        .map(([v, l]) => (
+          <button
+            key={v}
+            type="button"
+            aria-current={active === v ? "page" : undefined}
+            onClick={() => onSelect(v)}
+          >
+            {l}
+          </button>
+        ))}
       <Link to="/app/inventory/transactions">Lịch sử & đối soát</Link>
     </nav>
   );
@@ -1087,6 +1417,22 @@ export function QuarantinePanel({ warehouseId }: { warehouseId: string }) {
   const pending =
     rows.data?.items.filter((r) => Number(r.quantityPendingInspection) > 0) ??
     [];
+  if (
+    rows.data?.total === 0 &&
+    !rows.loading &&
+    !rows.error &&
+    !error &&
+    !mutation.pending
+  )
+    return (
+      <aside className="inventory-quarantine-quiet">
+        <ShieldAlert size={17} aria-hidden="true" />
+        <div>
+          <strong>Hàng cách ly & chờ kiểm tra</strong>
+          <span>Chưa có phiếu nhận trả cần kiểm tra.</span>
+        </div>
+      </aside>
+    );
   return (
     <section className="m1-card inventory-ops-card">
       <h2>Hàng chờ kiểm tra / hàng hỏng</h2>

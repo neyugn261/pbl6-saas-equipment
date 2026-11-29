@@ -31,9 +31,12 @@ export function PartCatalogDetails({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [compatible, setCompatible] = useState(part.compatibleModels ?? []);
+  const [modelSearch, setModelSearch] = useState("");
+  const [revision, setRevision] = useState(0);
   const models = useWorkspaceData<Page<Model>>(
     "assetM2",
     "/equipment-models?pageSize=100",
+    revision,
   );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -108,47 +111,84 @@ export function PartCatalogDetails({
                 defaultValue={part.specifications ?? ""}
               />
             </label>
-            <label>
-              Model đã xác nhận tương thích
-              <select
-                multiple
-                value={compatible}
-                onChange={(e) =>
-                  setCompatible(
-                    Array.from(e.target.selectedOptions, (o) => o.value),
-                  )
-                }
-              >
-                {models.data?.items.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.modelCode} · {m.name}
-                  </option>
-                ))}
-              </select>
+            <section
+              className="inventory-model-picker inventory-form-span"
+              aria-label="Model đã xác nhận tương thích"
+            >
+              <header>
+                <strong>Thiết bị đã xác nhận tương thích</strong>
+                <span>{compatible.length} model đã chọn</span>
+              </header>
+              <label>
+                Tìm trong danh sách model
+                <input
+                  type="search"
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  placeholder="Mã hoặc tên model thiết bị…"
+                />
+              </label>
+              <DataState {...models} retry={() => setRevision((v) => v + 1)}>
+                <div className="inventory-model-options">
+                  {models.data?.items
+                    .filter((m) =>
+                      `${m.modelCode} ${m.name}`
+                        .toLocaleLowerCase("vi")
+                        .includes(modelSearch.toLocaleLowerCase("vi")),
+                    )
+                    .map((m) => (
+                      <label className="inventory-model-option" key={m.id}>
+                        <input
+                          type="checkbox"
+                          checked={compatible.includes(m.id)}
+                          onChange={(e) =>
+                            setCompatible((current) =>
+                              e.target.checked
+                                ? [...current, m.id]
+                                : current.filter((id) => id !== m.id),
+                            )
+                          }
+                        />
+                        <span>
+                          <strong>{m.modelCode}</strong>
+                          <small>{m.name}</small>
+                        </span>
+                      </label>
+                    ))}
+                </div>
+                {models.data &&
+                  !models.data.items.some((m) =>
+                    `${m.modelCode} ${m.name}`
+                      .toLocaleLowerCase("vi")
+                      .includes(modelSearch.toLocaleLowerCase("vi")),
+                  ) && (
+                    <p>Không tìm thấy model phù hợp. Thử mã hoặc tên khác.</p>
+                  )}
+              </DataState>
               <small>
-                Chỉ chọn các model đã xác minh. Giữ Ctrl/⌘ để chọn nhiều.
+                Tích chọn từng model đã kiểm tra tương thích với phụ tùng này.
               </small>
-            </label>
+            </section>
             <button className="ws-button">Lưu thông tin</button>
           </fieldset>
         </form>
       ) : (
         <>
-          <p>
+          <dl className="inventory-catalog-facts">
             {[
-              part.groupName,
-              part.manufacturer,
-              part.manufacturerCode,
-              part.specifications,
-            ]
-              .filter(Boolean)
-              .join(" · ") || "Chưa bổ sung thông tin phân biệt."}
-          </p>
-          <DataState
-            {...models}
-            retry={() => setError("Tải lại trang để đọc danh mục model.")}
-          >
-            <ul>
+              ["Nhóm phụ tùng", part.groupName],
+              ["Hãng sản xuất", part.manufacturer],
+              ["Mã của hãng", part.manufacturerCode],
+              ["Thông số", part.specifications],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value || "Chưa bổ sung"}</dd>
+              </div>
+            ))}
+          </dl>
+          <DataState {...models} retry={() => setRevision((v) => v + 1)}>
+            <ul className="inventory-model-chips">
               {part.compatibleModels?.map((id) => (
                 <li key={id}>
                   {models.data?.items.find((m) => m.id === id)?.name ??

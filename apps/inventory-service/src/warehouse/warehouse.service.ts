@@ -390,6 +390,8 @@ export class WarehouseOperationsService {
   async list(p: Principal, q: SupportQuery) {
     const where = {
       ...(await this.scope(p)),
+      ...(q.partId ? { partId: q.partId } : {}),
+      ...(q.partRequestId ? { partRequestId: q.partRequestId } : {}),
       ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}),
       ...(q.status ? { status: q.status } : {}),
     };

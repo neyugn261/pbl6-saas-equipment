@@ -226,7 +226,7 @@ function MutationStatus({ state }: { state: ReturnType<typeof useMutation> }) {
   );
 }
 
-export function PartRequestQueue() {
+export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}) {
   const [query, setQuery] = useSearchParams();
   const kind =
     query.get("kind") === "return" ? "return-requests" : "part-requests";
@@ -268,8 +268,8 @@ export function PartRequestQueue() {
     setQuery(next);
   }
   return (
-    <div className="m2-page inventory-page part-request-page">
-      <PageHeading title="Phiếu phụ tùng" description="Theo dõi phiếu xin cấp và đề nghị trả kho theo lệnh công việc." />
+    <div className={embedded ? "inventory-page part-request-page inventory-embedded-queue" : "m2-page inventory-page part-request-page"}>
+      {embedded ? <header className="inventory-queue-heading"><div><h2>Phiếu cần xử lý</h2><p>Chọn phiếu để xem lượng đã cấp, thực nhận và phần còn chờ.</p></div><Link className="ws-text-link" to={queue}>Mở trang phiếu phụ tùng →</Link></header> : <PageHeading title="Phiếu phụ tùng" description="Theo dõi phiếu xin cấp và đề nghị trả kho theo lệnh công việc." />}
       <section className="m1-card inventory-card" aria-label="Danh sách phiếu">
       <div className="ws-toolbar inventory-toolbar part-request-toolbar">
         <label className="ws-label">
@@ -348,7 +348,7 @@ export function PartRequestQueue() {
         ) : (
           <EmptyState title="Không có phiếu phù hợp" description="Chọn loại phiếu hoặc trạng thái khác để xem kết quả." />
         )}
-        <Pagination page={page} total={state.data?.total} onChange={(v) => update({ page: String(v) })} />
+        {!!state.data?.total && <Pagination page={page} total={state.data.total} onChange={(v) => update({ page: String(v) })} />}
       </DataState>
       </section>
     </div>

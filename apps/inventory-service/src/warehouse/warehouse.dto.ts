@@ -48,6 +48,7 @@ export class SupportAction {
 export class SupportQuery extends PaginationQueryDto {
   @IsOptional() @IsUUID() partId?: string;
   @IsOptional() @IsUUID() workOrderId?: string;
+  @IsOptional() @IsUUID() partRequestId?: string;
   @IsOptional()
   @IsIn([
     'REQUESTED',

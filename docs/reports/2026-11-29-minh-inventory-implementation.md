@@ -33,6 +33,16 @@
 - Đã đăng nhập thủ kho demo trong trình duyệt và mở chi tiết kho HCM, bộ lọc, số liệu bàn kho và popup nhập file có ngày thực nhập. Các trường lịch sử chưa có thông tin hiển thị chưa khai báo, không tự điền dữ liệu giả.
 - Migration local đã áp dụng, dữ liệu cũ giữ nguyên; chỉ bổ sung phân công cho hai tài khoản demo chưa có phân công. Không cộng/reset tồn.
 
+## Hoàn thiện UI ở lượt tiếp theo
+
+- Gom nhịp bố cục kho, phân biệt số liệu cần chú ý, làm nổi bật nhập từ file, thêm làm mới và xóa bộ lọc; tab đang xem được lưu trong URL.
+- Đưa hàng chờ xin cấp/nhận trả vào ngay tab kho; thu gọn trạng thái không có hàng cần kiểm tra.
+- Luồng nhập có ba bước riêng và bảng phiếu xác nhận chỉ đọc. Có lối chọn XLSX chứa sẵn thông tin phiếu; giữ dữ liệu khi quay lại bước trước. Lô/serial/hạn dùng chỉ hiện theo mặt hàng.
+- Form liên kho dùng bộ tìm phụ tùng, thông báo kho còn hàng, giảm trường không liên quan; phiếu có tiến trình, bên đang chờ và lịch sử xác nhận. Chữ ký đã ghi không tiếp tục hiện nút ký lại.
+- Danh mục tương thích dùng tìm và tích chọn model; chi tiết phụ tùng tách rõ có thể cấp/đang giữ/cách ly/vị trí/ngày nhập.
+- Bộ lọc API liên kho nhận partId và partRequestId trước phân trang, tránh trang rỗng do lọc danh sách phía trình duyệt.
+- Đã kiểm tra typecheck, lint và build; xem trực tiếp UI với dữ liệu local, thao tác xem trước chưa ghi tồn. Không chạy lại toàn bộ bộ kiểm thử tự động trong lượt chỉnh UI này. Các số kiểm thử ở mục trước thuộc lượt triển khai nghiệp vụ.
+
 ## Giới hạn MVP và cách dùng
 
 - Một vị trí/mặt hàng/kho; đổi vị trí áp dụng cho toàn bộ mặt hàng đó.

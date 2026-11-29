@@ -65,6 +65,8 @@ paths:
       parameters:
         - {name: status, in: query, schema: {type: string}}
         - {name: workOrderId, in: query, schema: {type: string, format: uuid}}
+        - {name: partId, in: query, schema: {type: string, format: uuid}}
+        - {name: partRequestId, in: query, schema: {type: string, format: uuid}}
       responses:
         '200': {description: Page with quantities, business names and status}
     post:
