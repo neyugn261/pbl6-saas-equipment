@@ -38,6 +38,7 @@ export class MaintenanceEventsConsumer {
     parseEnvelope(JSON.stringify(envelope));
     const tenantId = envelope.tenantId;
     const payload = envelope.payload as MaintenanceTaskDueV1 & {
+      branchId?: string | null;
       checklist?: ChecklistItem[];
       policyVersionId?: string;
     };
@@ -173,7 +174,7 @@ export class MaintenanceEventsConsumer {
           data: {
             branchId: replacement
               ? (previousRoute?.branchId ?? null)
-              : (siteRoute?.branchId ?? null),
+              : (payload.branchId ?? siteRoute?.branchId ?? null),
             ...(replacement
               ? {
                   id: replacement.replacementWorkOrderId,

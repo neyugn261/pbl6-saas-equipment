@@ -299,6 +299,17 @@ export class RegistrationGroupService {
         consumer: 'maintenance-service.registration-confirmations',
       },
       async (tx) => {
+        // Stop legacy auto-creation when equipment is governed by the new K1-K3 planning commitment workflow.
+        const managedByCommitment = await tx.maintenanceCommitment.count({
+          where: {
+            tenantId: envelope.tenantId!,
+            OR: [
+              { registrationId: p.registrationId },
+              { equipmentId: p.equipmentId },
+            ],
+          },
+        });
+        if (managedByCommitment > 0) return;
         if (
           (await tx.maintenancePlan.findFirst({
             where: {

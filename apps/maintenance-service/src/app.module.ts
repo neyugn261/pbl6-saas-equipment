@@ -1,4 +1,5 @@
 import { ModelPoliciesModule } from './model-policies/model-policies.module';
+import { PlanningModule } from './planning/planning.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthModule, jwtOptionsFromConfig } from '@pbl6/auth';
@@ -10,6 +11,7 @@ import { PrismaService } from './prisma/prisma.service';
 import { PlansModule } from './plans/plans.module';
 import { SchedulerService } from './scheduler/scheduler.service';
 import { EquipmentEventsConsumer } from './events/equipment-events.consumer';
+import { SellerHandoverEventsConsumer } from './events/seller-handover-events.consumer';
 import { WorkOrderEventsConsumer } from './events/work-order-events.consumer';
 import { EventsService } from './events/events.service';
 
@@ -24,6 +26,7 @@ import { EventsService } from './events/events.service';
     PrismaModule,
     ModelPoliciesModule,
     PlansModule,
+    PlanningModule,
     AuthModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => jwtOptionsFromConfig(config),
@@ -36,6 +39,7 @@ import { EventsService } from './events/events.service';
   providers: [
     SchedulerService,
     EquipmentEventsConsumer,
+    SellerHandoverEventsConsumer,
     WorkOrderEventsConsumer,
     EventsService,
   ],

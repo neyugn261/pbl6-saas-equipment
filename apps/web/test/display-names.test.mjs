@@ -32,6 +32,7 @@ function renderM2(componentName, response, path = '') {
     '../features/workspace/EquipmentPartsHistory': { default: 'parts-history' },
     '../features/workspace/WorkOrderReadiness': { WorkOrderLocation: 'work-location' },
     '../features/workspace/TechnicianOrderContext': { default: 'technician-context' },
+    '../features/workspace/MaintenancePlanningPanel': { EquipmentPlanningContextCard: 'equipment-planning-context' },
     '../features/workspace/use-form-draft': draftHook(tab,h),
     '../features/workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
     '../features/workspace/service-detail-data':tab.load('features/workspace/service-detail-data.ts'),

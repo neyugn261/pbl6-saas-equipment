@@ -42,6 +42,7 @@ export class PlansRepository {
     const where = {
       ...scopeWhere(scope),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
+      ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.status ? { status: q.status } : {}),
     };
     const [items, total] = await Promise.all([
