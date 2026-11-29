@@ -4,6 +4,7 @@
 
 - Nhánh: `codex/minh-inventory-20261129`, checkout `.local/minh-inventory`.
 - Khởi đầu từ `origin/develop@825d12c`; checkout gốc ở `da6e49f` có nhiều thay đổi/chỗ xóa chưa commit nên được giữ nguyên.
+- Đã tích hợp `origin/develop@a0dc0f0` vào nhánh kho, không có xung đột nội dung. Commit chức năng: `0d58c21`; commit tích hợp: `64a1cec`.
 - Chưa push hoặc merge lên remote. Phần việc mới có thể review độc lập khỏi thay đổi cũ trong checkout gốc.
 
 ## Đã triển khai
@@ -29,6 +30,7 @@
 - Prisma: đối chiếu toàn bộ migration với schema cho kết quả không khác biệt.
 - Luồng kiểm tra PostgreSQL dùng DB test riêng, các client tham chiếu được khai báo fixture. Không coi đây là nghiệm thu tất cả dịch vụ thật.
 - Đã chạy đủ API local; kiểm tra qua Gateway với tài khoản demo thật: Tenant Admin thấy hai kho/hai phân công; thủ kho HCM chỉ thấy một kho/phân công của mình, đọc được ba dòng tồn. Phân công xác minh bằng API Identity/Organization thật.
+- Đã đăng nhập thủ kho demo trong trình duyệt và mở chi tiết kho HCM, bộ lọc, số liệu bàn kho và popup nhập file có ngày thực nhập. Các trường lịch sử chưa có thông tin hiển thị chưa khai báo, không tự điền dữ liệu giả.
 - Migration local đã áp dụng, dữ liệu cũ giữ nguyên; chỉ bổ sung phân công cho hai tài khoản demo chưa có phân công. Không cộng/reset tồn.
 
 ## Giới hạn MVP và cách dùng
