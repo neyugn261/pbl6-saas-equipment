@@ -235,6 +235,7 @@ export interface WorkOrderCancelledV2 extends WorkOrderCancelledV1 {
 }
 
 export interface MaintenanceTaskDueV1 {
+  branchId?: string | null;
   maintenanceTaskId: string;
   maintenancePlanId: string;
   equipmentId: string;
@@ -615,6 +616,7 @@ export const Events = {
     aggregateType: 'MaintenanceTask',
     producer: 'maintenance-service',
     fields: {
+      branchId: (value) => value === undefined || is.nullable(is.uuid)(value),
       maintenanceTaskId: is.uuid,
       maintenancePlanId: is.uuid,
       equipmentId: is.uuid,
@@ -630,6 +632,7 @@ export const Events = {
     aggregateType: 'MaintenanceTask',
     producer: 'maintenance-service',
     fields: {
+      branchId: (value) => value === undefined || is.nullable(is.uuid)(value),
       maintenanceTaskId: is.uuid,
       maintenancePlanId: is.uuid,
       equipmentId: is.uuid,

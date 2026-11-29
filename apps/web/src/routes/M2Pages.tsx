@@ -6,6 +6,7 @@ import {
 import EquipmentPartsHistory from "../features/workspace/EquipmentPartsHistory";
 import { WorkOrderLocation } from "../features/workspace/WorkOrderReadiness";
 import TechnicianOrderContext from "../features/workspace/TechnicianOrderContext";
+import { EquipmentPlanningContextCard } from "../features/workspace/MaintenancePlanningPanel";
 import { useFormDraft } from "../features/workspace/use-form-draft";
 import { vietnamInstant } from "../features/workspace/ui-values";
 import {
@@ -75,6 +76,7 @@ const statusLabel: Record<string, string> = {
   COMPLETED: "Hoàn tất",
   CANCELLED: "Đã hủy",
   ACTIVE: "Đang hoạt động",
+  AWAITING_HANDOVER: "Đã chuẩn bị · Chờ bàn giao",
   PAUSED: "Tạm dừng",
   INACTIVE: "Ngừng hoạt động",
   AVAILABLE: "Sẵn sàng",
@@ -104,6 +106,9 @@ const historyEventLabel: Record<string, string> = {
   PUBLIC_QR_ENABLED: "Bật tra cứu QR công khai",
   PUBLIC_QR_DISABLED: "Tắt tra cứu QR công khai",
   PLAN_CREATED: "Tạo kế hoạch",
+  PLAN_CREATED_AND_ACTIVATED: "Tạo và kích hoạt kế hoạch",
+  SCHEDULE_PREPARED: "Chuẩn bị lịch (chờ bàn giao)",
+  PLAN_ACTIVATED_ON_HANDOVER: "Kích hoạt kế hoạch sau bàn giao",
   PLAN_UPDATED: "Cập nhật kế hoạch",
   PLAN_STATUS_CHANGED: "Đổi trạng thái kế hoạch",
   INITIAL_SETUP_LINKED: "Liên kết kế hoạch khi thiết lập dịch vụ",
@@ -1050,6 +1055,10 @@ export function DossierPage() {
                       </ServiceCard>
                       <ServiceCard title="Bảo trì">
                         <div className="equipment-maintenance">
+                          <EquipmentPlanningContextCard
+                            equipmentId={id!}
+                            onCommitted={() => setRevision((v) => v + 1)}
+                          />
                           <Source section={dossier.maintenance}>
                             {(row) => (
                               <>

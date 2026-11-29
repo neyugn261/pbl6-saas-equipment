@@ -13,6 +13,7 @@ describe('validateEnv', () => {
       ...valid,
       NODE_ENV: 'development',
       PORT: 3003,
+      ORGANIZATION_SERVICE_URL: undefined,
       RABBITMQ_URL: undefined,
       MAINTENANCE_SCHEDULER_ENABLED: 'true',
       MAINTENANCE_SCHEDULER_INTERVAL_MS: 60000,

@@ -24,6 +24,8 @@ export function withBranchFilter(area: string, path: string) {
       ].includes(pathname)) ||
     (["requests", "requestsLive"].includes(area) &&
       pathname === "/service-requests") ||
+    (area === "maintenance" &&
+      ["/planning-queue", "/maintenance-plans"].includes(pathname)) ||
     (area === "inventory" && pathname === "/warehouses");
   if (!branchId || !supported) return path;
   const params = new URLSearchParams(search);
