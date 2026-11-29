@@ -669,11 +669,16 @@ function PolicyEditor({
                                   }
                                 >
                                   {[
+                                    "SAFETY_CHECK",
                                     "INSPECT",
+                                    "MEASURE",
                                     "CLEAN",
                                     "LUBRICATE",
+                                    "TIGHTEN",
                                     "ADJUST",
+                                    "CALIBRATE",
                                     "REPLACE",
+                                    "TEST",
                                   ].map((a) => (
                                     <option key={a} value={a}>
                                       {serviceLabels[a] ?? a}
