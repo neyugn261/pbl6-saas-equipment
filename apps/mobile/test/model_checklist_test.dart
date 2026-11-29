@@ -87,6 +87,19 @@ void main() {
       expect(posts, 1);
     },
   );
+  testWidgets('displays localized Vietnamese labels for checklist actions', (
+    tester,
+  ) async {
+    expect(checklistActionLabel('SAFETY_CHECK'), 'Kiểm tra an toàn');
+    expect(checklistActionLabel('MEASURE'), 'Đo kiểm thông số');
+    expect(checklistActionLabel('TIGHTEN'), 'Siết chặt / Gia cố');
+    expect(checklistActionLabel('CALIBRATE'), 'Hiệu chuẩn');
+    expect(checklistActionLabel('TEST'), 'Chạy thử');
+    final repo = WorkspaceRepository(readChecklist, user);
+    await tester.pumpWidget(app(repo));
+    await tester.pumpAndSettle();
+    expect(find.text('Kiểm tra · Inspect filter'), findsOneWidget);
+  });
   testWidgets('server edit permission disables controls and hides save', (
     tester,
   ) async {

@@ -857,11 +857,16 @@ components:
         action:
           type: string
           enum:
+          - SAFETY_CHECK
           - INSPECT
+          - MEASURE
           - CLEAN
           - LUBRICATE
+          - TIGHTEN
           - ADJUST
+          - CALIBRATE
           - REPLACE
+          - TEST
         instructions:
           type: string
           maxLength: 2000

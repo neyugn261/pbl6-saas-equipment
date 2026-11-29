@@ -8,10 +8,23 @@ export const POLICY_CAUSES = [
   'UNKNOWN',
 ] as const;
 export type PolicyCause = (typeof POLICY_CAUSES)[number];
+export const CHECKLIST_ACTIONS = [
+  'SAFETY_CHECK',
+  'INSPECT',
+  'MEASURE',
+  'CLEAN',
+  'LUBRICATE',
+  'TIGHTEN',
+  'ADJUST',
+  'CALIBRATE',
+  'REPLACE',
+  'TEST',
+] as const;
+export type ChecklistAction = (typeof CHECKLIST_ACTIONS)[number];
 export interface ChecklistItem {
   id: string;
   title: string;
-  action: 'INSPECT' | 'CLEAN' | 'LUBRICATE' | 'ADJUST' | 'REPLACE';
+  action: ChecklistAction;
   instructions: string;
   required: boolean;
   allowNotApplicable: boolean;
@@ -101,9 +114,7 @@ export function validChecklist(v: unknown): v is ChecklistItem[] {
         ]) &&
         policyUuid(i.id) &&
         text(i.title, 200) &&
-        ['INSPECT', 'CLEAN', 'LUBRICATE', 'ADJUST', 'REPLACE'].includes(
-          String(i.action),
-        ) &&
+        CHECKLIST_ACTIONS.includes(String(i.action) as ChecklistAction) &&
         text(i.instructions, 2000, true) &&
         typeof i.required === 'boolean' &&
         typeof i.allowNotApplicable === 'boolean',
