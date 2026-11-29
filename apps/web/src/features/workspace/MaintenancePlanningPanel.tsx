@@ -66,7 +66,7 @@ export type PlanningQueueItem = {
   plans: Row[];
 };
 
-type PlanningQueueResponse = {
+export type PlanningQueueResponse = {
   items: PlanningQueueItem[];
   total: number;
   page: number;
@@ -792,15 +792,17 @@ export function MaintenancePlanBuilderModal({
 }
 
 export function MaintenancePlanningPanel({
+  initialSearch = "",
   onCommitted,
 }: {
+  initialSearch?: string;
   onCommitted?: () => void;
 }) {
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
   const [planningState, setPlanningState] = useState<string>("");
   const [branchFilter, setBranchFilter] = useState<string>("");
-  const [search, setSearch] = useState<string>("");
+  const [search, setSearch] = useState<string>(initialSearch);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [builderTargets, setBuilderTargets] = useState<

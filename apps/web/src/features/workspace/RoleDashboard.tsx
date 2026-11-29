@@ -2,6 +2,7 @@ import { useState } from "react";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
 import RequestFollowUpQueue from "./RequestFollowUpQueue";
 import { PlatformAdministrationDashboard, TenantAdministrationDashboard } from "../../routes/AdministrationDashboard";
+import MaintenancePlanningDeskQueue from "./MaintenancePlanningDeskQueue";
 import { equipmentLifecycleLabel } from "./service-detail-data";
 import { Link } from "react-router-dom";
 import {
@@ -375,6 +376,7 @@ function StandardDashboard() {
         }
       />
       <RequestFollowUpQueue unallocated />
+      <MaintenancePlanningDeskQueue revision={revision} />
       <div className="ws-stats">
         {cards.map((metric, index) => (
           <MetricCard

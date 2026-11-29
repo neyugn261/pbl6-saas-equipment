@@ -34,6 +34,7 @@ import {
 } from "./decision-queues";
 import RequestCoveragePreview from "./RequestCoveragePreview";
 import RequestFollowUpQueue from "./RequestFollowUpQueue";
+import MaintenancePlanningDeskQueue from "./MaintenancePlanningDeskQueue";
 
 function AcceptedRequestOrders({
   requestId,
@@ -379,6 +380,7 @@ export default function ServiceDecisionDesk() {
         }
       />
       <RequestFollowUpQueue />
+      <MaintenancePlanningDeskQueue revision={revision} />
       <div
         className="workshop-signals workshop-signals--categories"
         role="group"
@@ -442,6 +444,13 @@ export default function ServiceDecisionDesk() {
           <strong>Hồ sơ từng thiết bị</strong>
           <span>
             Nhận dạng, bảo hành, lịch sử & phụ tùng <ArrowRight size={15} />
+          </span>
+        </Link>
+        <Link to="/app/maintenance?tab=planning">
+          <strong>Chờ lập kế hoạch bảo trì</strong>
+          <span>
+            Hàng chờ thiết bị chưa lập lịch & kích hoạt sau bàn giao{" "}
+            <ArrowRight size={15} />
           </span>
         </Link>
         <Link to="/app/maintenance">
