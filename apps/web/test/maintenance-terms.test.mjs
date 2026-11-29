@@ -114,13 +114,33 @@ test('model editor offers all three terms and sends years only for the fixed-yea
 })
 
 test('checklist action displays the localized option for the saved action code', () => {
-  const ui = editor({ INSPECT: 'Kiểm tra', REPLACE: 'Thay thế' })
+  const ui = editor({
+    SAFETY_CHECK: 'Kiểm tra an toàn',
+    INSPECT: 'Kiểm tra',
+    MEASURE: 'Đo kiểm thông số',
+    CLEAN: 'Vệ sinh',
+    LUBRICATE: 'Bôi trơn',
+    TIGHTEN: 'Siết chặt / Gia cố',
+    ADJUST: 'Hiệu chỉnh',
+    CALIBRATE: 'Hiệu chuẩn',
+    REPLACE: 'Thay thế',
+    TEST: 'Chạy thử',
+  })
   button(ui.render(), 'Thêm lịch bảo trì').props.onClick()
   const action = () => nodes(label(ui.render(), 'Hành động'), n => n.type === 'select')[0]
   assert.equal(action().props.value, 'INSPECT')
-  action().props.onChange({ target: { value: 'REPLACE' } })
-  const selected = action()
-  assert.equal(text(nodes(selected, n => n.type === 'option' && n.props.value === selected.props.value)[0]), 'Thay thế')
+  for (const [code, labelText] of [
+    ['SAFETY_CHECK', 'Kiểm tra an toàn'],
+    ['MEASURE', 'Đo kiểm thông số'],
+    ['TIGHTEN', 'Siết chặt / Gia cố'],
+    ['CALIBRATE', 'Hiệu chuẩn'],
+    ['REPLACE', 'Thay thế'],
+    ['TEST', 'Chạy thử'],
+  ]) {
+    action().props.onChange({ target: { value: code } })
+    const selected = action()
+    assert.equal(text(nodes(selected, n => n.type === 'option' && n.props.value === selected.props.value)[0]), labelText)
+  }
 })
 
 test('maintenance schedules start collapsed and saving keeps edits from closed sections', async () => {

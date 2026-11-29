@@ -7,6 +7,20 @@ import '../../core/api/api_exception.dart';
 import 'workspace_repository.dart';
 import 'workspace_store.dart';
 
+String checklistActionLabel(Object? action) => switch (action) {
+  'SAFETY_CHECK' => 'Kiểm tra an toàn',
+  'INSPECT' => 'Kiểm tra',
+  'MEASURE' => 'Đo kiểm thông số',
+  'CLEAN' => 'Vệ sinh',
+  'LUBRICATE' => 'Bôi trơn',
+  'TIGHTEN' => 'Siết chặt / Gia cố',
+  'ADJUST' => 'Hiệu chỉnh',
+  'CALIBRATE' => 'Hiệu chuẩn',
+  'REPLACE' => 'Thay thế',
+  'TEST' => 'Chạy thử',
+  _ => action?.toString() ?? '',
+};
+
 /// Immutable instructions, versioned results and a separate local draft.
 class ChecklistPanel extends StatefulWidget {
   const ChecklistPanel({
@@ -542,7 +556,9 @@ class ChecklistPanelState extends State<ChecklistPanel>
                       '${item['title']}${item['required'] == true ? ' *' : ''}',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text('${item['action']} · ${item['instructions']}'),
+                    Text(
+                      '${checklistActionLabel(item['action'])} · ${item['instructions']}',
+                    ),
                     DropdownButtonFormField<String>(
                       key: ValueKey('$_baseVersion:${item['id']}:status'),
                       initialValue:

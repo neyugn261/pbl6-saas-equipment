@@ -7,6 +7,7 @@ import {
   validChecklist,
   validMaintenanceTerm,
   maintenanceEndDate,
+  CHECKLIST_ACTIONS,
 } from './model-policies';
 const id = '11111111-1111-4111-8111-111111111111';
 const item = {
@@ -71,6 +72,10 @@ describe('model policy contracts', () => {
     ).toBe(false);
     expect(validChecklist([item, item])).toBe(false);
     expect(validChecklist([{ ...item, autoIssueStock: true }])).toBe(false);
+    expect(validChecklist([{ ...item, action: 'UNKNOWN_ACTION' }])).toBe(false);
+    for (const action of CHECKLIST_ACTIONS) {
+      expect(validChecklist([{ ...item, action }])).toBe(true);
+    }
     expect(validMaintenanceProfile({ ...body, rules: [] })).toBe(false);
     for (const term of [{ mode: 'UNLIMITED' }, { mode: 'YEARS', years: 2 }, { mode: 'WARRANTY_END' }])
       expect(validMaintenanceProfile({ ...body, rules: [{ ...body.rules[0], term }] })).toBe(true);
