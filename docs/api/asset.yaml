@@ -149,6 +149,66 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ModelNotFound' }
+  /equipment-catalog/manufacturers:
+    get:
+      tags: [Models]
+      summary: List tenant manufacturers
+      x-permissions: [equipment:read]
+      x-user-types: [TENANT_STAFF]
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Tenant-scoped manufacturer catalog; reviewRequired preserves unresolved legacy labels.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/EquipmentCatalogItem' } }
+    post:
+      tags: [Models]
+      summary: Add a tenant manufacturer
+      x-permissions: [equipment:manage]
+      x-user-types: [TENANT_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipmentCatalogItemInput' }
+      responses:
+        '201': { description: Created catalog item, content: { application/json: { schema: { $ref: '#/components/schemas/EquipmentCatalogItem' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /equipment-catalog/categories:
+    get:
+      tags: [Models]
+      summary: List tenant equipment categories with stable business codes
+      x-permissions: [equipment:read]
+      x-user-types: [TENANT_STAFF]
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Tenant-scoped categories; categories can be shared by models from different manufacturers.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/EquipmentCatalogItem' } }
+    post:
+      tags: [Models]
+      summary: Add a tenant equipment category
+      x-permissions: [equipment:manage]
+      x-user-types: [TENANT_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipmentCatalogItemInput' }
+      responses:
+        '201': { description: Created catalog item, content: { application/json: { schema: { $ref: '#/components/schemas/EquipmentCatalogItem' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '400': { $ref: '#/components/responses/BadRequest' }
   /equipment:
     get:
       tags: [Equipment]
@@ -718,13 +778,18 @@ components:
       enum: [IN_WARRANTY, OUT_OF_WARRANTY, NO_WARRANTY]
     EquipmentModel:
       type: object
-      required: [id, manufacturer, modelCode, name, category, description, status, equipmentCount, createdAt, updatedAt]
+      required: [id, manufacturer, manufacturerId, manufacturerCode, modelCode, name, category, categoryId, categoryCode, taxonomyReviewRequired, description, status, equipmentCount, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         manufacturer: { type: string }
+        manufacturerId: { type: [string, 'null'], format: uuid }
+        manufacturerCode: { type: [string, 'null'] }
         modelCode: { type: string }
         name: { type: string }
         category: { type: [string, 'null'] }
+        categoryId: { type: [string, 'null'], format: uuid }
+        categoryCode: { type: [string, 'null'] }
+        taxonomyReviewRequired: { type: boolean, description: Legacy manufacturer/category mapping requires human review. }
         description: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/EquipmentModelStatus' }
         equipmentCount: { type: integer, minimum: 0, description: Total recorded equipment in this tenant linked to the model }
@@ -736,10 +801,32 @@ components:
       required: [manufacturer, modelCode, name]
       properties:
         manufacturer: { type: string, minLength: 1, maxLength: 150 }
+        manufacturerCode: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$' }
         modelCode: { type: string, minLength: 1, maxLength: 100 }
         name: { type: string, minLength: 1, maxLength: 200 }
         category: { type: string, maxLength: 100 }
+        categoryCode: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$' }
         description: { type: string }
+    EquipmentCatalogItem:
+      type: object
+      required: [id, tenantId, code, name, status, reviewRequired, legacyName, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        tenantId: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        reviewRequired: { type: boolean }
+        legacyName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    EquipmentCatalogItemInput:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$' }
+        name: { type: string, minLength: 1, maxLength: 150 }
     EquipmentModelPatch:
       type: object
       additionalProperties: false

@@ -452,15 +452,20 @@ it('records model history, warranty creation/void snapshots, and redacts legacy 
     .patch(`/equipment-models/${modelId}`)
     .set(headers())
     .send({ name: 'Updated pump' })
+    .expect(400);
+  await request(app.getHttpServer())
+    .patch(`/equipment-models/${modelId}`)
+    .set(headers())
+    .send({ status: 'INACTIVE' })
     .expect(200);
   const models = await request(app.getHttpServer())
     .get(`/equipment-models/${modelId}/history`)
     .set(headers())
     .expect(200);
   expect(models.body.history.total).toBe(2);
-  expect(models.body.history.items[0].changes.name).toEqual({
-    before: 'Pump',
-    after: 'Updated pump',
+  expect(models.body.history.items[0].changes.status).toEqual({
+    before: 'ACTIVE',
+    after: 'INACTIVE',
   });
   const warranty = await request(app.getHttpServer())
     .post(`/equipment/${equipmentId}/warranties`)

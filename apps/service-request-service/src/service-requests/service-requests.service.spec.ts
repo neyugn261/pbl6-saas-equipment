@@ -97,6 +97,39 @@ function publicReportFixture() {
 }
 
 describe('ServiceRequestsService', () => {
+  function sellerAssessmentFixture(snapshot: unknown, temporalResult = 'IN_WARRANTY') {
+    const row = serviceRequest({ status: 'REVIEWING', warrantyCheckResult: temporalResult as ServiceRequest['warrantyCheckResult'], warrantyPolicySnapshot: snapshot as ServiceRequest['warrantyPolicySnapshot'] });
+    const tx = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      serviceRequest: {
+        findFirst: jest.fn().mockResolvedValue(row),
+        update: jest.fn().mockImplementation(async ({ data }) => ({ ...row, coverageAssessment: data.coverageAssessment, assessmentVersion: 1 })),
+      },
+      costEstimate: { count: jest.fn().mockResolvedValue(0) },
+      warrantyAssessmentHistory: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const db = { $transaction: (work: (arg: typeof tx) => Promise<unknown>) => work(tx) } as unknown as PrismaService;
+    return { service: new ServiceRequestsService(db, new FakeAssetClient()), tx };
+  }
+  it('assesses the frozen seller warranty for this serial with a reason and preserves that snapshot in history', async () => {
+    const snapshot = { schema: 'seller-warranty.v1', registrationId: REQUEST_ID, status: 'YES', terms: { coveredCauses: 'Original seller evidence', scope: 'Serial A only' } };
+    const { service, tx } = sellerAssessmentFixture(snapshot);
+    const result = await service.assessWarranty(principal(), REQUEST_ID, { expectedVersion: 0, cause: 'MANUFACTURING_DEFECT', decision: 'COVERED', reason: 'Verified incident against the signed serial terms' });
+    expect(result.coverageAssessment).toMatchObject({ policySnapshot: snapshot, assessedBy: USER_ID, reason: expect.any(String) });
+    expect(tx.warrantyAssessmentHistory.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({assessment:expect.objectContaining({policySnapshot:snapshot})})}));
+  });
+  it('rejects malformed seller evidence, missing reasons and expired temporal coverage instead of inferring a Model default', async () => {
+    for (const [snapshot, temporal, reason] of [
+      [{schema:'seller-warranty.v1',status:'NO',terms:{}}, 'IN_WARRANTY', 'Evidence'],
+      [{schema:'seller-warranty.v1',status:'YES',terms:{}}, 'OUT_OF_WARRANTY', 'Evidence'],
+      [{schema:'seller-warranty.v1',status:'YES',terms:{}}, 'IN_WARRANTY', '   '],
+    ] as const) {
+      const { service, tx } = sellerAssessmentFixture(snapshot, temporal);
+      await expect(service.assessWarranty(principal(), REQUEST_ID, {expectedVersion:0,cause:'MANUFACTURING_DEFECT',decision:'COVERED',reason})).rejects.toThrow();
+      expect(tx.serviceRequest.update).not.toHaveBeenCalled();
+    }
+  });
+
   it('rejects Service Manager request creation even if a stale permission is present', async () => {
     const assets = new FakeAssetClient();
     const getEquipment = jest.spyOn(assets, 'getEquipment');

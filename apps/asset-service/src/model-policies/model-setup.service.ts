@@ -62,6 +62,7 @@ export class ModelSetupService {
         code: 'REGISTRATION_NOT_FOUND',
         message: 'Registration not found',
       });
+    if (row.sellerWorkflow) throw bad('SELLER_RECEIPT_FROZEN', 'Reopen the seller receipt before applying Model policies');
     return row;
   }
   async preview(

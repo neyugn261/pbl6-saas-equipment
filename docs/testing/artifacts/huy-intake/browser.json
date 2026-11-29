@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "browser": "Chromium CDP isolated profile",
+  "checks": [
+    "real login",
+    "download real three-sheet XLSX template",
+    "upload/preview/partial confirm real XLSX with two customers and one invalid serial",
+    "submit imported receipt and Customer Admin accepts through UI",
+    "download separate customer receipt HTML",
+    "staff imported registration rendering",
+    "same-origin task/receipt APIs",
+    "customer immutable sent snapshot"
+  ],
+  "screenshots": [
+    "staff-seller-intake.png",
+    "workbook-partial.png",
+    "customer-seller-snapshot.png"
+  ]
+}

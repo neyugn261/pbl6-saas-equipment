@@ -1,0 +1,447 @@
+openapi: 3.1.0
+info:
+  title: Huy seller workbook intake — Asset-owned extension
+  version: 1.0.0-local
+  description: |
+    Additive to equipment-registration.yaml and minh-ux.yaml; ADR 0025.
+    Organization owns Customer/Site/Contact/Location; Identity owns invitations and
+    activation. Asset maps business codes through their owner APIs with the caller JWT.
+    Every mutation validates backend tenant scope and optimistic version; no caller
+    tenantId or impersonated Customer Admin is accepted. Equipment entitlement evidence
+    does not create Maintenance Plans/Tasks. Shared owner review required before merge.
+servers:
+  - url: /api/assets
+security:
+  - bearerAuth: []
+paths:
+  /seller-intake/resolve-codes:
+    post:
+      operationId: resolveSellerWorkbookCodes
+      summary: Resolve business codes through owning service APIs without writes
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              additionalProperties: false
+              properties:
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  items:
+                    type: object
+                    properties:
+                      customerCode: { type: string }
+                      siteCode: { type: string }
+                      locationCode: { type: string }
+                      manufacturerCode: { type: string }
+                      categoryCode: { type: string }
+                      modelCode: { type: string }
+                      sourceRow: { type: integer }
+                      data:
+                        {
+                          type: object,
+                          description: Bulk row data; reference IDs are overwritten by backend resolution,
+                        }
+      responses:
+        "201":
+          description: Resolved rows and row-local errors (sheet,row,column,classification,message,suggestion); unresolved rows are omitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, errors]
+                properties:
+                  rows: { type: array, items: { type: object } }
+                  errors:
+                    {
+                      type: array,
+                      items: { $ref: "#/components/schemas/RowError" },
+                    }
+        default: { $ref: "#/components/responses/Error" }
+  /seller-intake:
+    get:
+      operationId: listSellerIntakeQueue
+      summary: List imported registrations and one derived account task per tenant/customer
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage]
+      parameters:
+        - {
+            in: query,
+            name: state,
+            schema:
+              {
+                type: string,
+                enum:
+                  [ALL, UNKNOWN_WARRANTY, WAITING_PLANNING, WAITING_RECIPIENT],
+              },
+          }
+        - {
+            in: query,
+            name: customerId,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            in: query,
+            name: page,
+            schema: { type: integer, minimum: 1, default: 1 },
+          }
+        - {
+            in: query,
+            name: pageSize,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        "200":
+          description: total, page, pageSize, items and accountTasks (customerId,count,registrationIds,href). Counts refer to all matching records, items are paginated. WAITING_PLANNING is evidence awaiting the Maintenance owner, not an active Plan count.
+        default: { $ref: "#/components/responses/Error" }
+  /seller-intake/customers/{id}/readiness:
+    get:
+      operationId: readSellerCustomerReadiness
+      summary: Check live Identity and Organization account readiness without writes
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Staff without user:read receive ADMIN_REVIEW_REQUIRED; upstream errors fail closed. Contact email is used only to explain invitations and cannot authorize dispatch.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, ready, recipientIds]
+                properties:
+                  state:
+                    {
+                      type: string,
+                      enum:
+                        [
+                          MISSING_RECIPIENT,
+                          INVITED_PENDING_ACTIVATION,
+                          MISSING_MEMBERSHIP,
+                          READY,
+                          ADMIN_REVIEW_REQUIRED,
+                        ],
+                    }
+                  ready: { type: boolean }
+                  recipientIds:
+                    { type: array, items: { type: string, format: uuid } }
+        default: { $ref: "#/components/responses/Error" }
+  /seller-intake/{id}/submit:
+    post:
+      operationId: submitSellerEvidence
+      summary: Freeze seller evidence and complete STORE/signed evidence or await Customer Admin
+      description: |
+        DRAFT only, expectedVersion must match. Requires equipment:manage, warranty:manage
+        and maintenance:manage. Actual delivery is required for activation. Without it,
+        plannedDeliveryDate records EXPECTED and creates no active benefits or handover.
+        CUSTOMER_SITE without signedDocument sends only when a live active CUSTOMER_ADMIN
+        has active membership for this customer. Otherwise phase WAITING_RECIPIENT remains
+        DRAFT and no response deadline starts. Warranty UNKNOWN/NO and maintenance UNKNOWN
+        are supported without fabricating Model policies. Signed evidence requires the
+        original documentNo/documentDate/deliveryEvidence plus a reason and verifier.
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage, warranty:manage, maintenance:manage]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/Version" }
+                - type: object
+                  required: [reason, sellerName]
+                  properties:
+                    reason: { type: string, minLength: 1, maxLength: 2000 }
+                    sellerName: { type: string, minLength: 1, maxLength: 200 }
+                    signedDocument: { type: boolean, default: false }
+                    plannedDeliveryDate: { type: string, format: date }
+                    responseDays:
+                      { type: integer, minimum: 1, maximum: 90, default: 30 }
+      responses:
+        "201":
+          {
+            description: Registration with sellerWorkflow and incremented version; 409 on stale replay prevents duplicate benefits,
+          }
+        default: { $ref: "#/components/responses/Error" }
+  /seller-intake/{id}/dispatch:
+    post:
+      operationId: dispatchSellerReceipt
+      summary: Recheck waiting recipient and dispatch exactly one pending handover
+      description: Explicit retry is supported after N4 activation or membership correction. No invitation or membership write is performed here. Terminal/replaced receipts and stale versions cannot be sent. No automatic activation event consumer or service-account impersonation is installed.
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "201":
+          {
+            description: Updated registration or unchanged registration with readiness when still waiting,
+          }
+        default: { $ref: "#/components/responses/Error" }
+  /seller-intake/{id}/reopen:
+    post:
+      operationId: reopenUnsentSellerEvidence
+      summary: Reopen an unsent frozen DRAFT with an audit reason
+      description: Sent receipts must use existing reject/cancel/expire transitions; completed receipts stay immutable. Rejection keeps the original occurrence and snapshot; resend creates a new occurrence.
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [equipment:manage]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/Version" }
+                - {
+                    type: object,
+                    required: [reason],
+                    properties:
+                      {
+                        reason: { type: string, minLength: 1, maxLength: 2000 },
+                      },
+                  }
+      responses:
+        "201":
+          {
+            description: Unfrozen DRAFT; prior evidence recorded in equipment history,
+          }
+        default: { $ref: "#/components/responses/Error" }
+  /equipment/{id}/service-entitlements:
+    get:
+      operationId: readSerialServiceEntitlements
+      summary: Read per-serial evidence for staff or scoped customers
+      description: Customer access requires COMPLETED registration and matching customer scope. Staff receive imported commitment plus frozen workflow; customers receive the frozen workflow only. Maintenance staff use this API with their existing authorized caller JWT; Asset never connects to Maintenance DB.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      x-user-types: [TENANT_STAFF, CUSTOMER]
+      x-permissions: [equipment:read]
+      responses:
+        "200":
+          description: Scoped serial entitlement projection; no planner write.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipmentId: { type: string, format: uuid }
+                  registrationId: { type: string, format: uuid }
+                  status: { type: string }
+                  workflow:
+                    oneOf:
+                      - { $ref: "#/components/schemas/SellerWorkflow" }
+                      - { type: "null" }
+                  commitment:
+                    oneOf:
+                      - { $ref: "#/components/schemas/SellerTerms" }
+                      - { type: "null" }
+        default: { $ref: "#/components/responses/Error" }
+  /seller-receipts:
+    get:
+      operationId: readSellerReceipts
+      summary: Read sent snapshots for export, separated by one customer and optional document
+      description: No state change. Returns historical terminal occurrences as labeled, including rejected/superseded evidence, and original versions. Web exports escaped HTML for printing/PDF; viewing/exporting never accepts a handover. Customer scope cannot be overridden by query string.
+      parameters:
+        - {
+            in: query,
+            name: customerId,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            in: query,
+            name: documentNo,
+            schema: { type: string, maxLength: 200 },
+          }
+      x-user-types: [TENANT_STAFF, CUSTOMER]
+      x-permissions: [equipment:read]
+      responses:
+        "200":
+          description: Original sent occurrences, separated by customer and optional document.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [customerId, documentNo, items, portalPath, instructions]
+                properties:
+                  customerId: { type: string, format: uuid }
+                  documentNo: { type: [string, "null"] }
+                  portalPath: { type: string }
+                  instructions: { type: string }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, version, status, snapshot]
+                      properties:
+                        id: { type: string, format: uuid }
+                        version: { type: integer, minimum: 1 }
+                        status: { type: string }
+                        snapshot:
+                          { $ref: "#/components/schemas/FrozenSellerEvidence" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id:
+      {
+        in: path,
+        name: id,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+  schemas:
+    SellerTerms:
+      type: object
+      additionalProperties: false
+      required: [source, warranty, maintenance]
+      description: |
+        Private per-serial seller evidence, not a Model policy. Maximum serialized
+        JSON length is 100000 characters. warranty YES requires CREATE/KEEP, NO
+        requires NONE and UNKNOWN requires UNCONFIRMED. Seller maintenance NO
+        requires NONE; YES/UNKNOWN use UNCONFIRMED in legacy registration choices,
+        with finite commitments recorded here for the Maintenance owner.
+      properties:
+        source: { const: SELLER_WORKBOOK }
+        documentNo: { type: string, maxLength: 2000 }
+        documentDate: { type: string, format: date, maxLength: 2000 }
+        deliveryEvidence: { type: string, maxLength: 2000 }
+        policyCode: { type: string, maxLength: 2000 }
+        policyVersion: { type: string, maxLength: 2000 }
+        warranty: { $ref: "#/components/schemas/SellerServiceEvidence" }
+        maintenance: { $ref: "#/components/schemas/SellerServiceEvidence" }
+    SellerServiceEvidence:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [YES, NO, UNKNOWN] }
+        snapshot:
+          type: object
+          additionalProperties: { type: string }
+          description: |
+            Original text values (no coercion to Model defaults). effectiveDate and
+            endDate, when nonempty, must be YYYY-MM-DD. Maintenance recognizes
+            maintenanceCount (integer text 1..2000) and fixedDates (distinct dates
+            separated by comma, semicolon or newline). If both are present the
+            count must equal the number of dates; dates must lie within the
+            committed period. See seller-workbook-columns.md for all workbook columns.
+    SellerWorkflow:
+      type: object
+      required: [schema, phase, responseDays, frozen]
+      properties:
+        schema: { const: seller-intake.v1 }
+        phase:
+          {
+            type: string,
+            enum: [EXPECTED, WAITING_RECIPIENT, WAITING_HANDOVER, COMPLETED],
+          }
+        responseDays: { type: integer, minimum: 1, maximum: 90 }
+        plannedDeliveryDate: { type: [string, "null"], format: date }
+        frozen: { $ref: "#/components/schemas/FrozenSellerEvidence" }
+    FrozenSellerEvidence:
+      type: object
+      required:
+        [
+          schema,
+          contentVersion,
+          registrationId,
+          registrationVersion,
+          equipmentId,
+          customerId,
+          customerSiteId,
+          assetCode,
+          serialNumber,
+          sellerName,
+          customerName,
+          siteName,
+          siteAddress,
+          handoverDate,
+          terms,
+          warranty,
+          maintenance,
+          verification,
+          hash,
+        ]
+      properties:
+        schema: { const: seller-intake.v1 }
+        contentVersion: { const: 3 }
+        registrationId: { type: string, format: uuid }
+        registrationVersion: { type: integer, minimum: 1 }
+        equipmentId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerSiteId: { type: string, format: uuid }
+        locationId: { type: [string, "null"], format: uuid }
+        assetCode: { type: string }
+        serialNumber: { type: string }
+        name: { type: string }
+        model: { type: string }
+        sellerName: { type: string }
+        customerName: { type: string }
+        siteName: { type: string }
+        siteAddress: { type: string }
+        handoverDate: { type: [string, "null"], format: date }
+        terms: { $ref: "#/components/schemas/SellerTerms" }
+        warranty:
+          {
+            $ref: "./equipment-registration.yaml#/components/schemas/WarrantyDecision",
+          }
+        maintenance:
+          type: object
+          required: [status, planning, fixedDates, count, terms]
+          properties:
+            status: { type: string, enum: [YES, NO, UNKNOWN] }
+            planning:
+              {
+                type: string,
+                enum: [NONE, NEEDS_RECONCILIATION, WAITING_PLANNING],
+              }
+            count: { type: [integer, "null"], minimum: 1, maximum: 2000 }
+            fixedDates:
+              {
+                type: array,
+                uniqueItems: true,
+                items: { type: string, format: date },
+              }
+            terms: { type: object, additionalProperties: { type: string } }
+        verification:
+          type: object
+          required: [signedDocument, reason, verifiedBy, verifiedAt]
+          properties:
+            signedDocument: { type: boolean }
+            reason: { type: string }
+            verifiedBy: { type: string, format: uuid }
+            verifiedAt: { type: string, format: date-time }
+        hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+    Version:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+    RowError:
+      type: object
+      required: [sheet, row, column, valid, classification, message, suggestion]
+      properties:
+        sheet: { type: string }
+        row: { type: integer, minimum: 2 }
+        column: { type: string }
+        valid: { const: false }
+        classification: { const: MISSING_INFORMATION }
+        message: { type: string }
+        suggestion: { type: string }
+  requestBodies:
+    Version:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Version" }
+  responses:
+    Error:
+      description: Standard service-kit error. 400 invalid input, 401 unauthenticated, 403 role/permission denied, 404 out of scope, 409 stale/conflicting receipt, 502/503 upstream unavailable; never bypassed.

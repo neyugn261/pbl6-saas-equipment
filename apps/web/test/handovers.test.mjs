@@ -91,3 +91,11 @@ test('registration handover exposes exact actual dates and customer-safe policy 
   assert.ok(text.includes('Chưa ghi nhận'))
   assert.equal(nodes(tree, n => n.type === 'policy-summary').length, 1)
 })
+
+test('seller handover displays original parties, site and per-serial dates without current Model defaults',async()=>{
+  const row={...fixture,customerSiteName:'Renamed current site',snapshot:{...fixture.snapshot,contentVersion:3,registrationId:'registration',siteName:'Original signed site',siteAddress:'Original address',sellerName:'Original seller',handoverDate:'2026-11-01',terms:{documentNo:'DOC-01',documentDate:'2026-11-01',warranty:{status:'YES'},maintenance:{status:'YES'}},warranty:{mode:'CREATE',startDate:'2026-11-01',endDate:'2028-11-01'},maintenance:{count:2,fixedDates:['2026-12-01','2027-01-01'],planning:'WAITING_PLANNING'},policies:{warranty:{},maintenance:{}}}};
+  const {render,calls}=setup(row);render();await settle();const tree=render(),text=JSON.stringify(tree);
+  for(const value of ['Original signed site','Original address','Original seller','2028-11-01','2026-12-01','2027-01-01','Số lần cam kết:'])assert.ok(text.includes(value),value);
+  assert.equal(nodes(tree,n=>n.type==='policy-summary').length,0);assert.equal(nodes(tree,n=>n.type==='small'&&String(n.props.children).includes('tên hiện tại')).length,0);
+  assert.equal(calls.filter(c=>c.options).length,0);assert.equal(row.snapshot.siteName,'Original signed site');
+});

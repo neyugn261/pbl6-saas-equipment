@@ -1,3 +1,4 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { INestApplication } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import rateLimit from 'express-rate-limit';
@@ -8,6 +9,8 @@ export function configureGateway(
   app: INestApplication,
   config: ConfigService<AppEnv, true>,
 ): void {
+  // Bounded 6 MB JSON transport for the documented 5 MB workbook payload.
+  (app as NestExpressApplication).useBodyParser('json', { limit: '6mb' });
   const origins = config
     .get('CORS_ORIGINS', { infer: true })
     .split(',')

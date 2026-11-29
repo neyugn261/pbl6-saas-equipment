@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import {
   AllowUserTypes,
   CurrentUser,
@@ -15,6 +15,7 @@ export class BatchLookupsController {
   constructor(private readonly lookups: BatchLookupService) {}
 
   @Post('batch')
+  @HttpCode(200)
   @RequirePermissions('customer:read')
   lookup(
     @CurrentUser() principal: Principal,

@@ -1,3 +1,4 @@
+import { EquipmentCatalogService } from './equipment-catalog.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { dataScope, type Principal } from '@pbl6/auth';
 import { toPage, type Page } from '@pbl6/service-kit';
@@ -12,9 +13,14 @@ import {
 export interface EquipmentModelResponse {
   id: string;
   manufacturer: string;
+  manufacturerId: string | null;
+  manufacturerCode: string | null;
   modelCode: string;
   name: string;
   category: string | null;
+  categoryId: string | null;
+  categoryCode: string | null;
+  taxonomyReviewRequired: boolean;
   description: string | null;
   status: string;
   equipmentCount: number;
@@ -26,9 +32,14 @@ function toResponse(row: EquipmentModelWithCount): EquipmentModelResponse {
   return {
     id: row.id,
     manufacturer: row.manufacturer,
+    manufacturerId: row.manufacturerId,
+    manufacturerCode: row.manufacturerRef?.code ?? null,
     modelCode: row.modelCode,
     name: row.name,
     category: row.category,
+    categoryId: row.categoryId,
+    categoryCode: row.categoryRef?.code ?? null,
+    taxonomyReviewRequired: Boolean(row.manufacturerRef?.reviewRequired || row.categoryRef?.reviewRequired),
     description: row.description,
     status: row.status,
     equipmentCount: row._count.equipments,
@@ -39,7 +50,10 @@ function toResponse(row: EquipmentModelWithCount): EquipmentModelResponse {
 
 @Injectable()
 export class EquipmentModelService {
-  constructor(private readonly repository: EquipmentModelRepository) {}
+  constructor(
+    private readonly repository: EquipmentModelRepository,
+    private readonly catalog: EquipmentCatalogService,
+  ) {}
 
   async detail(p: Principal, id: string) {
     const row = await this.repository.findScopedWithCount(
@@ -67,10 +81,21 @@ export class EquipmentModelService {
     input: CreateEquipmentModelDto,
   ): Promise<EquipmentModelResponse> {
     const { tenantId } = dataScope(principal);
+    const [manufacturer, category] = await Promise.all([
+      this.catalog.resolveManufacturer(principal, {
+        code: input.manufacturerCode,
+        name: input.manufacturer,
+      }),
+      this.catalog.resolveCategory(principal, {
+        code: input.categoryCode,
+        name: input.category,
+      }),
+    ]);
     return toResponse(
       await this.repository.create(
         tenantId,
         input,
+        { manufacturerId: manufacturer.id, categoryId: category.id },
         principal.userId,
         principal.roles,
       ),

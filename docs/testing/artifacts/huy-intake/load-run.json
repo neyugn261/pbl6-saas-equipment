@@ -1,0 +1,15 @@
+{
+  "date": "2026-11-28T07:10:59.176Z",
+  "tenantId": "0223843b-8137-47a1-b430-9d0d4da50ca5",
+  "otherTenant": "9320a406-5eed-47af-8d61-99fb7c9f83ad",
+  "evidence": [
+    {
+      "name": "Load 2000 rows real HTTP and PostgreSQL",
+      "result": "PASS",
+      "previewMs": 7420,
+      "importMs": 69276,
+      "workbookBytes": 1675767,
+      "transport": "actual workbook fixture; measured API preview/import with immutable commitments"
+    }
+  ]
+}

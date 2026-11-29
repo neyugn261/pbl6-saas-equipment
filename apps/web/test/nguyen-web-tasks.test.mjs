@@ -150,7 +150,7 @@ test('service managers cannot use the Web create-request capability while both c
 test('CSV import maps custom headers, keeps serial zeros and submits mapped data to the real preview contract', async () => {
   const tab = webTab(async () => {}), h = hooks(), calls = []
   const sheet = tab.load('features/equipment/spreadsheet.ts')
-  const { BulkHandoverPage } = tab.load('routes/MinhAssetUx.tsx', {
+  const { BulkHandoverPage } = tab.load('routes/MinhAssetUx.tsx', { './SellerIntakePanel': { SellerAccountTasks: 'seller-account-tasks' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link', useParams: () => ({}) },
     '../api/client': { ...tab.client, api: { asset: async (path, options) => { calls.push({ path, options }); return { valid: true, count: 1, rows: [] } } } },
     '../api/config': tab.config, '../auth/session': tab.session, './registration-shared': { DirectoryPicker: 'picker', SetupPage: 'setup' },

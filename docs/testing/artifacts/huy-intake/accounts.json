@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-28T07:15:13.759Z",
+  "tenantId": "6046560d-d36a-4d54-a81e-46fb589797e3",
+  "otherTenant": "3e127bb6-c478-4703-b485-7ea91932ffd5",
+  "evidence": [
+    {
+      "name": "H6 real N4 invitation success/duplicate failure, activation, missing membership, link and versioned retry",
+      "result": "PASS",
+      "waitingEquipment": 2,
+      "accountTasks": 1,
+      "activationBeforeAndAfterIntake": true
+    }
+  ]
+}

@@ -9,6 +9,8 @@ import { changedFields } from '../history/audit';
 
 const includeEquipmentCount = {
   _count: { select: { equipments: true } },
+  manufacturerRef: true,
+  categoryRef: true,
 } satisfies Prisma.EquipmentModelInclude;
 export type EquipmentModelWithCount = Prisma.EquipmentModelGetPayload<{
   include: typeof includeEquipmentCount;
@@ -73,6 +75,7 @@ export class EquipmentModelRepository {
   create(
     tenantId: string,
     input: CreateEquipmentModelDto,
+    taxonomy: { manufacturerId: string; categoryId: string },
     actorId?: string,
     roles: readonly string[] = [],
   ): Promise<EquipmentModelWithCount> {
@@ -82,9 +85,11 @@ export class EquipmentModelRepository {
         data: {
           tenantId,
           manufacturer: input.manufacturer,
+          manufacturerId: taxonomy.manufacturerId,
           modelCode: input.modelCode,
           name: input.name,
           category: input.category ?? null,
+          categoryId: taxonomy.categoryId,
           description: input.description ?? null,
         },
       });
@@ -99,9 +104,11 @@ export class EquipmentModelRepository {
             {},
             {
               manufacturer: row.manufacturer,
+              manufacturerId: row.manufacturerId,
               modelCode: row.modelCode,
               name: row.name,
               category: row.category,
+              categoryId: row.categoryId,
               description: row.description,
               status: row.status,
             },

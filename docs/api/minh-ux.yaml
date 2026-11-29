@@ -23,13 +23,13 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BulkInput' }
       responses:
-        '201': { description: 'valid, count, rows[{row,valid,message?}], nextStep. Invalid references can be reported as valid=false.' }
-        '400': { description: Invalid CSV/shape/duplicate rows }
+        '201': { description: 'valid, count, rows with NEW/EXISTING/DUPLICATE/CONFLICT/MISSING_INFORMATION classification; invalid rows include sheet, row (physical sourceRow or CSV header plus index), column, message, suggestion and optional issues. Preview never writes.' }
+        '400': { description: Invalid CSV structure or batch envelope; row DTO failures are preview diagnostics }
         '403': { description: Permission denied }
   /bulk-handovers:
     post:
       tags: [Bulk]
-      description: Creates DRAFT registrations atomically in Asset DB; caller scoped replay. Each registration continues through existing policy/submit/customer-confirmation APIs. The technical batch cap is 2,000 rows pending measured asynchronous processing.
+      description: Reconciles equipment identities in the current tenant and creates missing DRAFT registrations. allowPartial=true processes valid rows and isolates row failures with savepoints; absent/false preserves atomic legacy behavior. An identical equipment identity/customer/site/location links the existing registration without changing its policies. Different owners or conflicting workbook identities are blocked. Actor/tenant-scoped Idempotency-Key replays the immutable result; after correcting PARTIAL rows use a new key. Uploading the same workbook under a new key also reconciles existing equipment and registrations. Organization owns customers/sites/locations/contacts and is accessed through its scoped REST APIs; no distributed transaction is claimed. Import does not activate service benefits.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -38,7 +38,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BulkInput' }
       responses:
-        '201': { description: 'id, status=DRAFTS_CREATED, registrations (existing registration response), nextStep' }
+        '201': { description: 'id, status=DRAFTS_CREATED/PARTIAL, registrations (created or linked existing registration response), rows (per-source-row diagnostics with registrationId on success), nextStep. EXISTING registrations may already be completed.' }
         '409': { description: Key reused or duplicate database identifier; inspect original result before retry }
         '422': { description: 'BULK_VALIDATION_FAILED with row validation details; no batch writes' }
   /bulk-handovers/update/preview:
@@ -225,12 +225,13 @@ components:
       additionalProperties: false
       required: [customerId, customerSiteId, deliveryMethod]
       properties:
+        allowPartial: { type: boolean, default: false, description: Confirm valid rows and retain invalid row diagnostics; false keeps legacy atomic behavior. }
         customerId: { type: string, format: uuid }
         customerSiteId: { type: string, format: uuid }
         deliveryMethod: { type: string, enum: [STORE, CUSTOMER_SITE] }
         defaultModelId: { type: string, format: uuid }
         defaultLocationId: { type: string, format: uuid, description: Used when a row has no locationId; validated within the common customer site. }
-        csv: { type: string, maxLength: 5000000, description: CSV requires assetCode and serialNumber; modelId required per row unless defaultModelId supplied. Optional displayName/customerSiteId/locationId/purchaseDate/handoverDate. }
+        csv: { type: string, maxLength: 5000000, description: CSV requires assetCode and serialNumber; modelId required per row unless defaultModelId supplied. Optional displayName/customerId/customerSiteId/locationId/deliveryMethod/purchaseDate/handoverDate. }
         rows:
           type: array
           minItems: 1
@@ -240,14 +241,27 @@ components:
             additionalProperties: false
             required: [modelId, assetCode, serialNumber]
             properties:
+              sheet: { type: string, maxLength: 100, default: Thiết bị bàn giao }
+              sourceRow: { type: integer, minimum: 2, maximum: 1000000, description: Physical worksheet row including header. }
+              customerId: { type: string, format: uuid, description: Row customer override; site and location validated by backend against this customer and tenant. }
+              deliveryMethod: { type: string, enum: [STORE, CUSTOMER_SITE] }
+              handoverDetails: { type: object, description: Existing registration draft handover-details contract; only for CUSTOMER_SITE. }
+              warranty: { type: object, description: Existing registration WarrantyChoice; requires warranty:manage for decisions. }
+              maintenance: { type: object, description: Existing registration MaintenanceChoice; requires maintenance:manage for decisions. }
+              serviceCommitment: { type: object, description: Per-serial seller workbook snapshot from equipment-registration contract. Does not itself provision benefits. }
               modelId: { type: string, format: uuid }
               assetCode: { type: string, minLength: 1, maxLength: 100 }
               serialNumber: { type: string, minLength: 1, maxLength: 150 }
               displayName: { type: string, minLength: 1, maxLength: 200 }
               locationId: { type: string, format: uuid }
-              customerSiteId: { type: string, format: uuid, description: Optional site override within the selected customer. }
+              customerSiteId: { type: string, format: uuid, description: Optional site override within the row customer or default customer. }
               purchaseDate: { type: string, format: date, description: Recorded purchase date; does not start warranty. }
               handoverDate: { type: string, format: date }
+      oneOf:
+        - required: [csv]
+          not: { required: [rows] }
+        - required: [rows]
+          not: { required: [csv] }
     BulkEquipmentUpdateInput:
       type: object
       additionalProperties: false
@@ -270,11 +284,6 @@ components:
               installationDate: { type: [string, 'null'], format: date }
               customerSiteId: { type: string, format: uuid, description: Must be a site of this equipment's current customer. A site change without locationId clears the old location. }
               locationId: { type: [string, 'null'], format: uuid }
-      oneOf:
-        - required: [csv]
-          not: { required: [rows] }
-        - required: [rows]
-          not: { required: [csv] }
     PublicEquipment:
       type: object
       additionalProperties: false

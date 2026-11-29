@@ -170,3 +170,23 @@ STORE and legacy registrations retain synchronous setup. See [ADR 0021](../decis
 - `ServiceRequestBranchAssigned.v1`: SR/ServiceRequest -> Notification. Same identity fields as Created with a required branchId. Admin allocation is recorded atomically with audit/outbox; notification does not fabricate a new Request.
 - Optional `branchId: UUID|null` is added compatibly to ServiceRequestCreated/StatusChanged, WorkOrderCreated/Assigned/Completed/Cancelled and LowStockDetected, including existing v2 variants. Notification preserves it in durable pending payloads and rows, then applies live staff branch scope to inbox/count/read. Legacy missing routing is visible to Tenant Admin, never treated as an unrestricted staff case. Customer recipient scope stays unchanged.
 - Staff membership is read synchronously from Organization with the caller token; no branch JWT claim or background token impersonation is introduced.
+
+## ADR 0025 — Seller workbook serial entitlements
+
+| Event (routing key) | Producer | Aggregate | Payload | Consumers |
+|---|---|---|---|---|
+| `SellerEquipmentHandoverCompleted.v1` | asset-service | EquipmentRegistration | `registrationId, equipmentId, assetCode, customerId, customerSiteId, effectiveDate, commitmentVersion, handoverStatus=COMPLETED, snapshot` (`seller-intake.v1`) | Maintenance owner integration pending; no production consumer is claimed |
+
+Asset enqueues this additive event in the same transaction as seller receipt
+completion and Warranty activation. The immutable snapshot contains original serial,
+parties/site, evidence, effective dates and finite maintenance count/fixed dates.
+Tenant ID stays in the envelope. It does not reuse the Model-policy event or imply
+that a Maintenance Plan exists. Consumer owner must validate source/tenant/aggregate
+and use the transactional inbox plus registration/version identity before creating
+bounded Plans/Tasks. Private seller evidence must stay on the authorized broker and
+must not be exposed as a public event payload.
+
+See [ownership and handoff](seller-workbook-handoff.md) for the producer evidence,
+scoped entitlement REST projection, consumer/ack dependencies and owner reviews.
+The real RabbitMQ acceptance subscriber is a test fixture, not a durable Maintenance
+consumer. Nguyên reviews the shared catalog; Khương owns the planner/ack integration.

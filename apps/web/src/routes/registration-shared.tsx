@@ -415,7 +415,7 @@ export function DirectoryPicker({
   responseShape = 'page',
 }: {
   label: string
-  area: 'organization' | 'assetM2' | 'workorders'
+  area: 'organization' | 'assetM2' | 'workorders' | 'identity'
   path: string | null
   selected: string
   onChange: (id: string) => void

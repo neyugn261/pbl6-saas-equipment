@@ -1,3 +1,4 @@
+import { SellerIntakePanel } from './SellerIntakePanel'
 import { HandoverPolicyPanel, ModelPolicySummary, type ModelPolicySnapshot } from './ModelPolicyPanels'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -53,6 +54,8 @@ type Registration = {
   handoverDetails: ConfirmationDetails | null
   handoverId: string | null
   maintenanceProvisioning: 'PENDING' | 'READY' | null
+  importedCommitment?: unknown
+  sellerWorkflow?: { phase: string; frozen: unknown } | null
   policyPreview?: ModelPolicySnapshot | null
   maintenancePlanIds?: string[]
   id: string
@@ -990,7 +993,8 @@ export function EquipmentRegistrationPage() {
           </button>
         </section>
       )}
-      {!loading && (
+      {record && Boolean(record.importedCommitment) && <SellerIntakePanel record={record} actualDate={storedEquipment?.handoverDate ?? null} equipment={storedEquipment ?? undefined} onSaved={() => void reloadStored()} />}
+      {!loading && !record?.importedCommitment && (
         <>
           {uncertain && (
             <section className="registration-notice">

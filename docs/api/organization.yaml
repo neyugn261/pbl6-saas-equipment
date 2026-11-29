@@ -1248,7 +1248,16 @@ components:
                   properties:
                     code: { type: [string, 'null'] }
                     name: { type: string }
-        contacts: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+        contacts:
+          type: array
+          description: Exact scoped business-code matches; customerCode is returned for retry reconciliation without guessing across customers.
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Contact'
+              - type: object
+                required: [customerCode]
+                properties:
+                  customerCode: { type: string }
     Membership:
       type: object
       required: [id, customerId, userId, status]

@@ -280,7 +280,7 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   const navigate = () => {}
   tab.session.useSession = () => ({ profile: { id: 'manager', tenantId: 'tenant', roles: ['SERVICE_MANAGER'] } })
   tab.window.location = { origin: 'http://localhost' }
-  const { EquipmentRegistrationPage } = tab.load('routes/EquipmentRegistration.tsx', {
+  const { EquipmentRegistrationPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' },
     './ModelPolicyPanels': { HandoverPolicyPanel: 'policy-panel', ModelPolicySummary: 'policy-summary' },
     react: host.react, 'react/jsx-runtime': host.jsx,
     'react-router-dom': { useParams: () => ({ id: 'registration' }), useLocation: () => location, useNavigate: () => navigate, Link: 'link', useSearchParams: () => [new URLSearchParams()] },
@@ -349,7 +349,7 @@ test('registration directory shows server totals and combines status filters wit
   let params = new URLSearchParams('tab=handovers&status=PENDING_CUSTOMER_CONFIRMATION&page=3')
   let requested
   const equipment = { status: 'OUT_OF_SERVICE', assetCode: 'E-01', serialNumber: 'SN-01' }
-  const { RegistrationListPage } = tab.load('routes/EquipmentRegistration.tsx', {
+  const { RegistrationListPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' },
     './ModelPolicyPanels': {},
     react: host.react, 'react/jsx-runtime': host.jsx,
     'react-router-dom': { Link: 'link', useSearchParams: () => [params, next => { params = next }] },

@@ -42,6 +42,9 @@ type Handover = {
     customerName: string;
     customerSiteId: string;
     customerSiteName?: string;
+    siteName?: string;
+    siteAddress?: string;
+    sellerName?: string;
     createdByName?: string;
     deliveryAt?: string;
     handoverDate?: string;
@@ -51,6 +54,14 @@ type Handover = {
     policies?: Parameters<typeof ModelPolicySummary>[0]["snapshot"];
     condition: string;
     notes: string;
+    terms?: Record<string, unknown> & {
+      documentNo?: string;
+      documentDate?: string;
+      warranty?: { status?: string };
+      maintenance?: { status?: string };
+    };
+    warranty?: Record<string, unknown>;
+    maintenance?: Record<string, unknown>;
     contentVersion: number;
   };
   createdBy?: string;
@@ -64,6 +75,10 @@ type Handover = {
   isCurrent?: boolean;
   audit?: { action: string; occurredAt: string }[];
 };
+const serviceStatus = (value: unknown) =>
+  ({ YES: "Có", NO: "Không có", UNKNOWN: "Chưa rõ — cần đối chiếu" })[
+    String(value)
+  ] ?? "Chưa rõ — cần đối chiếu";
 const date = (value: string | null | undefined) =>
   value
     ? new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
@@ -75,7 +90,9 @@ function useContext() {
     customer,
     canRespond: profile?.roles.includes("CUSTOMER_ADMIN"),
     base: `${customer ? "/my" : ""}/equipment-handovers`,
-    path: customer ? "/portal/equipment-handovers" : "/app/equipment-registrations",
+    path: customer
+      ? "/portal/equipment-handovers"
+      : "/app/equipment-registrations",
   };
 }
 
@@ -519,9 +536,14 @@ export function HandoverDetailPage() {
                                       name: row.customerSiteName,
                                       code: row.customerSiteCode,
                                     },
-                                    { name: row.snapshot.customerSiteName },
+                                    {
+                                      name:
+                                        row.snapshot.siteName ||
+                                        row.snapshot.customerSiteName,
+                                    },
                                   )}
-                                  {!row.snapshot.customerSiteName &&
+                                  {!row.snapshot.siteName &&
+                                    !row.snapshot.customerSiteName &&
                                     row.customerSiteName && (
                                       <small> (tên hiện tại)</small>
                                     )}
@@ -538,7 +560,11 @@ export function HandoverDetailPage() {
                         />
                         {row.snapshot.registrationId && (
                           <>
-                            <p>Hình thức: bàn giao tại cơ sở khách hàng</p>
+                            <p>
+                              {row.snapshot.contentVersion === 3
+                                ? "Bàn giao theo chứng từ bên bán"
+                                : "Hình thức: bàn giao tại cơ sở khách hàng"}
+                            </p>
                             <p>
                               Ngày lắp đặt:{" "}
                               {row.snapshot.installationDate || "Chưa ghi nhận"}
@@ -548,9 +574,9 @@ export function HandoverDetailPage() {
                               {row.snapshot.commissionedDate || "Chưa ghi nhận"}
                             </p>
                             <p>
-                              Bảo hành và lịch bảo trì tính từ ngày bàn giao
-                              thực tế. Xác nhận nghĩa là đồng ý với các ngày và
-                              nội dung trong hồ sơ này.
+                              {row.snapshot.contentVersion === 3
+                                ? "Hiệu lực theo từng dịch vụ và ngày đã chốt bên dưới. Xác nhận nghĩa là đồng ý với nội dung trong hồ sơ này."
+                                : "Bảo hành và lịch bảo trì tính từ ngày bàn giao thực tế. Xác nhận nghĩa là đồng ý với các ngày và nội dung trong hồ sơ này."}
                             </p>
                             {!customer && (
                               <Link
@@ -561,11 +587,92 @@ export function HandoverDetailPage() {
                             )}
                           </>
                         )}
-                        {row.snapshot.policies && (
-                          <ModelPolicySummary
-                            snapshot={row.snapshot.policies}
-                          />
+                        {row.snapshot.contentVersion === 3 && (
+                          <section>
+                            <h3>Quyền lợi theo serial và chứng từ đã gửi</h3>
+                            <p>
+                              Bên giao: {row.snapshot.sellerName} · Bên nhận:{" "}
+                              {row.snapshot.customerName}
+                            </p>
+                            <p>
+                              Địa chỉ đã gửi:{" "}
+                              {row.snapshot.siteAddress || "Chưa ghi nhận"}
+                            </p>
+                            <p>
+                              Chứng từ:{" "}
+                              {row.snapshot.terms?.documentNo || "Chưa ghi số"}{" "}
+                              ·{" "}
+                              {row.snapshot.terms?.documentDate ||
+                                "Chưa ghi ngày"}
+                            </p>
+                            <p>
+                              Bảo hành theo máy:{" "}
+                              {serviceStatus(
+                                row.snapshot.terms?.warranty?.status,
+                              )}
+                            </p>
+                            {typeof row.snapshot.warranty?.startDate ===
+                              "string" &&
+                              row.snapshot.warranty.startDate && (
+                                <p>
+                                  Hiệu lực bảo hành:{" "}
+                                  {String(row.snapshot.warranty.startDate)} →{" "}
+                                  {String(row.snapshot.warranty.endDate)}
+                                </p>
+                              )}
+                            <p>
+                              Bảo trì:{" "}
+                              {serviceStatus(
+                                row.snapshot.terms?.maintenance?.status,
+                              )}
+                            </p>
+                            {row.snapshot.maintenance?.count != null && (
+                              <p>
+                                Số lần cam kết:{" "}
+                                {String(row.snapshot.maintenance.count)}
+                              </p>
+                            )}
+                            {Array.isArray(
+                              row.snapshot.maintenance?.fixedDates,
+                            ) &&
+                              row.snapshot.maintenance.fixedDates.length >
+                                0 && (
+                                <p>
+                                  Lịch cố định:{" "}
+                                  {row.snapshot.maintenance.fixedDates
+                                    .map(String)
+                                    .join("; ")}
+                                </p>
+                              )}
+                            {row.snapshot.maintenance?.planning ===
+                              "WAITING_PLANNING" && (
+                              <p>
+                                Cam kết đã ghi nhận; Maintenance đang chờ lập kế
+                                hoạch.
+                              </p>
+                            )}
+                            <details>
+                              <summary>Điều khoản và chứng từ gốc</summary>
+                              <pre style={{ whiteSpace: "pre-wrap" }}>
+                                {JSON.stringify(
+                                  {
+                                    terms: row.snapshot.terms,
+                                    warranty: row.snapshot.warranty,
+                                    maintenance: row.snapshot.maintenance,
+                                  },
+                                  null,
+                                  2,
+                                )}
+                              </pre>
+                            </details>
+                          </section>
                         )}
+                        {row.snapshot.policies &&
+                          row.snapshot.contentVersion !== 3 && (
+                            <ModelPolicySummary
+                              snapshot={row.snapshot.policies}
+                            />
+                          )}
                         <h3>Tình trạng khi bàn giao</h3>
                         <p className="sd-prose">{row.snapshot.condition}</p>
                         <h3>Ghi chú cho khách hàng</h3>

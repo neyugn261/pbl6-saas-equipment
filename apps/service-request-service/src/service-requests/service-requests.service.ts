@@ -1586,7 +1586,10 @@ export class ServiceRequestsService {
           message: 'Resolve the live estimate before changing coverage',
         });
       const source: unknown = row.warrantyPolicySnapshot;
-      const policy = (source ?? null) as WarrantyPolicyBody | null;
+      const seller = source && typeof source === 'object' && (source as Record<string, unknown>).schema === 'seller-warranty.v1' ? source as Record<string, unknown> : null;
+      if (seller && (seller.status !== 'YES' || !seller.terms || typeof seller.terms !== 'object' || Array.isArray(seller.terms))) throw new ConflictException({ code: 'POLICY_SNAPSHOT_INVALID', message: 'Seller warranty source needs reconciliation' });
+      // Free-text seller causes require a reasoned human assessment; never guess a Model policy code.
+      const policy = (seller ? null : source ?? null) as WarrantyPolicyBody | null;
       if (policy && !validWarrantyPolicy(policy))
         throw new ConflictException({
           code: 'POLICY_SNAPSHOT_INVALID',
@@ -1617,7 +1620,7 @@ export class ServiceRequestsService {
         cause: input.cause,
         reason: input.reason.trim(),
         policyVersionId: row.warrantyPolicyVersionId,
-        policySnapshot: policy,
+        policySnapshot: seller ?? policy,
         temporalResult: row.warrantyCheckResult,
         assessedBy: principal.userId,
         assessedAt: new Date().toISOString(),

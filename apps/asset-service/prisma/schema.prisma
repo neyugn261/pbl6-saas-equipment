@@ -37,9 +37,11 @@ model EquipmentModel {
   /// Logical reference to organization_db.tenants.id
   tenantId         String                  @map("tenant_id") @db.Uuid
   manufacturer     String                  @db.VarChar(150)
+  manufacturerId   String?                 @map("manufacturer_id") @db.Uuid
   modelCode        String                  @map("model_code") @db.VarChar(100)
   name             String                  @db.VarChar(200)
   category         String?                 @db.VarChar(100)
+  categoryId       String?                 @map("category_id") @db.Uuid
   description      String?
   status           String                  @default("ACTIVE") @db.VarChar(30)
   createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -47,10 +49,54 @@ model EquipmentModel {
   equipments       Equipment[]
   auditHistory     EquipmentModelHistory[]
   warrantyPolicies ModelWarrantyRevision[]
+  manufacturerRef  EquipmentManufacturer?  @relation(fields: [tenantId, manufacturerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_models_manufacturer_tenant_fk")
+  categoryRef      EquipmentCategory?      @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_models_category_tenant_fk")
 
+  @@index([tenantId, manufacturerId], map: "equipment_models_tenant_manufacturer")
+  @@index([tenantId, categoryId], map: "equipment_models_tenant_category")
   @@unique([tenantId, manufacturer, modelCode])
   @@unique([tenantId, id])
   @@map("equipment_models")
+}
+
+/// Tenant-owned canonical manufacturer. Legacy aliases are kept on Model and
+/// reviewRequired marks values that must be confirmed before consolidation.
+model EquipmentManufacturer {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  code           String           @db.VarChar(50)
+  name           String           @db.VarChar(150)
+  status         String           @default("ACTIVE") @db.VarChar(20)
+  reviewRequired Boolean          @default(false) @map("review_required")
+  legacyName     String?          @map("legacy_name") @db.VarChar(150)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  models         EquipmentModel[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, name], map: "equipment_manufacturers_tenant_name")
+  @@map("equipment_manufacturers")
+}
+
+/// Tenant-owned stable category codes; categories can be shared by models
+/// from different manufacturers.
+model EquipmentCategory {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  code           String           @db.VarChar(50)
+  name           String           @db.VarChar(100)
+  status         String           @default("ACTIVE") @db.VarChar(20)
+  reviewRequired Boolean          @default(false) @map("review_required")
+  legacyName     String?          @map("legacy_name") @db.VarChar(100)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  models         EquipmentModel[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, name], map: "equipment_categories_tenant_name")
+  @@map("equipment_categories")
 }
 
 /// Retired through status, never hard-deleted (referenced by other services).
@@ -286,6 +332,8 @@ model EquipmentRegistration {
   deliveryMethod       String?   @map("delivery_method") @db.VarChar(20)
   createdWithEquipment Boolean   @default(false) @map("created_with_equipment")
   handoverDetails      Json?     @map("handover_details")
+  sellerWorkflow Json? @map("seller_workflow")
+  importedCommitment   Json?     @map("imported_commitment")
   handoverId           String?   @map("handover_id") @db.Uuid
   maintenanceProvisioning String? @map("maintenance_provisioning") @db.VarChar(20)
   handover EquipmentHandover? @relation(fields: [tenantId, handoverId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)

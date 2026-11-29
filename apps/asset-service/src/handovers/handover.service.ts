@@ -1,3 +1,4 @@
+import { SellerIntakeService } from '../registrations/seller-intake.service';
 import { RegistrationHandoverService } from '../registrations/registration-handover.service';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
@@ -18,7 +19,8 @@ export class HandoverService {
   constructor(private readonly repo: HandoverRepository, private readonly auth: HandoverAuthorization,
     @Inject(ORGANIZATION_CLIENT) private readonly organization: OrganizationClient,
     @Optional() private readonly names?: DisplayNameLookup,
-    @Optional() private readonly registrations?: RegistrationHandoverService) {}
+    @Optional() private readonly registrations?: RegistrationHandoverService,
+    @Optional() private readonly seller?: SellerIntakeService) {}
 
   private view(row: EquipmentHandover, customer: boolean) {
     return { id: row.id, handoverNo: row.handoverNo, equipmentId: row.equipmentId, customerId: row.customerId,
@@ -115,7 +117,7 @@ export class HandoverService {
         await this.expire(tx, row);
         return { expired: true };
       }
-      if ((row.snapshot as Record<string, unknown>).contentVersion === 2 && decision && expectedVersion !== row.version)
+      if ([2, 3].includes(Number((row.snapshot as Record<string, unknown>).contentVersion)) && decision && expectedVersion !== row.version)
         throw conflict('Reload the submitted handover before deciding on this version');
       if (!canTransition(row.status, action)) throw conflict('Invalid handover transition');
       const snapshot = row.snapshot as Record<string, unknown>;
@@ -127,7 +129,10 @@ export class HandoverService {
       if (action === 'reject' && !reason?.trim()) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'A rejection reason is required' });
       if (action === 'accept') {
         if ((row.snapshot as Record<string, unknown>).contentVersion === 2 && !this.registrations) throw new Error('Registration handovers are not configured');
-        await this.registrations?.accept(tx, row, eq, p, now);
+        if ((row.snapshot as Record<string, unknown>).contentVersion === 3) {
+          if (!this.seller) throw new Error('Seller handover service unavailable');
+          await this.seller.accept(tx, row, eq, p, now);
+        } else await this.registrations?.accept(tx, row, eq, p, now);
         await tx.equipmentHandover.update({ where: { id }, data: { status: 'ACCEPTED', acceptedAt: now, acceptedBy: p.userId } });
         await this.audit(tx, row, 'ACCEPTED', p.userId);
         await this.audit(tx, row, 'ACTIVATION_REQUESTED', p.userId);
@@ -139,7 +144,10 @@ export class HandoverService {
         ...(action === 'reject' ? { rejectedReason: reason!.trim() } : {}),
       } });
       await this.audit(tx, row, { accept: 'ACTIVATED', submit: 'SUBMITTED', cancel: 'CANCELLED', reject: 'REJECTED' }[action], p.userId);
-      if (action === 'reject' || action === 'cancel') await this.registrations?.reopen(tx, updated);
+      if (action === 'reject' || action === 'cancel') {
+        if ((row.snapshot as Record<string, unknown>).contentVersion === 3) await this.seller?.reopen(tx, updated);
+        else await this.registrations?.reopen(tx, updated);
+      }
       await this.publish(tx, updated);
       return { row: updated };
     });
@@ -156,7 +164,8 @@ export class HandoverService {
   }
   private async expire(tx: HandoverTx, row: EquipmentHandover) {
     const updated = await tx.equipmentHandover.update({ where: { id: row.id }, data: { status: 'EXPIRED', version: { increment: 1 } } });
-    await this.registrations?.reopen(tx, updated);
+    if ((row.snapshot as Record<string, unknown>).contentVersion === 3) await this.seller?.reopen(tx, updated);
+    else await this.registrations?.reopen(tx, updated);
     await this.audit(tx, row, 'EXPIRED', null);
     await this.publish(tx, updated);
   }

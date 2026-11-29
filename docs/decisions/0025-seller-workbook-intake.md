@@ -1,0 +1,13 @@
+# ADR 0025 — Seller workbook evidence and serial entitlements
+
+Date: 2026-11-28. Status: implemented working-tree extension; Asset owner and N4/Maintenance consumers must review before merge.
+
+The existing Model policy delivery workflow remains unchanged. Seller workbook registrations may use an independent, versioned `seller-intake.v1` frozen snapshot on the existing Asset registration. No Model revision is fabricated for private seller terms. A nullable seller_workflow column opts into a separate database phase invariant; legacy rows retain the exact previous invariant.
+
+STORE is completed by staff after actual delivery. CUSTOMER_SITE requires live Customer Admin authorization unless staff explicitly verifies an already-signed document, with document number/date, evidence and verification reason. The signed-document branch creates a completed handover occurrence and audit identifying the verifier; it never claims a Customer Admin clicked accept. Receipt export is read-only and separated by customer/document. Rejection/cancellation preserves the occurrence and clears the frozen working copy for a reasoned correction and new occurrence.
+
+Unknown warranty remains a reconciliation item. Unknown maintenance or a confirmed commitment awaiting planning does not block a verified warranty or equipment delivery. Asset records finite count/fixed dates but never creates Maintenance Plans or Tasks for those terms. A new additive completion event and scoped entitlement projection hand the immutable evidence to the Maintenance owner; no consumer is implemented in another owner's service.
+
+Account preparation is one derived task per tenant/customer, aggregating waiting registrations (no duplicate event-created tasks). The Tenant Admin uses existing Identity directory and Organization membership APIs, then the existing N4 invitation UI. Web links the selected active Customer Admin with an explicit customer confirmation through the existing Organization POST membership API; Identity/Organization keep their current authorization and idempotence. No new Identity/membership domain implementation is added. Dispatch checks live active Customer Admin + matching active membership. Staff without user:read defer dispatch to the Tenant Admin, failing closed rather than bypassing directory permissions. Activation in either order is supported by explicit idempotent dispatch; automatic activation-triggered dispatch remains a consumer integration point for N4, not an impersonated service credential.
+
+Migration is additive and preserves old records, Equipment, policies and histories. No cross-database reads are introduced. Consumer agreement is required before claiming the Maintenance planner or automatic N4 activation integration is delivered.

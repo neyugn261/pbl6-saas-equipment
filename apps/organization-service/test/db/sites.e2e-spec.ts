@@ -49,7 +49,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       const otherSite = await manager().post(`/customers/${other}/sites`, { code: 'S2', name: 'Other plant', address: 'x' }).expect(201);
       await manager().patch(`/sites/${site}`, { status: 'INACTIVE' }).expect(200);
       const path = `/internal/display-names/sites?ids=${site},${otherSite.body.id}`;
-      expect((await customerUser().get(path).expect(200)).body).toEqual([{ id: site, tenantId: tenantA, code: 'S1', name: 'Main' }]);
+      expect((await customerUser().get(path).expect(200)).body).toEqual([{ id: site, tenantId: tenantA, code: 'S1', name: 'Main', address: '1 A St' }]);
       expect((await manager().get(path).expect(200)).body).toHaveLength(2);
       await manager().delete(`/sites/${site}`).expect(204);
       expect((await customerUser().get(path).expect(200)).body).toEqual([]);
@@ -220,7 +220,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
         }),
       ]);
       expect(result.body.contacts).toEqual([
-        expect.objectContaining({ id: ownContact.body.id, code: 'CONTACT-1' }),
+        expect.objectContaining({ id: ownContact.body.id, code: 'CONTACT-1', customerCode: 'C1' }),
       ]);
       await api(app, bearer('SERVICE_MANAGER', tenantB))
         .post('/lookups/batch')
@@ -233,6 +233,21 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
         });
     });
 
+    it('reconciles duplicate contact POSTs and keeps the same code independent across customers', async () => {
+      const path = `/customers/${own}/contacts`, body = { code: 'RETRY-CODE', name: 'Contact retry', customerSiteId: site };
+      const first = await manager().post(path, body).expect(201);
+      // Simulate losing the committed POST response: repeating cannot create a second contact.
+      await manager().post(path, body).expect(409);
+      const second = await manager().post(`/customers/${other}/contacts`, { code: 'RETRY-CODE', name: 'Second customer contact' }).expect(201);
+      const looked = await manager().post('/lookups/batch').send({ contacts: [
+        { customerCode: 'C1', code: 'RETRY-CODE' }, { customerCode: 'C2', code: 'RETRY-CODE' },
+      ] }).expect(200);
+      expect(looked.body.contacts).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: first.body.id, customerCode: 'C1' }),
+        expect.objectContaining({ id: second.body.id, customerCode: 'C2' }),
+      ]));
+      expect(looked.body.contacts).toHaveLength(2);
+    });
     it('returns the customer and site references used by Asset and Service Request', async () => {
       const room = await location({ name: 'Room', type: 'ROOM' }).expect(201);
       const customer = await customerUser().get(`/internal/customers/${own}`).expect(200);

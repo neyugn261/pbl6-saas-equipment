@@ -49,6 +49,7 @@ export class CreateRegistrationDto {
   @IsObject() equipment: Record<string, unknown>;
   @ValidateIf(present) @IsObject() warranty?: Record<string, unknown>;
   @ValidateIf(present) @IsObject() maintenance?: Record<string, unknown>;
+  @ValidateIf(present) @IsObject() serviceCommitment?: Record<string, unknown>;
 }
 export class VersionDto {
   @IsInt() @Min(1) expectedVersion: number;
@@ -69,6 +70,8 @@ export class PatchRegistrationDto extends VersionDto {
   @IsOptional() @IsObject() handoverDetails?: Record<string, unknown> | null;
   @ValidateIf(present) @IsObject() warranty?: Record<string, unknown>;
   @ValidateIf(present) @IsObject() maintenance?: Record<string, unknown>;
+  @ValidateIf(present) @IsObject() serviceCommitment?: Record<string, unknown>;
+  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(2000) serviceCommitmentReason?: string;
 }
 export class EmptyRegistrationDto {}
 export class RegistrationQuery extends PaginationQueryDto {

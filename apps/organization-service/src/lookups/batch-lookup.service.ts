@@ -142,7 +142,10 @@ export class BatchLookupService {
           location.customerSite.defaultServicingBranchId,
         locationPath: locationPaths.get(location.id) ?? [],
       })),
-      contacts,
+      contacts: contacts.map((contact) => ({
+        ...contact,
+        customerCode: customers.find((customer) => customer.id === contact.customerId)!.code,
+      })),
     };
   }
 

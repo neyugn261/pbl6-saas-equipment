@@ -25,7 +25,7 @@ describe('EquipmentModelRepository tenant queries', () => {
     });
     await repository.list('tenant-a', query);
     expect(findMany).toHaveBeenCalledWith({
-      include: { _count: { select: { equipments: true } } },
+      include: { _count: { select: { equipments: true } }, manufacturerRef: true, categoryRef: true },
       where: {
         tenantId: 'tenant-a',
         status: 'INACTIVE',
@@ -47,22 +47,23 @@ describe('EquipmentModelRepository tenant queries', () => {
   it('scopes create, lookup and update by tenant', async () => {
     await repository.create('tenant-a', {
       manufacturer: 'Acme', modelCode: 'P-1', name: 'Pump',
-    });
+    }, { manufacturerId: 'manufacturer-1', categoryId: 'category-1' });
     expect(create).toHaveBeenCalledWith({
-      include: { _count: { select: { equipments: true } } },
+      include: { _count: { select: { equipments: true } }, manufacturerRef: true, categoryRef: true },
       data: {
         tenantId: 'tenant-a', manufacturer: 'Acme', modelCode: 'P-1',
-        name: 'Pump', category: null, description: null,
+        manufacturerId: 'manufacturer-1', name: 'Pump', category: null,
+        categoryId: 'category-1', description: null,
       },
     });
     await repository.findScoped('tenant-a', 'model-1');
     expect(findFirst).toHaveBeenCalledWith({ where: { tenantId: 'tenant-a', id: 'model-1' } });
     await repository.findScopedWithCount('tenant-a', 'model-1');
-    expect(findFirst).toHaveBeenCalledWith({ where: { tenantId: 'tenant-a', id: 'model-1' }, include: { _count: { select: { equipments: true } } } });
+    expect(findFirst).toHaveBeenCalledWith({ where: { tenantId: 'tenant-a', id: 'model-1' }, include: { _count: { select: { equipments: true } }, manufacturerRef: true, categoryRef: true } });
     await repository.update('tenant-a', 'model-1', { status: 'INACTIVE' });
     expect(update).toHaveBeenCalledWith({
       where: { id: 'model-1', tenantId: 'tenant-a' },
-      include: { _count: { select: { equipments: true } } },
+      include: { _count: { select: { equipments: true } }, manufacturerRef: true, categoryRef: true },
       data: { status: 'INACTIVE' },
     });
   });

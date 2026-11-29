@@ -7,11 +7,34 @@ The user authorized implementation of Minh's UX checklist and explicitly approve
 
 ## Bulk registration
 
-`POST /bulk-handovers/preview` validates 1–50 rows without creating equipment. `POST /bulk-handovers` creates equipment and DRAFT registrations, their histories and a durable batch result atomically **inside asset_db**. An actor/tenant-scoped Idempotency-Key recovers the original result; a changed payload conflicts. Unique database constraints arbitrate overlapping batches. RegistrationService reuses the same transaction; references are prevalidated before opening it, with the existing model lock retained on write.
+Updated 28/11/2026 for H3 (working tree): `POST /bulk-handovers/preview` accepts
+1–2,000 rows/CSV (5 MB) and returns per-row classification and actionable coordinates.
+The Web also reads the three-sheet XLSX workbook. Row overrides allow multiple
+customers/sites/delivery methods in one workbook. `allowPartial=true` explicitly
+confirms valid rows; legacy clients omitting it retain atomic behavior.
 
-The MVP accepts JSON rows or CSV UTF-8, up to 100,000 characters; the Web additionally checks file byte size. CSV is parsed as data, with quoted cells/escaped quotes, allowed headers and strict DTO validation. No Excel dependency, macro processing or native XLSX import is introduced. A default model may be selected, and each CSV row may override it.
+Asset serializes overlapping imports per tenant, checks all code/model+serial
+matches and reconciles Equipment + Registration inside asset_db. Per-row savepoints
+isolate failures; the durable batch outcome and successful rows commit together.
+A response-loss retry with the same actor/tenant key and payload returns the original
+result. After correcting failed rows, a new key revalidates the workbook and links
+existing registrations, creating only missing parts. Existing policy choices and
+completed benefits are never reapplied or overwritten by reimport. Different
+ownership/identity or conflicting supplied commitment requires manual correction;
+all conflicting workbook rows are blocked rather than assigning the first owner.
 
-Each batch uses one customer, site and delivery method. Warranty/maintenance remain UNCONFIRMED in the resulting drafts. Opening each existing registration preserves its policy preview, STORE/CUSTOMER_SITE rules, actual dates, customer acceptance and maintenance provisioning. Import does not itself activate warranties or invent customer consent. Policy submission remains a separate existing workflow; no distributed atomic handover is claimed. A bulk policy preview/confirmation experience is still a subsequent enhancement.
+Organization owns Customer, Site, Location and Contact. Web looks up stable business
+codes through scoped Organization REST, writes missing references through their
+existing APIs and repeats lookup after an uncertain POST response. Contact lookup
+returns customerCode, avoiding accidental cross-customer reuse. Organization and
+Asset do not share a transaction or database client. If Asset fails after an
+Organization write, the next run resolves those references and resumes missing
+Asset records. Inactive/conflicting references stay visible as row errors.
+
+Import creates/links setup drafts; warranty activation, maintenance provisioning and
+customer acceptance use the existing submit/confirmation workflow. Finite-count or
+fixed-date maintenance commitments remain imported snapshots until implemented by
+the Maintenance owner; H3 does not invent schedules or customer consent.
 
 ## Pricing
 

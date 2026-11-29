@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-28T07:06:59.279Z",
+  "tenantId": "3b325a37-7f42-4058-94b0-10d8809b1096",
+  "otherTenant": "30bc66b3-f661-431d-87f8-13ebf64f2126",
+  "evidence": [
+    {
+      "name": "H1 taxonomy codes and model links",
+      "result": "PASS"
+    },
+    {
+      "name": "H3 partial and exact lost-response replay",
+      "result": "PASS"
+    },
+    {
+      "name": "H3 correction and reconciliation after completion",
+      "result": "PASS"
+    },
+    {
+      "name": "H5 live role/version checks, rejection, resend, late acceptance",
+      "result": "PASS"
+    },
+    {
+      "name": "H4/H7 Customer User incident and live per-serial seller warranty assessment",
+      "result": "PASS",
+      "serviceRequestId": "e1372e62-527a-4b39-bf07-6570d36d552f"
+    },
+    {
+      "name": "H7 separate customer receipts and isolation",
+      "result": "PASS"
+    },
+    {
+      "name": "Maintenance handoff producer real RabbitMQ",
+      "result": "PASS",
+      "uniqueCompletionEvents": 5,
+      "consumer": "test contract fixture; owner Maintenance consumer not implemented"
+    }
+  ]
+}

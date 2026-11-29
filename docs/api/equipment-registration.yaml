@@ -10,7 +10,7 @@ info:
     purchaseDate, handoverDate, installationDate and commissionedDate are distinct dates. Purchase date is informational and never changes warranty start. Handover, installation and commissioning dates are actual dates and cannot be in the future.
     Only actual handoverDate is required for completion by checkDates; installation and commissioning
     dates are optional and are not applicable to STORE. This does not remove policy/acceptance requirements
-    of the selected registration flow. Planned dates are not implemented and must not be sent as actual dates.
+    of the selected registration flow. Legacy Model workflow has no planned dates. The additive seller-workbook.yaml contract records plannedDeliveryDate only in sellerWorkflow and never treats it as an actual date.
 servers:
 - url: /api/assets
   description: Public API Gateway base
@@ -709,6 +709,8 @@ components:
           $ref: '#/components/schemas/WarrantyDecision'
         maintenance:
           $ref: '#/components/schemas/MaintenanceDecision'
+        serviceCommitment:
+          $ref: './seller-workbook.yaml#/components/schemas/SellerTerms'
     PatchInput:
       type: object
       additionalProperties: false
@@ -738,6 +740,13 @@ components:
           $ref: '#/components/schemas/WarrantyDecision'
         maintenance:
           $ref: '#/components/schemas/MaintenanceDecision'
+        serviceCommitment:
+          $ref: './seller-workbook.yaml#/components/schemas/SellerTerms'
+        serviceCommitmentReason:
+          type: string
+          maxLength: 2000
+          pattern: '\S'
+          description: Required for every correction to an imported DRAFT, including dates or identity fields. expectedVersion must match and sellerWorkflow must be null; reopen unsent frozen evidence first. Actor, reason and changes are audited. Sent occurrences cannot be edited.
     Registration:
       type: object
       required:
@@ -776,6 +785,14 @@ components:
           $ref: '#/components/schemas/WarrantyDecision'
         maintenance:
           $ref: '#/components/schemas/MaintenanceDecision'
+        importedCommitment:
+          oneOf:
+          - $ref: './seller-workbook.yaml#/components/schemas/SellerTerms'
+          - type: 'null'
+        sellerWorkflow:
+          oneOf:
+          - $ref: './seller-workbook.yaml#/components/schemas/SellerWorkflow'
+          - type: 'null'
         warrantyId:
           type:
           - string

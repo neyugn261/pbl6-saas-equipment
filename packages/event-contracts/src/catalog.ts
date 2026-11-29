@@ -688,6 +688,16 @@ export const Events = {
       minQuantity: is.decimal,
     },
   }),
+  SellerEquipmentHandoverCompleted: define<{
+    registrationId: string; equipmentId: string; assetCode: string; customerId: string;
+    customerSiteId: string; effectiveDate: string; commitmentVersion: number;
+    handoverStatus: 'COMPLETED'; snapshot: Record<string, unknown>;
+  }>({
+    type: 'SellerEquipmentHandoverCompleted', version: 1, aggregateType: 'EquipmentRegistration', producer: 'asset-service',
+    fields: { registrationId: is.uuid, equipmentId: is.uuid, assetCode: is.string(100), customerId: is.uuid,
+      customerSiteId: is.uuid, effectiveDate: is.isoDate, commitmentVersion: value => Number.isInteger(value) && Number(value) > 0,
+      handoverStatus: is.oneOf(['COMPLETED']), snapshot: value => !!value && typeof value === 'object' && !Array.isArray(value) && (value as Record<string, unknown>).schema === 'seller-intake.v1' },
+  }),
 } as const;
 
 export type EventName = keyof typeof Events;

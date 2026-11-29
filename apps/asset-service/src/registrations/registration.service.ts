@@ -1,3 +1,4 @@
+import { sellerTerms, maintenanceCommitment } from './seller-terms';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import {
   BadGatewayException,
@@ -73,6 +74,31 @@ const permitted = (
       details: { required: [code] },
     });
 };
+
+export function checkedServiceCommitment(raw: Record<string, unknown>) {
+  const allowed = new Set([
+    'source', 'documentNo', 'documentDate', 'deliveryEvidence', 'policyCode',
+    'policyVersion', 'warranty', 'maintenance',
+  ]);
+  if (Object.keys(raw).some((key) => !allowed.has(key)) || raw.source !== 'SELLER_WORKBOOK')
+    invalidInput('Invalid imported service commitment');
+  maintenanceCommitment(sellerTerms(raw), null);
+  const encoded = JSON.stringify(raw);
+  if (encoded.length > 100_000) invalidInput('Imported service commitment exceeds 100 KB');
+  for (const key of ['warranty', 'maintenance'] as const) {
+    const entry = raw[key];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+      invalidInput(`Imported ${key} commitment is required`);
+    const value = entry as Record<string, unknown>;
+    if (!['YES', 'NO', 'UNKNOWN'].includes(String(value.status)))
+      invalidInput(`Invalid imported ${key} status`);
+    if (value.snapshot !== undefined && (!value.snapshot || typeof value.snapshot !== 'object' || Array.isArray(value.snapshot)))
+      invalidInput(`Invalid imported ${key} snapshot`);
+  }
+  if (raw.documentDate !== undefined && (typeof raw.documentDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.documentDate)))
+    invalidInput('Invalid handover document date');
+  return raw;
+}
 
 @Injectable()
 export class RegistrationService {
@@ -156,6 +182,8 @@ export class RegistrationService {
       policyPreview: row.policyPreview ?? null,
       lastErrorCode: row.lastErrorCode,
       lastAttemptAt: row.lastAttemptAt,
+      importedCommitment: row.importedCommitment ?? null,
+      sellerWorkflow: row.sellerWorkflow ?? null,
       submittedAt: row.submittedAt,
       completedAt: row.completedAt,
       createdAt: row.createdAt,
@@ -283,6 +311,9 @@ export class RegistrationService {
     );
     const tenantId = dataScope(p).tenantId;
     const deliveryMethod = normalized.deliveryMethod;
+    const importedCommitment = normalized.serviceCommitment === undefined
+      ? undefined
+      : checkedServiceCommitment(normalized.serviceCommitment);
     const details =
       normalized.handoverDetails === undefined
         ? undefined
@@ -303,6 +334,7 @@ export class RegistrationService {
       equipment: source,
       warranty,
       maintenance,
+      ...(importedCommitment ? { importedCommitment } : {}),
       ...(deliveryMethod ? { deliveryMethod } : {}),
       ...(details ? { handoverDetails: details } : {}),
     });
@@ -402,6 +434,7 @@ export class RegistrationService {
           deliveryMethod,
           createdWithEquipment: source.mode === 'NEW',
           handoverDetails: details ? json(details) : Prisma.DbNull,
+          importedCommitment: importedCommitment ? json(importedCommitment) : Prisma.DbNull,
           createActorId: p.userId,
           createKey: key,
           createRequestHash: hash,
@@ -440,6 +473,7 @@ export class RegistrationService {
         'REGISTRATION_INPUT_FROZEN',
         'Submitted choices cannot be changed; check or resume the existing request',
       );
+    if (row.sellerWorkflow) throw conflict('SELLER_RECEIPT_FROZEN', 'Reopen the seller receipt with a reason before editing');
     if (row.version !== version)
       throw conflict(
         'REGISTRATION_VERSION_CONFLICT',
@@ -447,9 +481,16 @@ export class RegistrationService {
       );
   }
   async patch(p: Principal, id: string, input: PatchRegistrationDto) {
-    const { expectedVersion, deliveryMethod, handoverDetails, warranty, maintenance, ...fields } = input;
-    if ([deliveryMethod, handoverDetails, warranty, maintenance, ...Object.values(fields)].every((value) => value === undefined))
+    const { expectedVersion, deliveryMethod, handoverDetails, warranty, maintenance, serviceCommitment, serviceCommitmentReason, ...fields } = input;
+    if ([deliveryMethod, handoverDetails, warranty, maintenance, serviceCommitment, ...Object.values(fields)].every((value) => value === undefined))
       invalidInput('Provide at least one draft field');
+    const priorForReason = await this.load(p, id);
+    if (priorForReason.importedCommitment && !serviceCommitmentReason?.trim()) invalidInput('A reason is required for every correction to an imported registration');
+    if (serviceCommitment !== undefined && !serviceCommitmentReason?.trim())
+      invalidInput('A reason is required when changing imported service terms');
+    const checkedCommitment = serviceCommitment === undefined
+      ? undefined
+      : checkedServiceCommitment(serviceCommitment);
 
     const changingLocation = fields.customerId !== undefined ||
       fields.customerSiteId !== undefined || fields.locationId !== undefined;
@@ -518,6 +559,12 @@ export class RegistrationService {
         value === undefined ? undefined : value === null ? null : dbDate(value);
       const handoverChanged = fields.handoverDate !== undefined && fields.handoverDate !== dateString(eq.handoverDate);
       const validated = this.choices(p, warranty, maintenance);
+      const commitmentChanges = checkedCommitment === undefined
+        ? undefined
+        : changedFields(
+            { importedCommitment: row.importedCommitment },
+            { importedCommitment: checkedCommitment },
+          );
       const updated = await tx.equipmentRegistration.update({
         where: { id },
         data: {
@@ -526,9 +573,14 @@ export class RegistrationService {
             maintenance === undefined ? this.storedMaintenance(row) : validated.maintenance,
           ),
           ...(deliveryChanged ? { deliveryMethod: nextDelivery } : {}),
+          ...(checkedCommitment === undefined ? {} : {
+            importedCommitment: json(checkedCommitment),
+            warrantyDecision: 'UNCONFIRMED', warrantyPayload: Prisma.DbNull, warrantyReason: null,
+            maintenanceDecision: 'UNCONFIRMED', maintenancePayload: Prisma.DbNull, maintenanceReason: null,
+          }),
           ...(handoverDetails !== undefined || deliveryChanged
             ? { handoverDetails: details ? json(details) : Prisma.DbNull } : {}),
-          ...(modelChanged || handoverChanged || warranty !== undefined || maintenance !== undefined
+          ...(modelChanged || handoverChanged || warranty !== undefined || maintenance !== undefined || checkedCommitment !== undefined
             ? { policyPreview: Prisma.DbNull } : {}),
           version: { increment: 1 },
           updatedBy: p.userId,
@@ -558,7 +610,11 @@ export class RegistrationService {
           },
         });
       }
-      await this.audit(tx, equipment, p, 'SERVICE_SETUP_DRAFT_UPDATED', id);
+      await this.audit(tx, equipment, p, 'SERVICE_SETUP_DRAFT_UPDATED', id,
+        commitmentChanges && Object.keys(commitmentChanges).length
+          ? commitmentChanges as Prisma.InputJsonValue
+          : undefined,
+        serviceCommitmentReason?.trim());
       return updated;
     });
     return this.view(row, p);
@@ -822,6 +878,8 @@ export class RegistrationService {
     p: Principal,
     eventType: string,
     id: string,
+    changes?: Prisma.InputJsonValue,
+    reasonInternal?: string,
   ) {
     return tx.equipmentHistory.create({
       data: {
@@ -830,6 +888,8 @@ export class RegistrationService {
         eventType,
         referenceType: 'EQUIPMENT_REGISTRATION',
         referenceId: id,
+        ...(changes ? { changes } : {}),
+        ...(reasonInternal ? { reasonInternal } : {}),
         ...auditContext(eq, p.userId, p.roles),
       },
     });

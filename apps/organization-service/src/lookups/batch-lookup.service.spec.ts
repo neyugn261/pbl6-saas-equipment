@@ -138,6 +138,7 @@ describe('BatchLookupService', () => {
       ],
     });
     expect(result.contacts).toHaveLength(1);
+    expect(result.contacts[0]).toMatchObject({ customerCode: 'CUST-1' });
   });
 
   it('does not resolve another customer code or issue downstream lookups outside customer scope', async () => {

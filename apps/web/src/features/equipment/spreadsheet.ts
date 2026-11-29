@@ -1,4 +1,6 @@
 export type SheetRow = Record<string, string>;
+const sourceRows = new WeakMap<SheetRow, number>();
+export const workbookSourceRow = (row: SheetRow, index: number) => sourceRows.get(row) ?? index + 2;
 
 export async function parseCsvFile(file: File): Promise<SheetRow[]> {
   const source = (await file.text()).replace(/^\uFEFF/, "");
@@ -88,20 +90,45 @@ const columnName = (index: number) => {
   return value;
 };
 
-export function makeXlsx(headers: string[], rows: SheetRow[], sheetName = "Equipment") {
+export type WorkbookSheet = {
+  name: string;
+  headers: string[];
+  rows: SheetRow[];
+};
+
+function worksheetXml(headers: string[], rows: SheetRow[]) {
   const table = [headers, ...rows.map(row => headers.map(key => row[key] ?? ""))];
   const sheetRows = table.map((row, ri) => `<row r="${ri + 1}">${row.map((value, ci) => {
     const ref = `${columnName(ci)}${ri + 1}`;
+    // Inline strings preserve business codes, serials, phone numbers and leading zeroes.
     return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(String(value ?? ""))}</t></is></c>`;
   }).join("")}</row>`).join("");
-  const files = {
-    "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`;
+}
+
+export function makeXlsxWorkbook(sheets: WorkbookSheet[]) {
+  if (!sheets.length || sheets.length > 20) throw new Error("Workbook must contain 1–20 sheets.");
+  const names = new Set<string>();
+  for (const sheet of sheets) {
+    if (!sheet.name.trim() || sheet.name.length > 31 || /[\\/*?:[\]]/.test(sheet.name) || names.has(sheet.name))
+      throw new Error("Workbook sheet names must be unique and valid in Excel.");
+    names.add(sheet.name);
+  }
+  const overrides = sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
+  const workbookSheets = sheets.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+  const relationships = sheets.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("");
+  const files: Record<string, string> = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}</Types>`,
     "_rels/.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}</Relationships>`,
   };
+  sheets.forEach((sheet, index) => { files[`xl/worksheets/sheet${index + 1}.xml`] = worksheetXml(sheet.headers, sheet.rows); });
   return zipStore(files);
+}
+
+export function makeXlsx(headers: string[], rows: SheetRow[], sheetName = "Equipment") {
+  return makeXlsxWorkbook([{ name: sheetName, headers, rows }]);
 }
 
 async function findEntry(bytes: Uint8Array, filename: string, limit?: number) {
@@ -156,17 +183,11 @@ export function mapImportRows(rows: SheetRow[], mapping: Record<string, string>,
   })));
 }
 
-export async function parseXlsx(file: File, maxEntryBytes?: number): Promise<SheetRow[]> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const sharedBytes = await findEntry(bytes, "xl/sharedStrings.xml", maxEntryBytes);
-  const sheetBytes = await findEntry(bytes, "xl/worksheets/sheet1.xml", maxEntryBytes);
-  if (!sheetBytes) throw new Error("Không tìm thấy trang tính đầu tiên trong XLSX.");
+function parseWorksheet(bytes: Uint8Array, shared: string[]) {
   const parser = new DOMParser();
-  const sharedDoc = sharedBytes ? parser.parseFromString(new TextDecoder().decode(sharedBytes), "application/xml") : null;
-  const shared = sharedDoc ? [...sharedDoc.getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent ?? "").join("")) : [];
-  const doc = parser.parseFromString(new TextDecoder().decode(sheetBytes), "application/xml");
+  const doc = parser.parseFromString(new TextDecoder().decode(bytes), "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("Không đọc được nội dung trang tính XLSX.");
-  const matrix = [...doc.getElementsByTagName("row")].map(row => {
+  const matrix = [...doc.getElementsByTagName("row")].map((row, rowIndex) => {
     const cells = new Map<number, string>();
     for (const cell of [...row.getElementsByTagName("c")]) {
       const ref = cell.getAttribute("r") ?? "A1", col = ref.match(/^[A-Z]+/)?.[0] ?? "A";
@@ -175,15 +196,54 @@ export async function parseXlsx(file: File, maxEntryBytes?: number): Promise<She
       const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? [...cell.getElementsByTagName("t")].map(t => t.textContent ?? "").join("") : value;
       cells.set(index, text.trim());
     }
-    return Array.from({ length: Math.max(-1, ...cells.keys()) + 1 }, (_, i) => cells.get(i) ?? "");
-  }).filter(row => row.some(Boolean));
-  const headers = (matrix.shift() ?? []).map(value => value.trim());
+    return { sourceRow: Number(row.getAttribute("r")) || rowIndex + 1, values: Array.from({ length: Math.max(-1, ...cells.keys()) + 1 }, (_, i) => cells.get(i) ?? "") };
+  }).filter(row => row.values.some(Boolean));
+  const headers = (matrix.shift()?.values ?? []).map(value => value.trim());
   if (!headers.length || new Set(headers).size !== headers.length) throw new Error("Dòng tiêu đề XLSX trống hoặc có cột trùng.");
-  const dateFields = new Set(["purchaseDate", "handoverDate", "installationDate"]);
-  return matrix.map((values, index) => {
-    if (values.length > headers.length) throw new Error(`Dòng ${index + 2} có nhiều ô hơn tiêu đề.`);
-    return Object.fromEntries(headers.map((header, i) => [header, dateFields.has(header) ? excelDate(values[i] ?? "") : values[i] ?? ""]));
+  const dateFields = new Set(["purchaseDate", "handoverDate", "installationDate", "effectiveDate", "signedDate", "documentDate", "actualHandoverDate", "endDate"]);
+  return matrix.map(({ values, sourceRow }) => {
+    if (values.length > headers.length) throw new Error("Một dòng XLSX có nhiều ô hơn tiêu đề.");
+    const result = Object.fromEntries(headers.map((header, i) => {
+      const value = values[i] ?? "";
+      return [header, dateFields.has(header) ? excelDate(value) : value];
+    }));
+    sourceRows.set(result, sourceRow);
+    return result;
   });
+}
+
+export async function parseXlsxWorkbook(file: File, maxEntryBytes = 5000000): Promise<Record<string, SheetRow[]>> {
+  if (file.size > 5000000) throw new Error("Tệp XLSX vượt quá 5 MB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const sharedBytes = await findEntry(bytes, "xl/sharedStrings.xml", maxEntryBytes);
+  const parser = new DOMParser();
+  const sharedDoc = sharedBytes ? parser.parseFromString(new TextDecoder().decode(sharedBytes), "application/xml") : null;
+  const shared = sharedDoc ? [...sharedDoc.getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent ?? "").join("")) : [];
+  const workbookBytes = await findEntry(bytes, "xl/workbook.xml", maxEntryBytes);
+  const relsBytes = await findEntry(bytes, "xl/_rels/workbook.xml.rels", maxEntryBytes);
+  if (!workbookBytes || !relsBytes) throw new Error("Tệp XLSX thiếu danh sách trang tính.");
+  const workbook = parser.parseFromString(new TextDecoder().decode(workbookBytes), "application/xml");
+  const rels = parser.parseFromString(new TextDecoder().decode(relsBytes), "application/xml");
+  if (workbook.querySelector("parsererror") || rels.querySelector("parsererror")) throw new Error("Danh sách trang tính XLSX không hợp lệ.");
+  const relationById = new Map([...rels.getElementsByTagName("Relationship")].map(rel => [rel.getAttribute("Id") ?? "", rel.getAttribute("Target") ?? ""]));
+  const result: Record<string, SheetRow[]> = {};
+  for (const sheet of [...workbook.getElementsByTagName("sheet")]) {
+    const name = sheet.getAttribute("name") ?? "";
+    const relationId = sheet.getAttribute("r:id") ?? sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "";
+    const target = relationById.get(relationId);
+    if (!name || !target || Object.hasOwn(result, name)) throw new Error("Tệp XLSX có tên hoặc liên kết trang tính không hợp lệ.");
+    const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+    const sheetBytes = await findEntry(bytes, path, maxEntryBytes);
+    if (!sheetBytes) throw new Error(`Không tìm thấy nội dung trang tính “${name}”.`);
+    result[name] = parseWorksheet(sheetBytes, shared);
+  }
+  if (!Object.keys(result).length) throw new Error("Tệp XLSX không có trang tính.");
+  return result;
+}
+
+export async function parseXlsx(file: File, maxEntryBytes?: number): Promise<SheetRow[]> {
+  const workbook = await parseXlsxWorkbook(file, maxEntryBytes);
+  return Object.values(workbook)[0] ?? [];
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

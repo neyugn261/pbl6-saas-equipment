@@ -17,6 +17,8 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
   const tenantId = randomUUID(),
     customerId = randomUUID(),
     siteId = randomUUID(),
+    secondCustomerId = randomUUID(),
+    secondSiteId = randomUUID(),
     branchId = randomUUID(),
     actorId = randomUUID();
   const manager = signTestAccessToken({
@@ -63,7 +65,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue({
         getCustomer: async (id: string, p: { tenantId: string }) =>
-          id === customerId && p.tenantId === tenantId
+          (id === customerId || id === secondCustomerId) && p.tenantId === tenantId
             ? { id, status: 'ACTIVE', code: 'TEST', name: 'Test customer' }
             : null,
         getSite: async (
@@ -72,10 +74,10 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
           _l: unknown,
           p: { tenantId: string },
         ) =>
-          c === customerId && s === siteId && p.tenantId === tenantId
+          ((c === customerId && s === siteId) || (c === secondCustomerId && s === secondSiteId)) && p.tenantId === tenantId
             ? {
-                customerId,
-                siteId,
+                customerId: c,
+                siteId: s,
                 siteStatus: 'ACTIVE',
                 locationId: null,
                 defaultServicingBranchId: branchId,
@@ -205,7 +207,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .set(headers())
       .set('Idempotency-Key', randomUUID())
       .send({ ...input, csv: 'assetCode,serialNumber\nA,S\nA,S' })
-      .expect(400);
+      .expect(422);
     const future = await request(app.getHttpServer())
       .post('/bulk-handovers/preview')
       .set(headers())
@@ -215,6 +217,86 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       })
       .expect(201);
     expect(future.body.valid).toBe(false);
+  });
+  const postBatch = (body: object, key = randomUUID()) => request(app.getHttpServer())
+    .post('/bulk-handovers').set(headers()).set('Idempotency-Key', key).send(body);
+  const row = () => ({ modelId, assetCode: randomUUID(), serialNumber: randomUUID(), sheet: 'Thiết bị bàn giao', sourceRow: 8 });
+  it('imports valid rows, retains field diagnostics, corrects and reloads without duplicate registrations or benefits', async () => {
+    const good = row(), bad = { ...row(), sourceRow: 12, serialNumber: '' };
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE', allowPartial: true, rows: [good, bad] };
+    const key = randomUUID();
+    const first = await postBatch(input, key).expect(201);
+    expect(first.body.status).toBe('PARTIAL');
+    expect(first.body.registrations).toHaveLength(1);
+    expect(first.body.rows[1]).toMatchObject({ sheet: 'Thiết bị bàn giao', row: 12, column: 'serialNumber', classification: 'MISSING_INFORMATION', suggestion: expect.any(String) });
+    // Response lost after commit: the exact command replays the durable snapshot.
+    expect((await postBatch(input, key).expect(201)).body).toEqual(first.body);
+    const corrected = { ...input, rows: [good, { ...bad, serialNumber: 'fixed-' + randomUUID() }] };
+    const retry = await postBatch(corrected).expect(201);
+    expect(retry.body.rows.map((r: { classification: string }) => r.classification)).toEqual(['EXISTING', 'NEW']);
+    expect(retry.body.registrations[0].id).toBe(first.body.registrations[0].id);
+    expect(await db.equipment.count({ where: { tenantId, assetCode: { in: corrected.rows.map(r => r.assetCode) } } })).toBe(2);
+    expect(await db.equipmentRegistration.count({ where: { tenantId, equipmentId: { in: retry.body.registrations.map((r: { equipmentId: string }) => r.equipmentId) } } })).toBe(2);
+    expect(await db.warranty.count({ where: { tenantId } })).toBe(0);
+  });
+  it('keeps a successful row when another fails and resumes only the missing Asset part on reupload', async () => {
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE', allowPartial: true, rows: [row(), { ...row(), sourceRow: 15 }] };
+    const service = app.get(RegistrationService), original = service.create.bind(service);
+    const spy = jest.spyOn(service, 'create').mockImplementationOnce(original).mockRejectedValueOnce(new Error('upstream connection lost'));
+    let result;
+    try { result = await postBatch(input).expect(201); } finally { spy.mockRestore(); }
+    expect(result.body.status).toBe('PARTIAL');
+    expect(result.body.registrations).toHaveLength(1);
+    const resumed = await postBatch(input).expect(201);
+    expect(resumed.body.rows.map((r: { classification: string }) => r.classification)).toEqual(['EXISTING', 'NEW']);
+    expect(resumed.body.registrations[0].id).toBe(result.body.registrations[0].id);
+  });
+  it('handles two customers in one workbook; blocks duplicate and foreign-owner code OR serial independently', async () => {
+    const first = row(), second = { ...row(), sourceRow: 20, customerId: secondCustomerId, customerSiteId: secondSiteId };
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE', allowPartial: true, rows: [first, second] };
+    const created = await postBatch(input).expect(201);
+    expect(created.body.registrations).toHaveLength(2);
+    const conflict = await postBatch({ ...input, rows: [
+      { ...first, customerId: secondCustomerId, customerSiteId: secondSiteId },
+      { ...row(), assetCode: first.assetCode },
+      { ...row(), serialNumber: second.serialNumber },
+      second,
+    ] }).expect(201);
+    expect(conflict.body.rows.map((r: { classification: string }) => r.classification)).toEqual(['CONFLICT', 'CONFLICT', 'CONFLICT', 'CONFLICT']);
+    expect(conflict.body.registrations).toHaveLength(0);
+    // Same serial with a different asset code is also a conflict, never a new machine.
+    const serial = await postBatch({ ...input, rows: [{ ...first, assetCode: randomUUID(), customerId: secondCustomerId, customerSiteId: secondSiteId }] }).expect(201);
+    expect(serial.body.rows[0].classification).toBe('CONFLICT');
+    await postBatch({ ...input, rows: [{ ...row(), customerId: randomUUID() }] }).expect(201).then(r => expect(r.body.registrations).toHaveLength(0));
+  });
+  it('blocks both workbook rows when the same identity is assigned to two customers', async () => {
+    const machine = row();
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE', allowPartial: true,
+      rows: [machine, { ...machine, sourceRow: 9, customerId: secondCustomerId, customerSiteId: secondSiteId }] };
+    const value = await postBatch(input).expect(201);
+    expect(value.body.rows.map((r: { classification: string }) => r.classification)).toEqual(['CONFLICT', 'CONFLICT']);
+    expect(value.body.registrations).toHaveLength(0);
+  });
+  it('reuses Equipment with a missing Registration and keeps its existing Warranty unique on later reupload', async () => {
+    const code = randomUUID(), serial = randomUUID();
+    const existing = await db.equipment.create({ data: { tenantId, modelId, customerId, customerSiteId: siteId, assetCode: code, serialNumber: serial, handoverDate: new Date('2026-11-01') } });
+    const warranty = await db.warranty.create({ data: { tenantId, equipmentId: existing.id, startDate: new Date('2026-11-01'), endDate: new Date('2027-11-01'), warrantyType: 'SELLER_COMMITMENT' } });
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', allowPartial: true,
+      rows: [{ ...row(), assetCode: code, serialNumber: serial, deliveryMethod: 'STORE', handoverDate: '2026-11-01',
+        warranty: { mode: 'KEEP', warrantyId: warranty.id },
+        maintenance: { mode: 'NONE', reason: 'No maintenance included' } }] };
+    const created = await postBatch(input).expect(201);
+    expect(created.body.registrations[0].equipmentId).toBe(existing.id);
+    const id = created.body.registrations[0].id;
+    expect(await db.warranty.count({ where: { tenantId, equipmentId: existing.id } })).toBe(1);
+    const reloaded = await postBatch(input).expect(201);
+    expect(reloaded.body.registrations[0].id).toBe(id);
+    expect(await db.warranty.count({ where: { tenantId, equipmentId: existing.id } })).toBe(1);
+  });
+  it('serializes overlapping uploads under different batch keys', async () => {
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE', allowPartial: true, rows: [row()] };
+    const responses = await Promise.all([postBatch(input).expect(201), postBatch(input).expect(201)]);
+    expect(responses[0].body.registrations[0].id).toBe(responses[1].body.registrations[0].id);
   });
   it('keeps existing codes private until authorized staff enable the public projection', async () => {
     await request(app.getHttpServer())

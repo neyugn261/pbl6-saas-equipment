@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-28T07:10:59.175Z",
+  "name": "Load 2000 rows real HTTP and PostgreSQL",
+  "result": "PASS",
+  "previewMs": 7420,
+  "importMs": 69276,
+  "workbookBytes": 1675767,
+  "transport": "actual workbook fixture; measured API preview/import with immutable commitments"
+}

@@ -30,12 +30,12 @@ describe('EquipmentRepository', () => {
         orderBy: [{ endDate: 'desc' }, { id: 'asc' }], take: 1,
       });
       expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+      const warrantyPredicate = args.where.AND.find((part: { warranties?: unknown }) => part.warranties !== undefined);
       if (warranty === 'IN_WARRANTY') {
-        expect(args.where.warranties.some.status).toBe('ACTIVE');
+        expect(warrantyPredicate.warranties.some.status).toBe('ACTIVE');
       } else {
-        expect(args.where.AND).toHaveLength(2);
-        expect(args.where.AND[0].warranties.none.status).toBe('ACTIVE');
-        expect(args.where.AND[1].warranties[warranty === 'OUT_OF_WARRANTY' ? 'some' : 'none'].status).toBe('ACTIVE');
+        expect(warrantyPredicate.warranties.none.status).toBe('ACTIVE');
+        expect(warrantyPredicate.AND[0].warranties[warranty === 'OUT_OF_WARRANTY' ? 'some' : 'none'].status).toBe('ACTIVE');
       }
     }
     expect(dbDate(todayInVietnam()).toISOString()).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00.000Z$/);

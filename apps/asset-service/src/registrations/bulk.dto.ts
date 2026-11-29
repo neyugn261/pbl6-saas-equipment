@@ -3,8 +3,13 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsInt,
+  Min,
+  Max,
   IsIn,
   IsISO8601,
+  IsObject,
   IsString,
   IsUUID,
   Matches,
@@ -17,9 +22,12 @@ import { invalidInput } from './registration.dto';
 
 const present = (_: unknown, value: unknown) => value !== undefined;
 export class BulkRow {
+  @ValidateIf(present) @IsString() @MaxLength(100) sheet?: string;
+  @ValidateIf(present) @IsInt() @Min(2) @Max(1000000) sourceRow?: number;
   @IsUUID() modelId: string;
   @IsString() @Matches(/\S/) @MaxLength(100) assetCode: string;
   @IsString() @Matches(/\S/) @MaxLength(150) serialNumber: string;
+  @ValidateIf(present) @IsUUID() customerId?: string;
   @ValidateIf(present)
   @IsString()
   @MinLength(1)
@@ -28,6 +36,12 @@ export class BulkRow {
   displayName?: string;
   @ValidateIf(present) @IsUUID() locationId?: string;
   @ValidateIf(present) @IsUUID() customerSiteId?: string;
+  @ValidateIf(present) @IsIn(['STORE', 'CUSTOMER_SITE'])
+  deliveryMethod?: 'STORE' | 'CUSTOMER_SITE';
+  @ValidateIf(present) @IsObject() handoverDetails?: Record<string, unknown>;
+  @ValidateIf(present) @IsObject() warranty?: Record<string, unknown>;
+  @ValidateIf(present) @IsObject() maintenance?: Record<string, unknown>;
+  @ValidateIf(present) @IsObject() serviceCommitment?: Record<string, unknown>;
   @ValidateIf(present)
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
@@ -38,6 +52,7 @@ export class BulkRow {
   handoverDate?: string;
 }
 export class BulkInput {
+  @ValidateIf(present) @IsBoolean() allowPartial?: boolean;
   @ValidateIf(present) @IsUUID() defaultLocationId?: string;
   @ValidateIf(present) @IsUUID() defaultModelId?: string;
   @IsUUID() customerId: string;
@@ -47,8 +62,7 @@ export class BulkInput {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(2000)
-  @ValidateNested({ each: true })
-  @Type(() => BulkRow)
+  @IsObject({ each: true })
   rows?: BulkRow[];
   @ValidateIf(present) @IsString() @MaxLength(5000000) csv?: string;
 }
@@ -117,6 +131,8 @@ export function parseEquipmentCsv(
     'displayName',
     'locationId',
     'customerSiteId',
+    'customerId',
+    'deliveryMethod',
     'purchaseDate',
     'handoverDate',
   ];

@@ -116,7 +116,7 @@ test("an interrupted bulk import survives navigation and retries the original co
         storage,
       ),
       h = hooks();
-    const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", {
+    const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", { "./SellerIntakePanel": { SellerAccountTasks: "seller-account-tasks" },
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": { Link: "a", useParams: () => ({}) },
@@ -168,7 +168,7 @@ test("an interrupted bulk import survives navigation and retries the original co
   tree = first.render();
   nodes(
     tree,
-    (n) => n.type === "button" && String(n.props.children).startsWith("Tạo "),
+    (n) => n.type === "button" && String(n.props.children).startsWith("Xác nhận "),
   )[0].props.onClick();
   await settle();
   assert.equal(calls.length, 1);
