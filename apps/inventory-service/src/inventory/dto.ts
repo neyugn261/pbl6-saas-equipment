@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsDateString,
   IsBoolean,
   IsString,
   IsUUID,
@@ -24,10 +25,19 @@ const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 export const QUANTITY = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/;
 export const MONEY = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
-export class PartInput {
+export class PartDetails {
+  @ValidateIf(supplied) @IsString() @MaxLength(100) groupName?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(150) manufacturer?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) manufacturerCode?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(4000) specifications?: string;
+  @ValidateIf(supplied) @IsArray() @ArrayMaxSize(100) @IsUUID(undefined, { each: true }) compatibleModels?: string[];
+}
+export class PartInput extends PartDetails {
+  @ValidateIf(supplied) @IsIn(['NONE','LOT','SERIAL']) trackingMode?: string;
+  @ValidateIf(supplied) @IsBoolean() trackExpiry?: boolean;
   @ValidateIf(nullable) @Matches(MONEY) costPrice?: string | null;
   @ValidateIf(nullable) @Matches(MONEY) standardPrice?: string | null;
-  @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku: string;
+  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(200) name: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(30) unit: string;
   @ValidateIf(supplied) @IsBoolean() allowFractional?: boolean;
@@ -39,7 +49,7 @@ export class PartPricingInput {
   @ValidateIf(nullable) @Matches(MONEY) costPrice?: string | null;
   @ValidateIf(nullable) @Matches(MONEY) standardPrice?: string | null;
 }
-export class PartPatch {
+export class PartPatch extends PartDetails {
   @ValidateIf(supplied)
   @Transform(trim)
   @IsString()
@@ -75,6 +85,9 @@ export class WarehouseQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsUUID() branchId?: string;
 }
 export class StockQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsString() @MaxLength(100) groupName?: string;
+  @ValidateIf(supplied) @IsUUID() compatibleModelId?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(50) shelf?: string;
   @ValidateIf(supplied) @IsUUID() warehouseId?: string;
   @ValidateIf(supplied) @IsUUID() partId?: string;
   @ValidateIf(supplied) @IsIn(['true', 'false']) lowStock?: string;
@@ -116,11 +129,20 @@ export interface InventoryQuery extends PaginationQueryDto {
   state?: string;
   reservationPending?: string;
   relatedTransactionId?: string;
+  groupName?: string;
+  compatibleModelId?: string;
+  shelf?: string;
 }
 export class ThresholdInput {
   @Matches(QUANTITY) minQuantity: string;
 }
-class ReceiptReference {
+export class TraceInput {
+  @ValidateIf(supplied) @IsString() @MinLength(1) @MaxLength(100) lotNumber?: string;
+  @ValidateIf(supplied) @IsString() @MinLength(1) @MaxLength(100) serialNumber?: string;
+  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?: string;
+}
+class ReceiptReference extends TraceInput {
+  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) receivedOn?: string;
   @ValidateIf(supplied)
   @Transform(trim)
   @IsString()
@@ -139,8 +161,16 @@ export class StockMutation extends ReceiptReference {
   @IsUUID() partId: string;
   @Matches(QUANTITY) quantity: string;
 }
-export class ReceiptLine {
-  @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku: string;
+export class ReceiptLine extends PartDetails {
+  @ValidateIf(supplied) @IsIn(['NONE','LOT','SERIAL']) trackingMode?:string;
+  @ValidateIf(supplied) @IsBoolean() trackExpiry?:boolean;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) lotNumber?:string;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) serialNumber?:string;
+  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?:string;
+  @ValidateIf(supplied) @IsString() @MaxLength(50) shelf?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(50) level?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(50) bin?: string;
+  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
   @Matches(QUANTITY) quantity: string;
   @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(200)
   name?: string;

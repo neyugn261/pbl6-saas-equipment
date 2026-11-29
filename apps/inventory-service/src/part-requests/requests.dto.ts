@@ -16,7 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PaginationQueryDto } from '@pbl6/service-kit';
-import { QUANTITY, ReturnInput } from '../inventory/dto';
+import { QUANTITY, ReturnInput, TraceInput } from '../inventory/dto';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -31,6 +31,7 @@ export class PartRequestLineInput {
   @Matches(QUANTITY) quantity: string;
 }
 export class CreatePartRequestInput {
+  @ValidateIf(supplied) @IsUUID() warehouseId?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(2000) reason: string;
   @IsArray()
   @ArrayMinSize(1)
@@ -50,7 +51,7 @@ export class RequestDecisionInput {
   @IsInt() @Min(1) expectedVersion: number;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(2000) reason: string;
 }
-export class FulfillmentInput {
+export class FulfillmentInput extends TraceInput {
   @IsInt() @Min(1) expectedVersion: number;
   @IsUUID() lineId: string;
   @IsUUID() warehouseId: string;

@@ -43,6 +43,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     tenantId,
     customerId,
   });
+  const adminToken=signTestAccessToken({role:'TENANT_ADMIN',tenantId});
   const token = signTestAccessToken({ role: 'INVENTORY_STAFF', tenantId });
   const foreignToken = signTestAccessToken({
     role: 'INVENTORY_STAFF',
@@ -150,6 +151,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     key?: string,
     auth = token,
   ) => {
+    if(auth===token && ((method==='post'&&path==='/warehouses')||(method==='patch'&&/^\/warehouses\/[0-9a-f-]+$/.test(path))))auth=adminToken;
+    if(body&&method==='post'&&(path==='/stock-transactions/receive'||path.endsWith('/receipts')))body={receivedOn:'2026-11-28',...body};
     const call = request(app.getHttpServer())
       [method](path)
       .auth(auth, { type: 'bearer' });
@@ -219,6 +222,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     configureApp(app, { logger: { log() {}, warn() {}, error() {} } });
     await app.init();
     db = app.get(PrismaService);
+    const foreignWarehouse=await db.warehouse.upsert({where:{tenantId_code:{tenantId:otherTenant,code:'FOREIGN'}},create:{tenantId:otherTenant,branchId,code:'FOREIGN',name:'Foreign warehouse'},update:{}});
+    await db.warehouseAssignment.upsert({where:{tenantId_userId:{tenantId:otherTenant,userId:JSON.parse(Buffer.from(foreignToken.split('.')[1],'base64url').toString()).sub}},create:{tenantId:otherTenant,userId:JSON.parse(Buffer.from(foreignToken.split('.')[1],'base64url').toString()).sub,userName:'Foreign staff',warehouseId:foreignWarehouse.id,assignedBy:randomUUID()},update:{}});
   }
   async function cleanup() {
     // Dedicated test DB is enforced by setup before these scoped deletes.
@@ -233,6 +238,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
       await tx.inventoryOperation.deleteMany({ where: { tenantId } });
+      await tx.warehouseAssignment.deleteMany({where:{tenantId}});
       await tx.warehouse.deleteMany({ where: { tenantId } });
       await tx.part.deleteMany({ where: { tenantId } });
     });
@@ -262,6 +268,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
         name: 'Main store',
       }).expect(201)
     ).body.id;
+    await db.warehouseAssignment.create({data:{tenantId,userId:JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).sub,userName:'Test staff',warehouseId,assignedBy:randomUUID()}});
   });
   afterAll(async () => {
     if (db) await cleanup();
@@ -353,12 +360,12 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     }).expect(400);
   });
   it('validates active Branch with caller token and leaves no warehouse on failure', async () => {
-    expect(refs.branch.mock.calls[0][1]?.accessToken).toBe(token);
+    expect(refs.branch.mock.calls[0][1]?.accessToken).toBe(adminToken);
     await api('post', '/warehouses', {
       branchId: randomUUID(),
       code: 'BAD',
       name: 'Bad',
-    }).expect(404);
+    }).expect(422);
     refs.branch.mockResolvedValueOnce({ id: branchId, status: 'INACTIVE' });
     await api('post', '/warehouses', {
       branchId,

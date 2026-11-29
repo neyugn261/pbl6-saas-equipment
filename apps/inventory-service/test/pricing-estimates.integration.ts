@@ -82,6 +82,8 @@ describe('Part pricing and approved estimates — real HTTP/DB, WO reference fix
     configureApp(app);
     await app.init();
     db = app.get(PrismaService);
+    const wh=await db.warehouse.create({data:{tenantId,branchId,code:'PRICING',name:'Pricing warehouse'}});
+    await db.warehouseAssignment.create({data:{tenantId,userId:JSON.parse(Buffer.from(staff.split('.')[1],'base64url').toString()).sub,userName:'Pricing staff',warehouseId:wh.id,assignedBy:randomUUID()}});
   });
   afterAll(async () => {
     await app?.close();

@@ -33,14 +33,22 @@ export async function assertNoInventoryHold(
 @Injectable()
 export class InventoryReservationsRepository {
   constructor(private readonly db: PrismaService) {}
-  async readable(p: Principal, workOrderId: string) {
+  async tenantOrder(p:Principal,id:string){
+    if(!await this.db.workOrder.findFirst({where:{tenantId:requireTenantId(p),id},select:{id:true}}))throw missing('WORK_ORDER_NOT_FOUND');
+  }
+  async readable(p: Principal, workOrderId: string, proof?: VerifiedInventoryProof) {
     if (
       !(await this.db.workOrder.findFirst({
-        where: { ...workOrderScope(p), id: workOrderId },
+        where: { ...this.scope(p, proof), id: workOrderId },
         select: { id: true },
       }))
     )
       throw missing('WORK_ORDER_NOT_FOUND');
+  }
+  private scope(p: Principal, proof?: VerifiedInventoryProof) {
+    // Cross-branch permission comes only from authenticated Inventory proof, never the request body.
+    if(proof?.supportBranchId && proof.supportSourceBranchId===p.branchId && p.roles.includes('INVENTORY_STAFF')) return {tenantId:requireTenantId(p),branchId:proof.supportBranchId};
+    return workOrderScope(p);
   }
   change(
     p: Principal,
@@ -57,7 +65,7 @@ export class InventoryReservationsRepository {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`wo-inventory:${tenantId}:${input.requestId}`}, 0))::text`;
         await tx.$queryRaw`SELECT id FROM work_orders WHERE tenant_id = ${tenantId}::uuid AND id = ${workOrderId}::uuid FOR UPDATE`;
         const order = await tx.workOrder.findFirst({
-          where: { ...workOrderScope(p), id: workOrderId },
+          where: { ...this.scope(p, proof), id: workOrderId },
         });
         if (!order) throw missing('WORK_ORDER_NOT_FOUND');
         const identity = { tenantId, requestId: input.requestId };
@@ -73,6 +81,10 @@ export class InventoryReservationsRepository {
         )
           throw reservationConflict();
         if (!settle) {
+          if(proof.supportBranchId && !prior) {
+            const assignment=await tx.workOrderAssignment.findFirst({where:{tenantId,workOrderId,status:'ACCEPTED',technician:{userId:proof.supportCustodianUserId??'00000000-0000-0000-0000-000000000000'}}});
+            if(!assignment)throw reservationConflict();
+          }
           if (prior) {
             if (
               (prior.state === 'RELEASED' && proof.state === 'COMMITTED') ||

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Inventory Service API — M3 runtime
-  version: 0.4.0
+  version: 0.5.0
   description: |
     ADR 0022: SERVICE_MANAGER handles reception and dispatch. Branch-bound staff
     routes resolve the active primary branch live from Organization; errors fail closed.
@@ -28,7 +28,28 @@ security: [{ bearer: [] }]
 x-review-notes: ../plans/minh-m3-inventory-handoff.md
 x-reservation-contract: ./inventory-reservations.yaml
 x-part-requests-contract: ./inventory-part-requests.yaml
+x-warehouse-operations-contract: ./warehouse-operations.yaml
 paths:
+  /warehouse-assignments:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignments'
+  /warehouse-assignments/{userId}:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignments~1{userId}'
+  /warehouse-assignment-history:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignment-history'
+  /support-availability:
+    $ref: './warehouse-operations.yaml#/paths/~1support-availability'
+  /warehouse-support:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-support'
+  /warehouse-support/{id}:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-support~1{id}'
+  /warehouse-support/{id}/{action}:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouse-support~1{id}~1{action}'
+  /warehouses/{warehouseId}/parts/{partId}/batches:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1batches'
+  /warehouses/{warehouseId}/parts/{partId}/location:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1location'
+  /warehouses/{warehouseId}/parts/{partId}/count:
+    $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1count'
   /parts/{id}/pricing:
     $ref: './minh-ux.yaml#/paths/~1parts~1{id}~1pricing'
   /work-orders/{id}/recommended-parts:
@@ -187,7 +208,8 @@ paths:
           }
     post:
       summary: Create warehouse after validating an active Branch via Organization
-      x-permissions: [inventory:manage]
+      x-permissions: [inventory:read]
+      x-required-role: TENANT_ADMIN
       requestBody:
         required: true
         content:
@@ -235,7 +257,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
       summary: Update warehouse metadata/status; branch is immutable after creation
-      x-permissions: [inventory:manage]
+      x-permissions: [inventory:read]
+      x-required-role: TENANT_ADMIN
       requestBody:
         required: true
         content:
@@ -300,11 +323,12 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [lines]
+              required: [receivedOn, lines]
               anyOf:
                 - required: [documentReference]
                 - required: [note]
               properties:
+                receivedOn: {type: string, format: date, description: Actual receipt date in Vietnam, shared by all lines; not createdAt}
                 documentReference: { type: string, minLength: 1, maxLength: 150 }
                 note: { type: string, minLength: 1, maxLength: 2000 }
                 lines:
@@ -314,7 +338,7 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [sku, quantity]
+                    required: [quantity]
                     properties:
                       sku: { type: string, minLength: 1, maxLength: 100 }
                       quantity: { $ref: "#/components/schemas/Quantity" }
@@ -322,6 +346,19 @@ paths:
                       unit: { type: string, minLength: 1, maxLength: 30 }
                       allowFractional: { type: boolean }
                       description: { type: string, maxLength: 4000 }
+                      shelf: {type: string, maxLength: 50}
+                      level: {type: string, maxLength: 50}
+                      bin: {type: string, maxLength: 50}
+                      groupName: {type: string, maxLength: 100}
+                      manufacturer: {type: string, maxLength: 150}
+                      manufacturerCode: {type: string, maxLength: 100}
+                      specifications: {type: string, maxLength: 4000}
+                      compatibleModels: {type: array, items: {type: string, format: uuid}}
+                      trackingMode: {type: string, enum: [NONE, LOT, SERIAL]}
+                      trackExpiry: {type: boolean}
+                      lotNumber: {type: string, maxLength: 100}
+                      serialNumber: {type: string, maxLength: 100}
+                      expiresOn: {type: string, format: date}
       responses:
         "201":
           description: Committed receipt and its ledger entries
@@ -644,8 +681,15 @@ components:
       unevaluatedProperties: false
     PartFields:
       type: object
-      required: [sku, name, unit]
+      required: [name, unit]
       properties:
+        groupName: {type: string, maxLength: 100}
+        manufacturer: {type: string, maxLength: 150}
+        manufacturerCode: {type: string, maxLength: 100}
+        specifications: {type: string, maxLength: 4000}
+        compatibleModels: {type: array, maxItems: 100, items: {type: string, format: uuid}, description: Verified Asset model IDs}
+        trackingMode: {type: string, enum: [NONE, LOT, SERIAL], default: NONE}
+        trackExpiry: {type: boolean, default: false}
         costPrice: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$', description: 'Catalogue cost. Visible only with inventory:manage; null is unknown.' }
         standardPrice: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$', description: 'Reference price in VND; null is unknown.' }
         sku: { type: string, minLength: 1, maxLength: 100 }
@@ -658,6 +702,11 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
+        groupName: {type: string, maxLength: 100}
+        manufacturer: {type: string, maxLength: 150}
+        manufacturerCode: {type: string, maxLength: 100}
+        specifications: {type: string, maxLength: 4000}
+        compatibleModels: {type: array, maxItems: 100, items: {type: string, format: uuid}, description: Verified Asset model IDs}
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, "null"], maxLength: 4000 }
         status: { $ref: "#/components/schemas/Status" }
@@ -717,6 +766,13 @@ components:
           updatedAt,
         ]
       properties:
+        quantityHeld: {type: string}
+        quantityAvailable: {type: string, description: Usable stock minus holds and unheld expired quantities}
+        quantityExpired: {type: string}
+        shelf: {type: [string, 'null']}
+        level: {type: [string, 'null']}
+        bin: {type: [string, 'null']}
+        lastReceivedOn: {type: [string, 'null'], format: date}
         id: { type: string, format: uuid }
         warehouseId: { type: string, format: uuid }
         partId: { type: string, format: uuid }
@@ -740,6 +796,10 @@ components:
       type: object
       required: [warehouseId, partId, quantity]
       properties:
+        receivedOn: {type: string, format: date, description: Required at runtime for RECEIVE; actual warehouse arrival date}
+        lotNumber: {type: string, maxLength: 100}
+        serialNumber: {type: string, maxLength: 100}
+        expiresOn: {type: string, format: date}
         warehouseId: { type: string, format: uuid }
         partId: { type: string, format: uuid }
         quantity: { $ref: "#/components/schemas/PositiveQuantity" }
@@ -765,6 +825,14 @@ components:
           createdAt,
         ]
       properties:
+        receivedOn: {type: [string, 'null'], format: date, description: Unknown legacy dates stay null}
+        shelf: {type: [string, 'null']}
+        level: {type: [string, 'null']}
+        lotNumber: {type: [string, 'null']}
+        serialNumber: {type: [string, 'null']}
+        expiresOn: {type: [string, 'null'], format: date}
+        transferId: {type: [string, 'null'], format: uuid}
+        quantityPendingInspection: {type: string, description: Unprocessed quarantined quantity for returned rows}
         part:
           type: object
           description: Current metadata on ledger reads, including inactive parts. Prefer partSnapshot for historical labels.
@@ -793,7 +861,7 @@ components:
         partId: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/TransactionType" }
         quantity: { $ref: "#/components/schemas/PositiveQuantity" }
-        referenceType: { type: [string, "null"], enum: [WORK_ORDER, null] }
+        referenceType: { type: [string, "null"], enum: [WORK_ORDER, WAREHOUSE_TRANSFER, null] }
         referenceId: { type: [string, "null"], format: uuid }
         note: { type: [string, "null"] }
         createdBy: { type: [string, "null"], format: uuid }
@@ -816,9 +884,10 @@ components:
       properties:
         quantityConsumed: { $ref: "#/components/schemas/Quantity", description: "Confirmed-used only; no longer inferred from unreturned issued quantity (ADR 0015)" }
         quantityIssued: { $ref: '#/components/schemas/Quantity' }
-        quantityOutstanding: { $ref: '#/components/schemas/Quantity', description: 'Issued minus returned; includes confirmed use' }
+        quantityOutstanding: { $ref: '#/components/schemas/Quantity', description: 'Issued minus returned minus resolved loss; includes confirmed use' }
+        quantityLost: {type: string, description: Resolved transit loss; never a component installed for the customer}
         quantityConfirmedUsed: { $ref: '#/components/schemas/Quantity' }
-        quantityUnreconciled: { $ref: '#/components/schemas/Quantity', description: 'Issued minus returned minus confirmed used' }
+        quantityUnreconciled: { $ref: '#/components/schemas/Quantity', description: 'Issued minus returned minus confirmed used minus resolved loss' }
         confirmations: { type: array, items: { $ref: './inventory-accountability.yaml#/components/schemas/Confirmation' } }
         partSnapshot: { type: [object, 'null'] }
         warehouseSnapshot: { type: [object, 'null'] }

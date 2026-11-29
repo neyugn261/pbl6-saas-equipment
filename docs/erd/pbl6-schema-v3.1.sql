@@ -2365,3 +2365,15 @@ CREATE TABLE processed_events (
   processed_at timestamptz(6) NOT NULL DEFAULT now(),
   PRIMARY KEY (event_id, consumer)
 );
+
+-- ADR 0026 / Inventory migration 0012_warehouse_operations (additive evolution):
+-- warehouse_assignments: current tenant/user -> warehouse with audit history.
+-- warehouse_transfers: source/destination warehouses, approved hold, shipped,
+-- received, resolved loss, KTV report and confirmations by both warehouse staff.
+-- stock_batches: optional per-lot/serial/expiry balances and holds.
+-- parts: group/manufacturer/manufacturer_code/specifications/compatible_models,
+-- tracking_mode and track_expiry. stocks: shelf/level/bin, quantity_held,
+-- last_received_on. stock_transactions: received_on (DATE, unknown legacy NULL),
+-- trace and transfer references. work_order_parts.quantity_lost distinguishes
+-- resolved transit loss from customer-visible confirmed use.
+-- Canonical executable DDL is the service-owned migration; no cross-database FK.

@@ -186,3 +186,19 @@ Broker evidence in ignored `tmp/inventory-low-stock-evidence.json` includes exac
 observed envelopes, retry and replay; Notification/Gateway/UI acceptance is separate.
 
 [M3 handoff](../../docs/plans/minh-m3-inventory-handoff.md) describes remaining owner dependencies.
+
+## Kho và hỗ trợ liên chi nhánh — ADR 0026
+
+Xem [quyết định](../../docs/decisions/0026-warehouse-assignment-and-interbranch-support.md),
+[API](../../docs/api/warehouse-operations.yaml) và [hướng dẫn](../../docs/user-guide/minh-warehouse-operations.md).
+Migration mới `0012_warehouse_operations` giữ dữ liệu cũ và ngày thực nhập chưa biết là NULL.
+Tenant Admin tạo kho/gán thủ kho; Inventory Staff cần phân công kho trước khi xem tồn/ký chứng từ.
+Identity URL được đọc từ `IDENTITY_SERVICE_URL` hiện có trong cấu hình để xác minh role/trạng thái khi phân công.
+
+Nhập lô cần `receivedOn` (YYYY-MM-DD) riêng với timestamp hệ thống; XLSX có sheet thông tin phiếu.
+Hỗ trợ liên kho có giữ hàng khi đồng ý, nhận thiếu/bổ sung, hoặc giao thẳng KTV có báo cáo và hai kho xác nhận.
+Phải deploy verifier WO theo ADR 0026 cùng Inventory trước khi mở giao thẳng khác chi nhánh.
+
+Kiểm tra phần mới: `pnpm --filter inventory-service test:db --runTestsByPath test/warehouse-operations.integration.ts`.
+DB test bắt buộc tên `inventory_test_db`; không chạy trên DB phát triển. PostgreSQL được dùng thật;
+các API tham chiếu Identity/Organization/WO trong suite là fixture được khai báo rõ.

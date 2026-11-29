@@ -183,6 +183,21 @@ async function seed(options = {}) {
     console.log("3/6 Technicians, skills, warehouses and initial stock");
     await ownerSeed("workorder", "exec", "node", "scripts/seed-dev.cjs");
     await ownerSeed("inventory", "exec", "node", "dist/demo/seed-dev.js");
+    const assigned = await api("GET", I + "/warehouse-assignments", admin);
+    for (const warehouse of catalog.warehouses) {
+      const user = sessions.get(warehouse.email)?.user;
+      assert.ok(user, "Missing demo warehouse staff");
+      const current = assigned.find((a) => a.userId === user.id);
+      if (current) {
+        assert.equal(current.warehouseId, warehouse.id,
+          "Demo staff has been reassigned; preserve the assignment and reconcile demo stock manually");
+        continue;
+      }
+      await api("PUT", `${I}/warehouse-assignments/${user.id}`, admin, {
+        warehouseId: warehouse.id,
+        reason: "Phân công ban đầu cho dữ liệu minh họa",
+      });
+    }
     for (const warehouse of catalog.warehouses)
       for (const part of catalog.parts) {
         const mark = "threshold:" + warehouse.id + ":" + part.id;

@@ -164,6 +164,8 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     auth = staff,
     key?: string,
   ) => {
+    if(auth===staff&&((method==='post'&&path==='/warehouses')||(method==='patch'&&/^\/warehouses\/[0-9a-f-]+$/.test(path))))auth=admin;
+    if(body&&method==='post'&&path==='/stock-transactions/receive')body={receivedOn:'2026-11-28',...body};
     const call = request(app.getHttpServer())
       [method](path)
       .auth(auth, { type: 'bearer' });
@@ -240,6 +242,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
       await tx.stockTransaction.deleteMany({ where: { tenantId } });
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
+      await tx.warehouseAssignment.deleteMany({where:{tenantId}});
       await tx.warehouse.deleteMany({ where: { tenantId } });
       await tx.part.deleteMany({ where: { tenantId } });
     });
@@ -289,6 +292,13 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
         name: 'Original warehouse',
       }).expect(201)
     ).body.id;
+    await db.warehouseAssignment.create({data:{tenantId,userId:stockUserId,userName:'Test staff',warehouseId,assignedBy:randomUUID()}});
+    const fwTenant=JSON.parse(Buffer.from(foreign.split('.')[1],'base64url').toString()).tenant_id;
+    const fwUser=JSON.parse(Buffer.from(foreign.split('.')[1],'base64url').toString()).sub;
+    const fw=await db.warehouse.upsert({where:{tenantId_code:{tenantId:fwTenant,code:'FOREIGN'}},create:{tenantId:fwTenant,branchId,code:'FOREIGN',name:'Foreign'},update:{}});
+    await db.warehouseAssignment.upsert({where:{tenantId_userId:{tenantId:fwTenant,userId:fwUser}},create:{tenantId:fwTenant,userId:fwUser,userName:'Foreign staff',warehouseId:fw.id,assignedBy:randomUUID()},update:{}});
+    const other=await db.warehouse.create({data:{tenantId,branchId:otherBranchId,code:'OTHER-BRANCH',name:'Other branch'}});
+    await db.warehouseAssignment.create({data:{tenantId,userId:otherBranchUser,userName:'Other branch staff',warehouseId:other.id,assignedBy:randomUUID()}});
     await api(
       'post',
       '/stock-transactions/receive',
@@ -957,6 +967,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     const row = (await create('2')).body,
       key = randomUUID();
     const recoveryUserId = randomUUID();
+    await db.warehouseAssignment.create({data:{tenantId,userId:recoveryUserId,userName:'Recovery staff',warehouseId,assignedBy:randomUUID()}});
     const recoveryStaff = signTestAccessToken({
       role: 'INVENTORY_STAFF',
       tenantId,

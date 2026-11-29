@@ -8,6 +8,7 @@ export interface AppEnv extends JwtEnv {
   ORGANIZATION_SERVICE_URL: string;
   WORKORDER_SERVICE_URL: string;
   ASSET_SERVICE_URL?: string;
+  IDENTITY_SERVICE_URL?: string;
   RABBITMQ_URL?: string;
 }
 export const PORT_VARIABLE = 'INVENTORY_SERVICE_PORT';
@@ -26,6 +27,7 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
       'https:',
     ]),
     RABBITMQ_URL: env.optionalUrl('RABBITMQ_URL', ['amqp:', 'amqps:']),
+    IDENTITY_SERVICE_URL: env.optionalUrl('IDENTITY_SERVICE_URL', ['http:', 'https:']),
     ASSET_SERVICE_URL: env.optionalUrl('ASSET_SERVICE_URL', [
       'http:',
       'https:',

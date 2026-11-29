@@ -24,6 +24,9 @@ const same = (value: unknown, id: string) =>
   typeof value === 'string' && value.toLowerCase() === id;
 export interface VerifiedInventoryProof {
   state: 'PENDING' | 'COMMITTED' | 'ABORTED';
+  supportBranchId?: string;
+  supportSourceBranchId?: string;
+  supportCustodianUserId?: string;
   actorId: string;
   request: Record<string, string>;
   usageId: string | null;
@@ -52,6 +55,7 @@ export function verifyInventoryProof(
     throw reservationConflict();
   const request = raw.request;
   const allowed = new Set([
+    'lotNumber','serialNumber','expiresOn',
     'warehouseId',
     'partId',
     'quantity',
@@ -76,7 +80,9 @@ export function verifyInventoryProof(
       .digest('hex') !== fingerprint
   )
     throw reservationConflict();
+  if ((raw.supportBranchId !== undefined || raw.supportSourceBranchId !== undefined) && (!uuid(raw.supportBranchId) || !uuid(raw.supportSourceBranchId))) throw reservationConflict();
   const base = {
+    ...(uuid(raw.supportBranchId) ? {supportBranchId: raw.supportBranchId.toLowerCase(), supportSourceBranchId: String(raw.supportSourceBranchId).toLowerCase(), supportCustodianUserId: uuid(raw.supportCustodianUserId) ? raw.supportCustodianUserId.toLowerCase() : undefined}: {}),
     actorId: raw.actorId.toLowerCase(),
     request: request as Record<string, string>,
     usageId: null,

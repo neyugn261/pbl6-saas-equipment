@@ -1,3 +1,4 @@
+import { assignedWarehouseId } from '../warehouse/warehouse-scope';
 import {
   BadRequestException,
   ForbiddenException,
@@ -63,6 +64,7 @@ export class InventoryRequestsService {
     return {
       tenantId: requireTenantId(p).toLowerCase(),
       ...(branchId ? { branchId: branchId.toLowerCase() } : {}),
+      ...(assignedWarehouseId(p) ? { warehouseId: assignedWarehouseId(p) } : {}),
     };
   }
   private command(p: Principal, key: string, kind: string, payload: unknown) {
@@ -103,6 +105,7 @@ export class InventoryRequestsService {
     requireRequestCreator(p);
     workOrderId = workOrderId.toLowerCase();
     const normalized = {
+      warehouseId: input.warehouseId?.toLowerCase(),
       reason: input.reason,
       lines: input.lines
         .map((line) => ({
@@ -132,7 +135,10 @@ export class InventoryRequestsService {
         'INVALID_WORK_ORDER_REFERENCE',
         'Work Order must supply branch, equipment, customer and business number',
       );
-    return this.repo.createPartRequest(ctx, wo, normalized);
+    const warehouses = await this.inventoryRepo.db.warehouse.findMany({ where: { tenantId: ctx.tenantId, branchId: wo.branchId!, status: 'ACTIVE' } });
+    const selected = normalized.warehouseId ? warehouses.find(w => w.id === normalized.warehouseId) : warehouses.length === 1 ? warehouses[0] : null;
+    if (!selected) throw invalid('REQUEST_WAREHOUSE_REQUIRED', 'Chọn kho xử lý phiếu trong chi nhánh của lệnh.');
+    return this.repo.createPartRequest(ctx, wo, { ...normalized, warehouseId: selected.id });
   }
   private async readablePart(p: Principal, id: string) {
     const row = await this.repo.partRequest(this.scope(p), id.toLowerCase());
@@ -195,7 +201,7 @@ export class InventoryRequestsService {
     const line = row.lines.find(
       (item) => item.id === input.lineId.toLowerCase(),
     );
-    if (!line) throw notFound();
+    if (!line || row.warehouseId !== input.warehouseId) throw notFound();
     return this.inventory.issue(
       p,
       key,
@@ -204,6 +210,7 @@ export class InventoryRequestsService {
         warehouseId: input.warehouseId,
         partId: line.partId,
         quantity: input.quantity,
+        lotNumber:input.lotNumber,serialNumber:input.serialNumber,expiresOn:input.expiresOn,
         ...(input.note ? { note: input.note } : {}),
       },
       {

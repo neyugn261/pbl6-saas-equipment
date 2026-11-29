@@ -188,6 +188,7 @@ export class EstimatePartsService {
           issued.map((u) =>
             u.quantityUsed
               .minus(u.quantityReturned)
+              .minus(u.quantityLost)
               .minus(u.quantityConfirmedUsed),
           ),
         ).toFixed(2),

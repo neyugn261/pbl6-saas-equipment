@@ -13,7 +13,7 @@ function transactionPage(tab, h) {
     '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock,
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
-    './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+    './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
     '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
@@ -106,6 +106,7 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
     if (url.includes('/warehouses?')) listReads++
     return Response.json({ items: [], total: 0, page: 1, pageSize: 20 })
   })
+  tab.session.useSession = () => ({profile:{id:'admin',tenantId:'tenant',roles:['TENANT_ADMIN'],userType:'TENANT_STAFF'}})
   const h = hooks()
   const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', {
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
@@ -116,7 +117,7 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
     '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock,
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
-    './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+    './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
     '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
@@ -164,11 +165,11 @@ test('warehouse import parses known and new SKUs and reports duplicate or malfor
   const { readWarehouseReceipt } = tab.load('features/inventory/warehouse-receipt-data.ts', {
     '../equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
   })
-  const file = new File(['sku,quantity,name,unit,allowFractional\n001,4,,,\nNEW,"2,5",Ống dẫn,m,true\n001,1,,,\nBAD,0,,,'], 'nhap-kho.csv')
+  const file = new File(['sku,quantity,name,unit,allowFractional,shelf,level\n001,4,,,,A1,2\nNEW,"2,5",Ống dẫn,m,true,B1,1\n001,1,,,,A1,2\nBAD,0,,,,A1,2'], 'nhap-kho.csv')
   const { lines, errors } = await readWarehouseReceipt(file)
   assert.deepEqual(JSON.parse(JSON.stringify(lines)), [
-    { sku: '001', quantity: '4' },
-    { sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: true },
+    { shelf:'A1',level:'2',sku: '001', quantity: '4' },
+    { shelf:'B1',level:'1',sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: true },
   ])
   assert.match(errors[0], /Mục 3.*trùng/)
   assert.match(errors[1], /Mục 4.*lớn hơn 0/)

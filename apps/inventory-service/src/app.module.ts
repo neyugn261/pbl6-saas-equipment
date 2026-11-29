@@ -1,3 +1,6 @@
+import { WarehouseOperationsController } from './warehouse/warehouse.controller';
+import { WarehouseOperationsService } from './warehouse/warehouse.service';
+import { WarehouseScopeGuard } from './warehouse/warehouse-scope';
 import { Module } from '@nestjs/common';
 import { EstimatePartsController } from './part-requests/estimate-parts.controller';
 import { EstimatePartsService } from './part-requests/estimate-parts.service';
@@ -44,6 +47,7 @@ import { InventoryRequestsService } from './part-requests/requests.service';
     }),
   ],
   controllers: [
+    WarehouseOperationsController,
     EstimatePartsController,
     InventoryRequestsController,
     InventoryController,
@@ -52,6 +56,7 @@ import { InventoryRequestsService } from './part-requests/requests.service';
     ServicePartsController,
   ],
   providers: [
+    WarehouseOperationsService, WarehouseScopeGuard,
     EstimatePartsService,
     { provide: APP_INTERCEPTOR, useClass: PricingVisibilityInterceptor },
     InventoryRequestsRepository,

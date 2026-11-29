@@ -71,6 +71,8 @@ export async function seedInventory(
         warehouseId: warehouse.id,
         partId: part.id,
         minQuantity: fixturePart.minimum,
+        shelf: `A${i + 1}`,
+        level: '1',
       },
       update: {},
     });
@@ -93,6 +95,7 @@ export async function seedInventory(
           warehouseId: warehouse.id,
           partId: part.id,
           quantity: fixture.receipts[i],
+          receivedOn: new Date().toISOString().slice(0, 10),
           note: 'Nhập tồn đầu kỳ',
         },
       });

@@ -38,6 +38,7 @@ export interface SettlementRequest extends ReservationRequest {
 export class ReferencesClient {
   private readonly organization: ServiceHttpClient;
   private readonly workorders: ServiceHttpClient;
+  private readonly identity?: ServiceHttpClient;
   private readonly assets?: ServiceHttpClient;
   constructor(config: ConfigService) {
     this.organization = new ServiceHttpClient({
@@ -50,6 +51,8 @@ export class ReferencesClient {
       baseUrl: config.getOrThrow('WORKORDER_SERVICE_URL'),
       timeoutMs: 3000,
     });
+    const identityUrl = config.get<string>('IDENTITY_SERVICE_URL');
+    if (identityUrl) this.identity = new ServiceHttpClient({ name: 'identity-service', baseUrl: identityUrl, timeoutMs: 3000 });
     const assetUrl = config.get<string>('ASSET_SERVICE_URL');
     if (assetUrl)
       this.assets = new ServiceHttpClient({
@@ -97,6 +100,17 @@ export class ReferencesClient {
       `/internal/equipment/${id}`,
       { accessToken: p.accessToken },
     );
+  }
+  branchUsers(id: string, p: Principal) {
+    return this.organization.get<{userId: string; isPrimary: boolean}[]>(`/branches/${id}/users`, { accessToken: p.accessToken });
+  }
+  user(id: string, p: Principal) {
+    if (!this.identity) throw new ServiceUnavailableException({ code: 'IDENTITY_UNAVAILABLE', message: 'Chưa cấu hình Identity.' });
+    return this.identity.getOrNull<{id: string; tenantId: string; userType: string; fullName: string; status: string; roles: string[]}>(`/users/${id}`, { accessToken: p.accessToken });
+  }
+  model(id: string, p: Principal) {
+    if (!this.assets) throw new ServiceUnavailableException({ code: 'ASSET_REFERENCE_UNAVAILABLE', message: 'Chưa cấu hình Asset.' });
+    return this.assets.getOrNull<{id: string; status: string}>(`/equipment-models/${id}`, { accessToken: p.accessToken });
   }
   reserve(id: string, body: ReservationRequest, p: Principal) {
     return this.reservationCall(id, '', body, p);

@@ -1,3 +1,4 @@
+import { WarehouseSupport, LegacyRequestWarehouse } from "./WarehouseOperations";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
@@ -71,6 +72,7 @@ type Order = {
 type Summary = {
   id: string;
   requestNo: string;
+  warehouseId?: string;
   branchId: string;
   workOrderId: string;
   workOrderNo?: string;
@@ -529,6 +531,7 @@ function MovementForm({
           warehouseId: warehouse.id,
           custodianUserId: assignment.technicianUserId,
           handoverReference: note,
+          lotNumber:data.get('lotNumber')||undefined,serialNumber:data.get('serialNumber')||undefined,expiresOn:data.get('expiresOn')||undefined,
         },
       });
     } else if (!issuing) {
@@ -555,7 +558,7 @@ function MovementForm({
           </p>
           <CatalogSelect<Warehouse>
             path={"/warehouses?status=ACTIVE&branchId=" + item.branchId}
-            label="Kho cấp"
+            label="Kho cấp (đúng kho trên phiếu)"
             onChange={setWarehouse}
             describe={(w) => recordLabel(w.code, w.name, "Kho chưa có tên")}
           />
@@ -666,6 +669,8 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
               </div>
               <History path={path} revision={revision} />
             </ServiceCard>
+            {"lines" in item&&profile?.roles.includes("TENANT_ADMIN")&&!item.warehouseId&&<LegacyRequestWarehouse id={item.id} branchId={item.branchId} onSaved={reload}/>}
+            {"lines" in item&&profile?.roles.includes("INVENTORY_STAFF")&&item.warehouseId&&<WarehouseSupport warehouseId={item.warehouseId} partRequestId={item.id}/>}
             <ServiceCard title={"lines" in item ? "Phụ tùng xin cấp" : "Phụ tùng trả kho"}>
               <fieldset disabled={operation.blocked} className="part-request-actions part-request-detail-actions" aria-label="Xử lý phiếu">
                 {"lines" in item ? (
@@ -803,6 +808,8 @@ export function WorkOrderPartRequests({
   workOrderNo: string;
   status: unknown;
 }) {
+  const {profile}=useSession();
+  const [warehouse,setWarehouse]=useState<Warehouse>();
   const [revision, setRevision] = useState(0);
   const [lines, setLines] = useState<
     { key: number; part?: Part; input: string }[]
@@ -822,12 +829,13 @@ export function WorkOrderPartRequests({
     event.preventDefault();
     const form = event.currentTarget;
     const reason = String(new FormData(form).get("reason")).trim();
+    const warehouseId = warehouse?.id;
     const payload = lines.map(({ part, input }) => ({
       partId: part?.id,
       quantity: quantityInput(input, part?.allowFractional),
     }));
     if (
-      !requestable ||
+      !requestable || !warehouseId ||
       !reason ||
       payload.some((line) => !line.partId || !line.quantity) ||
       new Set(payload.map((line) => line.partId)).size !== payload.length
@@ -841,7 +849,7 @@ export function WorkOrderPartRequests({
         mode: "REQUEST_PARTS",
         label: workOrderNo,
         path: "/work-orders/" + workOrderId + "/part-requests",
-        body: { reason, lines: payload },
+        body: { reason, warehouseId, lines: payload },
       });
       form.reset();
       setLines([{ key: nextKey.current++, input: "" }]);
@@ -876,6 +884,7 @@ export function WorkOrderPartRequests({
           <p className="part-request-workorder-empty">Chưa có phiếu xin cấp.</p>
         )}
       </DataState>
+      {(profile?.roles.includes("TECHNICIAN")||profile?.roles.includes("SERVICE_MANAGER"))&&<WarehouseSupport workOrderId={workOrderId}/>}
       <MutationStatus state={operation} />
       {requestable && (
         <details className="part-request-create">
@@ -886,6 +895,8 @@ export function WorkOrderPartRequests({
               className="part-request-actions part-request-create-actions"
             >
               <legend>Phụ tùng cần cấp</legend>
+              <CatalogSelect<Warehouse> path="/warehouses?status=ACTIVE" label="Kho xử lý phiếu" describe={w=>`${w.code} · ${w.name}`} onChange={setWarehouse}/>
+
               <p>
                 Kho ghi nhận xuất khi cấp hàng. Việc lập phiếu chưa làm đổi số
                 lượng tồn.
