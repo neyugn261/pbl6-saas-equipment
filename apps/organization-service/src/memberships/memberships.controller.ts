@@ -41,6 +41,21 @@ export class MembershipsController {
     return this.memberships.list(user, customerId);
   }
 
+  @Get('customers/:customerId/representatives')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage', 'role:assign')
+  representatives(@Param('customerId', ParseUUIDPipe) customerId: string, @CurrentUser() user: Principal) {
+    return this.memberships.representatives(user, customerId);
+  }
+
+  @Post('customers/:customerId/representatives')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage', 'role:assign')
+  linkRepresentative(@Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() body: LinkMembershipDto, @CurrentUser() user: Principal) {
+    return this.memberships.link(user, customerId, body.userId, true);
+  }
+
   @Post('customers/:customerId/memberships')
   @RequirePermissions('user:manage')
   link(

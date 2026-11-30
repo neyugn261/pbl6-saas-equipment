@@ -8,7 +8,16 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer from 'nodemailer';
 import type { IdentityEnv } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
+import { activationEmail, passwordReissueEmail } from './activation-email';
 import { decryptActivationUrl } from './activation-secret';
+
+function recoveryUrl(base: string | undefined, id: string, route: string) {
+  if (!base) return '';
+  const url = new URL(base);
+  url.pathname = url.pathname.replace(/\/activate\/?$/, `/${route}`);
+  url.hash = new URLSearchParams({ challenge: id }).toString();
+  return url.href;
+}
 
 /** Private SMTP job worker; no token or URL enters logs or the event bus. */
 @Injectable()
@@ -68,10 +77,11 @@ export class ActivationDeliveryWorker
       include: { token: true },
     });
     if (!job || job.status !== 'PENDING' || !job.ciphertext) return;
+    const { purpose } = job.token;
     if (job.token.usedAt || job.token.failedAttempts >= 5 || job.token.expiresAt.getTime() <= Date.now() ||
-      (job.token.purpose === 'PASSWORD_RESET' && job.attempts > 5)) {
-      await this.prisma.activationDelivery.update({
-        where: { id },
+      (purpose !== 'ACCOUNT_ACTIVATION' && job.attempts > 5)) {
+      await this.prisma.activationDelivery.updateMany({
+        where: { id, status: 'PENDING' },
         data: { status: 'EXPIRED', ciphertext: null },
       });
       return;
@@ -97,19 +107,26 @@ export class ActivationDeliveryWorker
         socketTimeout: 30_000,
       });
       try {
+        const base = this.config.get('IDENTITY_ACTIVATION_URL_BASE', { infer: true });
+        const forgotUrl = purpose === 'PASSWORD_RESET' ? recoveryUrl(base, job.token.id, 'forgot-password') : '';
+        const message = purpose === 'PASSWORD_RESET'
+          ? {
+              subject: 'Mã đặt lại mật khẩu PBL6',
+              text: `Mã đặt lại mật khẩu của bạn: ${link}${forgotUrl ? `\nMở trang đặt lại mật khẩu: ${forgotUrl}` : ''}\nHết hạn lúc ${job.token.expiresAt.toISOString()}. Không chia sẻ mã này. Nếu bạn không yêu cầu, hãy bỏ qua email.`,
+            }
+          : purpose === 'ADMIN_PASSWORD_REISSUE'
+            ? passwordReissueEmail(recoveryUrl(base, job.token.id, 'reset-reissued-password'), link)
+            : activationEmail(link);
         await transport.sendMail({
           from: this.config.getOrThrow('SMTP_FROM', { infer: true }),
           to: job.email,
-          subject: job.token.purpose === 'PASSWORD_RESET' ? 'Mã đặt lại mật khẩu PBL6' : 'Kích hoạt tài khoản PBL6',
-          text: job.token.purpose === 'PASSWORD_RESET'
-            ? `Mã đặt lại mật khẩu của bạn: ${link}\nHết hạn lúc ${job.token.expiresAt.toISOString()}. Không chia sẻ mã này. Nếu bạn không yêu cầu, hãy bỏ qua email.`
-            : `Mở liên kết sau để kích hoạt tài khoản (hết hạn sau 24 giờ):\n${link}`,
+          ...message,
         });
       } finally {
         transport.close();
       }
-      await this.prisma.activationDelivery.update({
-        where: { id },
+      const updated = await this.prisma.activationDelivery.updateMany({
+        where: { id, status: 'PENDING' },
         data: {
           status: 'SENT',
           ciphertext: null,
@@ -117,17 +134,18 @@ export class ActivationDeliveryWorker
           lastError: null,
         },
       });
-      this.logger.log({ msg: 'Activation email sent', deliveryId: id });
+      if (updated.count) this.logger.log({ msg: 'Activation email sent', deliveryId: id });
     } catch (error) {
       const retrySeconds = Math.min(3600, 30 * 2 ** Math.min(job.attempts, 7));
-      await this.prisma.activationDelivery.update({
-        where: { id },
+      const updated = await this.prisma.activationDelivery.updateMany({
+        where: { id, status: 'PENDING' },
         data: {
           availableAt: new Date(Date.now() + retrySeconds * 1000),
           lastError:
             error instanceof Error ? error.name.slice(0, 100) : 'UNKNOWN',
         },
       });
+      if (!updated.count) return;
       this.logger.warn({
         msg: 'Activation email retry scheduled',
         deliveryId: id,

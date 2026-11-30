@@ -23,10 +23,16 @@ function setup(
     react: host.react,
     "react/jsx-runtime": host.jsx,
     "react-router-dom": { Link: "link" },
+    "lucide-react": { RefreshCw: "icon" },
     "../../api/client": tab.client,
     "../../auth/session": tab.session,
+    "../../components/Badges": { StatusBadge: "badge" },
+    "../../components/DirectorySearchPicker": { DirectorySearchPicker: "directory-search-picker" },
+    "../../routes/administration-ui": { AdminDialog: "admin-dialog", State: "state" },
     "../../routes/registration-data": directory,
-    "../../display-names": tab.load("display-names.ts"),
+    "../../routes/registration-shared": { DirectoryPagination: "pagination", SetupPage: "setup-page" },
+    "../../routes/equipment-registration.css": {},
+    "./management.css": {},
     "./service-detail-data": tab.load("features/workspace/service-detail-data.ts"),
     "./workspace-data": tab.load("features/workspace/workspace-data.ts", {
       react: host.react, "../../api/client": tab.client, "../../auth/session": tab.session,
@@ -96,9 +102,9 @@ test("primary assignment sends the selected branch and explicit isPrimary withou
   host.render(components.StaffBranchAssignment, { userId: "tech" });
   await settle();
   let tree = host.render(components.StaffBranchAssignment, { userId: "tech" });
-  nodes(tree, (node) => node.type?.name === "BranchSelect")[0].props.onChange(
-    "b",
-  );
+  nodes(tree, (node) => node.type?.name === "StaffBranchPicker")[0].props.onSelect({
+    id: "b", name: "B", code: "B", status: "ACTIVE",
+  });
   tree = host.render(components.StaffBranchAssignment, { userId: "tech" });
   nodes(tree, (node) => node.type === "button")[0].props.onClick();
   await settle();

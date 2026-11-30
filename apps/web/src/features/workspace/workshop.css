@@ -12,7 +12,7 @@ html:has(.workshop-shell),
 body:has(.workshop-shell) {
   min-width: 0;
 }
-.workshop-shell {
+:is(.workshop-shell, .activation-page) {
   --shop-canvas: #eeefea;
   --shop-paper: #fcfcf9;
   --shop-soft: #e5e9e2;
@@ -22,6 +22,8 @@ body:has(.workshop-shell) {
   --shop-accent: #a74b26;
   --shop-hover: #873b1c;
   --shop-radius: 3px;
+}
+.workshop-shell {
   /* Legacy headings must follow Workshop's light surfaces in either OS theme. */
   --text-h: var(--shop-ink);
   --servio-primary: var(--shop-accent);
@@ -119,12 +121,6 @@ body:has(.workshop-shell) {
   gap: 22px;
   margin-left: auto;
   min-width: 0;
-}
-.workshop-top:has(.management-branch) .workshop-account { margin-left: 0; }
-@media (max-width: 1100px) {
-  .workshop-top:has(.management-branch) { flex-wrap: wrap; gap: 14px; }
-  .workshop-top:has(.management-branch) .workshop-account { margin-left: auto; }
-  .workshop-top > .management-branch { order: 1; flex-basis: 100%; width: 100%; margin-left: 0; }
 }
 .workshop-lookup,
 .workshop-person,
@@ -2717,6 +2713,7 @@ body:has(.workshop-shell) {
 .m1-login .login-story__brand > span {
   border-radius: 3px;
   background: #a74b26;
+  color: #fff;
 }
 .m1-login .login-story .m1-eyebrow {
   color: #efb595;

@@ -1,16 +1,19 @@
 import {
   createHmac,
+  randomBytes,
   randomInt,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   Injectable,
   Logger,
   ServiceUnavailableException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Principal } from '@pbl6/auth';
@@ -24,9 +27,12 @@ import {
   ChangePasswordDto,
   ForgotPasswordDto,
   ResetPasswordDto,
+  ResetReissuedPasswordDto,
 } from './dto/password.dto';
 
 type Tx = Prisma.TransactionClient;
+type ResetPurpose = 'PASSWORD_RESET' | 'ADMIN_PASSWORD_REISSUE';
+const resetPurposes: ResetPurpose[] = ['PASSWORD_RESET', 'ADMIN_PASSWORD_REISSUE'];
 const MESSAGE =
   'Nếu tài khoản đủ điều kiện, mã xác nhận sẽ được gửi qua email.';
 
@@ -40,8 +46,12 @@ export class PasswordRecoveryService {
     private readonly config: ConfigService<IdentityEnv, true>,
   ) {}
 
-  private secret(): string {
-    const secret = this.config.get('IDENTITY_OTP_SECRET', { infer: true });
+  private secret(purpose: ResetPurpose = 'PASSWORD_RESET'): string {
+    const mailKey = this.config.get('IDENTITY_ACTIVATION_ENCRYPTION_KEY', { infer: true });
+    const configuredOtp = this.config.get('IDENTITY_OTP_SECRET', { infer: true });
+    const secret = purpose === 'ADMIN_PASSWORD_REISSUE' ? mailKey
+      : configuredOtp || (mailKey && createHmac('sha256', Buffer.from(mailKey, 'hex'))
+        .update('servio.identity.otp.v1').digest('hex'));
     if (!secret)
       throw new ServiceUnavailableException({
         code: 'PASSWORD_RECOVERY_UNAVAILABLE',
@@ -50,16 +60,16 @@ export class PasswordRecoveryService {
     return secret;
   }
 
-  private digest(value: string): string {
-    return createHmac('sha256', this.secret()).update(value).digest('hex');
+  private digest(value: string, purpose?: ResetPurpose): string {
+    return createHmac('sha256', this.secret(purpose)).update(value).digest('hex');
   }
 
   /** Commits rejected attempts too. Shared across processes, including unknown accounts. */
-  private async budget(keys: [string, number][]): Promise<void> {
+  private async budget(keys: [string, number][], purpose?: ResetPurpose): Promise<void> {
     const allowed = await this.db.$transaction(async (tx) => {
       let ok = true;
       for (const [label, limit] of keys) {
-        const key = this.digest(`rate:${label}`);
+        const key = this.digest(`rate:${label}`, purpose);
         const rows = await tx.$queryRaw<{ attempts: number }[]>`
           INSERT INTO password_rate_limits (key, window_at, attempts)
           VALUES (${key}, now(), 1)
@@ -99,12 +109,12 @@ export class PasswordRecoveryService {
       data: { revokedAt: now },
     });
     await tx.accountToken.updateMany({
-      where: { userId, purpose: 'PASSWORD_RESET', usedAt: null },
+      where: { userId, purpose: { in: resetPurposes }, usedAt: null },
       data: { usedAt: now },
     });
     await tx.activationDelivery.updateMany({
       where: {
-        token: { userId, purpose: 'PASSWORD_RESET' },
+        token: { userId, purpose: { in: resetPurposes } },
         status: 'PENDING',
       },
       data: { status: 'EXPIRED', ciphertext: null },
@@ -166,12 +176,13 @@ export class PasswordRecoveryService {
     });
   }
 
-  async forgot(input: ForgotPasswordDto, ip: string) {
+  async forgot(input: ForgotPasswordDto, ip: string, expectedUserId?: string) {
     this.secret();
     const key = this.config.get('IDENTITY_ACTIVATION_ENCRYPTION_KEY', {
       infer: true,
     });
-    if (!key || !this.config.get('SMTP_HOST', { infer: true }))
+    if (!key || !this.config.get('SMTP_HOST', { infer: true }) ||
+      (expectedUserId && !this.config.get('IDENTITY_ACTIVATION_URL_BASE', { infer: true })))
       throw new ServiceUnavailableException({
         code: 'PASSWORD_RECOVERY_UNAVAILABLE',
         message: 'Password recovery is unavailable',
@@ -179,93 +190,126 @@ export class PasswordRecoveryService {
     await this.budget([
       [`forgot-ip:${ip}`, 20],
       [
-        `forgot-account:${JSON.stringify([input.tenantCode ?? null, input.email.toLowerCase()])}`,
+        `forgot-account:${input.email.toLowerCase()}`,
         5,
       ],
     ]);
     const challengeId = randomUUID();
-    const tenant =
-      input.tenantCode === undefined
-        ? null
-        : await this.repository.findTenantByCode(input.tenantCode);
-    const candidate =
-      input.tenantCode !== undefined && !tenant
-        ? null
-        : await this.repository.findLoginCandidate(
-            tenant?.tenantId ?? null,
-            input.email,
-          );
+    const userId = await this.repository.findRecoveryUserId(input.email);
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    if (candidate)
+    if (expectedUserId && userId !== expectedUserId)
+      throw new ConflictException('The account is no longer eligible for password recovery');
+    if (userId)
       await this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM users WHERE id = ${candidate.id}::uuid FOR UPDATE`;
-        const user = await tx.user.findUnique({ where: { id: candidate.id } });
-        if (!user || !(await this.eligible(tx, user))) return;
-        // Resend invalidates earlier challenges, without revoking login sessions yet.
-        await tx.accountToken.updateMany({
-          where: { userId: user.id, purpose: 'PASSWORD_RESET', usedAt: null },
-          data: { usedAt: new Date() },
-        });
-        await tx.activationDelivery.updateMany({
-          where: {
-            token: { userId: user.id, purpose: 'PASSWORD_RESET' },
-            status: 'PENDING',
-          },
-          data: { status: 'EXPIRED', ciphertext: null },
-        });
-        await tx.accountToken.create({
-          data: {
-            id: challengeId,
-            userId: user.id,
-            purpose: 'PASSWORD_RESET',
-            tokenHash: this.digest(`otp:${user.id}:${challengeId}:${otp}`),
-            expiresAt: new Date(
-              Date.now() +
-                this.config.get('IDENTITY_OTP_TTL_SECONDS', { infer: true }) *
-                  1000,
-            ),
-            activationDelivery: {
-              create: {
-                email: user.email,
-                ciphertext: encryptActivationUrl(otp, key),
-              },
-            },
-          },
-        });
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        const user = await tx.user.findUnique({ where: { id: userId } });
+        if (!user || user.email.toLowerCase() !== input.email.toLowerCase() || !(await this.eligible(tx, user))) {
+          if (expectedUserId) throw new ConflictException('The account is no longer eligible for password recovery');
+          return;
+        }
+        const ttl = this.config.get('IDENTITY_OTP_TTL_SECONDS', { infer: true });
+        await this.queueChallenge(tx, user, challengeId, otp, 'PASSWORD_RESET', key, ttl);
       });
     return { message: MESSAGE, challengeId };
   }
 
-  async reset(input: ResetPasswordDto, ip: string): Promise<void> {
-    this.checkPassword(input.newPassword);
+  async reissue(tenantId: string, userId: string, email: string, ip: string, target: 'TENANT_ADMIN' | 'EMPLOYEE' = 'TENANT_ADMIN'): Promise<void> {
+    if (email.toLowerCase().endsWith('.local')) {
+      throw new UnprocessableEntityException({
+        code: 'EMAIL_NOT_DELIVERABLE', message: 'Địa chỉ email demo không có hộp thư. Chọn tài khoản dùng email thật.',
+      });
+    }
+    const key = this.config.get('IDENTITY_ACTIVATION_ENCRYPTION_KEY', { infer: true });
+    if (!key || !this.config.get('SMTP_HOST', { infer: true }) ||
+        !this.config.get('IDENTITY_ACTIVATION_URL_BASE', { infer: true })) {
+      throw new ServiceUnavailableException({
+        code: 'PASSWORD_REISSUE_UNAVAILABLE', message: 'Chưa cấu hình gửi email cấp lại mật khẩu.',
+      });
+    }
+    const purpose = 'ADMIN_PASSWORD_REISSUE';
+    await this.budget([[`reissue-ip:${ip}`, 20], [`reissue-account:${userId}`, 5]], purpose);
+    await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user || user.tenantId !== tenantId || user.userType !== 'TENANT_STAFF' || user.email !== email ||
+          !(await this.eligible(tx, user)) || (await this.isTenantAdmin(tx, user)) !== (target === 'TENANT_ADMIN')) {
+        throw new ConflictException({ code: 'ACCOUNT_NOT_ACTIVE', message: 'Tài khoản không còn đủ điều kiện cấp lại mật khẩu.' });
+      }
+      await this.queueChallenge(tx, user, randomUUID(), randomBytes(18).toString('base64url'), purpose, key, 30 * 60);
+    });
+  }
+
+  private async isTenantAdmin(tx: Tx, user: User): Promise<boolean> {
+    return Boolean(await tx.userRole.findFirst({
+      where: { userId: user.id, role: { code: 'TENANT_ADMIN' } },
+      select: { userId: true },
+    }));
+  }
+
+  private challengeDigest(userId: string, challengeId: string, credential: string, purpose: ResetPurpose): string {
+    const prefix = purpose === 'PASSWORD_RESET' ? 'otp' : 'reissue';
+    return this.digest(`${prefix}:${userId}:${challengeId}:${credential}`, purpose);
+  }
+
+  private async queueChallenge(tx: Tx, user: User, challengeId: string, credential: string, purpose: ResetPurpose, key: string, ttl: number) {
+    await tx.accountToken.updateMany({
+      where: { userId: user.id, purpose, usedAt: null }, data: { usedAt: new Date() },
+    });
+    await tx.activationDelivery.updateMany({
+      where: { token: { userId: user.id, purpose }, status: 'PENDING' },
+      data: { status: 'EXPIRED', ciphertext: null },
+    });
+    await tx.accountToken.create({ data: {
+      id: challengeId,
+      userId: user.id,
+      purpose,
+      tokenHash: this.challengeDigest(user.id, challengeId, credential, purpose),
+      expiresAt: new Date(Date.now() + ttl * 1000),
+      activationDelivery: { create: { email: user.email, ciphertext: encryptActivationUrl(credential, key) } },
+    } });
+  }
+
+  reset(input: ResetPasswordDto, ip: string): Promise<void> {
+    return this.completeReset(input.challengeId, input.otp, input.newPassword, ip, 'PASSWORD_RESET');
+  }
+
+  resetReissued(input: ResetReissuedPasswordDto, ip: string): Promise<void> {
+    return this.completeReset(input.challengeId, input.temporaryPassword, input.newPassword, ip, 'ADMIN_PASSWORD_REISSUE');
+  }
+
+  private async completeReset(challengeId: string, credential: string, newPassword: string, ip: string, purpose: ResetPurpose): Promise<void> {
+    this.checkPassword(newPassword);
+    const temporary = purpose === 'ADMIN_PASSWORD_REISSUE';
+    const rateKey = temporary ? 'reissue-reset' : 'reset';
     await this.budget([
-      [`reset-ip:${ip}`, 30],
-      [`reset-challenge:${input.challengeId}`, 10],
-    ]);
+      [`${rateKey}-ip:${ip}`, 30],
+      [`${rateKey}-challenge:${challengeId}`, 10],
+    ], purpose);
     const token = await this.db.accountToken.findUnique({
-      where: { id: input.challengeId },
+      where: { id: challengeId },
     });
     const success =
-      token &&
+      token?.purpose === purpose &&
       (await this.db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM users WHERE id = ${token.userId}::uuid FOR UPDATE`;
         const current = await tx.accountToken.findUnique({
-          where: { id: input.challengeId },
+          where: { id: challengeId },
         });
         const user = await tx.user.findUnique({ where: { id: token.userId } });
         if (
           !current ||
           !user ||
-          current.purpose !== 'PASSWORD_RESET' ||
+          current.purpose !== purpose ||
           current.usedAt ||
           current.expiresAt.getTime() <= Date.now() ||
           current.failedAttempts >= 5 ||
-          !(await this.eligible(tx, user))
+          !(await this.eligible(tx, user)) ||
+          (temporary && user.userType !== 'TENANT_STAFF')
         )
           return false;
         const expected = Buffer.from(current.tokenHash, 'hex');
         const actual = Buffer.from(
-          this.digest(`otp:${user.id}:${current.id}:${input.otp}`),
+          this.challengeDigest(user.id, current.id, credential, purpose),
           'hex',
         );
         if (
@@ -278,19 +322,21 @@ export class PasswordRecoveryService {
           });
           return false; // commit attempt before returning a generic error
         }
-        if (await this.passwords.verify(input.newPassword, user.passwordHash))
+        if (temporary && newPassword === credential)
+          throw new BadRequestException({ code: 'PASSWORD_UNCHANGED', message: 'Hãy chọn mật khẩu mới khác mật khẩu tạm.' });
+        if (await this.passwords.verify(newPassword, user.passwordHash))
           return false;
         await tx.user.update({
           where: { id: user.id },
-          data: { passwordHash: await this.passwords.hash(input.newPassword) },
+          data: { passwordHash: await this.passwords.hash(newPassword) },
         });
         await this.invalidate(tx, user.id);
         return true;
       }));
     if (!success)
       throw new BadRequestException({
-        code: 'INVALID_PASSWORD_RESET',
-        message: 'Invalid or expired password reset challenge',
+        code: temporary ? 'INVALID_PASSWORD_REISSUE' : 'INVALID_PASSWORD_RESET',
+        message: temporary ? 'Mật khẩu tạm không đúng hoặc yêu cầu đã hết hiệu lực.' : 'Invalid or expired password reset challenge',
       });
     this.logger.log({
       msg: 'Password reset; sessions revoked',

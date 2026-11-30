@@ -41,20 +41,22 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 | customer.user@demo.local | Customer User | Bệnh viện An Phúc |
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |
+| service.manager.unassigned@demo.local | Service Manager | Minh Phát, chờ gán chi nhánh |
 
-Không seed tài khoản Dispatcher hoặc tài khoản mời chưa kích hoạt trong bộ demo chính.
+`tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH)) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập. Seed tạo trạng thái mẫu mà không gửi email. Có thể dùng **Gửi lại lời mời** trong hồ sơ doanh nghiệp để demo thao tác.
 
 ## Dữ liệu và kịch bản
 
 - 2 chi nhánh; mỗi chi nhánh 1 Service Manager, 1 Inventory Staff, 2 Technician.
-- 2 khách hàng, mỗi khách hàng có site HCM và Đà Nẵng; 4 site, 8 location, 4 contact, 4 customer membership.
-- 2 model US-100/PUMP-200; 6 thiết bị, mỗi chi nhánh phục vụ 3 máy; 5 warranty (4 còn hạn, 1 hết hạn), một máy không có warranty; 6 QR hoạt động.
+- 3 khách hàng, 6 cơ sở, 8 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách.
+- 2 model US-100/PUMP-200. Sáu thiết bị của các ca dịch vụ có 5 bảo hành và 6 QR hoạt động. Hai máy bổ sung phục vụ demo bàn giao và phân bổ yêu cầu.
 - 2 chính sách bảo hành và 2 mẫu bảo trì đã publish. Mẫu bảo trì có 3 mục checklist để dùng khi đăng ký thiết bị mới.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 6 Service Request, 2 dự toán với 3 dòng chi phí mỗi dự toán; 5 WO (3 sửa chữa, 2 bảo trì), 2 báo cáo hoàn tất, 2 kế hoạch và 2 task bảo trì.
+- 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 2 kế hoạch và 2 kỳ bảo trì. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
 - 2 hồ sơ đăng ký hoàn tất sử dụng lại thiết bị và kế hoạch đã có; không sinh thêm thiết bị hoặc lịch bảo trì trùng.
 - 3 PDF thật trên MinIO: ghi chú kỹ thuật nội bộ của ca đang sửa, hai biên bản được công khai cho khách hàng trong báo cáo hoàn tất.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
+- Hồ sơ doanh nghiệp Thành Đạt có đủ dữ liệu pháp lý. Bốn hợp đồng minh họa sắp hết hạn, chưa hiệu lực, hết hạn và chấm dứt. Hợp đồng `TD-001` có lịch sử gia hạn và một bản PDF để tải thử. [Kịch bản quản trị doanh nghiệp](vendor-administration.md)
 
 | Yêu cầu | Chi nhánh | Trạng thái ban đầu |
 | --- | --- | --- |
@@ -93,7 +95,7 @@ Lệnh reset xóa dữ liệu ứng dụng trong đúng tám `<service>_db`, gi�
 
 ## Kiểm tra
 
-`pnpm test:demo-seed` chạy guard tests và seed integration trên đúng tám `*_test_db`: reset sạch, đăng nhập 14 tài khoản, kiểm tra hai chi nhánh/customer scope, trạng thái, tồn kho, báo cáo/tệp/thông báo; chạy lại để kiểm tra không nhân đôi hoặc mất tiến trình. Không chạy song song với các DB suite dùng TRUNCATE.
+`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 15 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
 
 Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành địa chỉ LAN mà điện thoại truy cập được. Seed uploader tự tạo ticket cho origin nội bộ; backend thông thường vẫn ký URL theo `.env` và không sửa host của URL đã ký.
 

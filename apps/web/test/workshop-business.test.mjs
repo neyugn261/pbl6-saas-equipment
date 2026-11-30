@@ -347,6 +347,10 @@ test("customer dashboard switches focus to named equipment records and uses the 
       ),
       "../../auth/session": session,
       "./ServiceManagerDashboard": { default: "ServiceManagerDashboard" },
+      "../../routes/AdministrationDashboard": {
+        PlatformAdministrationDashboard: "platform-admin-dashboard",
+        TenantAdministrationDashboard: "tenant-admin-dashboard",
+      },
       "./RequestFollowUpQueue": { default: "follow-up" },
       "./role-workspace": tab.load("features/workspace/role-workspace.ts"),
       "./service-detail-data": tab.load(

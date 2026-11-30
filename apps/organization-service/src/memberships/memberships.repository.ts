@@ -40,6 +40,7 @@ export class MembershipsRepository {
     allowMove: boolean,
   ): Promise<LinkOutcome> {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 0))`;
       await tx.$queryRaw`SELECT id FROM customer_user_memberships WHERE user_id = ${userId}::uuid FOR UPDATE`;
       const existing = await tx.customerUserMembership.findUnique({ where: { userId } });
       if (!existing) {

@@ -7,6 +7,7 @@ Nền tảng SaaS quản lý bảo hành, bảo trì và điều phối kỹ thu
 
 - Bối cảnh nghiệp vụ và quy tắc kiến trúc: [AGENTS.md](AGENTS.md)
 - Thiết kế database: [ADR 0001](docs/decisions/0001-database-v3.1.md), [docs/erd/pbl6-schema-v3.1.sql](docs/erd/pbl6-schema-v3.1.sql)
+- Quản trị doanh nghiệp và cấp tài khoản đại diện: [Hướng dẫn quản trị](docs/user-guide/vendor-administration.md)
 
 ## Mục lục
 
@@ -58,7 +59,9 @@ Chi nhánh và vai trò dịch vụ: [ADR 0022](docs/decisions/0022-branch-servi
 
 ## Bộ dữ liệu demo dùng chung
 
-Người mới pull dự án: cấu hình `.env`, chạy `pnpm infra:up` rồi **`pnpm demo:seed`**. Lệnh tự build/migrate và chuẩn bị đủ hai chi nhánh, 14 tài khoản, sáu thiết bị, sáu yêu cầu, năm WO, kho, dự toán, bảo trì, báo cáo, tệp và thông báo. Sau đó chạy `pnpm dev:backend` và `pnpm dev:web`.
+Người mới pull dự án: cấu hình `.env`, chạy `pnpm infra:up` rồi **`pnpm demo:seed`**. Lệnh tự build/migrate và chuẩn bị dữ liệu cho hai chi nhánh, luồng dịch vụ kỹ thuật và luồng quản trị doanh nghiệp. Sau đó chạy `pnpm dev:backend` và `pnpm dev:web`.
+
+Để demo tạo tài khoản bằng địa chỉ email thật, dùng tài khoản quản trị demo hiện có và làm theo [hướng dẫn gửi thư kích hoạt qua Gmail](docs/user-guide/vendor-administration.md#gửi-thư-kích-hoạt-qua-gmail).
 
 Muốn thay dữ liệu local bằng bộ demo sạch: dừng backend rồi chạy **`pnpm demo:reset`**. Chạy lại `demo:seed` thông thường giữ tiến trình và tồn kho. Xem [tài khoản, dữ liệu và hướng dẫn đầy đủ](docs/user-guide/demo-data.md). Đây là luồng chuẩn thay cho việc ghép từng seed cũ.
 

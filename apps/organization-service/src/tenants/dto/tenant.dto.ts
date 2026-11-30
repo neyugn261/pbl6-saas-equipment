@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsEmail,
   IsOptional,
   IsString,
   Length,
@@ -13,7 +14,27 @@ import { IfPresent, trim } from '../../common/validation';
 export const TENANT_STATUSES = ['ACTIVE', 'SUSPENDED', 'DISABLED'] as const;
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
 
-export class CreateTenantDto {
+class TenantProfileDto {
+  @IsOptional() @Transform(trim) @Length(1, 200)
+  legalName?: string | null;
+
+  @IsOptional() @Transform(trim) @Length(1, 30)
+  taxCode?: string | null;
+
+  @IsOptional() @Transform(trim) @Length(1, 500)
+  address?: string | null;
+
+  @IsOptional() @Transform(trim) @IsEmail() @MaxLength(255)
+  email?: string | null;
+
+  @IsOptional() @Transform(trim) @Length(1, 30)
+  phone?: string | null;
+
+  @IsOptional() @Transform(trim) @Length(1, 150)
+  contactName?: string | null;
+}
+
+export class CreateTenantDto extends TenantProfileDto {
   /** Used at login (`tenantCode`); cannot change later. */
   @Transform(trim)
   @Matches(/^[A-Z0-9][A-Z0-9-]{1,49}$/, {
@@ -33,7 +54,7 @@ export class CreateTenantDto {
   plan?: string;
 }
 
-export class UpdateTenantDto {
+export class UpdateTenantDto extends TenantProfileDto {
   @IfPresent()
   @Transform(trim)
   @IsString()

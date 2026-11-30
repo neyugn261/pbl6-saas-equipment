@@ -76,6 +76,7 @@
 .sd-card-body > :last-child {
   margin-bottom: 0;
 }
+.sd-card-body.sd-card-body--flush { padding: 0; }
 .sd-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
@@ -577,7 +578,7 @@
   max-width: 760px;
   margin: 24px 0;
 }
-.sm-workspace .registration-page > .m1-card {
+.sm-workspace .registration-page > .m1-card:where(:not(.registration-directory)) {
   padding: 24px;
   border-radius: 14px;
 }

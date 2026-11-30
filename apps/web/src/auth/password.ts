@@ -24,12 +24,17 @@ async function publicPost<T>(path: string, body: unknown): Promise<T> {
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
-export function forgotPassword(input: { email: string; tenantCode?: string }) {
+export function forgotPassword(input: { email: string }) {
   return publicPost<{ message: string; challengeId: string }>('forgot-password', input)
 }
 
 export async function resetPassword(input: { challengeId: string; otp: string; newPassword: string }) {
   await publicPost<void>('reset-password', input)
+  clearTokens()
+}
+
+export async function resetReissuedPassword(input: { challengeId: string; temporaryPassword: string; newPassword: string }) {
+  await publicPost<void>('reset-reissued-password', input)
   clearTokens()
 }
 

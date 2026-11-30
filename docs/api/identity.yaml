@@ -51,7 +51,8 @@ paths:
         Requires an active session and the current password. Revokes all refresh sessions
         atomically; /auth/me rejects old sessions. Other services accept already issued
         JWTs until expiry per ADR 0004. No userId or passwordHash input is accepted.
-        Budget per 15 minutes: 5/user and 30/IP. Requires IDENTITY_OTP_SECRET.
+        Budget per 15 minutes: 5/user and 30/IP. Uses IDENTITY_OTP_SECRET when
+        configured, or a key derived from IDENTITY_ACTIVATION_ENCRYPTION_KEY.
       requestBody:
         required: true
         content:
@@ -72,13 +73,15 @@ paths:
   /auth/forgot-password:
     post:
       tags: [Auth]
-      summary: Request or resend email OTP (HU-04 pending owner approval)
+      summary: Request or resend email OTP
       security: []
       description: |
-        Same login scope as /auth/login. Always returns a random challengeId and the
-        same message, including unknown, disabled or non-local accounts. Resend uses
-        this endpoint and invalidates earlier challenges. Six digit OTP, at most
-        300 seconds, five wrong attempts. Budget per 15 minutes: 5/scope-email and 20/IP.
+        Email identifies one Servio account across all tenants and the platform.
+        Accepted requests return a challengeId and the same message even when
+        the email has no eligible account. Resending invalidates earlier OTP
+        challenges. The six-digit OTP lasts at most 300 seconds and permits five
+        wrong attempts. Budget is 5/email and 20/IP per 15 minutes. Requires SMTP
+        and the activation encryption key.
       requestBody:
         required: true
         content:
@@ -89,7 +92,8 @@ paths:
               required: [email]
               properties:
                 email: { type: string, format: email, maxLength: 255 }
-                tenantCode: { type: string, minLength: 1, maxLength: 50 }
+                tenantCode: { type: string, minLength: 1, maxLength: 50, deprecated: true, description: Accepted for compatibility. Account lookup uses email only. }
+                scope: { type: string, enum: [PLATFORM], deprecated: true, description: Accepted for compatibility. Account lookup uses email only. }
       responses:
         '202':
           description: Generic response; does not confirm mailbox receipt
@@ -128,6 +132,29 @@ paths:
       responses:
         '204': { description: Password reset; client must log in again }
         '400': { description: Validation failure, INVALID_PASSWORD_RESET or PASSWORD_TOO_LONG }
+        '429': { description: PASSWORD_RATE_LIMITED }
+        '503': { description: PASSWORD_RECOVERY_UNAVAILABLE }
+  /auth/reset-reissued-password:
+    post:
+      tags: [Auth]
+      summary: Verify a temporary password and set a tenant staff account's new password
+      security: []
+      description: The temporary password from the email is used once within 30 minutes. A successful reset consumes the challenge and revokes the account's sessions atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challengeId, temporaryPassword, newPassword]
+              properties:
+                challengeId: { type: string, format: uuid }
+                temporaryPassword: { type: string, pattern: '^[A-Za-z0-9_-]{24}$', writeOnly: true }
+                newPassword: { $ref: '#/components/schemas/RecoveryPassword' }
+      responses:
+        '204': { description: The password was changed and the account can log in again }
+        '400': { description: Invalid request, expired or consumed challenge, or incorrect temporary password }
         '429': { description: PASSWORD_RATE_LIMITED }
         '503': { description: PASSWORD_RECOVERY_UNAVAILABLE }
   # ──────────────────────────────────────────────────────────────────
@@ -271,7 +298,8 @@ paths:
       summary: Invite a user
       description: |
         Creates the user record with status `INVITED` and generates an
-        activation token (purpose `ACCOUNT_ACTIVATION`).
+        activation token (purpose `ACCOUNT_ACTIVATION`). Email is unique across
+        all accounts and compared case-insensitively.
 
         In development and tests, `activationToken` is returned only when
         `IDENTITY_EXPOSE_ACTIVATION_TOKEN=true`. Production rejects that setting.
@@ -415,6 +443,38 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /users/{id}/password-reissue:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: Email a temporary password to an employee
+      description: |
+        A Tenant Admin can request a reset for an active staff member in the same
+        tenant. The email contains a one-time temporary password and a reset link
+        valid for 30 minutes. Credentials change after the recipient completes
+        the reset. Tenant Admin accounts use the platform endpoint.
+      x-permissions: [user:manage]
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '202':
+          description: Email delivery queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued]
+                properties:
+                  queued: { type: boolean, enum: [true] }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { description: The demo email address has no mailbox }
+        '429': { description: PASSWORD_RATE_LIMITED }
+        '503': { description: PASSWORD_REISSUE_UNAVAILABLE }
+
   /users/{id}/status:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -465,12 +525,131 @@ paths:
                 message: Cannot transition from INVITED to ACTIVE via this endpoint
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /users/customer-representative:
+    post:
+      summary: Invite or reuse a Customer Admin in the caller's tenant
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [user:manage, role:assign]
+      description: An existing Customer Admin in the same tenant is returned without rotating its invitation. An email assigned to another account cannot be used for the invitation.
+      requestBody: &representativeInvitation
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteTenantAdminInput' }
+      responses: &representativeResult
+        '201':
+          description: Customer Admin and any newly issued development token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InviteUserResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/customer-representative/{id}/resend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Rotate the invitation for an invited Customer Admin
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [user:manage, role:assign]
+      requestBody: *representativeInvitation
+      responses: *representativeResult
+  /platform/provisioning/awaiting-activation:
+    get:
+      summary: List active enterprises without an active Tenant Admin in the Identity directory
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:manage]
+      parameters: &provisioningPage
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Page of enterprises awaiting an active administrator
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            tenantId: { type: string, format: uuid }
+                            code: { type: string }
+  /platform/provisioning/invitations:
+    get:
+      summary: List invited Tenant Admins and their delivery status
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:manage]
+      parameters: *provisioningPage
+      responses: &platformAdminPage
+        '200':
+          description: Page of Tenant Admins
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/TenantAdminInvitationStatus' } }
+  /platform/tenants/{tenantId}/admins/{id}/password-recovery:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Queue OTP recovery instructions to an active Tenant Admin's account email
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:manage]
+      responses:
+        '202':
+          description: Recovery email queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued: { type: boolean, const: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /platform/tenants/{tenantId}/admins/{id}/password-reissue:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/UserId'
+    post:
+      summary: Email a temporary password to an active Tenant Admin
+      description: Queues a new 30-minute challenge for the account's own email address. The current password stays valid until the challenge is redeemed. A subsequent reissue replaces the prior challenge.
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:manage]
+      responses:
+        '202':
+          description: Temporary password email queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { description: EMAIL_NOT_DELIVERABLE for demo mailboxes }
+        '429': { description: PASSWORD_RATE_LIMITED }
+        '503': { description: PASSWORD_REISSUE_UNAVAILABLE }
   /platform/tenants/{tenantId}/admins:
     parameters:
       - name: tenantId
         in: path
         required: true
         schema: { type: string, format: uuid }
+    get:
+      summary: List Tenant Admins and invitation delivery status for a tenant
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:manage]
+      parameters: *provisioningPage
+      responses: *platformAdminPage
     post:
       tags: [Users]
       summary: Invite a Tenant Admin for an active tenant
@@ -478,8 +657,9 @@ paths:
         Platform Admin provisions a Tenant Admin for a tenant present in the
         Identity tenant directory. The invitation returns a one-time activation
         token for the M1 flow when exposure is enabled. The account starts as
-        INVITED. Reinviting an INVITED Tenant Admin with the same email returns
-        the same account and invalidates its previous activation token.
+        INVITED. Reinviting an INVITED Tenant Admin in the same tenant returns
+        the same account and invalidates its previous activation token. An email
+        assigned to another account cannot be used for the invitation.
       x-permissions: [tenant:manage]
       x-user-types: [PLATFORM_STAFF]
       requestBody:
@@ -490,6 +670,50 @@ paths:
       responses:
         '201':
           description: Invited Tenant Admin and activation token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InviteUserResult' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /platform/tenants/{tenantId}/admins/{id}/invitation:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      tags: [Users]
+      summary: Cancel a pending Tenant Admin invitation
+      description: Removes the invited account, activation links and queued mail jobs. A new invitation can reuse the email address.
+      x-permissions: [tenant:manage]
+      x-user-types: [PLATFORM_STAFF]
+      responses:
+        '204': { description: Invitation cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /platform/tenants/{tenantId}/admins/{id}/resend:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: Resend an existing pending Tenant Admin invitation
+      description: Rotates the activation link of the specified account. The account ID and email must match an invitation still pending in this tenant.
+      x-permissions: [tenant:manage]
+      x-user-types: [PLATFORM_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteTenantAdminInput' }
+      responses:
+        '201':
+          description: Renewed Tenant Admin invitation
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InviteUserResult' }
@@ -800,6 +1024,23 @@ components:
               $ref: '#/components/schemas/UserProfile'
 
     # ── Users ──────────────────────────────────────────────────────
+    TenantAdminInvitationStatus:
+      allOf:
+        - $ref: '#/components/schemas/UserProfile'
+        - type: object
+          properties:
+            activatedAt: { type: [string, 'null'], format: date-time }
+            invitation:
+              type: [object, 'null']
+              properties:
+                expiresAt: { type: string, format: date-time }
+                usedAt: { type: [string, 'null'], format: date-time }
+                activationDelivery:
+                  type: [object, 'null']
+                  properties:
+                    status: { type: string }
+                    sentAt: { type: [string, 'null'], format: date-time }
+                    lastError: { type: [string, 'null'] }
     UserProfile:
       type: object
       required: [id, userType, email, fullName, status, roles]

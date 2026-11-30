@@ -15,8 +15,6 @@ Qua API Gateway, dùng `/api/identity/auth`. Service trực tiếp dùng `/auth`
 | `POST /reset-password` | Public | Dùng OTP đặt mật khẩu mới |
 
 Không endpoint nào nhận `userId`, `tenantId` hay `passwordHash` từ client.
-Tài khoản tenant gửi `tenantCode` như lúc đăng nhập; Platform Admin bỏ trường
-này.
 
 ## Đổi mật khẩu
 
@@ -43,13 +41,12 @@ này.
 
 ```json
 {
-  "tenantCode": "ACME-VN",
   "email": "customer@example.com"
 }
 ```
 
-`tenantCode` là tùy chọn và dùng cùng quy tắc chọn phạm vi tài khoản như đăng
-nhập. Với lần gửi lại, gọi lại endpoint này; challenge cũ bị vô hiệu hóa.
+Email đăng nhập xác định tài khoản trong toàn bộ Servio, không phân biệt chữ
+hoa và chữ thường. Khi gọi lại endpoint để gửi mã mới, mã cũ hết hiệu lực.
 
 Thành công luôn trả `202 Accepted` với cùng cấu trúc và thông điệp, kể cả khi
 tài khoản không tồn tại, bị vô hiệu hóa hoặc không có mật khẩu cục bộ:
@@ -63,7 +60,7 @@ tài khoản không tồn tại, bị vô hiệu hóa hoặc không có mật kh
 
 `challengeId` là UUID ngẫu nhiên; `202` không xác nhận email đã được nhận hoặc
 tài khoản có tồn tại. Giữ `challengeId` để gửi ở bước đặt lại. Giới hạn: 5 lần
-/ phạm vi email / 15 phút và 20 lần / IP / 15 phút.
+/ email / 15 phút và 20 lần / IP / 15 phút.
 
 ## Xác nhận OTP và đặt mật khẩu mới
 

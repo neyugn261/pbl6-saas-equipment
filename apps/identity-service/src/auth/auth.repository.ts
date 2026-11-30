@@ -43,7 +43,7 @@ export class AuthRepository {
   /**
    * Finds the account for an email inside one login scope: a tenant, or the
    * platform scope when tenantId is null. Raw SQL so the lookup matches the
-   * case-insensitive unique indexes uq_users_tenant_email / uq_users_platform_email.
+   * case-insensitive unique index uq_users_email.
    */
   async findLoginCandidate(
     tenantId: string | null,
@@ -65,6 +65,12 @@ export class AuthRepository {
 
   findUserWithRoles(id: string): Promise<UserWithRoles | null> {
     return this.prisma.user.findUnique({ where: { id }, ...userWithRoles });
+  }
+
+  async findRecoveryUserId(email: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM users WHERE lower(email) = lower(${email})`;
+    return rows[0]?.id ?? null;
   }
 
   /** Creates the session of a successful login and records the login time. */

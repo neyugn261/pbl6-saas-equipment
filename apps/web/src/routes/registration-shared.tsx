@@ -13,15 +13,17 @@ export function SetupPage({
   children,
   actions,
   back,
+  wide = false,
 }: {
   title: string
   description?: string
   children: ReactNode
   actions?: ReactNode
   back?: PageTitleBack
+  wide?: boolean
 }) {
   return (
-    <div className="registration-page">
+    <div className={wide ? 'registration-page registration-page--wide' : 'registration-page'}>
       <header className="registration-header page-title-header">
         <PageTitle title={title} back={back} />
         {actions && <div className="registration-actions page-title-actions">{actions}</div>}

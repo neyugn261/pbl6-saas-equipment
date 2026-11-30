@@ -5,10 +5,16 @@ import type { Prisma } from '../generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 
 /** Serialize all recipient changes for a user before changing roles/link/status. */
-export async function lockRecipient(tx: Tx, userId: string): Promise<void> {
+export async function lockRecipient(
+  tx: Tx,
+  userId: string,
+  options?: { allowMissing: boolean },
+): Promise<boolean> {
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-  if (rows.length !== 1) throw new Error('Recipient user no longer exists');
+  const found = rows.length === 1;
+  if (!found && !options?.allowMissing) throw new Error('Recipient user no longer exists');
+  return found;
 }
 
 /** Call after the business mutation, inside the same Identity transaction. */

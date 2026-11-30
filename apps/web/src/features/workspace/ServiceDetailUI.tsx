@@ -49,12 +49,14 @@ export function ServiceCard({
   description,
   actions,
   headingLevel: Heading = "h2",
+  flushBody = false,
   children,
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
   headingLevel?: "h2" | "h3";
+  flushBody?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -66,7 +68,7 @@ export function ServiceCard({
         </div>
         {actions}
       </header>
-      <div className="sd-card-body">{children}</div>
+      <div className={flushBody ? "sd-card-body sd-card-body--flush" : "sd-card-body"}>{children}</div>
     </section>
   );
 }

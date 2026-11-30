@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -35,18 +36,31 @@ export class ForgotPasswordDto {
   @MaxLength(255)
   email!: string;
 
-  /** Same scope selection as login. Omit only for platform accounts. */
+  /** Accepted for compatibility with earlier clients. */
   @IsOptional()
   @IsString()
   @Length(1, 50)
   tenantCode?: string;
+
+  /** Accepted for compatibility with earlier clients. */
+  @IsOptional()
+  @IsIn(['PLATFORM'])
+  scope?: 'PLATFORM';
 }
 
-export class ResetPasswordDto extends NewPasswordDto {
+class PasswordChallengeDto extends NewPasswordDto {
   @IsUUID()
   challengeId!: string;
+}
 
+export class ResetPasswordDto extends PasswordChallengeDto {
   @IsString()
   @Matches(/^\d{6}$/)
   otp!: string;
+}
+
+export class ResetReissuedPasswordDto extends PasswordChallengeDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{24}$/)
+  temporaryPassword!: string;
 }

@@ -1,18 +1,26 @@
-import { StaffBranchAssignment } from '../features/workspace/BranchManagement'
 import { SiteLocationContents } from '../features/workspace/LocationTreeView'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Building2, ChevronDown, MapPin } from 'lucide-react'
+import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspace/ServiceDetailUI'
+import TableToolbar from '../features/workspace/TableToolbar'
+import { useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Building2, ChevronDown, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
 import { api } from '../api/client'
-import { useSession, getSessionGeneration, type Profile } from '../auth/session'
+import { useSession, type Profile } from '../auth/session'
 import { StatusBadge } from '../components/Badges'
-import { PageTitle, type PageTitleBack } from '../components/PageTitle'
+import { AccountIdentity, AdminDialog, Feedback, Field, Screen, State } from './administration-ui'
+import { useMutation, values } from './administration-form'
 import { ChangePasswordPanel } from './PasswordPages'
-import { useDirectory, errorText } from './registration-data'
+import { useDirectory } from './registration-data'
+import { DirectoryPagination, SetupPage } from './registration-shared'
+import StaffCreateDialog from './StaffCreateDialog'
+import TenantContracts from './TenantContracts'
+import UserManagement, { type ManagedUser } from './UserManagement'
+import { PlatformTenantAdmins } from './TenantProvisioning'
 import type { Page } from '../types/domain'
-import { roleNames as workspaceRoleNames, type WorkspaceRole,
+import { roleNames as workspaceRoleNames, staffCreationRoles, type WorkspaceRole,
 } from '../features/workspace/role-workspace'
 import './live-administration.css'
+import './equipment-registration.css'
 
 type Tenant = {
   id: string
@@ -21,7 +29,43 @@ type Tenant = {
   plan: string
   status: string
   createdAt: string
+  updatedAt?: string
+} & Partial<Record<(typeof profileFields)[number]['name'], string | null>>
+const profileFields = [
+  { name: 'legalName', label: 'Tên pháp lý', max: 200, example: 'Công ty TNHH Thiết bị An Phú' },
+  { name: 'taxCode', label: 'Mã số thuế', max: 30, example: '0123456789' },
+  { name: 'address', label: 'Địa chỉ', max: 500, example: '12 Nguyễn Văn Linh, Đà Nẵng' },
+  { name: 'contactName', label: 'Người liên hệ', max: 150, example: 'Nguyễn Minh Anh' },
+  { name: 'email', label: 'Email liên hệ', max: 255, type: 'email', example: 'lienhe@example.com' },
+  { name: 'phone', label: 'Số điện thoại', max: 30, example: '0901 234 567' },
+] as const
+
+type EditableTenantKey = 'name' | 'plan' | (typeof profileFields)[number]['name']
+type TenantDraft = Record<EditableTenantKey, string>
+
+function TenantProfileFields({ tenant, group, draft, onChange }: {
+  tenant?: Tenant
+  group: 'legal' | 'contact'
+  draft?: TenantDraft | null
+  onChange?: (key: EditableTenantKey, value: string) => void
+}) {
+  const fields = group === 'legal' ? profileFields.slice(0, 3) : profileFields.slice(3)
+  return fields.map(({ example, ...field }) => <Field key={field.name} {...field}
+    value={draft?.[field.name] ?? tenant?.[field.name]}
+    example={!tenant ? example : undefined}
+    placeholder={tenant && !draft ? 'Chưa cập nhật' : undefined}
+    readOnly={!!tenant && !draft}
+    onChange={draft && onChange ? value => onChange(field.name, value) : undefined}
+    className={tenant && field.name === 'address' ? 'ws-full' : undefined} />)
 }
+
+const tenantStatusLabels: Record<string, string> = {
+  ACTIVE: 'Hoạt động',
+  SUSPENDED: 'Tạm khóa',
+  DISABLED: 'Vô hiệu hóa',
+}
+const branchStatuses = { ACTIVE: 'Hoạt động', INACTIVE: 'Không hoạt động' }
+const userStatuses = { INVITED: 'Chờ kích hoạt', ACTIVE: 'Hoạt động', SUSPENDED: 'Tạm khóa', DISABLED: 'Đã vô hiệu hóa' }
 type Branch = {
   id: string
   code: string
@@ -31,20 +75,6 @@ type Branch = {
   phone: string | null
   status: string
 }
-type User = {
-  id: string
-  fullName: string
-  email: string
-  userType: string
-  roles: string[]
-  status: string
-}
-type Role = {
-  code: string
-  name: string
-  description: string | null
-  userType: string
-}
 type Site = {
   id: string
   code: string
@@ -53,212 +83,66 @@ type Site = {
   status: string
 }
 
-function Screen({
-  title,
-  description,
-  children,
-  actions,
-  back,
-}: {
-  title: string
-  description?: string
-  children: ReactNode
-  actions?: ReactNode
-  back?: PageTitleBack
-}) {
-  return (
-    <div className="live-admin">
-      <header className="m1-header page-title-header">
-        <PageTitle title={title} back={back} />
-        {actions && <div className="ws-actions page-title-actions">{actions}</div>}
-        {description && <p className="page-title-description">{description}</p>}
-      </header>
-      {children}
-    </div>
-  )
-}
-function State({
-  loading,
-  error,
-  retry,
-}: {
-  loading: boolean
-  error: string
-  retry?: () => void
-}) {
-  return loading ? (
-    <p role="status">Đang tải dữ liệu…</p>
-  ) : error ? (
-    <div className="m1-error" role="alert">
-      {error}
-      {retry && <button onClick={retry}>Thử lại</button>}
-    </div>
-  ) : null
-}
-function Pager({
-  page,
-  total,
-  change,
-}: {
-  page: number
-  total: number
-  change: (page: number) => void
-}) {
-  return (
-    <div className="live-pagination">
-      <span>
-        Trang {page} · {total} kết quả
-      </span>
-      <button disabled={page <= 1} onClick={() => change(page - 1)}>
-        Trước
-      </button>
-      <button disabled={page * 20 >= total} onClick={() => change(page + 1)}>
-        Sau
-      </button>
-    </div>
-  )
-}
-function Field({
-  name,
-  label,
-  value,
-  required = false,
-  max = 200,
-  type = 'text',
-  pattern,
-}: {
-  name: string
-  label: string
-  value?: string | null
-  required?: boolean
-  max?: number
-  type?: string
-  pattern?: string
-}) {
-  return (
-    <label>
-      {label}
-      {required && ' *'}
-      <input
-        name={name}
-        defaultValue={value ?? ''}
-        required={required}
-        maxLength={max}
-        type={type}
-        pattern={pattern}
-      />
-    </label>
-  )
-}
-function values(event: FormEvent<HTMLFormElement>) {
-  return Object.fromEntries(
-    [...new FormData(event.currentTarget).entries()].map(([key, value]) => [
-      key,
-      String(value).trim(),
-    ]),
-  )
-}
-function useMutation() {
-  const pending = useRef(false)
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [message, setMessage] = useState('')
-  async function run(task: () => Promise<void>) {
-    if (pending.current) return
-    pending.current = true
-    const generation = getSessionGeneration()
-    setBusy(true)
-    setError('')
-    setMessage('')
-    try {
-      await task()
-    } catch (cause) {
-      if (generation === getSessionGeneration()) setError(errorText(cause))
-    } finally {
-      pending.current = false
-      if (generation === getSessionGeneration()) setBusy(false)
-    }
-  }
-  return { busy, error, message, setMessage, run }
-}
-function Feedback({ action }: { action: ReturnType<typeof useMutation> }) {
-  return (
-    <>
-      {action.error && (
-        <p className="m1-error" role="alert">
-          {action.error}
-        </p>
-      )}
-      {action.message && (
-        <p className="live-success" role="status">
-          {action.message}
-        </p>
-      )}
-    </>
-  )
-}
-
 export function TenantListPage() {
-  const [page, setPage] = useState(1),
-    [q, setQ] = useState(''),
-    [status, setStatus] = useState(''),
-    [revision, refresh] = useState(0)
+  const [params, setParams] = useSearchParams()
+  const [revision, refresh] = useState(0)
+  const q = (params.get('q') ?? '').trim().slice(0, 100)
+  const requestedStatus = params.get('status') ?? ''
+  const status = Object.hasOwn(tenantStatusLabels, requestedStatus) ? requestedStatus : ''
+  const requestedPage = Number(params.get('page'))
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
+  const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
+  if (status) query.set('status', status)
   const data = useDirectory<Page<Tenant>>(
     'organization',
-    `/tenants?page=${page}&pageSize=20&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ''}`,
+    `/tenants?${query}`,
     revision,
   )
+  function filter(key: 'q' | 'status', value: string) {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+
   return (
-    <Screen
+    <SetupPage
       title="Quản lý doanh nghiệp"
-      description="Danh sách doanh nghiệp đang sử dụng nền tảng."
+      wide
       actions={
         <Link className="m1-button" to="/admin/tenants/new">
           Tạo doanh nghiệp
         </Link>
       }
     >
-      <div className="m1-card">
-        <form
-          className="live-toolbar"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setQ(values(e).q)
-            setPage(1)
-          }}
+      <section className="m1-card registration-directory" aria-label="Danh sách doanh nghiệp">
+        <TableToolbar
+          query={q}
+          onQuery={value => filter('q', value)}
+          placeholder="Tìm tên hoặc mã doanh nghiệp…"
+          onReset={() => setParams({}, { replace: true })}
         >
-          <input
-            name="q"
-            aria-label="Tìm doanh nghiệp"
-            placeholder="Tên hoặc mã doanh nghiệp"
-            maxLength={100}
-          />
-          <button>Tìm kiếm</button>
-          <select
-            aria-label="Trạng thái doanh nghiệp"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="ACTIVE">Hoạt động</option>
-            <option value="SUSPENDED">Tạm khóa</option>
-            <option value="DISABLED">Vô hiệu hóa</option>
-          </select>
-        </form>
-        <State {...data} retry={() => refresh(revision + 1)} />
+          <label>Trạng thái
+            <select value={status} onChange={event => filter('status', event.target.value)}>
+              <option value="">Tất cả</option>
+              {Object.entries(tenantStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </TableToolbar>
+        {(data.loading || data.error) && <div className="ws-card-body">
+          <State {...data} retry={() => refresh(value => value + 1)} />
+        </div>}
         {data.value && (
           <>
-            <div className="live-table">
+            {data.value.items.length > 0 ? <div className="registration-directory__table" role="region" aria-label="Bảng doanh nghiệp" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    <th>Doanh nghiệp</th>
-                    <th>Mã đăng nhập</th>
-                    <th>Gói dịch vụ</th>
-                    <th>Trạng thái</th>
+                    <th scope="col">Doanh nghiệp</th>
+                    <th scope="col">Mã đăng nhập</th>
+                    <th scope="col">Gói dịch vụ</th>
+                    <th scope="col">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -276,13 +160,19 @@ export function TenantListPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
-            {!data.value.items.length && <p>Không tìm thấy doanh nghiệp.</p>}
-            <Pager page={page} total={data.value.total} change={setPage} />
+            </div> : <p className="registration-directory__empty">
+              {q || status ? 'Không tìm thấy doanh nghiệp phù hợp.' : 'Chưa có doanh nghiệp.'}
+            </p>}
+            {(data.value.total > 0 || page > 1) && <DirectoryPagination page={page} total={data.value.total} label="doanh nghiệp" onChange={value => {
+              const next = new URLSearchParams(params)
+              if (value === 1) next.delete('page')
+              else next.set('page', String(value))
+              setParams(next)
+            }} />}
           </>
         )}
-      </div>
-    </Screen>
+      </section>
+    </SetupPage>
   )
 }
 export function TenantCreatePage() {
@@ -292,12 +182,11 @@ export function TenantCreatePage() {
     <Screen
       title="Tạo doanh nghiệp"
       back={{ to: '/admin/tenants', label: 'Về danh sách doanh nghiệp' }}
-      description="Sau khi tạo doanh nghiệp, bạn có thể mời quản trị viên tại trang chi tiết."
     >
-      <section className="m1-card">
+      <ServiceCard title="Hồ sơ doanh nghiệp" description="Sau khi lưu, bạn có thể thêm hợp đồng và mời quản trị viên.">
         <Feedback action={action} />
         <form
-          className="live-form"
+          className="live-form admin-form"
           onSubmit={(e) => {
             e.preventDefault()
             const body = values(e)
@@ -308,6 +197,7 @@ export function TenantCreatePage() {
                   code: body.code,
                   name: body.name,
                   ...(body.plan ? { plan: body.plan } : {}),
+                  ...Object.fromEntries(profileFields.filter(({ name }) => body[name]).map(({ name }) => [name, body[name]])),
                 },
               })
               navigate(`/admin/tenants/${row.id}`)
@@ -315,220 +205,200 @@ export function TenantCreatePage() {
           }}
         >
           <fieldset disabled={action.busy}>
-            <Field
-              name="code"
-              label="Mã đăng nhập (chữ hoa, số, dấu gạch ngang)"
-              required
-              max={50}
-              pattern="[A-Z0-9][A-Z0-9\-]{1,49}"
-            />
-            <Field name="name" label="Tên doanh nghiệp" required />
-            <Field
-              name="plan"
-              label="Gói dịch vụ (để trống dùng mặc định)"
-              max={50}
-            />
-            <div className="live-toolbar">
-              <button>{action.busy ? 'Đang tạo…' : 'Tạo doanh nghiệp'}</button>
+            <div className="tenant-form-groups">
+              <div className="admin-form-section">
+                <h3>Thông tin đăng ký</h3>
+                <div className="ws-form-grid">
+                  <Field name="name" label="Tên hiển thị" example="Thiết bị An Phú" required />
+                  <Field
+                    name="code"
+                    label="Mã doanh nghiệp"
+                    example="AN-PHU"
+                    hint="Dùng để đăng nhập. Nhập 2–50 ký tự gồm chữ in hoa, số hoặc dấu gạch ngang."
+                    required
+                    max={50}
+                    pattern="[A-Z0-9][A-Z0-9\-]{1,49}"
+                  />
+                  <TenantProfileFields group="legal" />
+                  <Field name="plan" label="Gói dịch vụ" example="BASIC" hint="Mặc định BASIC nếu để trống." max={50} />
+                </div>
+              </div>
+              <div className="admin-form-section tenant-form-contact">
+                <h3>Thông tin liên hệ</h3>
+                <div className="ws-form-grid"><TenantProfileFields group="contact" /></div>
+              </div>
+            </div>
+            <div className="ws-form-actions admin-form-actions">
+              <Link className="ws-button ws-button--secondary" to="/admin/tenants">Hủy</Link>
+              <button type="submit" className="ws-button">{action.busy ? 'Đang tạo…' : 'Tạo doanh nghiệp'}</button>
             </div>
           </fieldset>
         </form>
-      </section>
+      </ServiceCard>
     </Screen>
   )
 }
 export function TenantDetailPage() {
   const { id } = useParams(),
     [revision, refresh] = useState(0),
-    action = useMutation()
+    [savedTenant, setSavedTenant] = useState<Tenant>()
   const data = useDirectory<Tenant>(
     'organization',
     id ? `/tenants/${id}` : null,
     revision,
   )
-  const tenant = data.value
+  const tenant = data.value && (savedTenant?.id === data.value.id ? savedTenant : data.value)
   return (
     <Screen
       title={tenant?.name ?? 'Chi tiết doanh nghiệp'}
       back={{ to: '/admin/tenants', label: 'Về danh sách doanh nghiệp' }}
+      actions={tenant && <StatusBadge status={tenant.status} />}
     >
       <State {...data} retry={() => refresh(revision + 1)} />
-      <Feedback action={action} />
-      {tenant && (
-        <div className="live-columns">
-          <section className="m1-card">
-            <h2>Thông tin doanh nghiệp</h2>
-            <p>
-              Mã đăng nhập: <strong>{tenant.code}</strong>
-            </p>
-            <p>
-              Ngày tạo: {new Date(tenant.createdAt).toLocaleDateString('vi-VN')}
-            </p>
-            <StatusBadge status={tenant.status} />
-            <form
-              key={tenant.id + revision}
-              className="live-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const body = values(e)
-                void action.run(async () => {
-                  await api.organization(`/tenants/${id}`, {
-                    method: 'PATCH',
-                    body,
-                  })
-                  action.setMessage('Đã lưu thông tin doanh nghiệp.')
-                  refresh(revision + 1)
-                })
-              }}
-            >
-              <fieldset disabled={action.busy}>
-                <Field
-                  name="name"
-                  label="Tên doanh nghiệp"
-                  value={tenant.name}
-                  required
-                />
-                <Field
-                  name="plan"
-                  label="Gói dịch vụ"
-                  value={tenant.plan}
-                  required
-                  max={50}
-                />
-                <button>Lưu thông tin</button>
-              </fieldset>
-            </form>
-            <form
-              className="live-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const body = values(e)
-                void action.run(async () => {
-                  await api.organization(`/tenants/${id}/status`, {
-                    method: 'POST',
-                    body,
-                  })
-                  action.setMessage('Đã cập nhật trạng thái.')
-                  refresh(revision + 1)
-                })
-              }}
-            >
-              <fieldset disabled={action.busy}>
-                <label>
-                  Chuyển trạng thái
-                  <select
-                    name="status"
-                    key={tenant.status}
-                    defaultValue={['ACTIVE', 'SUSPENDED', 'DISABLED'].find(
-                      (s) => s !== tenant.status,
-                    )}
-                  >
-                    {['ACTIVE', 'SUSPENDED', 'DISABLED']
-                      .filter((s) => s !== tenant.status)
-                      .map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                  </select>
-                </label>
-                <Field name="reason" label="Lý do thay đổi" max={1000} />
-                <button>Cập nhật trạng thái</button>
-              </fieldset>
-            </form>
-          </section>
-          <section className="m1-card">
-            <h2>Mời Tenant Admin</h2>
-            <p>
-              Quản trị viên nhận hướng dẫn kích hoạt qua email của hệ thống. Nếu
-              doanh nghiệp vừa tạo chưa đồng bộ, hãy thử lại lời mời sau ít
-              giây.
-            </p>
-            <TenantAdminInvite
-              key={id}
-              tenantId={id!}
-              enabled={tenant.status === 'ACTIVE'}
-            />
-          </section>
-        </div>
-      )}
+      {tenant && <ServiceSections key={tenant.id} items={[
+        { key: 'profile', label: 'Thông tin', content: <TenantProfile tenant={tenant} saved={setSavedTenant} /> },
+        { key: 'contracts', label: 'Hợp đồng', content: <TenantContracts tenantId={tenant.id} plan={tenant.plan} /> },
+        { key: 'admins', label: 'Quản trị viên', content: <PlatformTenantAdmins tenantId={tenant.id} enabled={tenant.status === 'ACTIVE'} /> },
+      ]} />}
     </Screen>
   )
 }
-function TenantAdminInvite({
-  tenantId,
-  enabled,
-}: {
-  tenantId: string
-  enabled: boolean
-}) {
-  const action = useMutation(),
-    [result, setResult] = useState<{
-      user: User
-      activationToken?: string
-    } | null>(null)
-  return (
-    <>
-      <Feedback action={action} />
-      {!enabled && <p>Doanh nghiệp phải hoạt động để mời quản trị viên.</p>}
-      {result ? (
-        <div>
-          <p role="status">Đã tạo lời mời cho {result.user.email}.</p>
-          {result.activationToken && (
-            <a
-              href={`/activate#token=${encodeURIComponent(result.activationToken)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Mở link kích hoạt (dev/test)
-            </a>
-          )}
-          <button onClick={() => setResult(null)}>
-            Mời quản trị viên khác
-          </button>
-        </div>
-      ) : (
-        <form
-          className="live-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const body = values(e)
-            void action.run(async () => {
-              setResult(
-                await api.identity(`/platform/tenants/${tenantId}/admins`, {
-                  method: 'POST',
-                  body,
-                }),
-              )
-            })
-          }}
-        >
-          <fieldset disabled={action.busy || !enabled}>
-            <Field name="fullName" label="Họ tên" required max={150} />
-            <Field name="email" label="Email" type="email" required max={255} />
-            <Field name="phone" label="Điện thoại" max={30} />
-            <button>{action.busy ? 'Đang gửi…' : 'Gửi lời mời'}</button>
-          </fieldset>
-        </form>
-      )}
-    </>
-  )
-}
 
+function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tenant) => void }) {
+  const action = useMutation()
+  const statusAction = useMutation()
+  const [draft, setDraft] = useState<TenantDraft | null>(null)
+  const [changingStatus, changeStatus] = useState(false)
+  const statuses = Object.entries(tenantStatusLabels).filter(([status]) => status !== tenant.status)
+  const busy = action.busy || statusAction.busy
+
+  function startEditing() {
+    action.setMessage('')
+    setDraft({
+      name: tenant.name,
+      plan: tenant.plan,
+      legalName: tenant.legalName ?? '',
+      taxCode: tenant.taxCode ?? '',
+      address: tenant.address ?? '',
+      contactName: tenant.contactName ?? '',
+      email: tenant.email ?? '',
+      phone: tenant.phone ?? '',
+    })
+  }
+
+  function updateField(key: EditableTenantKey, value: string) {
+    setDraft(current => current && { ...current, [key]: value })
+  }
+
+  return <ServiceCard title="Thông tin doanh nghiệp" actions={<div className="ws-actions">
+    <button type="button" className="ws-button ws-button--secondary"
+      aria-haspopup="dialog" onClick={() => { statusAction.setMessage(''); changeStatus(true) }} disabled={busy || !!draft}>
+      Đổi trạng thái
+    </button>
+    {!draft && <button type="button" className="ws-button ws-button--secondary" onClick={startEditing} disabled={busy || changingStatus}>
+      Chỉnh sửa
+    </button>}
+  </div>}>
+    <div className="tenant-profile-metadata">
+      <ServiceFacts items={[
+        { label: 'Mã đăng nhập', value: tenant.code },
+        { label: 'Ngày tạo', value: new Date(tenant.createdAt).toLocaleDateString('vi-VN') },
+        { label: 'Cập nhật gần nhất', value: tenant.updatedAt ? new Date(tenant.updatedAt).toLocaleString('vi-VN') : '—' },
+      ]} />
+    </div>
+    <Feedback action={action} />
+    <form className="live-form admin-form tenant-profile-form" onSubmit={event => {
+      event.preventDefault()
+      if (!draft) return
+      const input = values(event)
+      void action.run(async () => {
+        saved(await api.organization<Tenant>(`/tenants/${tenant.id}`, {
+          method: 'PATCH',
+          body: {
+            ...input,
+            ...Object.fromEntries(profileFields.map(({ name }) => [name, input[name] || null])),
+          },
+        }))
+        setDraft(null)
+        action.setMessage('Đã lưu thông tin doanh nghiệp.')
+      })
+    }}>
+      <fieldset disabled={busy}>
+        <div className="tenant-form-groups">
+          <div className="admin-form-section">
+            <h3>Thông tin đăng ký</h3>
+            <div className="ws-form-grid">
+              <Field name="name" label="Tên hiển thị" value={draft?.name ?? tenant.name}
+                readOnly={!draft} onChange={draft ? value => updateField('name', value) : undefined} required={!!draft} />
+              <Field name="plan" label="Gói dịch vụ" value={draft?.plan ?? tenant.plan}
+                readOnly={!draft} onChange={draft ? value => updateField('plan', value) : undefined} required={!!draft} max={50} />
+              <TenantProfileFields tenant={tenant} draft={draft} onChange={updateField} group="legal" />
+            </div>
+          </div>
+          <div className="admin-form-section tenant-form-contact">
+            <h3>Thông tin liên hệ</h3>
+            <div className="ws-form-grid"><TenantProfileFields tenant={tenant} draft={draft} onChange={updateField} group="contact" /></div>
+          </div>
+        </div>
+        {draft && <div className="ws-form-actions admin-form-actions">
+          <button type="button" className="ws-button ws-button--secondary" onClick={() => setDraft(null)}>Hủy</button>
+          <button type="submit" className="ws-button">Lưu thông tin</button>
+        </div>}
+      </fieldset>
+    </form>
+    {!changingStatus && <Feedback action={statusAction} />}
+    {changingStatus && <AdminDialog title="Đổi trạng thái doanh nghiệp" close={() => changeStatus(false)} busy={statusAction.busy}>
+      <form className="live-form admin-form" onSubmit={event => {
+        event.preventDefault()
+        const body = values(event)
+        void statusAction.run(async () => {
+          saved(await api.organization<Tenant>(`/tenants/${tenant.id}/status`, { method: 'POST', body }))
+          changeStatus(false)
+          statusAction.setMessage('Đã cập nhật trạng thái.')
+        })
+      }}>
+        <p className="tenant-status-current">Trạng thái hiện tại <StatusBadge status={tenant.status} /></p>
+        <Feedback action={statusAction} />
+        <fieldset disabled={statusAction.busy}>
+          <div className="ws-form-grid tenant-status-fields">
+            <label>Trạng thái mới
+              <select name="status" defaultValue="" required>
+                <option value="" disabled>Chọn trạng thái</option>
+                {statuses.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+              </select>
+            </label>
+            <Field name="reason" label="Lý do thay đổi" max={1000} />
+          </div>
+          <div className="ws-form-actions admin-form-actions">
+            <button type="button" className="ws-button ws-button--secondary" onClick={() => changeStatus(false)}>Hủy</button>
+            <button type="submit" className="ws-button">Cập nhật trạng thái</button>
+          </div>
+        </fieldset>
+      </form>
+    </AdminDialog>}
+  </ServiceCard>
+}
 export function BranchesPage() {
   const [page, setPage] = useState(1),
     [q, setQ] = useState(''),
+    [status, setStatus] = useState(''),
     [revision, refresh] = useState(0),
     [editing, setEditing] = useState<Branch | 'new' | null>(null)
+  const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
+  if (status) query.set('status', status)
   const data = useDirectory<Page<Branch>>(
     'organization',
-    `/branches?page=${page}&pageSize=20&q=${encodeURIComponent(q)}`,
+    `/branches?${query}`,
     revision,
   )
   return (
-    <Screen
+    <SetupPage
       title="Chi nhánh"
-      description="Các đơn vị nội bộ của doanh nghiệp cung cấp thiết bị."
+      wide
       actions={
-        <button onClick={() => setEditing('new')}>Thêm chi nhánh</button>
+        <button type="button" className="ws-button" onClick={() => setEditing('new')}>
+          <Plus size={16} aria-hidden="true" /> Thêm chi nhánh
+        </button>
       }
     >
       {editing && (
@@ -537,40 +407,38 @@ export function BranchesPage() {
           row={editing === 'new' ? undefined : editing}
           saved={() => {
             setEditing(null)
-            refresh(revision + 1)
+            refresh(value => value + 1)
           }}
           close={() => setEditing(null)}
         />
       )}
-      <section className="m1-card">
-        <form
-          className="live-toolbar"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setQ(values(e).q)
-            setPage(1)
-          }}
+      <section className="m1-card registration-directory" aria-label="Danh sách chi nhánh">
+        <TableToolbar
+          query={q}
+          onQuery={value => { setQ(value); setPage(1) }}
+          placeholder="Tìm tên hoặc mã chi nhánh…"
         >
-          <input
-            name="q"
-            aria-label="Tìm chi nhánh"
-            placeholder="Tên hoặc mã chi nhánh"
-            maxLength={100}
-          />
-          <button>Tìm kiếm</button>
-        </form>
-        <State {...data} retry={() => refresh(revision + 1)} />
+          <label>Trạng thái
+            <select value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
+              <option value="">Tất cả</option>
+              {Object.entries(branchStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </TableToolbar>
+        {(data.loading || data.error) && <div className="ws-card-body">
+          <State {...data} retry={() => refresh(value => value + 1)} />
+        </div>}
         {data.value && (
           <>
-            <div className="live-table">
+            {data.value.items.length > 0 ? <div className="registration-directory__table admin-directory__table" role="region" aria-label="Bảng chi nhánh" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    <th>Chi nhánh</th>
-                    <th>Địa chỉ</th>
-                    <th>Liên hệ</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Chi nhánh</th>
+                    <th scope="col">Địa chỉ</th>
+                    <th scope="col">Liên hệ</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" className="admin-directory__actions">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -581,26 +449,31 @@ export function BranchesPage() {
                         <small>{row.code}</small>
                       </td>
                       <td>{row.address}</td>
-                      <td>{row.email ?? row.phone ?? '—'}</td>
+                      <td>
+                        {row.email || row.phone || '—'}
+                        {row.email && row.phone && <small>{row.phone}</small>}
+                      </td>
                       <td>
                         <StatusBadge status={row.status} />
                       </td>
-                      <td>
-                        <button onClick={() => setEditing(row)}>
-                          Chỉnh sửa
-                        </button>
+                      <td className="admin-directory__actions">
+                        <div className="registration-actions model-row-actions">
+                          <button type="button" className="model-row-action" onClick={() => setEditing(row)}
+                            aria-label={`Chỉnh sửa ${row.name}`} title="Chỉnh sửa chi nhánh">
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-            {!data.value.items.length && <p>Chưa có chi nhánh phù hợp.</p>}
-            <Pager page={page} total={data.value.total} change={setPage} />
+            </div> : <p className="registration-directory__empty">Chưa có chi nhánh phù hợp.</p>}
+            {(data.value.total > 0 || page > 1) && <DirectoryPagination page={page} total={data.value.total} label="chi nhánh" onChange={setPage} />}
           </>
         )}
       </section>
-    </Screen>
+    </SetupPage>
   )
 }
 function BranchForm({
@@ -614,11 +487,9 @@ function BranchForm({
 }) {
   const action = useMutation()
   return (
-    <section className="m1-card">
-      <h2>{row ? 'Chỉnh sửa chi nhánh' : 'Thêm chi nhánh'}</h2>
-      <Feedback action={action} />
+    <AdminDialog title={row ? 'Chỉnh sửa chi nhánh' : 'Thêm chi nhánh'} close={close} busy={action.busy}>
       <form
-        className="live-form"
+        className="live-form admin-form"
         onSubmit={(e) => {
           e.preventDefault()
           const input = values(e)
@@ -636,141 +507,137 @@ function BranchForm({
           })
         }}
       >
+        <Feedback action={action} />
         <fieldset disabled={action.busy}>
-          {!row && <Field name="code" label="Mã chi nhánh" required max={50} />}
-          <Field
-            name="name"
-            label="Tên chi nhánh"
-            value={row?.name}
-            required
-            max={150}
-          />
-          <Field
-            name="address"
-            label="Địa chỉ"
-            value={row?.address}
-            required
-            max={2000}
-          />
-          <Field
-            name="email"
-            label="Email"
-            value={row?.email}
-            type="email"
-            max={255}
-          />
-          <Field name="phone" label="Điện thoại" value={row?.phone} max={30} />
-          {row && (
-            <label>
-              Trạng thái
-              <select name="status" defaultValue={row.status}>
-                <option value="ACTIVE">Hoạt động</option>
-                <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
-            </label>
-          )}
-          <div className="live-toolbar">
-            <button>Lưu chi nhánh</button>
-            <button type="button" onClick={close}>
-              Hủy
-            </button>
+          <div className="ws-form-grid">
+            {!row && <Field name="code" label="Mã chi nhánh" required max={50} example="DN" />}
+            <Field
+              name="name"
+              label="Tên chi nhánh"
+              value={row?.name}
+              required
+              max={150}
+              example={row ? undefined : 'Chi nhánh Đà Nẵng'}
+              className={row ? 'ws-full' : undefined}
+            />
+            <Field
+              name="address"
+              label="Địa chỉ"
+              value={row?.address}
+              required
+              max={2000}
+              example={row ? undefined : '12 Nguyễn Văn Linh, Đà Nẵng'}
+              className="ws-full"
+            />
+            <Field name="email" label="Email" value={row?.email} type="email" max={255} />
+            <Field name="phone" label="Điện thoại" value={row?.phone} type="tel" max={30} />
+            {row && (
+              <label>
+                Trạng thái
+                <select name="status" defaultValue={row.status}>
+                  {Object.entries(branchStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="ws-form-actions admin-form-actions">
+            <button type="button" className="ws-button ws-button--secondary" onClick={close}>Hủy</button>
+            <button type="submit" className="ws-button">{action.busy ? 'Đang lưu…' : 'Lưu chi nhánh'}</button>
           </div>
         </fieldset>
       </form>
-    </section>
+    </AdminDialog>
   )
 }
 
 export function UsersPage() {
+  const [params, setParams] = useSearchParams()
   const { profile } = useSession(),
     [page, setPage] = useState(1),
     [q, setQ] = useState(''),
     [status, setStatus] = useState(''),
+    [role, setRole] = useState(''),
     [revision, refresh] = useState(0),
-    [editing, setEditing] = useState<User | null>(null),
-    [branchUser, setBranchUser] = useState<User | null>(null),
-    action = useMutation()
-  const data = useDirectory<Page<User>>(
+    [managedUser, manageUser] = useState<ManagedUser | null>(null)
+  const customer = profile?.userType === 'CUSTOMER'
+  const addingStaff = !customer && params.get('add') === 'staff'
+  function showStaffDialog(open: boolean) {
+    const next = new URLSearchParams(params)
+    if (open) next.set('add', 'staff')
+    else next.delete('add')
+    setParams(next, { replace: true })
+  }
+  const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
+  if (status) query.set('status', status)
+  if (!customer && role) query.set('role', role)
+  const data = useDirectory<Page<ManagedUser>>(
     'identity',
-    `/users?page=${page}&pageSize=20&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ''}`,
+    `/users?${query}`,
     revision,
   )
   return (
-    <Screen
-      title={profile?.userType === 'CUSTOMER' ? 'Người dùng doanh nghiệp của tôi' : 'Người dùng'}
-      description={profile?.userType === 'CUSTOMER' ? 'Mời và quản lý người dùng thuộc khách hàng của bạn.' : 'Quản lý tài khoản và vai trò trong doanh nghiệp.'}
-      actions={
-        <Link className="m1-button" to={profile?.userType === 'CUSTOMER' ? '/portal/users/invite' : '/users/invite'}>
-          Mời người dùng
+    <SetupPage
+      title={customer ? 'Người dùng doanh nghiệp của tôi' : 'Người dùng'}
+      wide={!customer}
+      actions={customer ? (
+        <Link className="m1-button" to="/portal/users/invite">
+          <UserPlus size={16} aria-hidden="true" /> Mời người dùng
         </Link>
-      }
-    >
-      <Feedback action={action} />
-      {branchUser && (
-        <section>
-          <button onClick={() => setBranchUser(null)}>
-            Đóng chi nhánh của {branchUser.fullName}
-          </button>
-          <StaffBranchAssignment
-            key={branchUser.id}
-            userId={branchUser.id}
-            technician={branchUser.roles.includes('TECHNICIAN')}
-          />
-        </section>
+      ) : (
+        <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => showStaffDialog(true)}>
+          <UserPlus size={16} aria-hidden="true" /> Thêm nhân viên
+        </button>
       )}
-      {editing && (
-        <UserRoles
-          key={editing.id}
-          user={editing}
-          saved={() => {
-            setEditing(null)
-            refresh(revision + 1)
-          }}
-          close={() => setEditing(null)}
+    >
+      {addingStaff && (
+        <StaffCreateDialog close={() => showStaffDialog(false)} onCreated={() => refresh(value => value + 1)} />
+      )}
+      {!addingStaff && managedUser && (
+        <UserManagement
+          key={managedUser.id}
+          user={managedUser}
+          canAssignBranch={managedUser.userType === 'TENANT_STAFF' && Boolean(profile?.roles.includes('TENANT_ADMIN'))}
+          canReissuePassword={managedUser.userType === 'TENANT_STAFF' && Boolean(profile?.roles.includes('TENANT_ADMIN'))}
+          canAssignRoles={!customer}
+          close={() => manageUser(null)}
+          onUpdated={() => refresh(value => value + 1)}
         />
       )}
-      <section className="m1-card">
-        <form
-          className="live-toolbar"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setQ(values(e).q)
-            setPage(1)
-          }}
+      <section className="m1-card registration-directory" aria-label="Danh sách người dùng">
+        <TableToolbar
+          query={q}
+          onQuery={value => { setQ(value); setPage(1) }}
+          placeholder="Tìm theo họ tên hoặc email…"
+          onReset={() => { setQ(''); setStatus(''); setRole(''); setPage(1) }}
         >
-          <input
-            name="q"
-            aria-label="Tìm người dùng"
-            placeholder="Họ tên hoặc email"
-            maxLength={100}
-          />
-          <button>Tìm kiếm</button>
-          <select
-            aria-label="Trạng thái người dùng"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            {['INVITED', 'ACTIVE', 'SUSPENDED', 'DISABLED'].map((s) => (
-              <option key={s} value={s}>{{ INVITED: 'Chờ kích hoạt', ACTIVE: 'Hoạt động', SUSPENDED: 'Tạm khóa', DISABLED: 'Vô hiệu hóa',
-                }[s] ?? s}</option>
-            ))}
-          </select>
-        </form>
-        <State {...data} retry={() => refresh(revision + 1)} />
+          <label>Trạng thái
+            <select value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
+              <option value="">Tất cả</option>
+              {Object.entries(userStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          {!customer && <label>Vai trò
+            <select value={role} onChange={event => { setRole(event.target.value); setPage(1) }}>
+              <option value="">Tất cả</option>
+              {(['TENANT_ADMIN', ...staffCreationRoles, 'CUSTOMER_ADMIN', 'CUSTOMER_USER'] as const).map(value =>
+                <option key={value} value={value}>{workspaceRoleNames[value]}</option>,
+              )}
+            </select>
+          </label>}
+        </TableToolbar>
+        {(data.loading || data.error) && <div className="ws-card-body">
+          <State {...data} retry={() => refresh(value => value + 1)} />
+        </div>}
         {data.value && (
           <>
-            <div className="live-table">
+            {data.value.items.length > 0 ? <div className="registration-directory__table admin-directory__table admin-user-table" role="region" aria-label="Bảng người dùng" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    <th>Người dùng</th>
-                    <th>Vai trò</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Người dùng</th>
+                    <th scope="col">Vai trò</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" className="admin-directory__actions">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -779,12 +646,11 @@ export function UsersPage() {
                       row.id !== profile?.id &&
                       !row.roles.includes('TENANT_ADMIN') &&
                       row.userType !== 'PLATFORM_STAFF' &&
-                      (profile?.userType !== 'CUSTOMER' || (row.userType === 'CUSTOMER' && !row.roles.includes('CUSTOMER_ADMIN')))
+                      (!customer || (row.userType === 'CUSTOMER' && !row.roles.includes('CUSTOMER_ADMIN')))
                     return (
                       <tr key={row.id}>
                         <td>
-                          <strong>{row.fullName}</strong>
-                          <small>{row.email}</small>
+                          <AccountIdentity name={row.fullName} email={row.email} />
                         </td>
                         <td>{row.roles.map(
                               (role) => workspaceRoleNames[role as WorkspaceRole] ?? role,
@@ -792,211 +658,60 @@ export function UsersPage() {
                         <td>
                           <StatusBadge status={row.status} />
                         </td>
-                        <td>
-                          {manageable && (
-                            <div className="live-toolbar">
-                              {profile?.roles.includes('TENANT_ADMIN') &&
-                                row.userType === 'TENANT_STAFF' && (
-                                  <button onClick={() => setBranchUser(row)}>
-                                    Chi nhánh chính
-                                  </button>
-                                )}
-                              {profile?.userType !== 'CUSTOMER' && (
-                                <button
-                                disabled={action.busy}
-                                onClick={() => setEditing(row)}
-                              >
-                                Gán vai trò
-                              </button>
-                              )}
-                              {['ACTIVE', 'SUSPENDED'].includes(row.status) && (
-                                <button
-                                  disabled={action.busy}
-                                  onClick={() => {
-                                    void action.run(async () => {
-                                      await api.identity(
-                                        `/users/${row.id}/status`,
-                                        {
-                                          method: 'POST',
-                                          body: {
-                                            status:
-                                              row.status === 'ACTIVE'
-                                                ? 'SUSPENDED'
-                                                : 'ACTIVE',
-                                          },
-                                        },
-                                      )
-                                      action.setMessage(
-                                        `Đã cập nhật ${row.fullName}.`,
-                                      )
-                                      refresh(revision + 1)
-                                    })
-                                  }}
-                                >
-                                  {row.status === 'ACTIVE'
-                                    ? 'Tạm khóa'
-                                    : 'Kích hoạt'}
-                                </button>
-                              )}
-                            </div>
-                          )}
+                        <td className="admin-directory__actions">
+                          {manageable && (!customer || ['ACTIVE', 'SUSPENDED'].includes(row.status)) ? (
+                            <button type="button" className="ws-button ws-button--secondary"
+                              aria-label={`Quản lý ${row.fullName}`} aria-haspopup="dialog" onClick={() => manageUser(row)}>
+                              <UserCog size={15} aria-hidden="true" />
+                              <span>Quản lý</span>
+                            </button>
+                          ) : <span className="admin-field-hint">—</span>}
                         </td>
                       </tr>
                     )
                   })}
                 </tbody>
               </table>
-            </div>
-            {!data.value.items.length && <p>Không tìm thấy người dùng.</p>}
-            <Pager page={page} total={data.value.total} change={setPage} />
+            </div> : <p className="registration-directory__empty">Không tìm thấy người dùng.</p>}
+            {(data.value.total > 0 || page > 1) && <DirectoryPagination page={page} total={data.value.total} label="người dùng" onChange={setPage} />}
           </>
         )}
       </section>
-    </Screen>
+    </SetupPage>
   )
 }
-function UserRoles({
-  user,
-  saved,
-  close,
-}: {
-  user: User
-  saved: () => void
-  close: () => void
-}) {
-  const { profile } = useSession()
-  const customer = profile?.userType === 'CUSTOMER'
-  const data = useDirectory<{ items: Role[] }>(
-      'identity',
-      customer ? null : '/roles',
-    ),
-    action = useMutation(),
-    [roles, setRoles] = useState(user.roles)
-  return (
-    <section className="m1-card">
-      <h2>Vai trò của {user.fullName}</h2>
-      <State {...data} />
-      <Feedback action={action} />
-      <form
-        className="live-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void action.run(async () => {
-            await api.identity(`/users/${user.id}/roles`, {
-              method: 'PATCH',
-              body: { roles },
-            })
-            saved()
-          })
-        }}
-      >
-        <fieldset disabled={action.busy || (!customer && !data.value)}>
-          {(customer
-            ? [
-                {
-                  code: 'CUSTOMER_USER',
-                  name: 'Người dùng khách hàng',
-                  userType: 'CUSTOMER',
-                },
-              ]
-            : (data.value?.items ?? [])
-          )
-            .filter(
-              (role) =>
-                role.userType === user.userType &&
-                !['TENANT_ADMIN', 'PLATFORM_ADMIN'].includes(role.code) &&
-                (role.code !== 'DISPATCHER' ||
-                  user.roles.includes('DISPATCHER')),
-            )
-            .map((role) => (
-              <label className="live-check" key={role.code}>
-                <input
-                  type="checkbox"
-                  checked={roles.includes(role.code)}
-                  onChange={(e) =>
-                    setRoles(
-                      e.target.checked
-                        ? [...roles, role.code]
-                        : roles.filter((code) => code !== role.code),
-                    )
-                  }
-                />
-                {role.name} <small>{role.code}</small>
-              </label>
-            ))}
-          <button>Lưu vai trò</button>
-        </fieldset>
-        <button type="button" disabled={action.busy} onClick={close}>
-          Đóng
-        </button>
-      </form>
-    </section>
-  )
-}
-export function RolesPage() {
-  const [revision, refresh] = useState(0),
-    data = useDirectory<{ items: Role[] }>('identity', '/roles', revision)
-  return (
-    <Screen
-      title="Vai trò & quyền"
-      description="Vai trò cố định do nền tảng định nghĩa. Gán vai trò tại trang Người dùng."
-      actions={<Link to="/app/organization/users">Quản lý người dùng</Link>}
-    >
-      <State {...data} retry={() => refresh(revision + 1)} />
-      <div className="live-columns">
-        {data.value?.items
-          .filter((r) => r.userType !== 'PLATFORM_STAFF')
-          .map((role) => (
-            <section className="m1-card" key={role.code}>
-              <h2>{role.name}</h2>
-              <p>{role.code}</p>
-              <p>{role.description || 'Chưa có mô tả vai trò.'}</p>
-            </section>
-          ))}
-      </div>
-    </Screen>
-  )
-}
-
 export function ProfilePage() {
   const [revision, refresh] = useState(0),
-    data = useDirectory<Profile & { phone: string | null; status: string }>(
+    data = useDirectory<Profile & { phone: string | null; status: string; lastLoginAt: string | null }>(
       'identity',
       '/auth/me',
       revision,
     )
+  const account = data.value
   return (
-    <Screen
-      title="Hồ sơ tài khoản"
-      description="Thông tin tài khoản đang đăng nhập."
-    >
+    <Screen title="Tài khoản của tôi">
       <State {...data} retry={() => refresh(revision + 1)} />
-      {data.value && (
-        <section className="m1-card">
-          <dl className="live-details">
-            <dt>Họ tên</dt>
-            <dd>{data.value.fullName}</dd>
-            <dt>Email</dt>
-            <dd>{data.value.email}</dd>
-            <dt>Điện thoại</dt>
-            <dd>{data.value.phone || 'Chưa có'}</dd>
-            <dt>Vai trò</dt>
-            <dd>
-              {data.value.roles
-                .map(
-                  (role) => workspaceRoleNames[role as WorkspaceRole] ?? role,
-                )
-                .join(', ')}
-            </dd>
-            <dt>Trạng thái</dt>
-            <dd>
-              <StatusBadge status={data.value.status} />
-            </dd>
-          </dl>
-          <p>Để thay đổi thông tin liên hệ, vui lòng liên hệ quản trị viên.</p>
-        </section>
+      {account && (
+        <div className="admin-stack account-profile">
+          <ServiceCard title="Hồ sơ tài khoản">
+            <div className="account-profile-summary">
+              <AccountIdentity name={account.fullName} email={account.email} />
+              <StatusBadge status={account.status} />
+            </div>
+            <ServiceFacts items={[
+              { label: 'Điện thoại', value: account.phone || 'Chưa cập nhật' },
+              { label: 'Vai trò', value: account.roles.map(role => workspaceRoleNames[role as WorkspaceRole] ?? role).join(', ') || '—' },
+              { label: 'Đăng nhập gần nhất', value: account.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString('vi-VN') : '—' },
+            ]} />
+          </ServiceCard>
+          <ServiceCard title="Bảo mật tài khoản">
+            <div className="account-security-row">
+              <strong>Mật khẩu đăng nhập</strong>
+              <ChangePasswordPanel />
+            </div>
+          </ServiceCard>
+        </div>
       )}
-      <ChangePasswordPanel />
     </Screen>
   )
 }

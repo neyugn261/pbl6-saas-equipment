@@ -44,11 +44,10 @@ describe('Identity auth API (e2e)', () => {
       password: PASSWORD,
       roles: ['SERVICE_MANAGER', 'DISPATCHER'],
     });
-    // Same email in another tenant, with a different password.
     await createUser(prisma, {
       tenantId: tenantB,
       userType: 'TENANT_STAFF',
-      email: 'staff@example.com',
+      email: 'staff+tenant-b@example.com',
       password: 'Tenant#B-Pass',
       roles: ['TECHNICIAN'],
     });
@@ -196,7 +195,7 @@ describe('Identity auth API (e2e)', () => {
         }).expect(200);
         const b = await login({
           tenantCode: 'TENANT-B',
-          email: 'staff@example.com',
+          email: 'staff+tenant-b@example.com',
           password: 'Tenant#B-Pass',
         }).expect(200);
         expect(decode(a.body.accessToken).tenant_id).toBe(tenantA);
@@ -204,10 +203,10 @@ describe('Identity auth API (e2e)', () => {
         expect(b.body.user.roles).toEqual(['TECHNICIAN']);
       });
 
-      it("does not accept tenant B's password for tenant A", async () => {
+      it("does not accept tenant B's credentials for tenant A", async () => {
         await login({
           tenantCode: 'TENANT-A',
-          email: 'staff@example.com',
+          email: 'staff+tenant-b@example.com',
           password: 'Tenant#B-Pass',
         }).expect(401);
       });
@@ -563,7 +562,7 @@ describe('Identity auth API (e2e)', () => {
     });
   });
 
-  describe('database guards from migration 0001_init', () => {
+  describe('database guards', () => {
     it('refuses to give a staff role to a customer account', async () => {
       const customerId = await createUser(prisma, {
         tenantId: tenantA,
@@ -592,15 +591,15 @@ describe('Identity auth API (e2e)', () => {
       ).rejects.toThrow();
     });
 
-    it('enforces a case-insensitive unique email per tenant', async () => {
+    it('enforces a case-insensitive unique email across tenants', async () => {
       await expect(
         createUser(prisma, {
-          tenantId: tenantA,
+          tenantId: tenantB,
           userType: 'TENANT_STAFF',
           email: 'STAFF@example.com',
           password: PASSWORD,
         }),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ code: 'P2002' });
     });
   });
 });

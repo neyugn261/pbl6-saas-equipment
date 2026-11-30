@@ -155,36 +155,80 @@ for (const kind of ['retry', 'abort']) {
   })
 }
 
+test('Platform notifications use both authorized queues and keep read state per account', async () => {
+  const paths = []
+  const tab = webTab(url => {
+    paths.push(url)
+    if (url.includes('tenant-contracts')) {
+      const page = Number(new URL(url, 'https://example.test').searchParams.get('page'))
+      return ok({ items: [{
+        id: `contract-${page}`, tenantId: 'tenant-a', number: `HD-${page}`, tenant: { name: 'Doanh nghiệp A' },
+        startsOn: '2026-11-01', endsOn: `2026-12-0${page}`, createdAt: '2026-11-01T00:00:00.000Z',
+      }], total: 2, pageSize: 1, page })
+    }
+    return ok({ items: [{ id: 'invite', tenantId: 'tenant-a', fullName: 'Quản trị viên', email: 'admin@example.test',
+      createdAt: '2026-11-20T00:00:00.000Z', invitation: { expiresAt: '2026-11-21T00:00:00.000Z' },
+    }], total: 1, pageSize: 100, page: 1 })
+  })
+  const notices = tab.load('features/notifications/platform-notifications.ts', {
+    '../../api/client': tab.client, '../../routes/tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
+  }, { localStorage: tab.sessionStorage })
+  const all = await notices.listPlatformNotifications('admin-a', '?page=1&pageSize=5')
+  assert.equal(all.total, 3)
+  assert.equal(all.items[0].link.to, '/admin/tenants/tenant-a#section=admins')
+  assert.equal(all.items[1].link.to, '/admin/tenants/tenant-a/contracts/contract-2')
+  assert.ok(paths.some(path => path.includes('status=EXPIRING&page=2')))
+  assert.ok(paths.every(path => /\/organization\/tenant-contracts|\/identity\/platform\/provisioning\/invitations/.test(path)))
+  notices.markPlatformNotificationRead('admin-a', all.items[0].id)
+  const read = await notices.listPlatformNotifications('admin-a', '?readStatus=READ&page=1&pageSize=5')
+  assert.equal(read.total, 1)
+  assert.equal(read.items[0].id, all.items[0].id)
+  const unread = await notices.listPlatformNotifications('admin-b', '?readStatus=UNREAD&page=1&pageSize=5')
+  assert.equal(unread.total, 3)
+})
+
 test('Notification inbox, filters, pagination, mark-read and bell use the configured Gateway prefix exactly once', async () => {
   const calls = []
+  let newUnread = 0
   const tab = webTab((url, options) => {
     calls.push({ url, method: options.method })
     if (url.endsWith('/unread-count')) return ok({ unreadCount: 21 })
     if (options.method === 'PATCH') return ok({})
+    if (url.includes('createdFrom=')) return ok({ items: [], total: newUnread, pageSize: 1 })
+    if (url.includes('pageSize=5')) return ok({
+      items: Array.from({ length: 5 }, (_, index) => ({
+        id: `recent-${index}`, title: `Thông báo gần đây ${index + 1}`, body: '',
+        createdAt: '2026-11-03T00:00:00Z', readAt: index ? '2026-11-03T01:00:00Z' : null,
+      })),
+      total: 21, pageSize: 5,
+    })
     return ok({ items: [{ id: 'notice /1', title: 'Work order created', body: 'WO-2026-0004 was created.', createdAt: '2026-11-03T00:00:00Z', readAt: null }], total: 21, pageSize: 20 })
   }, { VITE_GATEWAY_API_URL: 'https://example.test/gateway/' })
+  Object.assign(tab.window, { setInterval: () => 1, clearInterval: () => {} })
   const inbox = hooks(), bell = hooks()
-  const imports = (h) => ({ react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': { Bell: 'bell' },
-    'react-router-dom': { Link: 'link' }, './notifications.css': {}, '../../api/client': tab.client, '../../auth/session': tab.session,
+  const imports = (h) => ({ react: { ...h.react, useCallback: (callback, deps) => h.react.useMemo(() => callback, deps) },
+    'react/jsx-runtime': h.jsx, 'lucide-react': { Bell: 'bell', ArrowRight: 'icon' },
+    'react-router-dom': { Link: 'link', useLocation: () => ({ key: 'current-page' }) }, './notifications.css': {}, '../../api/client': tab.client, '../../auth/session': tab.session,
     '../../display-names': tab.load('display-names.ts'),
+    './platform-notifications': {},
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' },
     '../workspace/workspace-data': tab.load('features/workspace/workspace-data.ts', {
       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
     }),
   })
   const { NotificationInbox } = tab.load('features/notifications/NotificationInbox.tsx', imports(inbox))
-  const { NotificationBell } = tab.load('features/notifications/NotificationInbox.tsx', imports(bell))
+  const { NotificationBell } = tab.load('features/notifications/NotificationInbox.tsx', imports(bell), { localStorage: tab.sessionStorage })
   inbox.render(NotificationInbox)
   bell.render(NotificationBell, { href: '/app/notifications' })
   await settle()
   let tree = inbox.render(NotificationInbox)
   assert.ok(nodes(tree, (node) => node.type === 'strong' && node.props.children === 'Lệnh công việc mới').length)
   assert.ok(nodes(tree, (node) => node.type === 'p' && node.props.children === 'Lệnh WO-2026-0004 đã được tạo.').length)
-  const filter = nodes(tree, (node) => node.type === 'select')[0]
-  filter.props.onChange({ target: { value: 'UNREAD' } })
+  const filter = nodes(tree, (node) => node.type === 'button' && node.props.children === 'Chưa đọc')[0]
+  filter.props.onClick()
   inbox.render(NotificationInbox); await settle()
   tree = inbox.render(NotificationInbox)
-  nodes(tree, (node) => node.type === 'button' && node.props.children === 'Sau')[0].props.onClick()
+  nodes(tree, (node) => node.type === 'pagination')[0].props.onChange(2)
   inbox.render(NotificationInbox); await settle()
   tree = inbox.render(NotificationInbox)
   nodes(tree, (node) => node.type === 'button' && node.props.children === 'Đánh dấu đã đọc')[0].props.onClick()
@@ -198,7 +242,30 @@ test('Notification inbox, filters, pagination, mark-read and bell use the config
     { url: `${base}/notice%20%2F1/read`, method: 'PATCH' },
     { url: `${base}/unread-count`, method: 'GET' },
   ])
-  assert.ok(nodes(bell.render(NotificationBell, { href: '/app/notifications' }), (node) => node.props?.['aria-label'] === 'Thông báo chưa đọc: 21').length)
+  const renderBell = () => bell.render(NotificationBell, { href: '/app/notifications' })
+  const bellButton = () => nodes(renderBell(), node => node.type === 'button' && node.props.className.includes('notification-bell'))[0]
+  const hasBadge = (tree) => nodes(tree, node => node.props.className === 'notification-bell__count').length > 0
+  assert.equal(bellButton().props['aria-label'], 'Thông báo mới chưa đọc: 21')
+  assert.equal(bellButton().props['aria-expanded'], false)
+  bellButton().props.onClick()
+  assert.equal(hasBadge(renderBell()), false)
+  await settle()
+  const opened = renderBell()
+  assert.equal(bellButton().props['aria-expanded'], true)
+  assert.ok(calls.some(call => call.url === `${base}?page=1&pageSize=5&readStatus=ALL`))
+  assert.ok(calls.some(call => new URL(call.url).searchParams.get('createdFrom') === '2026-11-03T00:00:00.001Z'))
+  assert.equal(nodes(opened, node => node.type === 'li').length, 5)
+  assert.equal(nodes(opened, node => node.type === 'li' && node.props['data-unread']).length, 1)
+  assert.equal(nodes(opened, node => node.type === 'link' && node.props.to === '/app/notifications').length, 1)
+  assert.equal(calls.filter(call => call.method === 'PATCH').length, 1)
+  bellButton().props.onClick()
+  const closed = renderBell()
+  assert.equal(nodes(closed, node => node.props.className === 'notification-preview-panel').length, 0)
+  assert.equal(hasBadge(closed), false)
+  newUnread = 1
+  tab.window.dispatchEvent(new Event('focus'))
+  await settle()
+  assert.equal(bellButton().props['aria-label'], 'Thông báo mới chưa đọc: 1')
   inbox.unmount(); bell.unmount()
 })
 
@@ -227,6 +294,8 @@ for (const mode of ['RECEIVE', 'ADJUST', 'ISSUE', 'RETURN']) {
       'lucide-react': { Search: 'icon' }, '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
       '../../components/PageTitle': { PageTitle: 'page-title' },
       '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock, './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './StockPositions': { PositionSummary: 'position-summary' },
+     './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
  '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
  '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },

@@ -1,25 +1,53 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { RefreshCw } from "lucide-react";
 import { api } from "../../api/client";
 import { useSession, getSessionGeneration } from "../../auth/session";
+import { StatusBadge } from "../../components/Badges";
+import { DirectorySearchPicker } from "../../components/DirectorySearchPicker";
+import { AdminDialog, State } from "../../routes/administration-ui";
 import { useDirectory, errorText } from "../../routes/registration-data";
+import { DirectoryPagination, SetupPage } from "../../routes/registration-shared";
 import type { Page } from "../../types/domain";
-import { recordLabel } from "../../display-names";
 import { serviceLabels } from "./service-detail-data";
 import { formatDate } from "./workspace-data";
+import "./management.css";
+import "../../routes/equipment-registration.css";
 
-type Branch = { id: string; code: string; name: string; status: string };
+export type Branch = { id: string; code: string; name: string; status: string };
 type Context = { branch: Branch | null };
+
+export function StaffBranchPicker({ selected, onSelect, disabled }: {
+  selected: Branch | null;
+  onSelect: (branch: Branch | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <DirectorySearchPicker
+      area="organization"
+      path="/branches"
+      label="Chi nhánh chính"
+      placeholder="Tìm theo tên hoặc mã chi nhánh…"
+      detail={branch => branch.code}
+      selected={selected}
+      onSelect={onSelect}
+      disabled={disabled}
+      required
+    />
+  );
+}
 
 function BranchSelect({
   value,
   onChange,
   disabled = false,
+  required = false,
   empty = "Chọn chi nhánh",
 }: {
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
+  required?: boolean;
   empty?: string;
 }) {
   const [q, setQ] = useState("");
@@ -29,32 +57,39 @@ function BranchSelect({
   );
   return (
     <>
-      <input
-        aria-label="Tìm chi nhánh theo tên hoặc mã"
-        placeholder="Tìm chi nhánh"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        disabled={disabled}
-      />
-      <select
-        aria-label="Chi nhánh"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled || data.loading || !!data.error}
-      >
-        <option value="">{empty}</option>
-        {value && !data.value?.items.some((b) => b.id === value) && (
-          <option value={value}>Chi nhánh hiện tại</option>
-        )}
-        {data.value?.items.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.code} · {b.name}
-          </option>
-        ))}
-      </select>
-      {data.error && <p role="alert">{data.error}</p>}
+      <label className="ws-label">
+        Tìm chi nhánh
+        <input
+          type="search"
+          maxLength={100}
+          placeholder="Tên hoặc mã chi nhánh…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          disabled={disabled}
+        />
+      </label>
+      <label className="ws-label">
+        <span>Chi nhánh{required && <span className="admin-required" aria-hidden="true"> *</span>}</span>
+        <select
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled || data.loading || !!data.error}
+        >
+          <option value="">{data.loading ? "Đang tải chi nhánh…" : empty}</option>
+          {value && !data.value?.items.some((b) => b.id === value) && (
+            <option value={value}>Chi nhánh hiện tại</option>
+          )}
+          {data.value?.items.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.code} · {b.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {data.error && <p className="m1-error ws-full" role="alert">{data.error}</p>}
       {data.value && data.value.total > 100 && (
-        <p>Thu hẹp tên hoặc mã để tìm thêm chi nhánh.</p>
+        <small className="admin-field-hint ws-full">Thu hẹp tên hoặc mã để tìm thêm chi nhánh.</small>
       )}
     </>
   );
@@ -106,7 +141,7 @@ export function StaffBranchAssignment({
   technician?: boolean;
 }) {
   const [revision, refresh] = useState(0),
-    [selected, select] = useState(""),
+    [selected, select] = useState<Branch | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
@@ -116,19 +151,18 @@ export function StaffBranchAssignment({
     revision,
   );
   async function save() {
+    if (!selected) return;
     const generation = getSessionGeneration();
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await api.organization(`/branches/${selected}/users`, {
+      await api.organization(`/branches/${selected.id}/users`, {
         method: "POST",
         body: { userId, isPrimary: true },
       });
       if (generation !== getSessionGeneration()) return;
-      setMessage(
-        "Đã gán chi nhánh chính. Nếu là kỹ thuật viên, cập nhật hồ sơ kỹ thuật viên cùng chi nhánh.",
-      );
+      setMessage("Đã gán chi nhánh chính.");
       refresh((v) => v + 1);
     } catch (cause) {
       if (generation === getSessionGeneration()) setError(errorText(cause));
@@ -137,22 +171,30 @@ export function StaffBranchAssignment({
     }
   }
   return (
-    <section className="m1-card">
-      <h2>Chi nhánh chính</h2>
-      <p>
-        {current.loading
-          ? "Đang tải…"
-          : current.error || current.value?.branch?.name || "Chưa được gán"}
+    <section className="m1-card staff-branch-assignment">
+      <p className="staff-branch-current">
+        Chi nhánh hiện tại
+        <strong>
+          {current.loading
+            ? "Đang tải…"
+            : current.error || current.value?.branch?.name || "Chưa được gán"}
+        </strong>
       </p>
-      <BranchSelect value={selected} onChange={select} disabled={busy} />
-      <button
-        disabled={!selected || busy || current.loading || !!current.error}
-        onClick={() => void save()}
-      >
-        Gán chi nhánh chính
-      </button>
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      <div className="live-form admin-form">
+        <StaffBranchPicker selected={selected} onSelect={select} disabled={busy} />
+        {error && <p className="m1-error" role="alert">{error}</p>}
+        {message && <p className="live-success" role="status">{message}</p>}
+        <div className="ws-form-actions admin-form-actions">
+          <button
+            type="button"
+            className="ws-button"
+            disabled={!selected || busy || current.loading || !!current.error}
+            onClick={() => void save()}
+          >
+            {busy ? "Đang lưu…" : "Gán chi nhánh chính"}
+          </button>
+        </div>
+      </div>
       {technician && current.value?.branch && (
         <TechnicianBranchSetup
           key={`${userId}:${current.value.branch.id}`}
@@ -201,7 +243,7 @@ function TechnicianBranchSetup({
     }
   }
   return (
-    <div>
+    <div className="admin-form-inset">
       <h3>Hồ sơ kỹ thuật viên</h3>
       {data.loading ? (
         <p>Đang tải hồ sơ…</p>
@@ -216,22 +258,26 @@ function TechnicianBranchSetup({
               ? "Chi nhánh công tác trên hồ sơ cần được cập nhật theo chi nhánh chính mới."
               : "Tạo hồ sơ để tài khoản kỹ thuật viên có thể được phân công công việc."}
           </p>
-          {!row && (
-            <input
-              aria-label="Mã nhân viên kỹ thuật"
-              placeholder="Mã nhân viên"
-              value={code}
-              maxLength={50}
-              onChange={(e) => setCode(e.target.value)}
-              disabled={busy}
-            />
-          )}
-          <button
-            disabled={busy || (!row && !code.trim())}
-            onClick={() => void save()}
-          >
-            {row ? "Cập nhật chi nhánh hồ sơ" : "Tạo hồ sơ kỹ thuật viên"}
-          </button>
+          <div className="ws-actions">
+            {!row && (
+              <input
+                aria-label="Mã nhân viên kỹ thuật"
+                placeholder="Mã nhân viên"
+                value={code}
+                maxLength={50}
+                onChange={(e) => setCode(e.target.value)}
+                disabled={busy}
+              />
+            )}
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              disabled={busy || (!row && !code.trim())}
+              onClick={() => void save()}
+            >
+              {row ? "Cập nhật chi nhánh hồ sơ" : "Tạo hồ sơ kỹ thuật viên"}
+            </button>
+          </div>
         </>
       )}
       {error && <p role="alert">{error}</p>}
@@ -271,13 +317,17 @@ export function SiteBranchRouting({
   return (
     <div>
       <p>Chi nhánh tiếp nhận yêu cầu mới</p>
-      <BranchSelect
-        value={chosen}
-        onChange={select}
-        disabled={busy}
-        empty="Chưa phân bổ — Tenant Admin tiếp nhận"
-      />
+      <div className="ws-form-grid">
+        <BranchSelect
+          value={chosen}
+          onChange={select}
+          disabled={busy}
+          empty="Chưa phân bổ — Tenant Admin tiếp nhận"
+        />
+      </div>
       <button
+        type="button"
+        className="ws-button ws-button--secondary"
         disabled={busy || selected === undefined}
         onClick={() => void save()}
       >
@@ -301,10 +351,12 @@ function Allocation({
   row,
   area,
   onSaved,
+  close,
 }: {
   row: CaseRow;
   area: "requestsLive" | "workorders";
   onSaved: () => void;
+  close: () => void;
 }) {
   const [branchId, select] = useState(""),
     [reason, setReason] = useState(""),
@@ -336,38 +388,49 @@ function Allocation({
     }
   }
   return (
-    <div>
-      <BranchSelect value={branchId} onChange={select} disabled={busy} />
-      <input
-        aria-label="Lý do phân bổ"
-        placeholder="Lý do phân bổ"
-        maxLength={1000}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        disabled={busy}
-      />
-      <button
-        disabled={busy || !branchId || !reason.trim()}
-        onClick={() => void save()}
-      >
-        Phân bổ chi nhánh
-      </button>
-      {error && (
-        <p role="alert">
-          {error} Tải lại danh sách để kiểm tra kết quả trước khi gửi lại.
-        </p>
-      )}
-    </div>
+    <AdminDialog title="Phân bổ chi nhánh" close={close} busy={busy}>
+      <p className="admin-dialog-context">{[row.requestNo || row.workOrderNo, row.title].filter(Boolean).join(" · ")}</p>
+      {area === "workorders" && <p className="admin-field-hint">
+        Nếu công việc được tạo từ yêu cầu dịch vụ, hãy phân bổ yêu cầu trước rồi chọn cùng chi nhánh.
+      </p>}
+      <form className="live-form admin-form" onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && branchId && reason.trim()) void save();
+      }}>
+        <fieldset disabled={busy}>
+          <div className="ws-form-grid">
+            <BranchSelect value={branchId} onChange={select} disabled={busy} required />
+            <label className="ws-full">
+              <span>Lý do phân bổ <span className="admin-required" aria-hidden="true">*</span></span>
+              <textarea rows={3} required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+            </label>
+          </div>
+          {error && (
+            <p className="m1-error" role="alert">
+              {error} Tải lại danh sách để kiểm tra kết quả trước khi gửi lại.
+            </p>
+          )}
+          <div className="ws-form-actions admin-form-actions">
+            <button type="button" className="ws-button ws-button--secondary" onClick={close}>Hủy</button>
+            <button type="submit" className="ws-button" disabled={!branchId || !reason.trim()}>
+              {busy ? "Đang phân bổ…" : "Phân bổ chi nhánh"}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </AdminDialog>
   );
 }
 
+const closedCaseStatuses = ["COMPLETED", "CANCELLED", "CLOSED", "RESOLVED", "REJECTED"];
+
 export function BranchAllocationPage() {
-  const [area, setArea] = useState<"requestsLive" | "workorders">(
-      "requestsLive",
-    ),
-    [filter, setFilter] = useState("unallocated"),
+  const [params, setParams] = useSearchParams();
+  const area = params.get("queue") === "orders" ? "workorders" : "requestsLive";
+  const [filter, setFilter] = useState("unallocated"),
     [page, setPage] = useState(1),
-    [revision, refresh] = useState(0);
+    [revision, refresh] = useState(0),
+    [allocation, setAllocation] = useState<{ area: typeof area; row: CaseRow } | null>(null);
   const path = area === "requestsLive" ? "/service-requests" : "/work-orders";
   const data = useDirectory<Page<CaseRow>>(
     area,
@@ -375,102 +438,100 @@ export function BranchAllocationPage() {
     revision,
   );
   return (
-    <div className="live-admin">
-      <header className="m1-header">
-        <h1>Phân bổ dịch vụ theo chi nhánh</h1>
-        <p>
-          Tenant Admin xem toàn doanh nghiệp. Hồ sơ cũ hoặc địa điểm chưa cấu
-          hình chi nhánh nằm ở hàng chờ. Với WO cũ từ Request, phân bổ Request
-          nguồn trước, sau đó phân bổ WO cùng chi nhánh.
-        </p>
-      </header>
-      <div className="live-toolbar">
-        <select
-          aria-label="Loại hồ sơ"
-          value={area}
-          onChange={(e) => {
-            setArea(e.target.value as typeof area);
-            setPage(1);
-          }}
-        >
-          <option value="requestsLive">Yêu cầu dịch vụ</option>
-          <option value="workorders">Công việc</option>
-        </select>
-        <select
-          aria-label="Phạm vi hồ sơ"
-          value={filter === "unallocated" ? "unallocated" : "branches"}
-          onChange={(e) => {
-            setFilter(e.target.value === "unallocated" ? "unallocated" : "");
-            setPage(1);
-          }}
-        >
-          <option value="unallocated">Chưa phân bổ</option>
-          <option value="branches">Xem theo chi nhánh</option>
-        </select>
-        {filter !== "unallocated" && (
-          <BranchSelect
-            value={filter}
-            empty="Tất cả chi nhánh"
-            onChange={(id) => {
-              setFilter(id);
+    <SetupPage title="Phân bổ dịch vụ" wide actions={
+      <button type="button" className="ws-button ws-button--secondary" onClick={() => refresh(value => value + 1)} disabled={data.loading}>
+        <RefreshCw size={15} aria-hidden="true" /> Tải lại
+      </button>
+    }>
+      {allocation?.area === area && <Allocation
+        key={allocation.row.id}
+        row={allocation.row}
+        area={area}
+        close={() => setAllocation(null)}
+        onSaved={() => {
+          setAllocation(null);
+          refresh(value => value + 1);
+        }}
+      />}
+      <section className="m1-card registration-directory" aria-label="Danh sách hồ sơ dịch vụ">
+        <div className="ws-toolbar management-toolbar admin-allocation-toolbar" role="group" aria-label="Lọc hồ sơ dịch vụ">
+          <label>
+            Loại hồ sơ
+            <select value={area} onChange={(event) => {
+              setParams(event.target.value === "workorders" ? { queue: "orders" } : {});
               setPage(1);
-            }}
-          />
-        )}
-        <button onClick={() => refresh((v) => v + 1)}>Tải lại</button>
-      </div>
-      {data.loading && <p role="status">Đang tải hồ sơ…</p>}
-      {data.error && <p role="alert">{data.error}</p>}
-      {data.value && (
-        <>
-          <p>{data.value.total} {filter === "unallocated" ? "hồ sơ chờ phân bổ" : "hồ sơ phù hợp"}.</p>
-          {filter === "unallocated" && data.value.items.length === 0 && (
-            <p>Hàng chờ hiện không có hồ sơ.</p>
+            }}>
+              <option value="requestsLive">Yêu cầu dịch vụ</option>
+              <option value="workorders">Công việc</option>
+            </select>
+          </label>
+          <label>
+            Phạm vi hồ sơ
+            <select value={filter === "unallocated" ? "unallocated" : "branches"} onChange={(event) => {
+              setFilter(event.target.value === "unallocated" ? "unallocated" : "");
+              setPage(1);
+            }}>
+              <option value="unallocated">Chưa phân bổ</option>
+              <option value="branches">Xem theo chi nhánh</option>
+            </select>
+          </label>
+          {filter !== "unallocated" && (
+            <BranchSelect
+              value={filter}
+              empty="Tất cả chi nhánh"
+              onChange={(id) => {
+                setFilter(id);
+                setPage(1);
+              }}
+            />
           )}
-          {data.value.items.map((row) => (
-            <article className="m1-card" key={row.id}>
-              <h2>
-                <Link
-                  to={`/app/${area === "requestsLive" ? "service-requests" : "work-orders"}/${row.id}`}
-                >
-                  {recordLabel(row.requestNo || row.workOrderNo, row.title, "Hồ sơ dịch vụ")}
-                </Link>
-              </h2>
-              <p>
-                {serviceLabels[row.status] ?? row.status} ·{" "}
-                {row.branchId ? "Đã có chi nhánh xử lý" : "Chờ quản trị doanh nghiệp phân bổ"}
+        </div>
+        {(data.loading || data.error) && <div className="ws-card-body"><State {...data} /></div>}
+        {data.value && (
+          <>
+            {data.value.items.length > 0 ? (
+              <div className="registration-directory__table admin-directory__table" role="region" aria-label="Bảng hồ sơ dịch vụ" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Hồ sơ</th>
+                      <th scope="col">Trạng thái</th>
+                      <th scope="col">Phân bổ</th>
+                      <th scope="col">Ngày ghi nhận</th>
+                      <th scope="col" className="admin-directory__actions">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.value.items.map(row => (
+                      <tr key={row.id}>
+                        <td>
+                          <Link to={`/app${path}/${row.id}`}>{row.title || row.requestNo || row.workOrderNo || "Hồ sơ dịch vụ"}</Link>
+                          {row.title && <small>{row.requestNo || row.workOrderNo}</small>}
+                        </td>
+                        <td><StatusBadge status={row.status} label={serviceLabels[row.status]} /></td>
+                        <td><StatusBadge status={row.branchId ? "ACTIVE" : "NEW"} label={row.branchId ? "Đã phân bổ" : "Chưa phân bổ"} /></td>
+                        <td>{row.createdAt ? formatDate(row.createdAt, true) : "—"}</td>
+                        <td className="admin-directory__actions">
+                          {!row.branchId && !closedCaseStatuses.includes(row.status) && (
+                            <button type="button" className="ws-button ws-button--secondary" onClick={() => setAllocation({ area, row })}>
+                              Phân bổ
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="registration-directory__empty">
+                {filter === "unallocated" ? "Hàng chờ hiện không có hồ sơ." : "Không tìm thấy hồ sơ phù hợp."}
               </p>
-              {row.createdAt && <p>Ghi nhận lúc {formatDate(row.createdAt, true)}</p>}
-              {!row.branchId &&
-                ![
-                  "COMPLETED",
-                  "CANCELLED",
-                  "CLOSED",
-                  "RESOLVED",
-                  "REJECTED",
-                ].includes(row.status) && (
-                  <Allocation
-                    row={row}
-                    area={area}
-                    onSaved={() => refresh((v) => v + 1)}
-                  />
-                )}
-            </article>
-          ))}
-          <nav aria-label="Phân trang">
-            <button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Trước
-            </button>
-            <span> Trang {page} </span>
-            <button
-              disabled={page * 20 >= data.value.total}
-              onClick={() => setPage(page + 1)}
-            >
-              Sau
-            </button>
-          </nav>
-        </>
-      )}
-    </div>
+            )}
+            {(data.value.total > 0 || page > 1) && <DirectoryPagination page={page} total={data.value.total} label="hồ sơ" onChange={setPage} />}
+          </>
+        )}
+      </section>
+    </SetupPage>
   );
 }

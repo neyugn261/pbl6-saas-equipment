@@ -38,7 +38,7 @@ TTL của ADR 0004. Không hỗ trợ SMS trong changeset này.
 | `POST` | `/auth/refresh` | — | `{refreshToken}` | `200` new token pair |
 | `POST` | `/auth/logout` | — | `{refreshToken}` | `204` (always) |
 | `POST` | `/auth/change-password` | Bearer | `{currentPassword, newPassword}` | `204` / revoke Identity sessions |
-| `POST` | `/auth/forgot-password` | — | `{email, tenantCode?}` | `202` generic response + challengeId |
+| `POST` | `/auth/forgot-password` | — | `{email}` | `202` generic response + challengeId |
 | `POST` | `/auth/reset-password` | — | `{challengeId, otp, newPassword}` | `204` / revoke Identity sessions |
 | `GET` | `/auth/me` | Bearer | — | `200` profile |
 | `GET` | `/users` | Bearer + `user:read` | Query filters | Tenant or customer-scoped page |

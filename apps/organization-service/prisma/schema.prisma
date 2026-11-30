@@ -23,6 +23,12 @@ model Tenant {
   id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code      String     @unique @db.VarChar(50)
   name      String     @db.VarChar(200)
+  legalName String?    @map("legal_name") @db.VarChar(200)
+  taxCode   String?    @map("tax_code") @db.VarChar(30)
+  address   String?    @db.VarChar(500)
+  email     String?    @db.VarChar(255)
+  phone     String?    @db.VarChar(30)
+  contactName String?  @map("contact_name") @db.VarChar(150)
   status    String     @default("ACTIVE") @db.VarChar(30)
   /// Informational only; subscription management is out of MVP scope.
   plan      String     @default("BASIC") @db.VarChar(50)
@@ -31,8 +37,45 @@ model Tenant {
   deletedAt DateTime?  @map("deleted_at") @db.Timestamptz(6)
   branches  Branch[]
   customers Customer[]
+  contracts TenantContract[]
 
   @@map("tenants")
+}
+
+model TenantContract {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  number      String   @db.VarChar(100)
+  revision    Int      @default(1)
+  current     Boolean  @default(true) @map("is_current")
+  platformRepresentative String @map("platform_representative") @db.VarChar(150)
+  vendorRepresentative   String @map("vendor_representative") @db.VarChar(150)
+  signedOn    DateTime @map("signed_on") @db.Date
+  startsOn    DateTime @map("starts_on") @db.Date
+  endsOn      DateTime @map("ends_on") @db.Date
+  plan        String   @db.VarChar(50)
+  scope       String   @db.VarChar(2000)
+  limits      String?  @db.VarChar(1000)
+  support     String?  @db.VarChar(1000)
+  reason      String?  @db.VarChar(1000)
+  terminated  Boolean  @default(false)
+  recordedBy  String   @map("recorded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  attachment  TenantContractAttachment?
+
+  @@unique([tenantId, number, revision], map: "uq_tenant_contract_revision")
+  @@index([current, endsOn], map: "idx_tenant_contract_expiry")
+  @@map("tenant_contracts")
+}
+
+model TenantContractAttachment {
+  contractId String @id @map("contract_id") @db.Uuid
+  name       String @db.VarChar(200)
+  content    Bytes
+  contract   TenantContract @relation(fields: [contractId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("tenant_contract_attachments")
 }
 
 /// Internal branch of the equipment vendor (not a customer site).

@@ -6,6 +6,11 @@ The M3 recipient/outbox and activation delivery delta is documented in
 `docs/erd/m3-identity-recipient-and-mail.md` and ADR 0017; its executable SQL
 is migration `20261102090000_notification_recipient_outbox`.
 
+Migration `20261130110000_unique_account_email` replaces the original scoped
+email indexes with a global unique index on `lower(email)`. The migration
+stops if there are existing duplicates so their owners can be verified before
+changing any account data.
+
 ## Rules
 
 1. **Migrations are the source of truth.** `0001_init/migration.sql` is a verbatim
@@ -18,7 +23,7 @@ is migration `20261102090000_notification_recipient_outbox`.
 3. **Objects Prisma cannot express live only in SQL** and must never be dropped
    by a later migration:
    - CHECK constraints (`roles`, `users`, `auth_sessions`, `account_tokens`, `tenant_directory`)
-   - `uq_users_tenant_email`, `uq_users_platform_email` (expression + partial unique on `lower(email)`)
+   - `uq_users_email` (global unique expression index on `lower(email)`)
    - `idx_auth_sessions_user_active` (partial index)
    - triggers `trg_user_roles_type_guard`, `trg_users_type_immutable_when_assigned`,
      `trg_roles_type_immutable_when_assigned`, `trg_user_customer_links_guard` (0002)

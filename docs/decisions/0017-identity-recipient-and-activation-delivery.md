@@ -21,7 +21,9 @@ finishes. A marker means **queued**, not delivered to Notification. The
 consumer counts distinct bootstrap user IDs even when a newer live revision
 has already been applied, and marks complete only after receiving both marker
 and expected snapshots. The bootstrap user set is fixed at run creation; live
-updates cover later users.
+updates cover later users. If a pending invitation is cancelled before its
+bootstrap snapshot is enqueued, the removed user is excluded from the final
+expected count.
 
 Identity also owns activation token delivery. The raw one-time token is never
 placed in an event or Notification row. The invitation transaction creates an

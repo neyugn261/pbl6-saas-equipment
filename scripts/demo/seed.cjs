@@ -4,6 +4,8 @@ const path = require("node:path");
 const { DemoRuntime, names, req, run, root } = require("./runtime.cjs");
 const catalog = require("./catalog.cjs");
 const { refreshOwnedLabels, logs: seedLogs } = require("./labels.cjs");
+const { seedAdministrationCases, verifyAdministrationCases } = require("./vendor-administration.cjs");
+const loginAccounts = [...catalog.users, catalog.administration.staff];
 const A = "/api/assets",
   W = "/api/workorders",
   M = "/api/maintenance",
@@ -75,7 +77,7 @@ async function seed(options = {}) {
     await ownerSeed("organization", "exec", "prisma", "db", "seed");
     await ownerSeed("identity", "recipient:bootstrap", catalog.tenant.id);
     await r.idle();
-    for (const u of catalog.users) {
+    for (const u of options.strict ? loginAccounts : catalog.users) {
       const login = await api("POST", "/api/identity/auth/login", null, {
         ...(u.userType === "PLATFORM_STAFF"
           ? {}
@@ -628,6 +630,8 @@ async function seed(options = {}) {
     console.log(
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
+    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"));
+    await r.idle();
     for (const name of names) await refreshOwnedLabels(r.dbs[name], name);
     const result = await verify(r, sessions, options.strict);
     r.state.complete = true;
@@ -639,7 +643,7 @@ async function seed(options = {}) {
         {
           status: "READY",
           ...result,
-          accounts: catalog.users.map((u) => ({
+          accounts: loginAccounts.map((u) => ({
             email: u.email,
             role: u.role,
             branch:
@@ -703,9 +707,9 @@ async function verify(r, sessions, strict = false) {
   };
   const expected = {
     branches: 2,
-    customers: 2,
-    equipment: 6,
-    requests: 6,
+    customers: 3,
+    equipment: 8,
+    requests: 7,
     workOrders: 5,
     technicians: 4,
     parts: 3,
@@ -756,6 +760,7 @@ async function verify(r, sessions, strict = false) {
     await api("GET", A + "/equipment/" + foreign.id, actor, undefined, 404);
   }
   if (strict) {
+    await verifyAdministrationCases(r, get("platform.admin@pbl6.local"), admin);
     const balances = [
       ["12.00", "20.00", "0.00"],
       ["8.00", "2.00", "6.00"],

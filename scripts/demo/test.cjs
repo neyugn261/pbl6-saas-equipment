@@ -66,6 +66,13 @@ async function snapshot(urls) {
             "SELECT id, start_date::text, end_date::text FROM warranties ORDER BY id",
           )
         ).rows;
+      if (name === "organization")
+        result[name].vendorContracts = (
+          await db.query(
+            "SELECT number, revision, is_current, ends_on::text, reason FROM tenant_contracts WHERE tenant_id = $1 ORDER BY number, revision",
+            [catalog.administration.vendor.id],
+          )
+        ).rows;
     } finally {
       await db.end();
     }
@@ -76,8 +83,11 @@ async function main() {
   const r = new DemoRuntime({ test: true });
   await seed(["--reset", "--strict"]);
   const before = await snapshot(r.urls);
-  assert.equal(before.identity.users, 14);
-  assert.equal(before.organization.customer_sites, 4);
+  assert.equal(before.identity.users, 16);
+  assert.equal(before.organization.customer_sites, 6);
+  assert.equal(before.organization.tenant_contracts, 7);
+  assert.equal(before.organization.tenant_contract_attachments, 1);
+  assert.equal(before.asset.equipment_handovers, 1);
   assert.equal(before.workorder.service_reports, 2);
   assert.equal(before.workorder.report_attachments, 2);
   assert.equal(before.workorder.work_order_attachments, 1);
@@ -142,6 +152,24 @@ async function main() {
       manager,
       {},
     );
+    const platform = (await edit.api("POST", "/api/identity/auth/login", null, {
+      email: "platform.admin@pbl6.local",
+      password: process.env.SEED_DEMO_PASSWORD,
+    })).accessToken;
+    const vendor = catalog.administration.vendor;
+    const contractsPath = `/api/organization/tenants/${vendor.id}/contracts`;
+    const { items } = await edit.api("GET", contractsPath, platform);
+    const contract = items.find(row => row.number === "TD-001");
+    await edit.api("POST", `${contractsPath}/${contract.id}/renew`, platform, {
+      platformRepresentative: contract.platformRepresentative,
+      vendorRepresentative: contract.vendorRepresentative,
+      signedOn: contract.signedOn,
+      startsOn: contract.startsOn,
+      endsOn: catalog.dateOffset(contract.endsOn, 30),
+      plan: contract.plan,
+      scope: contract.scope,
+      reason: "Gia hạn trong buổi demo",
+    }, 201);
     await edit.idle();
     // Existing installations still have the original labels. Emulate those exact values
     // on the test DBs, together with an operator's custom part name.
@@ -191,7 +219,7 @@ async function main() {
   for (const [service, query, expected] of [
     [
       "identity",
-      "SELECT code AS value FROM tenant_directory",
+      "SELECT code AS value FROM tenant_directory WHERE tenant_id = $1",
       catalog.tenant.code,
     ],
     [
@@ -219,7 +247,9 @@ async function main() {
     await db.connect();
     try {
       const id =
-        service === "organization"
+        service === "identity"
+          ? catalog.tenant.id
+          : service === "organization"
           ? catalog.customers[0].id
           : service === "workorder"
             ? catalog.technicians[0].id
@@ -233,7 +263,7 @@ async function main() {
     }
   }
   console.log(
-    "PASS: clean reset, 14 logins, two-branch workflows, real broker/MinIO, legacy label upgrade, three seed runs and preservation of review/paused work, stock and custom names",
+    "PASS: clean reset, 15 logins, one pending invitation, vendor contracts and renewal, branch and customer queues, three seed runs and preserved operator changes",
   );
 }
 main().catch((error) => {

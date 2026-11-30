@@ -130,8 +130,12 @@ services:
       IDENTITY_ACTIVATION_ENCRYPTION_KEY: ${IDENTITY_ACTIVATION_ENCRYPTION_KEY:?Set a random 32-byte hex key}
       IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:?Set a separate random secret of at least 32 characters}
       IDENTITY_ACTIVATION_URL_BASE: ${DEMO_PUBLIC_URL:?}/activate#token=
-      SMTP_HOST: mailpit
-      SMTP_PORT: '1025'
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-PBL6 Demo <no-reply@pbl6.local>}
 
   organization-service:

@@ -1,11 +1,15 @@
 import { Wrench } from 'lucide-react'
 
+export function AuthBrand() {
+  return <div className="login-story__brand">
+    <span><Wrench size={22} aria-hidden="true" /></span>
+    <strong>Servio</strong>
+  </div>
+}
+
 export default function AuthStory() {
   return <aside className="login-story">
-    <div className="login-story__brand">
-      <span><Wrench size={22} /></span>
-      <strong>Servio</strong>
-    </div>
+    <AuthBrand />
     <div>
       <span className="m1-eyebrow">NỀN TẢNG DỊCH VỤ SAU BÁN HÀNG</span>
       <h2>Dịch vụ thiết bị, theo dõi từ yêu cầu đến hoàn tất.</h2>

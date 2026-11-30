@@ -12,29 +12,189 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
   const directory = tab.load('routes/registration-data.ts', {
     react: host.react, '../api/client': tab.client, '../auth/session': tab.session,
   })
+  const formGlobals = { FormData: class { constructor(form) { this.form = form } entries() { return Object.entries(this.form.fields) } } }
+  const administration = tab.load('routes/administration-ui.tsx', {
+    react: host.react, 'react/jsx-runtime': host.jsx,
+    'lucide-react': { X: 'icon' },
+    '../auth/session': tab.session, '../components/PageTitle': pageTitleUI(tab, host),
+    './registration-data': directory, './live-administration.css': {},
+  }, formGlobals)
+  const forms = tab.load('routes/administration-form.ts', {
+    react: host.react, '../auth/session': tab.session, './registration-data': directory,
+  }, formGlobals)
   const pages = tab.load('routes/LiveAdministration.tsx', {
+    '../features/workspace/ServiceDetailUI': { ServiceCard: 'section', ServiceFacts: 'facts', ServiceSections: 'sections' },
+    '../features/workspace/TableToolbar': { __esModule: true, default: 'table-toolbar' },
+    './registration-shared': { DirectoryPagination: 'directory-pagination', SetupPage: 'setup-page' },
+    './administration-ui': administration,
+    './administration-form': forms,
+    './TenantContracts': { default: 'tenant-contracts' },
+    './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
+    './UserManagement': { __esModule: true, default: 'user-management' },
+    './TenantProvisioning': { PlatformTenantAdmins: 'tenant-admins' },
     '../features/workspace/LocationTreeView': { SiteLocationContents: 'site-location-contents' },
     react: host.react, 'react/jsx-runtime': host.jsx,
-    'lucide-react': { Building2: 'icon', ChevronDown: 'icon', MapPin: 'icon' },
+    'lucide-react': { Building2: 'icon', ChevronDown: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
     'react-router-dom': { Link: 'link', useNavigate: () => (path) => navigations.push(path), useParams: () => params,
+      useSearchParams: () => {
+        const [query, setQuery] = host.react.useState(() => new URLSearchParams())
+        return [query, next => setQuery(new URLSearchParams(next))]
+      },
       },
     '../api/client': tab.client, '../auth/session': tab.session,
     '../components/Badges': { StatusBadge: 'badge' }, './registration-data': directory,
     '../components/PageTitle': pageTitleUI(tab, host),
     './PasswordPages': { ChangePasswordPanel: 'ChangePasswordPanel' },
     './live-administration.css': {},
-      '../features/workspace/BranchManagement': {
-        StaffBranchAssignment: 'StaffBranchAssignment',
-      },
+    './equipment-registration.css': {},
       '../features/workspace/role-workspace': tab.load('features/workspace/role-workspace.ts',
       ),
-  }, { FormData: class { constructor(form) { this.form = form } entries() { return Object.entries(this.form.fields) } },
-    },
-  )
-  return { tab, host, pages, navigations }
+  }, formGlobals)
+  return { tab, host, pages, navigations, administration, forms, formGlobals, directory }
 }
 const strings = (tree) => JSON.stringify(tree)
 const submit = (fields) => ({ preventDefault() {}, currentTarget: { fields } })
+
+test('contract numbers link to the detail route and detail reads the latest version with history', async () => {
+  const requests = []
+  const contract = {
+    id: 'new-version', tenantId: 'tenant-a', tenant: { name: 'Doanh nghiệp A', code: 'A' }, number: 'HD-01',
+    revision: 2, status: 'ACTIVE', plan: 'BASIC', signedOn: '2026-11-01', startsOn: '2026-11-01', endsOn: '2026-12-01',
+    createdAt: '2026-11-01T00:00:00Z', scope: 'Bảo trì', platformRepresentative: 'Đại diện A', vendorRepresentative: 'Đại diện B',
+  }
+  const { tab, host, administration, forms, directory } = setup(url => {
+    requests.push(url)
+    return Response.json([contract, { ...contract, id: 'old-version', revision: 1 }])
+  })
+  const { ContractRows, TenantContractDetailPage } = tab.load('routes/TenantContracts.tsx', {
+    react: host.react, 'react/jsx-runtime': host.jsx,
+    'react-router-dom': { Link: 'link', useParams: () => ({ tenantId: 'tenant-a', contractId: 'old-version' }) },
+    'lucide-react': { Download: 'icon', FileText: 'icon', Paperclip: 'icon', Plus: 'icon' },
+    '../api/client': tab.client, '../components/Badges': { StatusBadge: 'badge' },
+    '../features/workspace/ServiceDetailUI': { ServiceCard: 'card', ServiceFacts: 'facts' },
+    './administration-ui': { ...administration, Screen: 'screen' }, './administration-form': forms,
+    './registration-data': directory, './tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
+  })
+  assert.equal(nodes(ContractRows({ rows: [contract] }), n => n.type === 'link')[0].props.to,
+    '/admin/tenants/tenant-a/contracts/new-version')
+  const route = TenantContractDetailPage()
+  const render = () => host.render(route.type, route.props)
+  render()
+  await settle()
+  const screen = render()
+  assert.deepEqual(requests, ['/gateway/api/organization/tenants/tenant-a/contracts/old-version/history'])
+  assert.equal(screen.props.title, 'Hợp đồng HD-01')
+  assert.equal(screen.props.back.to, '/admin/tenants/tenant-a#section=contracts')
+  assert.ok(nodes(screen, n => n.type === 'strong').some(n => n.props.children.join('') === 'Phiên bản 2'))
+  assert.ok(nodes(screen, n => n.type === 'summary').some(n => n.props.children.join('').startsWith('Phiên bản 1')))
+  assert.match(strings(screen), /Phạm vi dịch vụ/)
+})
+
+test('cancelling a Tenant Admin invitation confirms the target and reloads the list after removal', async () => {
+  const requests = []
+  const invited = { id: 'invited', fullName: 'Quản trị viên mới', email: 'invited@example.test', status: 'INVITED' }
+  const active = { id: 'active', fullName: 'Quản trị viên hiện tại', email: 'active@example.test', status: 'ACTIVE' }
+  let accounts = [invited, active]
+  const { tab, host, administration, forms, directory } = setup((url, options) => {
+    if (options.method === 'DELETE') {
+      requests.push(url)
+      accounts = [active]
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({ items: accounts, total: accounts.length })
+  })
+  const { PlatformTenantAdmins } = tab.load('routes/TenantProvisioning.tsx', {
+    react: host.react, 'react/jsx-runtime': host.jsx, 'react-router-dom': { Link: 'link' },
+    'lucide-react': { KeyRound: 'icon', MailPlus: 'icon' }, '../api/client': tab.client,
+    '../components/Badges': { StatusBadge: 'badge' },
+    '../features/workspace/ServiceDetailUI': { ServiceCard: 'section' },
+    './administration-ui': { ...administration, AdminDialog: 'dialog' },
+    './administration-form': { ...forms, useMutation: () => ({ busy: false, setMessage() {}, run: task => task() }) },
+    './registration-data': directory,
+  })
+  const render = () => host.render(PlatformTenantAdmins, { tenantId: 'tenant-a', enabled: true })
+  const cancelButtons = tree => nodes(tree, n => n.type === 'button' && n.props.children === 'Hủy lời mời')
+  render()
+  await settle()
+  const buttons = cancelButtons(render())
+  assert.equal(buttons.length, 1)
+  buttons[0].props.onClick()
+  const [dialog] = nodes(render(), n => n.type?.name === 'CancelInvitationDialog')
+  const content = dialog.type(dialog.props)
+  assert.match(strings(content), /invited@example.test/)
+  assert.equal(requests.length, 0)
+  nodes(content, n => n.type === 'button' && n.props.children === 'Hủy lời mời')[0].props.onClick()
+  await settle()
+  render()
+  await settle()
+  const updated = render()
+  assert.deepEqual(requests, ['/gateway/api/identity/platform/tenants/tenant-a/admins/invited/invitation'])
+  assert.doesNotMatch(strings(updated), /invited@example.test/)
+  assert.match(strings(updated), /active@example.test/)
+  assert.equal(cancelButtons(updated).length, 0)
+})
+
+test('tenant staff creation retries only branch assignment after an invited account is created', async () => {
+  const calls = []
+  let created = 0
+  const { tab, host, administration, forms, formGlobals } = setup((url, options) => {
+    calls.push({ url, body: JSON.parse(options.body) })
+    if (calls.length === 1) return Response.json({ user: { id: 'staff', email: 'staff@example.test' } })
+    if (calls.length === 2) return Response.json({ message: 'Organization unavailable' }, { status: 503 })
+    return Response.json({ userId: 'staff' })
+  })
+  const { default: StaffCreateDialog } = tab.load('routes/StaffCreateDialog.tsx', {
+    react: host.react, 'react/jsx-runtime': host.jsx,
+    '../api/client': tab.client, '../auth/session': tab.session,
+    '../features/workspace/BranchManagement': { StaffBranchPicker: 'branch-picker' },
+    '../features/workspace/role-workspace': tab.load('features/workspace/role-workspace.ts'),
+    './administration-ui': administration, './administration-form': forms,
+    './TenantProvisioning': { ActivationLink: 'activation-link' },
+  }, formGlobals)
+  const fields = { email: 'staff@example.test', fullName: 'Nhân viên mới', role: 'TECHNICIAN' }
+  const render = () => host.render(StaffCreateDialog, { close() {}, onCreated() { created++ } })
+  let tree = render()
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit(submit(fields))
+  assert.equal(calls.length, 0)
+  nodes(tree, node => node.type === 'branch-picker')[0].props.onSelect({ id: 'branch-a', code: 'A', name: 'Chi nhánh A', status: 'ACTIVE' })
+  tree = render()
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit(submit(fields))
+  await settle()
+  tree = render()
+  assert.match(strings(tree), /Hãy hoàn tất gán chi nhánh/)
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit(submit({}))
+  await settle()
+  assert.match(strings(render()), /Đã thêm nhân viên/)
+  assert.equal(created, 1)
+  assert.deepEqual(calls, [
+    { url: '/gateway/api/identity/users', body: { email: fields.email, fullName: fields.fullName, userType: 'TENANT_STAFF', roles: [fields.role] } },
+    { url: '/gateway/api/organization/branches/branch-a/users', body: { userId: 'staff', isPrimary: true } },
+    { url: '/gateway/api/organization/branches/branch-a/users', body: { userId: 'staff', isPrimary: true } },
+  ])
+})
+
+test('tenant staff creation opens on the users list and refreshes the current filter when a user is created', async () => {
+  const paths = []
+  const { host, pages, navigations } = setup(url => {
+    paths.push(url)
+    return Response.json({ items: [], total: 0 })
+  })
+  const render = () => host.render(pages.UsersPage)
+  const toolbar = nodes(render(), n => n.type === 'table-toolbar')[0]
+  toolbar.props.onQuery('Phan')
+  const before = render()
+  assert.equal(before.props.actions.type, 'button')
+  before.props.actions.props.onClick()
+  const dialog = nodes(render(), n => n.type === 'staff-create-dialog')[0]
+  assert.ok(dialog)
+  dialog.props.onCreated()
+  render()
+  await settle()
+  assert.equal(new URL(paths.at(-1), 'https://example.test').searchParams.get('q'), 'Phan')
+  dialog.props.close()
+  assert.equal(nodes(render(), n => n.type === 'staff-create-dialog').length, 0)
+  assert.deepEqual(navigations, [])
+})
 
 test('Customer Admin manages Customer Users without offering staff roles or managing other Customer Admins', async () => {
   const profile = { id: 'ca', tenantId: 'tenant-a', customerId: 'customer-a', roles: ['CUSTOMER_ADMIN'], userType: 'CUSTOMER',
@@ -52,12 +212,13 @@ test('Customer Admin manages Customer Users without offering staff roles or mana
   host.render(pages.UsersPage)
   await settle()
   const tree = host.render(pages.UsersPage)
-  assert.equal(nodes(tree,
-      (n) => n.type === 'button' && n.props.children === 'Gán vai trò',
-    ).length, 0,
-  )
-  assert.equal(nodes(tree, (n) => n.type === 'button' && n.props.children === 'Tạm khóa').length, 1,
-  )
+  const managementButtons = nodes(tree, n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')
+  assert.equal(managementButtons.length, 1)
+  managementButtons[0].props.onClick()
+  const [dialog] = nodes(host.render(pages.UsersPage), n => n.type === 'user-management')
+  assert.equal(dialog.props.user.id, 'user')
+  assert.equal(dialog.props.canAssignRoles, false)
+  assert.equal(dialog.props.canAssignBranch, false)
   assert.ok(strings(tree).includes('/portal/users/invite'))
   assert.ok(strings(tree).includes('Người dùng khách hàng'))
 })
@@ -71,8 +232,9 @@ test('legacy mock flags cannot redirect application data to Prism', () => {
   assert.equal(tab.config.bases.requests, '/edge/api')
 })
 
-test('tenant list queries server pagination and search, never substitutes sample rows', async () => {
+test('tenant list combines server search and status, preserves filters while paging and resets both', async () => {
   const calls = []
+  const query = () => new URL(calls.at(-1), 'https://example.test').searchParams
   const { host, pages } = setup((url) => { calls.push(url)
     return Response.json({ items: [{ id: 'real', code: 'REAL', name: 'Tenant thật', plan: 'BASIC', status: 'ACTIVE',
         },
@@ -82,17 +244,29 @@ test('tenant list queries server pagination and search, never substitutes sample
   await settle()
   let tree = host.render(pages.TenantListPage)
   assert.match(strings(tree), /Tenant thật/)
-  nodes(tree, (n) => n.type === 'form')[0].props.onSubmit(submit({ q: 'Tên & mã' }),
-  )
+  nodes(tree, (n) => n.type === 'table-toolbar')[0].props.onQuery('Tên & mã')
   host.render(pages.TenantListPage)
   await settle()
   tree = host.render(pages.TenantListPage)
-  assert.ok(calls.at(-1).includes('q=T%C3%AAn%20%26%20m%C3%A3'))
-  const pager = nodes(tree, (n) => n.props?.total === 22)[0]
-  pager.props.change(2)
+  assert.equal(query().get('q'), 'Tên & mã')
+  nodes(tree, (n) => n.type === 'select')[0].props.onChange({ target: { value: 'ACTIVE' } })
   host.render(pages.TenantListPage)
   await settle()
-  assert.ok(calls.at(-1).includes('page=2'))
+  tree = host.render(pages.TenantListPage)
+  assert.equal(query().get('status'), 'ACTIVE')
+  nodes(tree, (n) => n.type === 'directory-pagination')[0].props.onChange(2)
+  host.render(pages.TenantListPage)
+  await settle()
+  assert.equal(query().get('page'), '2')
+  assert.equal(query().get('status'), 'ACTIVE')
+  assert.equal(query().get('q'), 'Tên & mã')
+  tree = host.render(pages.TenantListPage)
+  nodes(tree, (n) => n.type === 'table-toolbar')[0].props.onReset()
+  host.render(pages.TenantListPage)
+  await settle()
+  assert.equal(query().get('page'), '1')
+  assert.equal(query().get('q'), '')
+  assert.equal(query().has('status'), false)
 })
 
 test('tenant creation sends only Organization fields and opens the committed tenant before admin invitation', async () => {
@@ -149,10 +323,24 @@ test('customer without membership makes no customer-directory request', async ()
   assert.match(strings(tree), /chưa được liên kết/)
 })
 
-test('users page hides mutations for self and Tenant Admin, posts status for another account', async () => {
+test('users page keeps the action column when only the signed-in administrator is listed', async () => {
+  const { host, pages } = setup(() => Response.json({ items: [
+    { id: 'admin', fullName: 'Self', email: 'a@example.test', roles: ['TENANT_ADMIN'], status: 'ACTIVE' },
+  ], total: 1 }))
+  host.render(pages.UsersPage)
+  await settle()
+  const tree = host.render(pages.UsersPage)
+  assert.match(strings(tree), /Thao tác/)
+  assert.match(strings(tree), /—/)
+  assert.equal(nodes(tree, n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog').length, 0)
+})
+
+test('users page opens one management panel for authorized accounts and refreshes after a status change', async () => {
   const calls = []
-  const { host, pages } = setup((url, options) => {
+  const fetch = (url, options) => {
     calls.push({ url, options })
+    if (options.method === 'POST') return Response.json({})
+    if (url.endsWith('/roles')) return Response.json({ items: [] })
     return Response.json({ items: [
       { id: 'admin', fullName: 'Self', email: 'a@example.test', roles: ['TENANT_ADMIN'], status: 'ACTIVE',
         },
@@ -162,19 +350,49 @@ test('users page hides mutations for self and Tenant Admin, posts status for ano
         },
     ], total: 3,
     })
-  })
+  }
+  const { host, pages } = setup(fetch)
   host.render(pages.UsersPage)
   await settle()
   const tree = host.render(pages.UsersPage)
-  const buttons = nodes(tree,
-    (n) => n.type === 'button' && n.props.children === 'Tạm khóa',
-  )
+  const buttons = nodes(tree, n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')
   assert.equal(buttons.length, 1)
   buttons[0].props.onClick()
+  const [dialog] = nodes(host.render(pages.UsersPage), n => n.type === 'user-management')
+  assert.equal(dialog.props.user.id, 'tech')
+  assert.equal(dialog.props.canAssignRoles, true)
+  assert.equal(dialog.props.canAssignBranch, true)
+  assert.equal(dialog.props.canReissuePassword, true)
+  const panel = setup(fetch)
+  const directory = panel.tab.load('routes/registration-data.ts', {
+    react: panel.host.react, '../api/client': panel.tab.client, '../auth/session': panel.tab.session,
+  })
+  const { default: UserManagement } = panel.tab.load('routes/UserManagement.tsx', {
+    react: panel.host.react, 'react/jsx-runtime': panel.host.jsx,
+    'lucide-react': { Building2: 'icon', KeyRound: 'icon', LockKeyhole: 'icon', ShieldCheck: 'icon' },
+    '../api/client': panel.tab.client, '../components/Badges': { StatusBadge: 'badge' },
+    '../features/workspace/BranchManagement': { StaffBranchAssignment: 'staff-branch-assignment' },
+    '../features/workspace/role-workspace': panel.tab.load('features/workspace/role-workspace.ts'),
+    './administration-ui': panel.administration, './administration-form': panel.forms, './registration-data': directory,
+  })
+  const management = panel.host.render(UserManagement, dialog.props)
+  nodes(management, n => n.type === 'button' && n.props['aria-controls']?.endsWith('-password'))[0].props.onClick()
+  const passwordPanel = panel.host.render(UserManagement, dialog.props)
+  nodes(passwordPanel, n => n.type === 'button' && strings(n).includes('Cấp lại mật khẩu'))[0].props.onClick()
   await settle()
-  const post = calls.find((c) => c.options.method === 'POST')
+  assert.ok(calls.some(c => c.options.method === 'POST' && c.url === '/gateway/api/identity/users/tech/password-reissue'))
+  assert.match(strings(panel.host.render(UserManagement, dialog.props)), /Đã xếp hàng gửi mật khẩu tạm/)
+  nodes(management, n => n.type === 'button' && n.props['aria-controls']?.endsWith('-status'))[0].props.onClick()
+  const statusPanel = panel.host.render(UserManagement, dialog.props)
+  nodes(statusPanel, n => n.type === 'button' && n.props.children === 'Tạm khóa')[0].props.onClick()
+  await settle()
+  const post = calls.find((c) => c.options.method === 'POST' && c.url.endsWith('/status'))
   assert.equal(post.url, '/gateway/api/identity/users/tech/status')
   assert.deepEqual(JSON.parse(post.options.body), { status: 'SUSPENDED' })
+  assert.equal(nodes(panel.host.render(UserManagement, dialog.props), n => n.type === 'button' && n.props.children === 'Mở khóa').length, 1)
+  host.render(pages.UsersPage)
+  await settle()
+  assert.equal(calls.filter(c => c.url.includes('/users?')).length, 2)
 })
 
 test('runtime route tree has no sample data provider or sample page imports', () => {

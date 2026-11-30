@@ -2,6 +2,71 @@
 const id = (suffix) =>
   `00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
 const tenant = { id: id(1), code: "MP", name: "Công ty Thiết bị Minh Phát" };
+const administration = {
+  vendor: {
+    id: id(2),
+    code: "TD-TECH",
+    name: "Thiết bị Thành Đạt",
+    legalName: "Công ty TNHH Kỹ thuật Thành Đạt",
+    taxCode: "0402990001",
+    address: "108 Nguyễn Văn Linh, Đà Nẵng",
+    email: "lienhe@thanhdat.example",
+    phone: "0236 730 0018",
+    contactName: "Đỗ Thanh Hà",
+    plan: "PRO",
+  },
+  invitation: {
+    email: "tenant.admin.thanhdat@demo.local",
+    fullName: "Đỗ Thanh Hà",
+    phone: "0901 000 018",
+  },
+  staff: {
+    email: "service.manager.unassigned@demo.local",
+    fullName: "Trần Ngọc Hân",
+    userType: "TENANT_STAFF",
+    role: "SERVICE_MANAGER",
+  },
+  customer: {
+    id: id(103),
+    code: "VT-BM",
+    name: "Công ty Vận tải Bình Minh",
+    address: "Khu công nghiệp Hòa Khánh, Đà Nẵng",
+    email: "lienhe@binhminh.example",
+  },
+  handoverSite: {
+    id: id(405),
+    customerId: id(103),
+    code: "BM-DN",
+    name: "Xưởng bảo dưỡng Bình Minh",
+    address: "Khu công nghiệp Hòa Khánh, Đà Nẵng",
+    defaultServicingBranchId: id(302),
+  },
+  contact: {
+    id: id(605),
+    customerId: id(103),
+    customerSiteId: id(405),
+    name: "Phan Ngọc Thảo",
+    email: "binhminh.admin@demo.local",
+    phone: "0901 000 015",
+  },
+  unallocatedSite: {
+    id: id(406),
+    customerId: id(102),
+    code: "HL-QN",
+    name: "Xưởng lắp ráp Hòa Long",
+    address: "Khu công nghiệp Điện Nam, Đà Nẵng",
+    defaultServicingBranchId: null,
+  },
+  handoverAssetCode: "MB-BM-01",
+  unallocatedAssetCode: "MB-HL-04",
+  unallocatedTitle: "Bơm tại xưởng Hòa Long cần kiểm tra độ rung",
+  contracts: [
+    { number: "TD-001", starts: -365, ends: -15, renewalEnds: 21 },
+    { number: "TD-002", starts: 15, ends: 380 },
+    { number: "TD-003", starts: -420, ends: -55 },
+    { number: "TD-004", starts: -45, ends: 320, terminated: true },
+  ],
+};
 const users = [
   ["platform.admin@pbl6.local", "Đặng Tuấn Kiệt", "PLATFORM_ADMIN"],
   ["tenant.admin@demo.local", "Lê Quốc Bảo", "TENANT_ADMIN"],
@@ -344,6 +409,7 @@ function dateOffset(base, days) {
 module.exports = {
   id,
   tenant,
+  administration,
   users,
   branches,
   customers,

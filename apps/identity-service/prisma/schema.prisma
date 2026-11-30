@@ -53,9 +53,9 @@ model RolePermission {
   @@map("role_permissions")
 }
 
-/// Unique email per tenant / per platform scope is enforced by the
-/// expression indexes uq_users_tenant_email and uq_users_platform_email
-/// (lower(email)) in the migration. status: INVITED | ACTIVE | SUSPENDED | DISABLED.
+/// Global, case-insensitive email uniqueness is enforced by the
+/// expression index uq_users_email (lower(email)) in the migration.
+/// status: INVITED | ACTIVE | SUSPENDED | DISABLED.
 model User {
   id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Logical reference to organization_db.tenants.id; NULL for PLATFORM_STAFF.
@@ -113,7 +113,7 @@ model AuthSession {
   @@map("auth_sessions")
 }
 
-/// purpose: ACCOUNT_ACTIVATION | PASSWORD_RESET | EMAIL_VERIFICATION.
+/// purpose: ACCOUNT_ACTIVATION | PASSWORD_RESET | EMAIL_VERIFICATION | ADMIN_PASSWORD_REISSUE.
 model AccountToken {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
