@@ -75,6 +75,141 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StaffBranchContext' }
+  /staff/primary-assignments:
+    get:
+      summary: List users with a primary branch that is active in the caller's tenant
+      x-permissions: [branch:manage]
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Staff assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId: { type: string, format: uuid }
+  /tenant-contracts:
+    get:
+      summary: List current contract versions on the platform
+      x-permissions: [tenant:read]
+      x-user-types: [PLATFORM_STAFF]
+      parameters: &contractFilters
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [UPCOMING, ACTIVE, EXPIRING, EXPIRED, TERMINATED]
+          description: EXPIRING includes active contracts ending within the next 30 days in Vietnam.
+      responses: &contractPage
+        '200':
+          description: Page of contracts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/TenantContract' } }
+  /tenants/{tenantId}/contracts:
+    parameters:
+      - &contractTenant { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List current contract versions for a tenant
+      x-permissions: [tenant:read]
+      x-user-types: [PLATFORM_STAFF]
+      parameters: *contractFilters
+      responses: *contractPage
+    post:
+      summary: Record a platform contract
+      x-permissions: [tenant:manage]
+      x-user-types: [PLATFORM_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTenantContract' }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CreateTenantContract'
+                - type: object
+                  properties:
+                    file: { type: string, format: binary, description: Optional PDF up to 2 MiB }
+      responses: &contractSaved
+        '201':
+          description: Contract version recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantContract' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tenants/{tenantId}/contracts/{id}/history:
+    parameters: &contractVersion
+      - *contractTenant
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List versions of the given contract, most recent first
+      x-permissions: [tenant:read]
+      x-user-types: [PLATFORM_STAFF]
+      responses:
+        '200':
+          description: Contract history
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TenantContract' } }
+  /tenants/{tenantId}/contracts/{id}/renew:
+    parameters: *contractVersion
+    post:
+      summary: Extend the current contract and record a new version
+      x-permissions: [tenant:manage]
+      x-user-types: [PLATFORM_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenewTenantContract' }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RenewTenantContract'
+                - type: object
+                  properties:
+                    file: { type: string, format: binary, description: Optional replacement PDF up to 2 MiB }
+      responses: *contractSaved
+  /tenants/{tenantId}/contracts/{id}/terminate:
+    parameters: *contractVersion
+    post:
+      summary: Record termination as a new contract version
+      x-permissions: [tenant:manage]
+      x-user-types: [PLATFORM_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses: *contractSaved
+  /tenants/{tenantId}/contracts/{id}/attachment:
+    parameters: *contractVersion
+    get:
+      summary: Download the PDF belonging to a contract version
+      x-permissions: [tenant:read]
+      x-user-types: [PLATFORM_STAFF]
+      responses:
+        '200':
+          description: Contract file
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
   /tenants:
     get:
       tags: [Tenants]
@@ -137,7 +272,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Tenants]
-      summary: Update name or plan
+      summary: Update the vendor profile and informational plan
       x-permissions: [tenant:manage]
       x-user-types: [PLATFORM_STAFF]
       requestBody:
@@ -149,6 +284,12 @@ paths:
               additionalProperties: false
               properties:
                 name: { type: string, maxLength: 200 }
+                legalName: { type: [string, 'null'], maxLength: 200 }
+                taxCode: { type: [string, 'null'], maxLength: 30 }
+                address: { type: [string, 'null'], maxLength: 500 }
+                email: { type: [string, 'null'], format: email, maxLength: 255 }
+                phone: { type: [string, 'null'], maxLength: 30 }
+                contactName: { type: [string, 'null'], maxLength: 150 }
                 plan: { type: string, maxLength: 50 }
       responses:
         '200':
@@ -625,6 +766,50 @@ paths:
       x-user-types: [TENANT_STAFF]
       responses:
         '204': { description: Deleted }
+  /customers/{customerId}/representatives:
+    parameters:
+      - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Check customer handover representative readiness
+      x-permissions: [user:manage, role:assign]
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Active membership with an active account and the handover response permission makes the customer ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer, ready, representatives]
+                properties:
+                  customer:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      code: { type: string }
+                      name: { type: string }
+                      status: { $ref: '#/components/schemas/ActiveStatus' }
+                  ready: { type: boolean }
+                  representatives:
+                    type: array
+                    items: { $ref: './identity.yaml#/components/schemas/UserSnapshot' }
+    post:
+      summary: Link a handover representative to the customer
+      description: A replay reuses the membership. An account already linked to a different customer returns a conflict.
+      x-permissions: [user:manage, role:assign]
+      x-user-types: [TENANT_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string, format: uuid }
+      responses:
+        '201': { description: Active membership }
+        '409': { $ref: '#/components/responses/Conflict' }
   /customers/{customerId}/memberships:
     parameters:
       - $ref: '#/components/parameters/CustomerId'
@@ -974,6 +1159,12 @@ components:
         id: { type: string, format: uuid }
         code: { type: string, maxLength: 50, description: 'Unique, used at login; cannot change' }
         name: { type: string, maxLength: 200 }
+        legalName: { type: [string, 'null'], maxLength: 200 }
+        taxCode: { type: [string, 'null'], maxLength: 30 }
+        address: { type: [string, 'null'], maxLength: 500 }
+        email: { type: [string, 'null'], format: email, maxLength: 255 }
+        phone: { type: [string, 'null'], maxLength: 30 }
+        contactName: { type: [string, 'null'], maxLength: 150 }
         status: { $ref: '#/components/schemas/TenantStatus' }
         plan: { type: string, description: Informational only }
         createdAt: { type: string, format: date-time }
@@ -986,6 +1177,62 @@ components:
         code: { type: string, pattern: '^[A-Z0-9][A-Z0-9-]{1,49}$' }
         name: { type: string, maxLength: 200 }
         plan: { type: string, maxLength: 50, default: BASIC }
+        legalName: { type: [string, 'null'], maxLength: 200 }
+        taxCode: { type: [string, 'null'], maxLength: 30 }
+        address: { type: [string, 'null'], maxLength: 500 }
+        email: { type: [string, 'null'], format: email, maxLength: 255 }
+        phone: { type: [string, 'null'], maxLength: 30 }
+        contactName: { type: [string, 'null'], maxLength: 150 }
+    TenantContractTerms:
+      type: object
+      required: [platformRepresentative, vendorRepresentative, signedOn, startsOn, endsOn, plan, scope]
+      properties:
+        platformRepresentative: { type: string, maxLength: 150 }
+        vendorRepresentative: { type: string, maxLength: 150 }
+        signedOn: { type: string, format: date }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        plan: { type: string, maxLength: 50 }
+        scope: { type: string, maxLength: 2000 }
+        limits: { type: [string, 'null'], maxLength: 1000 }
+        support: { type: [string, 'null'], maxLength: 1000 }
+    CreateTenantContract:
+      allOf:
+        - $ref: '#/components/schemas/TenantContractTerms'
+        - type: object
+          required: [number]
+          properties:
+            number: { type: string, maxLength: 100 }
+    RenewTenantContract:
+      allOf:
+        - $ref: '#/components/schemas/TenantContractTerms'
+        - type: object
+          required: [reason]
+          properties:
+            reason: { type: string, maxLength: 1000 }
+    TenantContract:
+      allOf:
+        - $ref: '#/components/schemas/CreateTenantContract'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            tenantId: { type: string, format: uuid }
+            revision: { type: integer }
+            current: { type: boolean }
+            terminated: { type: boolean }
+            status: { type: string, enum: [UPCOMING, ACTIVE, EXPIRED, TERMINATED] }
+            reason: { type: [string, 'null'] }
+            recordedBy: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            tenant:
+              type: object
+              properties:
+                name: { type: string }
+                code: { type: string }
+            attachment:
+              type: [object, 'null']
+              properties:
+                name: { type: string }
     Branch:
       type: object
       required: [id, code, name, address, status]

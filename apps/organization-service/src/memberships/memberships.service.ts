@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { dataScope, type Principal } from '@pbl6/auth';
-import { conflict, notFound } from '../common/errors';
+import { dataScope, permissionsOf, type Principal } from '@pbl6/auth';
+import { conflict, notFound, unprocessable } from '../common/errors';
 import { assertCustomerVisible } from '../common/scope';
 import { CustomersService } from '../customers/customers.service';
 import { IdentityClient } from '../identity/identity.client';
@@ -46,9 +46,10 @@ export class MembershipsService {
     caller: Principal,
     customerId: string,
     userId: string,
+    representative = false,
   ): Promise<MembershipResponse> {
     const scope = dataScope(caller);
-    await this.customers.load(scope, customerId);
+    const customer = await this.customers.load(scope, customerId);
     const user = await requireUser(
       this.identity,
       caller,
@@ -57,12 +58,15 @@ export class MembershipsService {
       'USER_NOT_CUSTOMER_ACCOUNT',
     );
     assertCanManageUser(caller, user);
+    if (representative && (customer.status !== 'ACTIVE' || !this.canRespond(user.roles) ||
+      !['ACTIVE', 'INVITED'].includes(user.status)))
+      throw unprocessable('REPRESENTATIVE_NOT_ELIGIBLE', 'Select an active customer and an eligible Customer Admin');
     // Only staff may move an account away from another customer.
     const outcome = await this.memberships.link(
       scope.tenantId,
       customerId,
       userId,
-      scope.customerId === null,
+      scope.customerId === null && !representative,
     );
     if (outcome.result === 'linked-to-other-customer') {
       throw conflict(
@@ -71,6 +75,27 @@ export class MembershipsService {
       );
     }
     return toMembershipResponse(outcome.membership);
+  }
+
+  async representatives(caller: Principal, customerId: string) {
+    const scope = dataScope(caller);
+    const customer = await this.customers.load(scope, customerId);
+    const rows = await this.memberships.list(scope.tenantId, customerId);
+    const members = await Promise.all(rows.filter(row => row.status === 'ACTIVE').map(async row => {
+      const user = await this.identity.findUser(row.userId, caller.accessToken);
+      return user?.userType === 'CUSTOMER' && user.tenantId === scope.tenantId &&
+        this.canRespond(user.roles) ? user : null;
+    }));
+    const representatives = members.filter(user => user !== null);
+    return {
+      customer: { id: customer.id, code: customer.code, name: customer.name, status: customer.status },
+      ready: customer.status === 'ACTIVE' && representatives.some(user => user.status === 'ACTIVE'),
+      representatives,
+    };
+  }
+
+  private canRespond(roles: string[]) {
+    return permissionsOf(roles).has('equipment_handover:respond');
   }
 
   async changeStatus(

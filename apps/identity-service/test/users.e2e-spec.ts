@@ -5,7 +5,7 @@ import type { App } from 'supertest/types';
 import { signTestAccessToken } from '@pbl6/testing';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UsersRepository } from '../src/users/users.repository';
-import { encryptActivationUrl } from '../src/users/activation-secret';
+import { decryptActivationUrl, encryptActivationUrl } from '../src/users/activation-secret';
 import {
   createTenant,
   createTestApp,
@@ -180,7 +180,238 @@ describe('Identity Users & Internal API (e2e)', () => {
     );
   });
 
+  it('lets a Tenant Admin reissue a password only for active staff in their own tenant', async () => {
+    const email = 'employee@tenant-a.test';
+    const employee = await createUser(prisma, {
+      tenantId: tenantA, userType: 'TENANT_STAFF', email,
+      password: PASSWORD, roles: ['TECHNICIAN'],
+    });
+    const config = app.get(ConfigService);
+    const key = 'ab'.repeat(32);
+    const settings = {
+      IDENTITY_ACTIVATION_ENCRYPTION_KEY: key,
+      IDENTITY_ACTIVATION_URL_BASE: 'http://localhost:5173/activate#token=',
+      SMTP_HOST: '127.0.0.1',
+    };
+    const originals = Object.keys(settings)
+      .map(name => ({ name, value: config.get(name), env: process.env[name] }));
+    const issue = (token: string, id = employee) => http()
+      .post(`/users/${id}/password-reissue`).set('Authorization', `Bearer ${token}`);
+    const login = (password: string) => http()
+      .post('/auth/login').send({ tenantCode: 'TENANT-A', email, password });
+    try {
+      for (const [name, value] of Object.entries(settings)) config.set(name, value);
+      await issue(techTokenA).expect(403);
+      await issue(tenantAdminTokenB).expect(404);
+      await issue(tenantAdminTokenA, adminUserIdA).expect(403);
+      await prisma.user.update({ where: { id: employee }, data: { status: 'SUSPENDED' } });
+      await issue(tenantAdminTokenA).expect(409);
+      expect(await prisma.activationDelivery.count({ where: { token: { userId: employee } } })).toBe(0);
+      await prisma.user.update({ where: { id: employee }, data: { status: 'ACTIVE' } });
+
+      const issued = await issue(tenantAdminTokenA).expect(202);
+      expect(issued.body).toEqual({ queued: true });
+      const delivery = await prisma.activationDelivery.findFirstOrThrow({ where: { token: { userId: employee } } });
+      expect(delivery.email).toBe(email);
+      await login(PASSWORD).expect(200);
+      const body = {
+        challengeId: delivery.tokenId,
+        temporaryPassword: decryptActivationUrl(delivery.ciphertext!, key),
+        newPassword: 'Changed#Pass2',
+      };
+      await http().post('/auth/reset-reissued-password').send(body).expect(204);
+      await login(PASSWORD).expect(401);
+      await login(body.newPassword).expect(200);
+    } finally {
+      for (const { name, value, env } of originals) {
+        config.set(name, value);
+        if (env === undefined) delete process.env[name];
+        else process.env[name] = env;
+      }
+    }
+  });
+
   describe('Platform tenant provisioning', () => {
+    it('emails a one-time temporary password and updates credentials only after redemption', async () => {
+      const config = app.get(ConfigService);
+      const key = 'ab'.repeat(32);
+      const settings = {
+        IDENTITY_ACTIVATION_ENCRYPTION_KEY: key,
+        IDENTITY_ACTIVATION_URL_BASE: 'http://localhost:5173/activate#token=',
+        SMTP_HOST: '127.0.0.1',
+      };
+      const originals = [...Object.keys(settings), 'IDENTITY_OTP_SECRET']
+        .map(name => ({ name, value: config.get(name), env: process.env[name] }));
+      const path = `/platform/tenants/${tenantA}/admins/${adminUserIdA}/password-reissue`;
+      const platform = `Bearer ${platformAdminToken}`;
+      const login = (password: string) => http().post('/auth/login').send({ tenantCode: 'TENANT-A', email: 'admin@tenant-a.com', password });
+      try {
+        for (const [name, value] of Object.entries(settings)) config.set(name, value);
+        const oldSession = await login(PASSWORD).expect(200);
+        await http().post(path).set('Authorization', `Bearer ${tenantAdminTokenA}`).expect(403);
+        await http().post(`/platform/tenants/${tenantB}/admins/${adminUserIdA}/password-reissue`).set('Authorization', platform).expect(404);
+        const issued = await http().post(path).set('Authorization', platform).expect(202);
+        expect(issued.body).toEqual({ queued: true });
+        const challenge = await prisma.accountToken.findFirstOrThrow({
+          where: { userId: adminUserIdA, purpose: 'ADMIN_PASSWORD_REISSUE' },
+          include: { activationDelivery: true },
+        });
+        const delivery = challenge.activationDelivery!;
+        expect(delivery.email).toBe('admin@tenant-a.com');
+        const temporaryPassword = decryptActivationUrl(delivery.ciphertext!, key);
+        expect(temporaryPassword).toMatch(/^[A-Za-z0-9_-]{24}$/);
+        expect(challenge.tokenHash).not.toContain(temporaryPassword);
+        await login(temporaryPassword).expect(401);
+        await login(PASSWORD).expect(200);
+
+        const body = { challengeId: challenge.id, temporaryPassword, newPassword: 'Changed#Pass2' };
+        config.set('IDENTITY_OTP_SECRET', 'test-otp-secret-for-public-reset-endpoint');
+        await http().post('/auth/reset-password').send({ challengeId: challenge.id, otp: '123456', newPassword: body.newPassword }).expect(400);
+        await http().post('/auth/reset-reissued-password').send({ ...body, temporaryPassword: 'x'.repeat(24) }).expect(400);
+        await http().post('/auth/reset-reissued-password').send(body).expect(204);
+        await http().post('/auth/reset-reissued-password').send(body).expect(400);
+        expect(await prisma.authSession.count({ where: { userId: adminUserIdA, revokedAt: null } })).toBe(0);
+        await http().post('/auth/refresh').send({ refreshToken: oldSession.body.refreshToken }).expect(401);
+        await login(PASSWORD).expect(401);
+        await login(body.newPassword).expect(200);
+      } finally {
+        for (const { name, value, env } of originals) {
+          config.set(name, value);
+          if (env === undefined) delete process.env[name];
+          else process.env[name] = env;
+        }
+      }
+    });
+
+    it('rejects password reissue for a demo mailbox before queueing anything', async () => {
+      const id = await createUser(prisma, {
+        tenantId: tenantA, userType: 'TENANT_STAFF', email: 'admin@demo.local', password: PASSWORD, roles: ['TENANT_ADMIN'],
+      });
+      const response = await http().post(`/platform/tenants/${tenantA}/admins/${id}/password-reissue`)
+        .set('Authorization', `Bearer ${platformAdminToken}`).expect(422);
+      expect(response.body.code).toBe('EMAIL_NOT_DELIVERABLE');
+      expect(await prisma.accountToken.count({ where: { userId: id } })).toBe(0);
+    });
+
+    it('cancels only a pending Tenant Admin invitation in the specified tenant', async () => {
+      const platform = `Bearer ${platformAdminToken}`;
+      const base = `/platform/tenants/${tenantA}/admins`;
+      const details = { email: 'cancel.admin@tenant-a.com', fullName: 'Pending Admin' };
+      const first = await http().post(base).set('Authorization', platform).send(details).expect(201);
+      const id = first.body.user.id as string;
+      const resent = await http().post(`${base}/${id}/resend`).set('Authorization', platform).send(details).expect(201);
+      expect(resent.body.user.id).toBe(id);
+      const token = await prisma.accountToken.findFirstOrThrow({ where: { userId: id, usedAt: null } });
+      await prisma.activationDelivery.create({ data: {
+        tokenId: token.id, email: details.email, ciphertext: 'queued-test-ciphertext',
+      } });
+
+      const path = `${base}/${id}/invitation`;
+      await http().delete(path).set('Authorization', `Bearer ${tenantAdminTokenA}`).expect(403);
+      await http().delete(`/platform/tenants/${tenantB}/admins/${id}/invitation`).set('Authorization', platform).expect(404);
+      await http().delete(`${base}/${adminUserIdA}/invitation`).set('Authorization', platform).expect(409);
+      await http().delete(path).set('Authorization', platform).expect(204);
+
+      expect(await prisma.user.findUnique({ where: { id } })).toBeNull();
+      expect(await prisma.accountToken.count({ where: { userId: id } })).toBe(0);
+      expect(await prisma.activationDelivery.count({ where: { tokenId: token.id } })).toBe(0);
+      const snapshot = await prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: id, payload: { path: ['data', 'accountStatus'], equals: 'DISABLED' } },
+      });
+      expect(snapshot.payload).toMatchObject({ data: { userId: id, accountStatus: 'DISABLED', revision: '2' } });
+      const listed = await http().get(base).set('Authorization', platform).expect(200);
+      expect(listed.body.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ id })]));
+      await http().post('/users/activate').send({ token: resent.body.activationToken, password: PASSWORD }).expect(422);
+      await http().post(`${base}/${id}/resend`).set('Authorization', platform).send(details).expect(409);
+      const replacement = await http().post(base).set('Authorization', platform).send(details).expect(201);
+      expect(replacement.body.user.id).not.toBe(id);
+    });
+
+    it('allows only one outcome when activation and cancellation race', async () => {
+      const base = `/platform/tenants/${tenantA}/admins`;
+      const platform = `Bearer ${platformAdminToken}`;
+      const invited = await http().post(base).set('Authorization', platform)
+        .send({ email: 'race.admin@tenant-a.com', fullName: 'Pending Admin' }).expect(201);
+      const [cancellation, activation] = await Promise.all([
+        http().delete(`${base}/${invited.body.user.id}/invitation`).set('Authorization', platform),
+        http().post('/users/activate').send({ token: invited.body.activationToken, password: PASSWORD }),
+      ]);
+      expect([[204, 422], [409, 200]]).toContainEqual([cancellation.status, activation.status]);
+    });
+
+    it('lists invitations and tenants without an active admin without exposing activation secrets', async () => {
+      const tenantId = await createTenant(prisma, 'NEW-SELLER');
+      const path = `/platform/tenants/${tenantId}/admins`;
+      const platform = `Bearer ${platformAdminToken}`;
+      const waiting = '/platform/provisioning/awaiting-activation';
+      expect((await http().get(waiting).set('Authorization', platform).expect(200)).body)
+        .toMatchObject({ total: 1, items: [{ tenantId, code: 'NEW-SELLER' }] });
+      const invited = await http().post(path).set('Authorization', platform)
+        .send({ email: 'new@company.test', fullName: 'New Admin' }).expect(201);
+      const listed = await http().get('/platform/provisioning/invitations').set('Authorization', platform).expect(200);
+      expect(listed.body).toMatchObject({ total: 1, items: [{ id: invited.body.user.id, invitation: { expiresAt: expect.any(String) } }] });
+      expect(JSON.stringify(listed.body)).not.toContain(invited.body.activationToken);
+      await http().get(path).set('Authorization', `Bearer ${tenantAdminTokenA}`).expect(403);
+      await http().post(`${path}/${adminUserIdA}/password-recovery`).set('Authorization', platform).expect(404);
+      await http().post(`${path}/${invited.body.user.id}/password-recovery`).set('Authorization', platform).expect(409);
+      await http().post('/users/activate').send({ token: invited.body.activationToken, password: PASSWORD }).expect(200);
+      expect((await http().get(waiting).set('Authorization', platform).expect(200)).body.total).toBe(0);
+      expect((await http().get(path).set('Authorization', platform).expect(200)).body.items[0])
+        .toMatchObject({ status: 'ACTIVE', activatedAt: expect.any(String) });
+    });
+
+    it('queues an OTP for an active Tenant Admin who can then reset and sign in', async () => {
+      const config = app.get(ConfigService);
+      const key = 'ab'.repeat(32);
+      const settings = {
+        IDENTITY_OTP_SECRET: 'test-password-recovery-secret-0000',
+        IDENTITY_ACTIVATION_ENCRYPTION_KEY: key,
+        IDENTITY_ACTIVATION_URL_BASE: 'http://localhost:5173/activate#token=',
+        SMTP_HOST: 'localhost',
+      };
+      const originals = Object.keys(settings).map(name => ({
+        name, configValue: config.get(name), envValue: process.env[name],
+      }));
+      try {
+        for (const [name, value] of Object.entries(settings)) config.set(name, value);
+        const queued = await http().post(`/platform/tenants/${tenantA}/admins/${adminUserIdA}/password-recovery`)
+          .set('Authorization', `Bearer ${platformAdminToken}`).expect(202);
+        expect(queued.body).toEqual({ queued: true });
+        const challenge = await prisma.accountToken.findFirstOrThrow({
+          where: { userId: adminUserIdA, purpose: 'PASSWORD_RESET' },
+          include: { activationDelivery: true },
+        });
+        const otp = decryptActivationUrl(challenge.activationDelivery!.ciphertext!, key);
+        const password = 'Changed#Pass2';
+        await http().post('/auth/reset-password')
+          .send({ challengeId: challenge.id, otp, newPassword: password }).expect(204);
+        await http().post('/auth/login').send({ tenantCode: 'TENANT-A', email: 'admin@tenant-a.com', password }).expect(200);
+      } finally {
+        for (const { name, configValue, envValue } of originals) {
+          config.set(name, configValue);
+          if (envValue === undefined) delete process.env[name];
+          else process.env[name] = envValue;
+        }
+      }
+    });
+
+    it('reuses a Customer Admin on retry and only rotates the link on explicit resend', async () => {
+      const credentials = `Bearer ${tenantAdminTokenA}`;
+      const path = '/users/customer-representative';
+      const body = { email: 'representative@customer.test', fullName: 'Representative' };
+      const first = await http().post(path).set('Authorization', credentials).send(body).expect(201);
+      const replay = await http().post(path).set('Authorization', credentials).send(body).expect(201);
+      expect(replay.body.user.id).toBe(first.body.user.id);
+      expect(replay.body).not.toHaveProperty('activationToken');
+      await http().post(path).set('Authorization', `Bearer ${customerAdminTokenA}`).send(body).expect(403);
+      const resend = await http().post(`${path}/${first.body.user.id}/resend`)
+        .set('Authorization', credentials).send(body).expect(201);
+      expect(resend.body.user.id).toBe(first.body.user.id);
+      expect(resend.body.activationToken).not.toBe(first.body.activationToken);
+      await http().post('/users/activate').send({ token: first.body.activationToken, password: PASSWORD }).expect(422);
+      await http().post('/users/activate').send({ token: resend.body.activationToken, password: PASSWORD }).expect(200);
+    });
+
     it('prevents a Tenant Admin from changing their own roles', async () => {
       await http()
         .patch(`/users/${adminUserIdA}/roles`)
@@ -498,26 +729,29 @@ describe('Identity Users & Internal API (e2e)', () => {
       expect(dup.body.code).toBe('EMAIL_ALREADY_EXISTS');
     });
 
-    it('allows same email in a different tenant', async () => {
-      await http()
+    it('allows only one invitation for the same email across tenants, including simultaneous requests', async () => {
+      const invite = (token: string, email: string) => http()
         .post('/users')
-        .set('Authorization', `Bearer ${tenantAdminTokenA}`)
-        .send({
-          email: 'shared@example.com',
-          fullName: 'User in Tenant A',
-          userType: 'TENANT_STAFF',
-        })
-        .expect(201);
+        .set('Authorization', `Bearer ${token}`)
+        .send({ email, fullName: 'New employee', userType: 'TENANT_STAFF' });
+      const results = await Promise.all([
+        invite(tenantAdminTokenA, 'shared@example.com'),
+        invite(tenantAdminTokenB, 'SHARED@example.com'),
+      ]);
+      expect(results.map(result => result.status).sort()).toEqual([201, 409]);
+      expect(results.find(result => result.status === 409)?.body.code).toBe('EMAIL_ALREADY_EXISTS');
+      expect(await prisma.user.count({
+        where: { email: { equals: 'shared@example.com', mode: 'insensitive' } },
+      })).toBe(1);
+    });
 
-      await http()
-        .post('/users')
-        .set('Authorization', `Bearer ${tenantAdminTokenB}`)
-        .send({
-          email: 'shared@example.com',
-          fullName: 'User in Tenant B',
-          userType: 'TENANT_STAFF',
-        })
-        .expect(201);
+    it('rejects managed invitations that reuse a platform account email', async () => {
+      const response = await http()
+        .post(`/platform/tenants/${tenantA}/admins`)
+        .set('Authorization', `Bearer ${platformAdminToken}`)
+        .send({ email: 'platform.admin@pbl6.local', fullName: 'New tenant administrator' })
+        .expect(409);
+      expect(response.body.code).toBe('EMAIL_ALREADY_EXISTS');
     });
 
     it('Customer Admin cannot invite staff', async () => {

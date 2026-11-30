@@ -12,6 +12,12 @@ import { BranchesRepository } from '../branches/branches.repository';
 @AllowUserTypes('TENANT_STAFF')
 export class StaffContextController {
   constructor(private readonly branches: BranchesRepository) {}
+  @Get('primary-assignments')
+  @RequirePermissions('branch:manage')
+  primaryAssignments(@CurrentUser() p: Principal) {
+    return this.branches.primaryAssignments(requireTenantId(p));
+  }
+
   @Get('me/branch')
   @RequirePermissions('branch:read')
   async branch(@CurrentUser() p: Principal) {

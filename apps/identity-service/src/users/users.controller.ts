@@ -22,11 +22,13 @@ import {
 import type { Principal } from '@pbl6/auth';
 import type { Page } from '@pbl6/service-kit';
 import { UsersService } from './users.service';
+import { PasswordRecoveryService } from '../auth/password-recovery.service';
 import { InviteUserDto } from './dto/invite-user.dto';
 import { ActivateAccountDto } from './dto/activate-account.dto';
 import { AssignRolesDto } from './dto/assign-roles.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { ListUsersDto } from './dto/list-users.dto';
+import { InviteTenantAdminDto } from './dto/invite-tenant-admin.dto';
 import type { InviteUserResult, UserProfile, UserSummary } from './users.types';
 import type { LoginResult } from '../auth/auth.types';
 import type { ClientContext } from '../auth/auth.types';
@@ -41,7 +43,7 @@ function clientContext(request: Request): ClientContext {
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(private readonly users: UsersService, private readonly recovery: PasswordRecoveryService) {}
 
   /** List users in the caller's tenant. Requires user:read permission. */
   @Get()
@@ -87,6 +89,21 @@ export class UsersController {
     @Body() body: InviteUserDto,
   ): Promise<InviteUserResult> {
     return this.users.inviteUser(principal, body);
+  }
+
+  @Post('customer-representative')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage', 'role:assign')
+  customerRepresentative(@CurrentUser() principal: Principal, @Body() body: InviteTenantAdminDto) {
+    return this.users.customerRepresentative(principal, body);
+  }
+
+  @Post('customer-representative/:id/resend')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage', 'role:assign')
+  resendCustomerRepresentative(@CurrentUser() principal: Principal,
+    @Param('id', ParseUUIDPipe) id: string, @Body() body: InviteTenantAdminDto) {
+    return this.users.customerRepresentative(principal, body, id);
   }
 
   /**
@@ -147,5 +164,19 @@ export class UsersController {
     @Body() body: UpdateStatusDto,
   ): Promise<UserProfile> {
     return this.users.updateStatus(principal, userId, body);
+  }
+
+  @Post(':id/password-reissue')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage')
+  async reissueStaffPassword(
+    @CurrentUser() principal: Principal,
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Req() request: Request,
+  ) {
+    const target = await this.users.staffPasswordReissueTarget(principal, userId);
+    await this.recovery.reissue(target.tenantId, userId, target.email, request.ip ?? 'unknown', 'EMPLOYEE');
+    return { queued: true };
   }
 }

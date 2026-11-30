@@ -32,7 +32,7 @@ export class TenantsService {
     return toTenantResponse(await this.tenants.create(input));
   }
 
-  /** Name and plan only: the code is used at login and never changes. */
+  /** The login code is immutable. */
   async update(id: string, input: UpdateTenantDto): Promise<TenantResponse> {
     await this.load(id);
     return toTenantResponse(await this.tenants.update(id, input));

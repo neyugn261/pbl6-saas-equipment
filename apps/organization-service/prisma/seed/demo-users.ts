@@ -8,6 +8,7 @@ export async function lookUpDemoUsers(
   password: string | undefined,
   tenantCode: string,
   emails: string[],
+  platformEmail: string,
 ): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   if (!identityUrl || !password) {
@@ -19,7 +20,7 @@ export async function lookUpDemoUsers(
       const response = await fetch(new URL('/auth/login', identityUrl), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tenantCode, email, password }),
+        body: JSON.stringify({ ...(email === platformEmail ? {} : { tenantCode }), email, password }),
         signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) {

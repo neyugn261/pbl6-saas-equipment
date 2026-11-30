@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AccountToken, User } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,6 +22,17 @@ const userWithRoles = {
   },
 } satisfies Prisma.UserDefaultArgs;
 
+const invitationDetails = {
+  where: { purpose: 'ACCOUNT_ACTIVATION' },
+  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+  take: 1,
+  select: {
+    expiresAt: true,
+    usedAt: true,
+    activationDelivery: { select: { status: true, sentAt: true, lastError: true } },
+  },
+};
+
 export type UserWithRoles = Prisma.UserGetPayload<typeof userWithRoles>;
 
 function toRoleCodes(user: UserWithRoles): string[] {
@@ -37,6 +48,44 @@ function toCustomerId(user: UserWithRoles): string | null {
 @Injectable()
 export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listTenantAdmins(query: ListUsersDto, tenantId?: string) {
+    const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
+    const where: Prisma.UserWhereInput = {
+      tenantId: tenantId ?? { not: null },
+      userType: 'TENANT_STAFF',
+      status: query.status,
+      roles: { some: { role: { code: 'TENANT_ADMIN' } } },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where, ...toSkipTake(page), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        include: { ...userWithRoles.include, accountTokens: invitationDetails },
+      }),
+      this.prisma.user.count({ where }),
+    ], { isolationLevel: 'RepeatableRead' });
+    return toPage(rows.map(row => ({
+      ...this.toProfile(row),
+      invitation: row.accountTokens[0] ?? null,
+      activatedAt: row.status !== 'INVITED' ? row.accountTokens[0]?.usedAt ?? null : null,
+    })), total, page);
+  }
+
+  async tenantsAwaitingActivation(query: ListUsersDto) {
+    const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
+    const { skip, take } = toSkipTake(page);
+    const where = Prisma.sql`FROM tenant_directory d WHERE d.status = 'ACTIVE' AND NOT EXISTS (
+      SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id
+      JOIN roles r ON r.id = ur.role_id
+      WHERE u.tenant_id = d.tenant_id AND u.status = 'ACTIVE' AND r.code = 'TENANT_ADMIN'
+    )`;
+    const [rows, counts] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<{tenantId: string; code: string}[]>`SELECT d.tenant_id AS "tenantId", d.code ${where}
+        ORDER BY d.code OFFSET ${skip} LIMIT ${take}`,
+      this.prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total ${where}`,
+    ], { isolationLevel: 'RepeatableRead' });
+    return toPage(rows, counts[0].total, page);
+  }
 
   async displayNames(tenantId: string, ids: string[]) {
     const rows = await this.prisma.user.findMany({
@@ -184,18 +233,21 @@ export class UsersRepository {
     return this.prisma.user.findUnique({ where: { id }, ...userWithRoles });
   }
 
-  /**
-   * Case-insensitive lookup matching the partial index uq_users_tenant_email.
-   */
-  async findUserByEmail(
-    tenantId: string,
-    email: string,
-  ): Promise<UserWithRoles | null> {
-    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM users
-      WHERE tenant_id = ${tenantId}::uuid AND lower(email) = lower(${email})`;
-    if (rows.length === 0) return null;
-    return this.findUserById(rows[0].id);
+  private async createInvitedUser(
+    tx: Prisma.TransactionClient,
+    data: Pick<Prisma.UserUncheckedCreateInput, 'tenantId' | 'userType' | 'email' | 'fullName' | 'phone'>,
+  ): Promise<User> {
+    try {
+      return await tx.user.create({ data: { ...data, status: 'INVITED', passwordHash: null } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message: 'Email này đã được dùng cho một tài khoản Servio.',
+        });
+      }
+      throw error;
+    }
   }
 
   async createInvitation(data: {
@@ -219,16 +271,12 @@ export class UsersRepository {
         throw new Error('Role catalog is missing an assignable role');
       }
 
-      const user = await tx.user.create({
-        data: {
-          tenantId: data.tenantId,
-          userType: data.userType,
-          email: data.email,
-          fullName: data.fullName,
-          phone: data.phone ?? null,
-          status: 'INVITED',
-          passwordHash: null,
-        },
+      const user = await this.createInvitedUser(tx, {
+        tenantId: data.tenantId,
+        userType: data.userType,
+        email: data.email,
+        fullName: data.fullName,
+        phone: data.phone ?? null,
       });
       for (const role of roles) {
         await tx.userRole.create({
@@ -263,8 +311,8 @@ export class UsersRepository {
     });
   }
 
-  /** Serializes platform invitations per tenant and rotates an unused token. */
-  async createOrRenewTenantAdminInvitation(data: {
+  /** Serializes managed invitations per tenant and rotates a token on explicit resend. */
+  async createOrRenewManagedInvitation(data: {
     tenantId: string;
     email: string;
     fullName: string;
@@ -273,14 +321,18 @@ export class UsersRepository {
     tokenHash: string;
     expiresAt: Date;
     activationCiphertext?: string;
-  }): Promise<string | null> {
+    customer?: boolean;
+    resendUserId?: string;
+  }): Promise<{ id: string; issued: boolean } | null> {
+    const roleCode = data.customer ? 'CUSTOMER_ADMIN' : 'TENANT_ADMIN';
+    const userType = data.customer ? 'CUSTOMER' : 'TENANT_STAFF';
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT tenant_id FROM tenant_directory
         WHERE tenant_id = ${data.tenantId}::uuid FOR UPDATE`;
       const matches = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM users WHERE tenant_id = ${data.tenantId}::uuid
-        AND lower(email) = lower(${data.email})`;
+        AND lower(email) = lower(${data.email}) FOR UPDATE`;
       const existing = matches.length
         ? await tx.user.findUnique({
             where: { id: matches[0].id },
@@ -289,12 +341,14 @@ export class UsersRepository {
         : null;
       if (existing) {
         if (
-          existing.status !== 'INVITED' ||
-          existing.userType !== 'TENANT_STAFF' ||
-          existing.roles.length !== 1 ||
-          existing.roles[0].role.code !== 'TENANT_ADMIN'
+          existing.userType !== userType ||
+          !existing.roles.some(role => role.role.code === roleCode) ||
+          (!data.customer && existing.roles.length !== 1)
         )
           return null;
+        if (data.customer && !data.resendUserId) return { id: existing.id, issued: false };
+        if (existing.status !== 'INVITED' ||
+          (data.resendUserId && existing.id !== data.resendUserId)) return null;
         await tx.accountToken.updateMany({
           where: {
             userId: existing.id,
@@ -327,21 +381,18 @@ export class UsersRepository {
             },
           });
         }
-        return existing.id;
+        return { id: existing.id, issued: true };
       }
+      if (data.resendUserId) return null;
       const role = await tx.role.findUniqueOrThrow({
-        where: { code: 'TENANT_ADMIN' },
+        where: { code: roleCode },
       });
-      const user = await tx.user.create({
-        data: {
-          tenantId: data.tenantId,
-          userType: 'TENANT_STAFF',
-          email: data.email,
-          fullName: data.fullName,
-          phone: data.phone,
-          status: 'INVITED',
-          passwordHash: null,
-        },
+      const user = await this.createInvitedUser(tx, {
+        tenantId: data.tenantId,
+        userType,
+        email: data.email,
+        fullName: data.fullName,
+        phone: data.phone,
       });
       await tx.userRole.create({
         data: { userId: user.id, roleId: role.id, assignedBy: data.assignedBy },
@@ -364,7 +415,26 @@ export class UsersRepository {
         });
       }
       await enqueueRecipientSnapshot(tx, user.id);
-      return user.id;
+      return { id: user.id, issued: true };
+    });
+  }
+
+  async cancelTenantAdminInvitation(
+    tenantId: string,
+    userId: string,
+  ): Promise<'cancelled' | 'not-found' | 'not-invited'> {
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await lockRecipient(tx, userId, { allowMissing: true }))) return 'not-found';
+      const user = await tx.user.findUnique({ where: { id: userId }, ...userWithRoles });
+      if (!user || user.tenantId !== tenantId || user.userType !== 'TENANT_STAFF' ||
+          !user.roles.some(({ role }) => role.code === 'TENANT_ADMIN')) return 'not-found';
+      if (user.status !== 'INVITED') return 'not-invited';
+
+      // Stop downstream routing and let the user deletion cascade to tokens and mail jobs.
+      await tx.user.update({ where: { id: userId }, data: { status: 'DISABLED' } });
+      await enqueueRecipientSnapshot(tx, userId);
+      await tx.user.delete({ where: { id: userId } });
+      return 'cancelled';
     });
   }
 
@@ -513,7 +583,7 @@ export class UsersRepository {
     tokenId: string,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
-      await lockRecipient(tx, userId);
+      if (!(await lockRecipient(tx, userId, { allowMissing: true }))) return false;
       const now = new Date();
       const claimed = await tx.accountToken.updateMany({
         where: { id: tokenId, usedAt: null, expiresAt: { gt: now } },

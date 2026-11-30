@@ -18,7 +18,7 @@ import {
 } from './auth.types';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
-import { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto } from './dto/password.dto';
+import { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, ResetReissuedPasswordDto } from './dto/password.dto';
 import { PasswordRecoveryService } from './password-recovery.service';
 
 function clientContext(request: Request): ClientContext {
@@ -52,6 +52,13 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   resetPassword(@Body() body: ResetPasswordDto, @Req() request: Request) {
     return this.recovery.reset(body, request.ip ?? 'unknown');
+  }
+
+  @Public()
+  @Post('reset-reissued-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resetReissuedPassword(@Body() body: ResetReissuedPasswordDto, @Req() request: Request) {
+    return this.recovery.resetReissued(body, request.ip ?? 'unknown');
   }
 
   @Public()

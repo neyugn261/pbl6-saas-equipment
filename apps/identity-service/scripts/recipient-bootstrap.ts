@@ -85,7 +85,17 @@ async function main(): Promise<void> {
           where: { runId_userId: { runId: run.id, userId: pending.userId } },
         });
         if (item.enqueuedAt) return;
-        await lockRecipient(tx, item.userId);
+        if (!(await lockRecipient(tx, item.userId, { allowMissing: true }))) {
+          // A cancelled invitation was removed before its snapshot was enqueued.
+          await tx.recipientBootstrapUser.delete({
+            where: { runId_userId: { runId: run.id, userId: item.userId } },
+          });
+          await tx.recipientBootstrapRun.update({
+            where: { id: run.id },
+            data: { expectedUsers: { decrement: 1 } },
+          });
+          return;
+        }
         await enqueueRecipientSnapshot(tx, item.userId, run.id);
         await tx.recipientBootstrapUser.update({
           where: { runId_userId: { runId: run.id, userId: item.userId } },

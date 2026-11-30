@@ -54,16 +54,19 @@ import { Boxes, Building2, ChevronDown, ChevronRight, ChevronUp, RotateCcw, Sear
 import { api, ApiError } from "./api/client";
 import { creators, has, home, menu } from "./auth/access";
 import { PriorityBadge, StatusBadge } from "./components/Badges";
+import { PasswordField } from "./components/PasswordField";
 import ActivatePage from "./routes/ActivatePage";
-import { ForgotPasswordPage } from "./routes/PasswordPages";
+import { ForgotPasswordPage, ReissuedPasswordPage } from "./routes/PasswordPages";
 import AuthStory from "./routes/AuthStory";
 import DashboardPage from "./features/workspace/RoleDashboard";
 import DemoPage from "./routes/DemoPage";
 
 import InvitePage from "./routes/InvitePage";
+import CustomerRepresentative from "./routes/CustomerRepresentative";
 import QrPage from "./routes/QrPage";
 import EstimatePanel from "./routes/EstimatePanel";
 import { NotificationInbox } from "./features/notifications/NotificationInbox";
+import { TenantContractDetailPage } from "./routes/TenantContracts";
 import { AttachmentsPanel } from "./features/attachments/AttachmentsPanel";
 const WorkOrderReportsPage = lazy(() => import('./features/reports/WorkOrderReports').then(module => ({ default: module.WorkOrderReportsPage })));
 
@@ -172,11 +175,6 @@ const BranchesPage = lazy(() =>
 const UsersPage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.UsersPage,
-  })),
-);
-const RolesPage = lazy(() =>
-  import("./routes/LiveAdministration").then((module) => ({
-    default: module.RolesPage,
   })),
 );
 const ProfilePage = lazy(() =>
@@ -412,15 +410,13 @@ function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <label>
-          Mật khẩu
-          <input
-            required
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <PasswordField
+          label="Mật khẩu"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
         <button disabled={busy}>
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
@@ -614,6 +610,7 @@ function CustomersPage() {
 
 function CustomerDetailPage() {
   const { id } = useParams();
+  const { profile } = useSession();
   const data = useLoad<CustomerRecord>(
     () => api.organization(`/customers/${id}`),
     id ?? "",
@@ -659,6 +656,9 @@ function CustomerDetailPage() {
                   <dt>Điện thoại</dt>
                   <dd>{data.value.phone ?? "—"}</dd>
                 </dl>
+                {profile?.roles.includes("TENANT_ADMIN") && (
+                  <Link to={`/app/organization/customers/${id}/representative`}>Quản lý tài khoản đại diện</Link>
+                )}
               </div>
             </section>
           </div>
@@ -2260,13 +2260,18 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: ["TENANT_ADMIN"],
     },
     {
+      path: "/app/organization/customers/:id/representative",
+      element: <CustomerRepresentative />,
+      roles: ["TENANT_ADMIN"],
+    },
+    {
       path: "/app/organization/users",
       element: <UsersPage />,
       roles: ["TENANT_ADMIN"],
     },
     {
-      path: "/app/organization/roles",
-      element: <RolesPage />,
+      path: "/app/organization/users/new",
+      element: <Navigate to="/app/organization/users?add=staff" replace />,
       roles: ["TENANT_ADMIN"],
     },
     {
@@ -2298,6 +2303,16 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/admin/tenants/:id",
       element: <TenantDetailPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/tenants/:tenantId/contracts/:contractId",
+      element: <TenantContractDetailPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/notifications",
+      element: <NotificationInbox />,
       roles: ["PLATFORM_ADMIN"],
     },
     {
@@ -2521,8 +2536,8 @@ function Authenticated() {
         <Route
           path="/users/invite"
           element={
-            <Gate roles={menu[4].roles}>
-              <InvitePage />
+            <Gate roles={["TENANT_ADMIN"]}>
+              <Navigate to="/app/organization/users?add=staff" replace />
             </Gate>
           }
         />
@@ -2570,6 +2585,7 @@ function Content() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-reissued-password" element={<ReissuedPasswordPage />} />
       {WorkshopDesignStudio && (
         <Route
           path="/design/workshop"

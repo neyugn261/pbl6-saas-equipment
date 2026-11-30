@@ -49,6 +49,25 @@ describe('Customer memberships and branch staff (e2e, organization_test_db)', ()
   });
 
   describe('linking by a Tenant Admin', () => {
+    it('requires an active representative and refuses moving an existing customer account', async () => {
+      const path = `/customers/${own}/representatives`;
+      const userId = identity.add({
+        tenantId: tenantA, userType: 'CUSTOMER', roles: ['CUSTOMER_ADMIN'], status: 'INVITED',
+      });
+      await tenantAdmin().post(path, { userId: customerUserAccount() }).expect(422);
+      const [first, second] = await Promise.all([
+        tenantAdmin().post(path, { userId }).expect(201),
+        tenantAdmin().post(path, { userId }).expect(201),
+      ]);
+      expect(first.body.id).toBe(second.body.id);
+      expect((await tenantAdmin().get(path).expect(200)).body.ready).toBe(false);
+      identity.add({ id: userId, tenantId: tenantA, userType: 'CUSTOMER', roles: ['CUSTOMER_ADMIN'] });
+      expect((await tenantAdmin().get(path).expect(200)).body.ready).toBe(true);
+      await tenantAdmin().post(`/customers/${other}/representatives`, { userId }).expect(409);
+      await customerAdmin().http.get(path).expect(403);
+      expect(await events()).toHaveLength(1);
+    });
+
     it('links a CUSTOMER account and writes CustomerMembershipChanged', async () => {
       const userId = customerUserAccount();
       const res = await tenantAdmin().post(`/customers/${own}/memberships`, { userId }).expect(201);

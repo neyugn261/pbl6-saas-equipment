@@ -5,6 +5,9 @@ import {
   parseEnvelope,
 } from '@pbl6/event-contracts';
 import { App } from 'supertest/types';
+import request from 'supertest';
+import { DEMO_PLATFORM_ADMIN, DEMO_TENANT, seedDemoData } from '../../prisma/seed/demo-data';
+const { administration } = require('../../../../scripts/demo/catalog.cjs');
 import { PRODUCER } from '../../src/events/outbox-publisher';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
@@ -100,6 +103,69 @@ describe('Tenants and outbox (e2e, organization_test_db)', () => {
     await api(app, bearer('TENANT_ADMIN', tenantId)).get('/tenants').expect(403);
     await api(app, bearer('TENANT_ADMIN', tenantId)).post('/tenants', { code: 'X1', name: 'x' }).expect(403);
     await api(app, bearer('TENANT_ADMIN', tenantId)).get(`/tenants/${tenantId}`).expect(403);
+  });
+
+  it('retains legal profiles and versions confidential contracts', async () => {
+    const tenantId = await createTenant(prisma, 'ACME');
+    const otherId = await createTenant(prisma, 'OTHER');
+    const profile = {
+      legalName: 'Acme JSC', taxCode: '001122', address: 'Da Nang',
+      email: 'contact@example.com', phone: '0123456789', contactName: 'Jane',
+    };
+    await platform().patch(`/tenants/${tenantId}`, profile).expect(200);
+    expect((await platform().get(`/tenants/${tenantId}`).expect(200)).body).toMatchObject(profile);
+    const contractPath = `/tenants/${tenantId}/contracts`;
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const terms = {
+      platformRepresentative: 'Platform Admin', vendorRepresentative: 'Jane',
+      signedOn: today, startsOn: today, endsOn: today, plan: 'PRO', scope: 'Maintenance',
+    };
+    const creation = request(app.getHttpServer()).post(contractPath)
+      .set('authorization', bearer('PLATFORM_ADMIN')).field('number', 'HD-001');
+    for (const [key, value] of Object.entries(terms)) creation.field(key, value);
+    const first = await creation.attach('file', Buffer.from('%PDF-1.4\n'), 'contract.pdf').expect(201);
+    const id = first.body.id;
+    const download = await platform().get(`${contractPath}/${id}/attachment`).expect(200);
+    expect(download.headers['content-type']).toMatch('application/pdf');
+    await platform().get(`/tenants/${otherId}/contracts/${id}/attachment`).expect(404);
+    await api(app, bearer('TENANT_ADMIN', tenantId)).get(`${contractPath}/${id}/attachment`).expect(403);
+    expect((await platform().get('/tenant-contracts?status=EXPIRING').expect(200)).body.total).toBe(1);
+    const endsOn = new Date(Date.parse(today) + 60 * 86_400_000).toISOString().slice(0, 10);
+    const renewed = await platform().post(`${contractPath}/${id}/renew`, {
+      ...terms, endsOn, reason: 'Renewal signed',
+    }).expect(201);
+    await platform().post(`${contractPath}/${id}/renew`, { ...terms, endsOn, reason: 'Stale version' }).expect(409);
+    expect((await platform().get(`${contractPath}/${id}/history`).expect(200)).body).toMatchObject([
+      { revision: 2, id: renewed.body.id, reason: 'Renewal signed', attachment: { name: 'contract.pdf' } },
+      { revision: 1, id, current: false },
+    ]);
+    await platform().post(`${contractPath}/${renewed.body.id}/terminate`, { reason: 'Agreement ended' }).expect(201);
+    expect((await platform().get('/tenant-contracts?status=TERMINATED').expect(200)).body.total).toBe(1);
+    expect((await platform().get(`/tenants/${tenantId}`).expect(200)).body.status).toBe('ACTIVE');
+  });
+
+  it('seeds the demo contract once and preserves changes during later seeds', async () => {
+    const actor = '00000000-0000-4000-8000-000000000777';
+    const users = new Map([[DEMO_PLATFORM_ADMIN.email, actor]]);
+    await seedDemoData(prisma, users);
+    const first = await prisma.tenantContract.findFirstOrThrow({ where: { tenantId: DEMO_TENANT.id } });
+    expect(first).toMatchObject({ number: 'PBL6-DEMO-MP', revision: 1, recordedBy: actor });
+    const vendorPath = `/tenants/${administration.vendor.id}`;
+    expect((await platform().get(vendorPath).expect(200)).body).toMatchObject({
+      code: 'TD-TECH', taxCode: administration.vendor.taxCode, contactName: administration.vendor.contactName,
+    });
+    const expiring = await platform().get(`${vendorPath}/contracts?status=EXPIRING`).expect(200);
+    const renewed = expiring.body.items[0];
+    expect(renewed).toMatchObject({ number: 'TD-001', revision: 2 });
+    await platform().get(`${vendorPath}/contracts/${renewed.id}/attachment`).expect(200);
+    await prisma.tenantContract.update({ where: { id: first.id }, data: { scope: 'Updated scope' } });
+    await prisma.tenantContract.update({ where: { id: renewed.id }, data: { support: 'Updated support' } });
+    await seedDemoData(prisma, users);
+    expect(await prisma.tenantContract.findMany({ where: { tenantId: DEMO_TENANT.id } }))
+      .toMatchObject([{ id: first.id, scope: 'Updated scope' }]);
+    expect(await prisma.tenantContract.count({ where: { tenantId: administration.vendor.id } })).toBe(6);
+    expect(await prisma.tenantContract.findUnique({ where: { id: renewed.id } }))
+      .toMatchObject({ support: 'Updated support' });
   });
 
   it('publishes pending rows through the outbox relay as valid envelopes', async () => {

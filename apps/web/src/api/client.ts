@@ -24,6 +24,7 @@ export interface ApiOptions {
   method?: string
   body?: unknown
   headers?: Record<string, string>
+  responseType?: 'blob'
 }
 type Area = keyof typeof bases
 
@@ -43,14 +44,16 @@ async function request<T>(
   }
   async function send(token: string) {
     assertSession()
+    const multipart = typeof FormData !== 'undefined' && options.body instanceof FormData
     return fetch(`${bases[area]}${method.toUpperCase() === 'GET' ? withBranchFilter(area, path) : path}`, {
       method,
       headers: {
         ...options.headers,
         Authorization: `Bearer ${token}`,
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: multipart ? options.body as FormData
+        : options.body ? JSON.stringify(options.body) : undefined,
       signal: AbortSignal.timeout(20000),
     })
   }
@@ -82,7 +85,8 @@ async function request<T>(
         body.details,
       )
     }
-    const result = response.status === 204 ? undefined : await response.json()
+    const result = response.status === 204 ? undefined
+      : options.responseType === 'blob' ? await response.blob() : await response.json()
     assertSession()
     return result as T
   } catch (error) {

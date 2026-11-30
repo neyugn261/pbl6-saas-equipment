@@ -149,8 +149,6 @@ test("Workshop shell preserves role navigation and highlights a child record's g
     "features/workspace/ServiceManagerShell.tsx",
     {
       react: h.react,
-      './BranchSwitcher': { default: 'branch-switcher' },
-      './branch-context': tab.branches,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": {
         Link: "a",
@@ -190,7 +188,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
   assert.ok(JSON.stringify(main).includes("Actual route content"));
 });
 
-test("Workshop shell keeps customer links in portal and hides tenant notifications from platform administration", () => {
+test("Workshop shell keeps customer links in portal and applies role-specific header actions", () => {
   const tab = webTab(async () => {}),
     h = hooks();
   const roles = tab.load("features/workspace/role-workspace.ts");
@@ -201,8 +199,6 @@ test("Workshop shell keeps customer links in portal and hides tenant notificatio
       "features/workspace/ServiceManagerShell.tsx",
       {
         react: h.react,
-        './BranchSwitcher': { default: 'branch-switcher' },
-        './branch-context': tab.branches,
         "react/jsx-runtime": h.jsx,
         "react-router-dom": {
           Link: "a",
@@ -242,7 +238,10 @@ test("Workshop shell keeps customer links in portal and hides tenant notificatio
       role,
     );
     const bells = nodes(tree, (n) => n.type === "NotificationBell");
-    assert.equal(bells.length, platform ? 0 : 1);
+    assert.equal(bells.length, 1);
+    const lookup = nodes(tree, (n) => n.type === "a" && n.props.className === "workshop-lookup");
+    assert.equal(lookup.length, platform || role === "TENANT_ADMIN" ? 0 : 1);
+    if (platform) assert.equal(bells[0].props.href, "/admin/notifications");
     if (customer) assert.equal(bells[0].props.href, "/portal/notifications");
     assert.equal(links.includes("/admin/audit-logs"), false);
   }

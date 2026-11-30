@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
 import RequestFollowUpQueue from "./RequestFollowUpQueue";
+import { PlatformAdministrationDashboard, TenantAdministrationDashboard } from "../../routes/AdministrationDashboard";
 import { equipmentLifecycleLabel } from "./service-detail-data";
 import { Link } from "react-router-dom";
 import {
@@ -320,7 +321,10 @@ function recordPath(metric: Metric, row: Row, customer: boolean) {
 export default function RoleDashboard() {
   const { profile } = useSession();
   if (!profile) return null;
-  return primaryRole(profile.roles) === "SERVICE_MANAGER" ? (
+  const role = primaryRole(profile.roles);
+  if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
+  if (role === "TENANT_ADMIN") return <TenantAdministrationDashboard />;
+  return role === "SERVICE_MANAGER" ? (
     <ServiceManagerDashboard />
   ) : (
     <StandardDashboard />

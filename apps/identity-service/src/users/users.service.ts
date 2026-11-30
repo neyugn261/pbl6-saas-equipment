@@ -105,6 +105,7 @@ export class UsersService {
     principal: Principal,
     tenantId: string,
     dto: InviteTenantAdminDto,
+    resendUserId?: string,
   ): Promise<InviteUserResult> {
     this.assertPlatformAdmin(principal);
     const tenant = await this.authRepo.findTenantById(tenantId);
@@ -122,7 +123,7 @@ export class UsersService {
     }
     this.validateRoleAssignment(principal, ['TENANT_ADMIN'], 'TENANT_STAFF');
     const rawToken = randomBytes(32).toString('hex');
-    const userId = await this.usersRepo.createOrRenewTenantAdminInvitation({
+    const invitation = await this.usersRepo.createOrRenewManagedInvitation({
       tenantId,
       email: dto.email,
       fullName: dto.fullName,
@@ -131,17 +132,100 @@ export class UsersService {
       tokenHash: this.hashToken(rawToken),
       expiresAt: this.activationExpiry(),
       activationCiphertext: this.activationCiphertext(rawToken),
+      resendUserId,
     });
-    if (!userId) {
+    if (!invitation) {
+      if (resendUserId) {
+        throw new ConflictException({ code: 'INVITATION_NOT_PENDING', message: 'Lời mời này không còn chờ kích hoạt.' });
+      }
       throw new ConflictException({
         code: 'EMAIL_ALREADY_EXISTS',
-        message: 'This email belongs to another account in the tenant',
+        message: 'Email này đã được dùng cho một tài khoản Servio.',
       });
     }
-    const user = await this.usersRepo.findUserById(userId);
-    if (!user) throw new Error('Tenant Admin not found after invitation');
-    this.logger.log(`Invited Tenant Admin ${userId} in tenant ${tenantId}`);
+    const user = await this.usersRepo.findUserById(invitation.id);
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Lời mời không còn tồn tại.' });
+    this.logger.log(`Invited Tenant Admin ${invitation.id} in tenant ${tenantId}`);
     return this.inviteResult(this.usersRepo.toProfile(user), rawToken);
+  }
+
+  async cancelTenantAdminInvitation(principal: Principal, tenantId: string, userId: string): Promise<void> {
+    this.assertPlatformAdmin(principal);
+    const result = await this.usersRepo.cancelTenantAdminInvitation(tenantId, userId);
+    if (result === 'not-found') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Lời mời không còn tồn tại.' });
+    }
+    if (result === 'not-invited') {
+      throw new ConflictException({ code: 'INVITATION_NOT_PENDING', message: 'Chỉ hủy được lời mời của tài khoản đang chờ kích hoạt.' });
+    }
+    this.logger.log(`Cancelled Tenant Admin invitation ${userId} in tenant ${tenantId}`);
+  }
+
+  async customerRepresentative(principal: Principal, dto: InviteTenantAdminDto, resendUserId?: string) {
+    const { tenantId } = dataScope(principal);
+    this.validateRoleAssignment(principal, ['CUSTOMER_ADMIN'], 'CUSTOMER');
+    const rawToken = randomBytes(32).toString('hex');
+    const invitation = await this.usersRepo.createOrRenewManagedInvitation({
+      tenantId,
+      email: dto.email,
+      fullName: dto.fullName,
+      phone: dto.phone ?? null,
+      assignedBy: principal.userId,
+      tokenHash: this.hashToken(rawToken),
+      expiresAt: this.activationExpiry(),
+      activationCiphertext: this.activationCiphertext(rawToken),
+      customer: true,
+      resendUserId,
+    });
+    if (!invitation) throw new ConflictException({
+      code: 'REPRESENTATIVE_ACCOUNT_CONFLICT',
+      message: 'The email cannot be used for a Customer Admin invitation',
+    });
+    const user = await this.usersRepo.findUserById(invitation.id);
+    if (!user) throw new Error('Customer Admin not found after invitation');
+    const profile = this.usersRepo.toProfile(user);
+    return invitation.issued ? this.inviteResult(profile, rawToken) : { user: profile };
+  }
+
+  async listPlatformTenantAdmins(principal: Principal, query: ListUsersDto, tenantId?: string) {
+    this.assertPlatformAdmin(principal);
+    if (tenantId && !(await this.authRepo.findTenantById(tenantId))) {
+      throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Tenant not found' });
+    }
+    return this.usersRepo.listTenantAdmins(query, tenantId);
+  }
+
+  tenantsAwaitingActivation(principal: Principal, query: ListUsersDto) {
+    this.assertPlatformAdmin(principal);
+    return this.usersRepo.tenantsAwaitingActivation(query);
+  }
+
+  async tenantAdminRecoveryTarget(principal: Principal, tenantId: string, userId: string) {
+    this.assertPlatformAdmin(principal);
+    const [tenant, user] = await Promise.all([
+      this.authRepo.findTenantById(tenantId), this.usersRepo.findUserById(userId),
+    ]);
+    if (!tenant || !user || user.tenantId !== tenantId || user.userType !== 'TENANT_STAFF' ||
+      !user.roles.some(role => role.role.code === 'TENANT_ADMIN'))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Tenant Admin not found' });
+    if (tenant.status !== 'ACTIVE' || user.status !== 'ACTIVE')
+      throw new ConflictException({ code: 'ACCOUNT_NOT_ACTIVE', message: 'An active account is required' });
+    return { email: user.email };
+  }
+
+  async staffPasswordReissueTarget(principal: Principal, userId: string) {
+    if (principal.userType !== 'TENANT_STAFF' || !principal.roles.includes('TENANT_ADMIN') || principal.userId === userId) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Chỉ quản trị doanh nghiệp mới được cấp lại mật khẩu cho nhân viên.' });
+    }
+    const user = await this.usersRepo.findUserById(userId);
+    this.assertInScope(user, principal);
+    if (user.userType !== 'TENANT_STAFF' || user.roles.some(({ role }) => role.code === 'TENANT_ADMIN')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Chức năng này dành cho tài khoản nhân viên.' });
+    }
+    if (user.status !== 'ACTIVE') {
+      throw new ConflictException({ code: 'ACCOUNT_NOT_ACTIVE', message: 'Chỉ cấp lại mật khẩu cho tài khoản đang hoạt động.' });
+    }
+    return { tenantId: dataScope(principal).tenantId, email: user.email };
   }
 
   private async createInvitation(
@@ -152,15 +236,6 @@ export class UsersService {
       'email' | 'fullName' | 'phone' | 'userType' | 'roles'
     >,
   ): Promise<InviteUserResult> {
-    // Check email uniqueness in the tenant
-    const existing = await this.usersRepo.findUserByEmail(tenantId, dto.email);
-    if (existing) {
-      throw new ConflictException({
-        code: 'EMAIL_ALREADY_EXISTS',
-        message: 'A user with this email already exists in the tenant',
-      });
-    }
-
     // Create the account, roles and token together so a failed invitation
     // never leaves an unactivatable account behind.
     const rawToken = randomBytes(32).toString('hex');

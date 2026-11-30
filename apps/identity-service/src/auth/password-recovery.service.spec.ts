@@ -50,7 +50,7 @@ function setup(extra = {}) {
     verify: jest.fn().mockResolvedValue(false),
   };
   const repository = {
-    findLoginCandidate: jest.fn().mockResolvedValue(user),
+    findRecoveryUserId: jest.fn().mockResolvedValue(user.id),
     findTenantByCode: jest.fn(),
   };
   const config = new ConfigService({
@@ -133,7 +133,7 @@ describe('password recovery security', () => {
     expect(otp).toMatch(/^\d{6}$/);
     expect(data.tokenHash).not.toContain(otp);
     expect(JSON.stringify(known)).not.toContain(otp);
-    repository.findLoginCandidate.mockResolvedValue(null);
+    repository.findRecoveryUserId.mockResolvedValue(null);
     const unknown = await service.forgot(
       { email: 'missing@example.com' },
       'ip',
@@ -149,7 +149,7 @@ describe('password recovery security', () => {
     await expect(
       service.forgot({ email: 'missing@example.com' }, 'ip'),
     ).rejects.toMatchObject({ status: 429 });
-    expect(repository.findLoginCandidate).not.toHaveBeenCalled();
+    expect(repository.findRecoveryUserId).not.toHaveBeenCalled();
   });
   it('rejects passwords that bcrypt would truncate', async () => {
     const { service, db } = setup();

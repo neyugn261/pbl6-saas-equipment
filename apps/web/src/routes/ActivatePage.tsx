@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import { home } from '../auth/access'
 import { activate, useSession } from '../auth/session'
+import { PasswordField } from '../components/PasswordField'
+import { AuthBrand } from './AuthStory'
+import './password-pages.css'
 
 export default function ActivatePage() {
   const { profile, setProfile } = useSession()
@@ -17,7 +21,7 @@ export default function ActivatePage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!token) return
+    if (!token || busy) return
     if (password !== confirm) {
       setError('Hai mật khẩu không khớp.')
       return
@@ -40,49 +44,52 @@ export default function ActivatePage() {
   }
 
   return (
-    <div className="m1-login">
-      <form className="m1-card m1-form" onSubmit={submit}>
-        <h1>Kích hoạt tài khoản</h1>
+    <div className="m1-login activation-page">
+      <main className="m1-card activation-card" aria-labelledby="activation-title">
+        <header className="activation-card__header">
+          <AuthBrand />
+          <h1 id="activation-title">Kích hoạt tài khoản</h1>
+          {token && <p>Đặt mật khẩu để bắt đầu sử dụng Servio.</p>}
+        </header>
         {!token ? (
           <p className="m1-error" role="alert">
-            Link kích hoạt không hợp lệ. <Link to="/login">Về đăng nhập</Link>
+            Liên kết kích hoạt không hợp lệ. Hãy mở lại liên kết trong email mời.
           </p>
         ) : (
-          <>
-            <p>Mật khẩu cần có chữ hoa, chữ thường, số và ký tự đặc biệt.</p>
+          <form className="m1-form" onSubmit={submit} aria-busy={busy}>
             {error && (
               <p className="m1-error" role="alert">
                 {error}
               </p>
             )}
-            <label>
-              Mật khẩu mới
-              <input
-                type="password"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                maxLength={128}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </label>
-            <label>
-              Nhập lại mật khẩu
-              <input
-                type="password"
-                autoComplete="new-password"
-                required
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-              />
-            </label>
-            <button disabled={busy}>
-              {busy ? 'Đang kích hoạt…' : 'Kích hoạt'}
+            <PasswordField
+              label="Mật khẩu mới"
+              hint="Ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt."
+              autoComplete="new-password"
+              required
+              minLength={8}
+              maxLength={128}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <PasswordField
+              label="Nhập lại mật khẩu"
+              autoComplete="new-password"
+              required
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+            <button type="submit" disabled={busy}>
+              {busy ? 'Đang kích hoạt…' : 'Kích hoạt tài khoản'}
             </button>
-          </>
+          </form>
         )}
-      </form>
+        <footer className="activation-card__footer">
+          <Link to="/login">
+            <ArrowLeft size={16} aria-hidden="true" /> Về đăng nhập
+          </Link>
+        </footer>
+      </main>
     </div>
   )
 }

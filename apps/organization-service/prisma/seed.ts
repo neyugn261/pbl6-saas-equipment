@@ -10,7 +10,7 @@
 import { config as loadEnv } from 'dotenv';
 import { createPrismaAdapter } from '@pbl6/service-kit/prisma';
 import { PrismaClient } from '../src/generated/prisma/client.js';
-import { DEMO_EMAILS, DEMO_TENANT, seedDemoData } from './seed/demo-data';
+import { DEMO_EMAILS, DEMO_PLATFORM_ADMIN, DEMO_TENANT, seedDemoData } from './seed/demo-data';
 import { lookUpDemoUsers } from './seed/demo-users';
 
 loadEnv({ path: '.env', quiet: true });
@@ -28,13 +28,14 @@ async function main(): Promise<void> {
     process.env.IDENTITY_SERVICE_URL,
     process.env.SEED_DEMO_PASSWORD,
     DEMO_TENANT.code,
-    DEMO_EMAILS,
+    [...DEMO_EMAILS, DEMO_PLATFORM_ADMIN.email],
+    DEMO_PLATFORM_ADMIN.email,
   );
   const prisma = new PrismaClient({ adapter: createPrismaAdapter(url) });
   try {
     const summary = await seedDemoData(prisma, userIds);
     console.log(
-      `Seeded tenant ${DEMO_TENANT.code}, 2 branches, 2 customers, 4 sites, 8 locations, 4 contacts; ` +
+      `Seeded 2 tenants, 2 branches, 3 customers, 6 sites, 8 locations, 5 contacts; ` +
         `${summary.memberships} memberships and ${summary.branchStaff} branch staff linked.`,
     );
   } finally {

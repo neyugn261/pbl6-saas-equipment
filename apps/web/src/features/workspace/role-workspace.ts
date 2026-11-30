@@ -24,6 +24,7 @@ export const roleNames: Record<WorkspaceRole, string> = {
   CUSTOMER_ADMIN: "Quản trị khách hàng",
   CUSTOMER_USER: "Người dùng khách hàng",
 };
+export const staffCreationRoles = ["SERVICE_MANAGER", "INVENTORY_STAFF", "TECHNICIAN"] as const;
 export const roleDescriptions: Record<
   WorkspaceRole,
   { title: string; description: string }
@@ -211,13 +212,6 @@ const links: NavigationItem[] = [
     roles: ["TENANT_ADMIN"],
   },
   {
-    path: "/app/organization/roles",
-    label: "Vai trò & quyền",
-    group: "Quản trị doanh nghiệp",
-    icon: "ShieldCheck",
-    roles: ["TENANT_ADMIN"],
-  },
-  {
     path: "/portal/equipment",
     label: "Thiết bị của chúng tôi",
     group: "Dịch vụ của bạn",
@@ -293,6 +287,13 @@ const links: NavigationItem[] = [
     group: "Tiện ích",
     icon: "Bell",
     roles: customer,
+  },
+  {
+    path: "/admin/notifications",
+    label: "Thông báo",
+    group: "Tiện ích",
+    icon: "Bell",
+    roles: ["PLATFORM_ADMIN"],
   },
   {
     path: "/app/profile",

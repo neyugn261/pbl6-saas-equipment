@@ -27,6 +27,13 @@ export class BranchesRepository {
     return assignment?.branch ?? null;
   }
 
+  primaryAssignments(tenantId: string) {
+    return this.prisma.branchUserAssignment.findMany({
+      where: { tenantId, isPrimary: true, branch: { deletedAt: null, status: 'ACTIVE' } },
+      select: { userId: true },
+    });
+  }
+
   displayNames(tenantId: string, ids: string[]) {
     return this.prisma.branch.findMany({
       where: { tenantId, id: { in: [...new Set(ids)] }, deletedAt: null },

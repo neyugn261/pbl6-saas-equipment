@@ -43,6 +43,6 @@ import { PasswordRecoveryService } from './password-recovery.service';
     TokenService,
     PasswordRecoveryService,
   ],
-  exports: [AuthRepository, PasswordService, TokenService, JwtModule],
+  exports: [AuthRepository, PasswordService, TokenService, JwtModule, PasswordRecoveryService],
 })
 export class AuthModule {}

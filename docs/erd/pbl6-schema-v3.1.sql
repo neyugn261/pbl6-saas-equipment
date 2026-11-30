@@ -198,7 +198,7 @@ CREATE TABLE account_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     purpose VARCHAR(30) NOT NULL
-        CHECK (purpose IN ('ACCOUNT_ACTIVATION', 'PASSWORD_RESET', 'EMAIL_VERIFICATION')),
+        CHECK (purpose IN ('ACCOUNT_ACTIVATION', 'PASSWORD_RESET', 'EMAIL_VERIFICATION', 'ADMIN_PASSWORD_REISSUE')),
     token_hash VARCHAR(255) NOT NULL UNIQUE,
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
@@ -244,6 +244,11 @@ INSERT INTO roles (code, name, user_type) VALUES
 --    branch-user assignments and customer-user memberships.
 -- ============================================================================
 \connect organization_db
+
+-- ADR 0025 adds nullable legal profile fields to tenants and two tables:
+-- tenant_contracts versions a tenant's agreements; each current version is
+-- unique by tenant and contract number. tenant_contract_attachments holds the
+-- optional PDF for a version. See Organization migration 20261128090000.
 
 CREATE TABLE tenants (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

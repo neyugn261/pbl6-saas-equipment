@@ -26,7 +26,7 @@ describe('HU-04 password recovery (real PostgreSQL, SMTP separately)', () => {
   const forgot = () =>
     http()
       .post('/auth/forgot-password')
-      .send({ tenantCode: credentials.tenantCode, email: credentials.email });
+      .send({ email: credentials.email });
   const reset = (challengeId: string, otp: string) =>
     http().post('/auth/reset-password').send({ challengeId, otp, newPassword });
   async function challenge() {
@@ -179,10 +179,7 @@ describe('HU-04 password recovery (real PostgreSQL, SMTP separately)', () => {
   });
   it('does not expose account existence and rate limits unknown email', async () => {
     const known = await forgot().expect(202);
-    const missing = {
-      tenantCode: credentials.tenantCode,
-      email: 'missing@example.test',
-    };
+    const missing = { email: 'missing@example.test' };
     const unknown = await http()
       .post('/auth/forgot-password')
       .send(missing)
@@ -197,5 +194,42 @@ describe('HU-04 password recovery (real PostgreSQL, SMTP separately)', () => {
     for (let i = 0; i < 4; i++)
       await http().post('/auth/forgot-password').send(missing).expect(202);
     await http().post('/auth/forgot-password').send(missing).expect(429);
+  });
+
+  it('recovers a unique active account with email only', async () => {
+    const response = await http()
+      .post('/auth/forgot-password')
+      .send({ email: credentials.email.toUpperCase() })
+      .expect(202);
+    const job = await db.activationDelivery.findUniqueOrThrow({
+      where: { tokenId: response.body.challengeId },
+      include: { token: true },
+    });
+    expect(job).toMatchObject({ token: { userId }, email: credentials.email });
+    await reset(job.tokenId, decryptActivationUrl(job.ciphertext!, key)).expect(204);
+    await http().post('/auth/login').send(credentials).expect(401);
+    await http().post('/auth/login').send({ ...credentials, password: newPassword }).expect(200);
+  });
+
+  it('recovers a Platform Admin account with email only', async () => {
+    const email = 'platform-recovery@example.test';
+    const platformId = await createUser(db, {
+      tenantId: null,
+      userType: 'PLATFORM_STAFF',
+      email,
+      password: oldPassword,
+      roles: ['PLATFORM_ADMIN'],
+    });
+    const response = await http()
+      .post('/auth/forgot-password')
+      .send({ email })
+      .expect(202);
+    const job = await db.activationDelivery.findUniqueOrThrow({
+      where: { tokenId: response.body.challengeId },
+      include: { token: true },
+    });
+    expect(job).toMatchObject({ token: { userId: platformId }, email });
+    await reset(job.tokenId, decryptActivationUrl(job.ciphertext!, key)).expect(204);
+    await http().post('/auth/login').send({ email, password: newPassword }).expect(200);
   });
 });

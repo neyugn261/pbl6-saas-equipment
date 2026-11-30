@@ -30,6 +30,6 @@ export function withBranchFilter(area: string, path: string) {
   if (!branchId || !supported) return path;
   const params = new URLSearchParams(search);
   // An explicit page filter takes priority; this never grants branch access.
-  if (!params.has("branchId")) params.set("branchId", branchId);
+  if (!params.has("branchId") && params.get("unallocated") !== "true") params.set("branchId", branchId);
   return `${pathname}?${params}`;
 }

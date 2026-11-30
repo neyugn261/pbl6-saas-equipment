@@ -1,6 +1,4 @@
-import { useState, type ReactNode } from "react";
-import BranchSwitcher from './BranchSwitcher';
-import { selectedBranchId } from './branch-context';
+import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -27,7 +25,6 @@ export default function ServiceManagerShell({
   children: ReactNode;
 }) {
   const { profile, clear } = useSession();
-  const [branchView, setBranchView] = useState(selectedBranchId);
   const location = useLocation();
   const navigate = useNavigate();
   if (!profile) return null;
@@ -50,12 +47,8 @@ export default function ServiceManagerShell({
     : customer
       ? "/portal/profile"
       : "/app/profile";
-  const lookupPath = platform
-    ? "/admin/tenants"
-    : customer
-      ? "/portal/equipment"
-      : "/app/equipment";
-  const lookupLabel = platform ? "Tra cứu doanh nghiệp" : "Tra cứu thiết bị";
+  const lookupPath = customer ? "/portal/equipment" : "/app/equipment";
+  const notificationPath = platform ? "/admin/notifications" : customer ? "/portal/notifications" : "/app/notifications";
   const history = navigation.find((item) =>
     item.path.endsWith("/equipment-history"),
   );
@@ -114,21 +107,18 @@ export default function ServiceManagerShell({
                 : "Phạm vi doanh nghiệp đã đăng nhập"}
           </small>
         </div>
-        {profile.roles.includes('TENANT_ADMIN') && <BranchSwitcher key={`${profile.tenantId}:${profile.id}`} onChange={setBranchView}/>}
         <div className="workshop-account">
-          <Link
-            className="workshop-lookup"
-            to={lookupPath}
-            aria-label={lookupLabel}
-          >
-            <Search size={16} aria-hidden="true" />
-            <span>{lookupLabel}</span>
-          </Link>
-          {!platform && (
-            <NotificationBell
-              href={customer ? "/portal/notifications" : "/app/notifications"}
-            />
+          {!platform && role !== "TENANT_ADMIN" && (
+            <Link
+              className="workshop-lookup"
+              to={lookupPath}
+              aria-label="Tra cứu thiết bị"
+            >
+              <Search size={16} aria-hidden="true" />
+              <span>Tra cứu thiết bị</span>
+            </Link>
           )}
+          <NotificationBell href={notificationPath} />
           <Link
             className="workshop-person"
             to={profilePath}
@@ -201,14 +191,16 @@ export default function ServiceManagerShell({
                   <span>
                     {location.pathname.endsWith("/new")
                       ? "Tạo mới"
-                      : "Chi tiết hồ sơ"}
+                      : platform && location.pathname.includes("/contracts/")
+                        ? "Chi tiết hợp đồng"
+                        : "Chi tiết hồ sơ"}
                   </span>
                 </>
               )}
             </>
           )}
         </nav>
-        <div key={`${profile.id}:${branchView}`}>{children}</div>
+        <div key={profile.id}>{children}</div>
       </main>
       <footer className="workshop-footer">
         <span>Servio / {workspaceLabel}</span>

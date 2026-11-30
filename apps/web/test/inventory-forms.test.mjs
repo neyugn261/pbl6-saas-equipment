@@ -14,6 +14,8 @@ function transactionPage(tab, h) {
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
     './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './StockPositions': { PositionSummary: 'position-summary' },
+     './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
     '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
@@ -109,6 +111,7 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
   tab.session.useSession = () => ({profile:{id:'admin',tenantId:'tenant',roles:['TENANT_ADMIN'],userType:'TENANT_STAFF'}})
   const h = hooks()
   const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', {
+    'lucide-react': { RefreshCw: 'icon', MapPin: 'icon', Package: 'icon' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' },
     '../workspace/TableToolbar': { default: 'table-toolbar' },
@@ -118,6 +121,8 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
     './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './StockPositions': { PositionSummary: 'position-summary' },
+     './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
     '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },

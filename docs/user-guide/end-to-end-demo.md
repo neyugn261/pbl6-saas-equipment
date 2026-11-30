@@ -12,7 +12,7 @@ This shorter walkthrough does not replace the readiness gate in that runbook.
 - Start the supported local stack and verify Gateway, Identity, Organization,
   Asset, Service Request, Work Order, Maintenance, Inventory, and Notification
   health endpoints before presenting.
-- Prepare separate accounts for Tenant Admin, Service Manager, Dispatcher,
+- Prepare separate accounts for Tenant Admin, Service Manager,
   Inventory Staff, Technician, and Customer. Use test-only accounts and data;
   never place real credentials in this guide, source control, or screenshots.
 - Prepare an active branch, customer/contact, equipment model, warehouse, and

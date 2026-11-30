@@ -1,20 +1,18 @@
 import type { Tenant } from '../generated/prisma/client.js';
 
-export interface TenantResponse {
-  id: string;
-  code: string;
-  name: string;
-  status: string;
-  plan: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
+export type TenantResponse = Omit<Tenant, 'deletedAt'>;
 
 export function toTenantResponse(tenant: Tenant): TenantResponse {
   return {
     id: tenant.id,
     code: tenant.code,
     name: tenant.name,
+    legalName: tenant.legalName,
+    taxCode: tenant.taxCode,
+    address: tenant.address,
+    email: tenant.email,
+    phone: tenant.phone,
+    contactName: tenant.contactName,
     status: tenant.status,
     plan: tenant.plan,
     createdAt: tenant.createdAt,

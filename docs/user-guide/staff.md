@@ -2,9 +2,8 @@
 
 > ADR 0022: demo mới dùng một tài khoản Service Manager để tiếp nhận và điều phối trong chi nhánh; xem [hướng dẫn chi nhánh](branch-service-management.md). Dispatcher chỉ giữ tương thích tài khoản cũ.
 
-This guide covers internal tenant roles. A Tenant Admin, Service Manager, and
-Dispatcher have different write permissions; a visible route does not grant a
-mutation permission.
+This guide covers internal tenant roles. Write permissions depend on the role
+and assigned branch.
 
 ## Register and hand over equipment
 
@@ -35,7 +34,7 @@ Do not submit a second registration until the first result has been checked.
 - Use only the actions displayed from `allowedActions`. A 409 means the record
   changed or the transition is no longer valid: refresh and decide again instead
   of repeating the old action.
-- Create a Work Order only when the request allows it. Dispatchers assign the
+- Create a Work Order only when the request allows it. The Service Manager assigns the
   appropriate technician and schedule; technicians update operational status.
 - The Work Order detail shows assignment/status history and a submitted Service
   Report. When completing a WO, provide the required report fields and a
