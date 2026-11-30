@@ -1,6 +1,6 @@
 # Workbook hậu mãi — từ điển cột
 
-Owner: Huy, Asset/Web. Workbook XLSX trống và ví dụ tải tại `/app/bulk-handovers`.
+Owner: Huy, Asset/Web. Mẫu XLSX tải từ **Hồ sơ đăng ký thiết bị → Nhập lô CSV / XLSX**.
 Workbook có đúng ba sheet dữ liệu bên dưới. Không đổi tên sheet hoặc header.
 Mọi mã, serial, số thuế, số điện thoại là **Text**, giữ `000001`; XLSX mẫu dùng
 inline string. Nếu Excel đã xóa số 0 trước khi lưu thì hệ thống không thể khôi phục.
@@ -18,12 +18,12 @@ Giới hạn 5 MB/file, 2.000 dòng thiết bị. JSON HTTP được giới hạ
 | siteCode | Bắt buộc; khóa cùng customerCode | CS-0001 |
 | siteName | Bắt buộc | Nhà máy Bình Dương |
 | siteAddress | Bắt buộc | KCN Sóng Thần |
-| contactCode | Bắt buộc khi có contactName; duy nhất theo Customer, không dùng chung ID giữa hai khách | LH-0001 |
-| contactName | Tùy chọn; có liên hệ thì cung cấp mã ổn định | Nguyễn An |
+| contactCode | Bắt buộc khi khai báo liên hệ; duy nhất theo Customer | LH-0001 |
+| contactName | Bắt buộc khi có contactCode | Nguyễn An |
 | contactPosition | Tùy chọn | Quản lý thiết bị |
 | contactPhone | Tùy chọn, Text | 0900000001 |
 | contactEmail | Tùy chọn; email chỉ giúp chẩn đoán tài khoản, không cấp quyền ký | an@example.test |
-| handoverContact | YES/NO; vai trò liên hệ chứng từ, không tự tạo Identity account | YES |
+| handoverContact | YES/NO. YES đánh dấu liên hệ chính của khách trong Organization. Mỗi khách có tối đa một mã liên hệ chính trong lô. | YES |
 
 Organization sở hữu các mã trên. Web lookup trước, tạo phần thiếu bằng REST rồi
 lookup lại sau lỗi/mất phản hồi. Không tự ghi hoặc đọc database Organization từ Asset.
@@ -39,23 +39,30 @@ lookup lại sau lỗi/mất phản hồi. Không tự ghi hoặc đọc databas
 | customerCode, siteCode | Bắt buộc; trỏ đến sheet khách và cơ sở | KH-0001, CS-0001 |
 | locationCode | Tùy chọn; khóa theo customerCode + siteCode | VT-0001 |
 | locationName | Cần khi tạo location mới | Dây chuyền A |
-| manufacturerCode | Bắt buộc; mã hãng đã đối chiếu trong tenant | APPLE |
-| manufacturerName | Nhãn tham khảo; không tạo/join gần đúng | Apple |
+| manufacturerCode | Bắt buộc. Mã hãng trong doanh nghiệp | APPLE |
+| manufacturerName | Bắt buộc khi tạo hãng mới | Apple |
 | categoryCode | Bắt buộc; mã loại ổn định cho Inventory | PHONE |
-| categoryName | Nhãn tham khảo; loại có thể dùng cho nhiều hãng | Điện thoại |
-| modelCode | Bắt buộc; Model phải khớp hãng + loại trong tenant | IPH15 |
-| modelName | Nhãn tham khảo; không thay Model code | iPhone 15 |
+| categoryName | Bắt buộc khi tạo loại mới. Loại có thể dùng cho nhiều hãng | Điện thoại |
+| modelCode | Bắt buộc. Mã model trong hãng, gắn với loại khai báo trên dòng | IPH15 |
+| modelName | Bắt buộc khi tạo model mới | iPhone 15 |
+| displayName | Tên riêng của máy theo serial. Bỏ trống để giao diện hiển thị tên model trong danh mục. | Máy siêu âm khu A |
 | assetCode | Bắt buộc, mã tài sản duy nhất trong tenant, Text | TS-0001 |
 | serialNumber | Bắt buộc; duy nhất theo Model trong tenant, Text | 000000000001 |
 | purchaseDate | Tùy chọn; ngày đã diễn ra, không thay mốc bảo hành | 2026-10-15 |
 | actualHandoverDate | Chỉ điền ngày bàn giao đã diễn ra; bỏ trống cho dự kiến | 2026-11-01 |
+| installationDate | Ngày lắp đặt thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-03 |
+| commissionedDate | Ngày đưa vào sử dụng thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-04 |
 | policyCode, policyVersion | Khóa tham chiếu điều khoản trong workbook, độc lập Model template | BH-12T, 2 |
-| warrantyStatus | YES/NO/UNKNOWN; trống = UNKNOWN; YES cần một dòng WARRANTY đúng khóa và đủ thời hạn | YES |
+| warrantyStatus | Bắt buộc ghi rõ YES/NO/UNKNOWN. YES cần một dòng WARRANTY đúng khóa và đủ thời hạn. | YES |
 | maintenanceStatus | YES/NO/UNKNOWN; YES cần dòng MAINTENANCE đúng khóa; UNKNOWN không chặn bảo hành | UNKNOWN |
 
-Backend `/seller-intake/resolve-codes` ánh xạ mã Organization qua REST và Model bằng
-catalog Asset. Model/hãng/loại đang chờ đối chiếu không được nối tự động. ID do client
-nhét trong `data` bị thay bằng kết quả backend; nhập chính thức vẫn kiểm tra scope.
+Bước kiểm tra dùng `/bulk-handovers/catalog-preview` để xác định hãng, loại và model
+cần tạo trong doanh nghiệp đang đăng nhập. Khi xác nhận nhập dòng hợp lệ, Asset
+tạo danh mục còn thiếu cùng với thiết bị và hồ sơ nháp. Mã đã có được dùng lại
+nếu thông tin khớp. Nếu cùng mã khác tên, khác phân loại hoặc đã ngừng dùng,
+hệ thống báo lỗi theo dòng. Model cũ có tên hãng và loại khớp có thể được nối với
+mã danh mục chuẩn trong file. Danh mục đang chờ xử lý trùng nhãn cần được đối chiếu.
+Organization vẫn sở hữu thông tin khách, cơ sở, vị trí và liên hệ.
 
 ## Điều khoản dịch vụ
 
@@ -87,3 +94,47 @@ thiếu/sai tham chiếu hoặc trường bắt buộc. Mỗi lỗi có sheet, d
 báo và cách sửa. Xác nhận phần hợp lệ; giữ file lỗi, sửa rồi nạp lại với key mới.
 Mất phản hồi phải dùng nút gửi lại đúng lô đã lưu với cùng Idempotency-Key/payload;
 không sửa lô đang chưa rõ kết quả. Hồ sơ đã có quyền lợi không bị áp dụng lại.
+## CSV một dòng cho mỗi máy
+
+Từ **Hồ sơ đăng ký thiết bị → Nhập lô CSV / XLSX**, chọn **Tải mẫu CSV**.
+CSV gộp thông tin theo từng máy và dùng chung quy trình đối chiếu với XLSX ba sheet.
+Lặp mã và thông tin khách, cơ sở, liên hệ theo từng máy thuộc cùng địa điểm.
+Nếu cần khai báo nhiều liên hệ cho một cơ sở, dùng XLSX để khai báo riêng từng liên hệ.
+Lưu CSV UTF-8, phân cách bằng dấu phẩy. Định dạng cột mã, điện thoại và serial là
+Text trước khi nhập chúng vào Excel để giữ số 0 đầu.
+
+| Nhóm | Cột CSV |
+|---|---|
+| Khách và cơ sở | `customerCode`, `customerName`, `siteCode`, `siteName`, `siteAddress` bắt buộc. Có thể bổ sung `taxCode`, `customerAddress`. |
+| Liên hệ và vị trí | `contactCode`, `contactName`, `contactPosition`, `contactPhone`, `contactEmail`, `handoverContact`, `locationCode`, `locationName`. Điền mã liên hệ khi khai báo người liên hệ. Điền tên vị trí khi có mã vị trí. |
+| Thiết bị | `manufacturerCode`, `categoryCode`, `modelCode`, `assetCode`, `serialNumber` bắt buộc. Điền `manufacturerName`, `categoryName`, `modelName` khi cần tạo danh mục tương ứng. `displayName` là tên của máy. |
+| Chứng từ và ngày | `deliveryMethod` bắt buộc. `purchaseDate`, `actualHandoverDate`, `documentNo`, `documentDate`, `deliveryEvidence` theo hồ sơ thực tế. Dùng `installationDate`, `commissionedDate` khi bàn giao tại cơ sở. Biên bản ký sẵn cần đủ số, ngày và căn cứ để nhân viên đối chiếu khi hoàn tất. |
+| Tham chiếu điều khoản | `warrantyStatus` bắt buộc cho định dạng CSV hiện tại. `maintenanceStatus` mặc định `UNKNOWN` nếu để trống. Với `YES`, điền `policyCode` và `policyVersion` của điều khoản trong file. |
+| Bảo hành đã ghi trên chứng từ | `warrantyProvider`, `warrantyDurationMonths`, `warrantyEffectiveDate`, `warrantyEndDate`, `warrantyScope`, `warrantyCoveredCauses`, `warrantyExclusions`, `warrantyCustomerTerms`, `warrantyAppendix`. Với `YES`, cần ngày bắt đầu và thời hạn hoặc ngày kết thúc hợp lệ. |
+| Bảo trì đã cam kết | `maintenanceProvider`, `maintenanceDurationMonths`, `maintenanceEffectiveDate`, `maintenanceEndDate`, `maintenanceScope`, `maintenanceCoveredCauses`, `maintenanceExclusions`, `maintenanceCustomerTerms`, `maintenanceCount`, `maintenanceFrequencyValue`, `maintenanceFrequencyUnit`, `maintenanceFixedDates`, `maintenanceAppendix`. |
+
+Các nút tải mẫu điền sẵn tạo cùng 50 máy giả lập, 10 máy cho mỗi công ty.
+Mẫu tải trong Web dùng danh mục hiện tại của doanh nghiệp khi đủ dữ liệu. Nếu chưa có
+model đủ điều kiện, mẫu dùng hai model demo `US-100` và `PUMP-200` với đủ mã và tên.
+
+### CSV bán mới theo mapping model
+
+Định dạng đích theo handoff v2 dùng các nhóm khách, cơ sở, liên hệ, thiết bị,
+chứng từ và ngày ở trên. Điền `purchaseDate` để backend chọn mapping và phiên bản
+tại ngày mua sau khi nhóm chốt mốc áp dụng. Giữ `actualHandoverDate` riêng cho chính
+sách bắt đầu ngày giao. Với mốc nghiệm thu, lấy ngày thực tế từ luồng xác nhận.
+Giữ điều khoản bảo trì riêng nếu có. Bộ chính sách mẫu thu thập từ website thuộc
+Master Data. Mỗi điều khoản tham khảo cần ghi rõ nguồn và được duyệt trước khi
+dùng làm chính sách của doanh nghiệp demo.
+
+| Sheet Master Data theo v2 | Cột cần chuẩn bị |
+|---|---|
+| Chính sách bảo hành | `policyCode`, `policyName`, `manufacturerCode`, `categoryCode`, `policyVersion`, `effectiveFrom`, `effectiveTo`, `provider`, `durationMonths`, `startDateBasis`, `scope`, `coveredCauses`, `exclusions`, `customerTerms`, `sourceReference`. Có thể lưu URL và ngày thu thập trong dữ liệu nguồn mẫu. |
+| Model và mapping | `manufacturerCode`, `manufacturerName`, `categoryCode`, `categoryName`, `modelCode`, `modelName`, `policyCode`, `mappingEffectiveFrom`. |
+
+Backend hiện tại hỗ trợ điều khoản ghi trong file. Để nhập CSV bán mới chỉ bằng
+mã model, cần bổ sung API chọn phiên bản theo ngày nghiệp vụ, kiểm tra mapping
+và chốt snapshot giống kết quả đã duyệt ở bước đối chiếu.
+CSV hiện tại dùng `documentNo` làm mã chứng từ. Nếu muốn lưu hệ thống nguồn,
+mã đơn hàng và mã hóa đơn thành ba trường riêng, cần mở rộng hợp đồng nhập và
+trường lưu của Asset.

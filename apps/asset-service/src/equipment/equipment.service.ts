@@ -253,6 +253,13 @@ export class EquipmentService {
     const model = await this.models.findScoped(tenantId, input.modelId);
     if (!model) invalidReference('MODEL_NOT_FOUND');
     if (model.status !== 'ACTIVE') invalidReference('MODEL_INACTIVE');
+    await this.validateCreateDetails(principal, input);
+  }
+
+  async validateCreateDetails(
+    principal: Principal,
+    input: Omit<CreateEquipmentDto, 'modelId'>,
+  ): Promise<void> {
     await this.validateCustomer(input.customerId, principal);
     await this.validateSite(
       input.customerId,

@@ -105,8 +105,11 @@ export class BranchesRepository {
     branchId: string,
     userId: string,
     isPrimary: boolean,
+    validateUser: () => Promise<unknown>,
   ): Promise<BranchUserAssignment> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockStaffAssignments(tx, userId);
+      await validateUser();
       if (isPrimary) {
         await tx.branchUserAssignment.updateMany({
           where: { tenantId, userId, isPrimary: true, branchId: { not: branchId },
@@ -120,6 +123,18 @@ export class BranchesRepository {
         update: { isPrimary },
       });
     });
+  }
+
+  async removeStaffAssignments(tenantId: string, userId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockStaffAssignments(tx, userId);
+      await tx.branchUserAssignment.deleteMany({ where: { tenantId, userId } });
+    });
+  }
+
+  private async lockStaffAssignments(tx: Prisma.TransactionClient, userId: string) {
+    // Serialize assignment and revocation cleanup for this staff account.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 1))`;
   }
 
   /** False when the user was not assigned to the branch. */

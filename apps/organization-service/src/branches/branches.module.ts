@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { BranchesController } from './branches.controller';
+import { BranchesController, StaffInvitationsController } from './branches.controller';
 import { BranchesRepository } from './branches.repository';
 import { BranchesService } from './branches.service';
 
 @Module({
-  controllers: [BranchesController],
+  controllers: [BranchesController, StaffInvitationsController],
   providers: [BranchesService, BranchesRepository],
   exports: [BranchesRepository],
 })

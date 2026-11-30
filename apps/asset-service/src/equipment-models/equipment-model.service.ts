@@ -15,11 +15,13 @@ export interface EquipmentModelResponse {
   manufacturer: string;
   manufacturerId: string | null;
   manufacturerCode: string | null;
+  manufacturerName: string | null;
   modelCode: string;
   name: string;
   category: string | null;
   categoryId: string | null;
   categoryCode: string | null;
+  categoryName: string | null;
   taxonomyReviewRequired: boolean;
   description: string | null;
   status: string;
@@ -34,11 +36,13 @@ function toResponse(row: EquipmentModelWithCount): EquipmentModelResponse {
     manufacturer: row.manufacturer,
     manufacturerId: row.manufacturerId,
     manufacturerCode: row.manufacturerRef?.code ?? null,
+    manufacturerName: row.manufacturerRef?.name ?? null,
     modelCode: row.modelCode,
     name: row.name,
     category: row.category,
     categoryId: row.categoryId,
     categoryCode: row.categoryRef?.code ?? null,
+    categoryName: row.categoryRef?.name ?? null,
     taxonomyReviewRequired: Boolean(row.manufacturerRef?.reviewRequired || row.categoryRef?.reviewRequired),
     description: row.description,
     status: row.status,

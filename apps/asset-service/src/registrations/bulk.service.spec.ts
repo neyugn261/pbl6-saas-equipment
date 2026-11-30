@@ -3,18 +3,76 @@ import type { Principal } from '@pbl6/auth';
 import { BulkHandoverService } from './bulk.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { EquipmentService } from '../equipment/equipment.service';
+import type { EquipmentModelRepository } from '../equipment-models/equipment-model.repository';
 import type { RegistrationService } from './registration.service';
 
 function setup() {
   const p = { tenantId: randomUUID(), userType: 'TENANT_STAFF', customerId: null, permissions: new Set(['equipment:manage']) } as unknown as Principal;
   const db = { equipment: { findMany: jest.fn().mockResolvedValue([]) } };
   const equipment = { validateCreate: jest.fn().mockResolvedValue(undefined) };
-  const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, equipment as unknown as EquipmentService);
+  const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, equipment as unknown as EquipmentService, {} as EquipmentModelRepository);
   const row = { modelId: randomUUID(), assetCode: 'A', serialNumber: '001' };
   const input = { customerId: randomUUID(), customerSiteId: randomUUID(), deliveryMethod: 'CUSTOMER_SITE' as const, rows: [row] };
   return { p, db, equipment, service, row, input };
 }
 describe('H3 row reconciliation', () => {
+  it('reports new catalog entries and data conflicts by source line without writes', async () => {
+    const { p } = setup();
+    const db = {
+      equipmentManufacturer: { findMany: jest.fn().mockResolvedValue([]) },
+      equipmentCategory: { findMany: jest.fn().mockResolvedValue([]) },
+      equipmentModel: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, {} as EquipmentService, {} as EquipmentModelRepository);
+    const modelCatalog = { manufacturerCode: 'BRAND-A', manufacturerName: 'Hãng A', categoryCode: 'TYPE-A',
+      categoryName: 'Loại A', modelCode: 'MODEL-A', modelName: 'Model A' };
+    const preview = await service.previewCatalog(p, [
+      { sourceRow: 2, modelCatalog },
+      { sourceRow: 3, modelCatalog: { ...modelCatalog, modelCode: 'MODEL-B', modelName: undefined } },
+    ]);
+    expect(preview.rows).toMatchObject([
+      { row: 2, valid: true, createManufacturer: true, createCategory: true, createModel: true },
+      { row: 3, valid: false, column: 'modelName', classification: 'MISSING_INFORMATION' },
+    ]);
+    const conflict = await service.previewCatalog(p, [
+      { sourceRow: 2, modelCatalog },
+      { sourceRow: 4, modelCatalog: { ...modelCatalog, manufacturerName: 'Hãng khác' } },
+    ]);
+    expect(conflict.rows).toMatchObject([2, 4].map(row => ({
+      row, valid: false, column: 'manufacturerCode,manufacturerName', classification: 'CONFLICT',
+    })));
+    expect(db.equipmentModel.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId: p.tenantId }) }));
+  });
+
+  it('plans to link an unambiguous legacy model and rejects a different category on a configured model', async () => {
+    const { p } = setup();
+    const modelId = randomUUID();
+    const brand = { id: randomUUID(), code: 'LEGACY-123', name: 'Hãng A', legacyName: 'Hãng A', status: 'ACTIVE', reviewRequired: false };
+    const category = { id: randomUUID(), code: 'LEGACY-UNCLASSIFIED', name: 'Chưa phân loại', legacyName: null, status: 'ACTIVE', reviewRequired: true };
+    const model = { id: modelId, status: 'ACTIVE', manufacturer: 'Hãng A', name: 'Model A', modelCode: 'MODEL-A', category: null,
+      manufacturerRef: brand, categoryRef: category };
+    const db = {
+      equipmentManufacturer: { findMany: jest.fn().mockResolvedValue([]) },
+      equipmentCategory: { findMany: jest.fn().mockResolvedValue([]) },
+      equipmentModel: { findMany: jest.fn().mockResolvedValue([model]) },
+    };
+    const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, {} as EquipmentService, {} as EquipmentModelRepository);
+    const rows = [{ sourceRow: 2, modelCatalog: { manufacturerCode: 'BRAND-A', manufacturerName: 'Hãng A', categoryCode: 'TYPE-A',
+      categoryName: 'Loại A', modelCode: 'MODEL-A', modelName: 'Model A' } }];
+    expect((await service.previewCatalog(p, rows)).rows[0]).toMatchObject({ modelId, linkModel: true, createModel: false });
+    db.equipmentModel.findMany.mockResolvedValue([{ ...model, categoryRef: { ...category, code: 'EXISTING-TYPE', reviewRequired: false } }]);
+    expect((await service.previewCatalog(p, rows)).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
+
+    const configuredType = { ...category, code: 'TYPE-A', name: 'Loại A', reviewRequired: false };
+    db.equipmentManufacturer.findMany.mockResolvedValue([brand]);
+    db.equipmentCategory.findMany.mockResolvedValue([configuredType]);
+    db.equipmentModel.findMany.mockResolvedValue([{ ...model, categoryRef: configuredType }]);
+    const conflictingLinks = await service.previewCatalog(p, [...rows, {
+      sourceRow: 3, modelCatalog: { manufacturerCode: brand.code, categoryCode: configuredType.code, modelCode: 'MODEL-A' },
+    }]);
+    expect(conflictingLinks.rows).toMatchObject([2, 3].map(row => ({ row, valid: false, classification: 'CONFLICT' })));
+  });
+
   it('reports malformed rows locally and still validates subsequent rows', async () => {
     const { p, input, row, service, equipment } = setup();
     const result = await service.preview(p, { ...input, rows: [{ ...row, modelId: '', sourceRow: 11 }, { ...row, assetCode: 'B' }] });
@@ -41,5 +99,29 @@ describe('H3 row reconciliation', () => {
     const { p, input, row, service, db } = setup();
     db.equipment.findMany.mockResolvedValue([{ ...row, customerId: input.customerId, customerSiteId: input.customerSiteId }, { ...row, assetCode: 'other' }]);
     expect((await service.preview(p, input)).rows[0].classification).toBe('CONFLICT');
+  });
+  it('passes site installation and commissioning dates to equipment validation and rejects them for store handovers', async () => {
+    const { p, input, row, service, equipment } = setup();
+    const dates = { installationDate: '2026-01-02', commissionedDate: '2026-01-03' };
+    const preview = await service.preview(p, { ...input, rows: [
+      { ...row, ...dates },
+      { ...row, ...dates, assetCode: 'STORE', serialNumber: '002', deliveryMethod: 'STORE' },
+    ] });
+    expect(preview.rows[0]).toMatchObject({ valid: true });
+    expect(preview.rows[1]).toMatchObject({ valid: false, column: 'installationDate' });
+    expect(equipment.validateCreate).toHaveBeenCalledWith(p, expect.objectContaining(dates));
+  });
+  it('matches old XLSX snapshots with optional blank cells against the equivalent CSV terms', async () => {
+    const { p, input, row, service, db } = setup();
+    const serviceCommitment = {
+      source: 'SELLER_WORKBOOK', warranty: { status: 'UNKNOWN' },
+      maintenance: { status: 'YES', snapshot: { maintenanceCount: '2' } },
+    };
+    db.equipment.findMany.mockResolvedValueOnce([{ ...row, customerId: input.customerId,
+      customerSiteId: input.customerSiteId, locationId: null, registration: { importedCommitment: {
+        ...serviceCommitment, maintenance: { status: 'YES', snapshot: { maintenanceCount: '2', appendix: '' } },
+      } } }]);
+    const preview = await service.preview(p, { ...input, rows: [{ ...row, serviceCommitment }] });
+    expect(preview.rows[0]).toMatchObject({ classification: 'EXISTING', valid: true });
   });
 });

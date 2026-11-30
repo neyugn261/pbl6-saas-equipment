@@ -280,7 +280,7 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   const navigate = () => {}
   tab.session.useSession = () => ({ profile: { id: 'manager', tenantId: 'tenant', roles: ['SERVICE_MANAGER'] } })
   tab.window.location = { origin: 'http://localhost' }
-  const { EquipmentRegistrationPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' },
+  const { EquipmentRegistrationPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' }, './MinhAssetUx': { BulkHandoverPage: 'bulk-dialog' },
     './ModelPolicyPanels': { HandoverPolicyPanel: 'policy-panel', ModelPolicySummary: 'policy-summary' },
     react: host.react, 'react/jsx-runtime': host.jsx,
     'react-router-dom': { useParams: () => ({ id: 'registration' }), useLocation: () => location, useNavigate: () => navigate, Link: 'link', useSearchParams: () => [new URLSearchParams()] },
@@ -349,7 +349,7 @@ test('registration directory shows server totals and combines status filters wit
   let params = new URLSearchParams('tab=handovers&status=PENDING_CUSTOMER_CONFIRMATION&page=3')
   let requested
   const equipment = { status: 'OUT_OF_SERVICE', assetCode: 'E-01', serialNumber: 'SN-01' }
-  const { RegistrationListPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' },
+  const { RegistrationListPage } = tab.load('routes/EquipmentRegistration.tsx', { './SellerIntakePanel': { SellerIntakePanel: 'seller-intake-panel' }, './MinhAssetUx': { BulkHandoverPage: 'bulk-dialog' },
     './ModelPolicyPanels': {},
     react: host.react, 'react/jsx-runtime': host.jsx,
     'react-router-dom': { Link: 'link', useSearchParams: () => [params, next => { params = next }] },
@@ -385,6 +385,14 @@ test('registration directory shows server totals and combines status filters wit
   const cards = nodes(first, node => node.props?.className === 'equipment-summary__card')
   assert.equal(cards[0].props.children[1].props.children, '47')
   assert.equal(cards[3].props.children[1].props.children, '41')
+  nodes(first, node => node.props?.['aria-haspopup'] === 'dialog')[0].props.onClick()
+  const [dialog] = nodes(render(), node => node.type === 'bulk-dialog')
+  assert.ok(dialog)
+  assert.equal(params.get('import'), '1')
+  assert.equal(requested.searchParams.get('handoverStatus'), 'PENDING_CUSTOMER_CONFIRMATION')
+  assert.equal(requested.searchParams.get('import'), null)
+  dialog.props.close()
+  assert.equal(nodes(render(), node => node.type === 'bulk-dialog').length, 0)
   const equipmentFilter = nodes(first, node => node.type === 'select')[1]
   equipmentFilter.props.onChange({ target: { value: 'OUT_OF_SERVICE' } })
   render()

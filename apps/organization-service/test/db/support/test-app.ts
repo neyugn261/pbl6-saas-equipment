@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { RoleCode } from '@pbl6/auth';
-import { configureApp } from '@pbl6/service-kit';
+import { configureApp, UpstreamError } from '@pbl6/service-kit';
 import { signTestAccessToken } from '@pbl6/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -51,6 +51,15 @@ export class FakeIdentityClient extends IdentityClient {
 
   clear(): void {
     this.accounts.clear();
+  }
+
+  async cancelStaffInvitation(userId: string, accessToken: string): Promise<void> {
+    const user = await this.findUser(userId, accessToken);
+    if (!user) return;
+    if (user.userType !== 'TENANT_STAFF' || user.roles.includes('TENANT_ADMIN'))
+      throw new UpstreamError('identity-service', 404, 'NOT_FOUND', null);
+    if (user.status !== 'INVITED') throw new UpstreamError('identity-service', 409, 'INVITATION_NOT_PENDING', null);
+    this.accounts.delete(userId);
   }
 
   async findUser(userId: string, accessToken: string): Promise<IdentityUser | null> {

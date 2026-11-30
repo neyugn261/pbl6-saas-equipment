@@ -116,16 +116,26 @@ test("an interrupted bulk import survives navigation and retries the original co
         storage,
       ),
       h = hooks();
-    const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", { "./SellerIntakePanel": { SellerAccountTasks: "seller-account-tasks" },
+    const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", { "./administration-ui": { AdminDialog: "bulk-dialog" },
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": { Link: "a", useParams: () => ({}) },
       "../api/client": {
         ...tab.client,
         api: {
+          organization: async () => ({
+            customers: [{ id: "customer", code: "C", name: "Buyer", status: "ACTIVE" }],
+            sites: [{ id: "site", customerId: "customer", customerCode: "C", code: "S", status: "ACTIVE" }],
+            locations: [], contacts: [],
+          }),
           asset: async (path, options) => {
+            if (path.startsWith("/equipment-models"))
+              return { total: 1, items: [{ id: "model", manufacturerCode: "MFG", categoryCode: "CAT", modelCode: "MODEL", status: "ACTIVE" }] };
+            if (path === "/bulk-handovers/catalog-preview")
+              return { rows: options.body.rows.map(row => ({ row: row.sourceRow, valid: true, modelId: "model" })) };
+            if (path === "/seller-intake/resolve-codes") return { rows: options.body.rows.map(row => row.data), errors: [] };
             if (path.endsWith("/preview"))
-              return { valid: true, count: 1, rows: [{ row: 1, valid: true }] };
+              return { valid: true, count: 1, rows: [{ row: 2, valid: true }] };
             calls.push({ path, options });
             throw new Error("Lost response");
           },
@@ -143,6 +153,7 @@ test("an interrupted bulk import survives navigation and retries the original co
       },
       "./minh-asset-ux.css": {},
       '../features/equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
+      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts'),
       '../display-names': tab.load('display-names.ts'),
     });
     const root = h.render(BulkHandoverPage);
@@ -150,15 +161,9 @@ test("an interrupted bulk import survives navigation and retries the original co
   }
   const first = mount();
   let tree = first.render();
-  nodes(tree, (n) => n.type === "picker")[0].props.onChange("customer");
-  tree = first.render();
-  const sitePicker = nodes(tree, (n) => n.type === "picker")[1];
-  assert.equal(sitePicker.props.path, '/customers/customer/sites');
-  assert.equal(sitePicker.props.responseShape, 'list');
-  nodes(tree, (n) => n.type === "picker")[1].props.onChange("site");
-  nodes(tree, (n) => n.type === "picker")[2].props.onChange("model");
-  nodes(tree, (n) => n.type === "textarea")[0].props.onChange({
-    target: { value: "assetCode,serialNumber\nA,S" },
+  await nodes(tree, n => n.type === "input" && n.props.type === "file")[0].props.onChange({
+    target: { files: [{ name: "handover.csv", size: 100, text: async () =>
+      "customerCode,customerName,siteCode,siteName,siteAddress,manufacturerCode,categoryCode,modelCode,assetCode,serialNumber,deliveryMethod,warrantyStatus,maintenanceStatus\nC,Buyer,S,Site,Address,MFG,CAT,MODEL,A,00023,STORE,NO,NO" }] },
   });
   tree = first.render();
   await nodes(tree, (n) => n.type === "form")[0].props.onSubmit({
@@ -172,6 +177,7 @@ test("an interrupted bulk import survives navigation and retries the original co
   )[0].props.onClick();
   await settle();
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.body.rows[0].serialNumber, "00023");
   assert.equal(storage.size, 1);
   first.h.unmount();
   const second = mount();

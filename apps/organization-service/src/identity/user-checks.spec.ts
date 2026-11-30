@@ -38,7 +38,7 @@ describe('assertCanManageUser', () => {
 });
 
 describe('requireUser', () => {
-  const client = (user: IdentityUser | null): IdentityClient => ({ findUser: async () => user });
+  const client = (user: IdentityUser | null): Pick<IdentityClient, 'findUser'> => ({ findUser: async () => user });
 
   it('returns an account of the expected type in the caller tenant', async () => {
     const user = account(['CUSTOMER_USER']);

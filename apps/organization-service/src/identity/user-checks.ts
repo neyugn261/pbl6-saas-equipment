@@ -5,7 +5,7 @@ import type { IdentityClient, IdentityUser } from './identity.client';
 
 /** The account in the caller's tenant with the expected type, else 422. */
 export async function requireUser(
-  identity: IdentityClient,
+  identity: Pick<IdentityClient, 'findUser'>,
   caller: Principal,
   userId: string,
   userType: IdentityUser['userType'],

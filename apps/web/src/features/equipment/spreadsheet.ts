@@ -4,31 +4,48 @@ export const workbookSourceRow = (row: SheetRow, index: number) => sourceRows.ge
 
 export async function parseCsvFile(file: File): Promise<SheetRow[]> {
   const source = (await file.text()).replace(/^\uFEFF/, "");
-  const records: string[][] = [];
+  const records: { row: string[]; line: number }[] = [];
   let row: string[] = [], cell = "", quoted = false;
+  let line = 1, firstLine = 1;
   for (let i = 0; i < source.length; i++) {
     const char = source[i];
     if (quoted) {
       if (char === '"' && source[i + 1] === '"') { cell += '"'; i++; }
       else if (char === '"') quoted = false;
-      else cell += char;
+      else {
+        cell += char;
+        if (char === "\n" || (char === "\r" && source[i + 1] !== "\n")) line++;
+      }
     } else if (char === '"' && cell === "") quoted = true;
     else if (char === "," || char === "\r" || char === "\n") {
       row.push(cell.trim()); cell = "";
-      if (char !== ",") { if (row.some(Boolean)) records.push(row); row = []; if (char === "\r" && source[i + 1] === "\n") i++; }
+      if (char !== ",") {
+        if (row.some(Boolean)) records.push({ row, line: firstLine });
+        row = [];
+        if (char === "\r" && source[i + 1] === "\n") i++;
+        firstLine = ++line;
+      }
     } else cell += char;
   }
   if (quoted) throw new Error("Tệp CSV có dấu ngoặc kép chưa đóng.");
-  row.push(cell.trim()); if (row.some(Boolean)) records.push(row);
-  const headers = (records.shift() ?? []).map(value => value.trim());
+  row.push(cell.trim());
+  if (row.some(Boolean)) records.push({ row, line: firstLine });
+  const headers = records.shift()?.row ?? [];
   if (!headers.length || new Set(headers).size !== headers.length) throw new Error("Dòng tiêu đề CSV trống hoặc có cột trùng.");
-  return records.map((values, index) => {
-    if (values.length > headers.length) throw new Error(`Dòng ${index + 2} có nhiều ô hơn tiêu đề.`);
-    return Object.fromEntries(headers.map((header, i) => {
+  return records.map(({ row: values, line }) => {
+    if (values.length > headers.length) throw new Error(`Dòng ${line} có nhiều ô hơn tiêu đề.`);
+    const parsed = Object.fromEntries(headers.map((header, i) => {
       const value = values[i] ?? "";
       return [header, /^'[\s]*[=+@-]/.test(value) ? value.slice(1) : value];
     }));
+    sourceRows.set(parsed, line);
+    return parsed;
   });
+}
+
+export function withWorkbookSourceRow(row: SheetRow, line: number): SheetRow {
+  sourceRows.set(row, line);
+  return row;
 }
 
 export function protectCsvCell(value: unknown) {
@@ -183,24 +200,27 @@ export function mapImportRows(rows: SheetRow[], mapping: Record<string, string>,
   })));
 }
 
+const xmlElements = (node: Document | Element, name: string) =>
+  Array.from(node.getElementsByTagNameNS("*", name));
+
 function parseWorksheet(bytes: Uint8Array, shared: string[]) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(new TextDecoder().decode(bytes), "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("Không đọc được nội dung trang tính XLSX.");
-  const matrix = [...doc.getElementsByTagName("row")].map((row, rowIndex) => {
+  const matrix = xmlElements(doc, "row").map((row, rowIndex) => {
     const cells = new Map<number, string>();
-    for (const cell of [...row.getElementsByTagName("c")]) {
+    for (const cell of xmlElements(row, "c")) {
       const ref = cell.getAttribute("r") ?? "A1", col = ref.match(/^[A-Z]+/)?.[0] ?? "A";
       const index = [...col].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
-      const type = cell.getAttribute("t"), value = cell.getElementsByTagName("v")[0]?.textContent ?? "";
-      const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? [...cell.getElementsByTagName("t")].map(t => t.textContent ?? "").join("") : value;
+      const type = cell.getAttribute("t"), value = xmlElements(cell, "v")[0]?.textContent ?? "";
+      const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? xmlElements(cell, "t").map(t => t.textContent ?? "").join("") : value;
       cells.set(index, text.trim());
     }
     return { sourceRow: Number(row.getAttribute("r")) || rowIndex + 1, values: Array.from({ length: Math.max(-1, ...cells.keys()) + 1 }, (_, i) => cells.get(i) ?? "") };
   }).filter(row => row.values.some(Boolean));
   const headers = (matrix.shift()?.values ?? []).map(value => value.trim());
   if (!headers.length || new Set(headers).size !== headers.length) throw new Error("Dòng tiêu đề XLSX trống hoặc có cột trùng.");
-  const dateFields = new Set(["purchaseDate", "handoverDate", "installationDate", "effectiveDate", "signedDate", "documentDate", "actualHandoverDate", "endDate"]);
+  const dateFields = new Set(["purchaseDate", "handoverDate", "installationDate", "commissionedDate", "effectiveDate", "signedDate", "documentDate", "actualHandoverDate", "endDate"]);
   return matrix.map(({ values, sourceRow }) => {
     if (values.length > headers.length) throw new Error("Một dòng XLSX có nhiều ô hơn tiêu đề.");
     const result = Object.fromEntries(headers.map((header, i) => {
@@ -218,16 +238,16 @@ export async function parseXlsxWorkbook(file: File, maxEntryBytes = 5000000): Pr
   const sharedBytes = await findEntry(bytes, "xl/sharedStrings.xml", maxEntryBytes);
   const parser = new DOMParser();
   const sharedDoc = sharedBytes ? parser.parseFromString(new TextDecoder().decode(sharedBytes), "application/xml") : null;
-  const shared = sharedDoc ? [...sharedDoc.getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent ?? "").join("")) : [];
+  const shared = sharedDoc ? xmlElements(sharedDoc, "si").map(si => xmlElements(si, "t").map(t => t.textContent ?? "").join("")) : [];
   const workbookBytes = await findEntry(bytes, "xl/workbook.xml", maxEntryBytes);
   const relsBytes = await findEntry(bytes, "xl/_rels/workbook.xml.rels", maxEntryBytes);
   if (!workbookBytes || !relsBytes) throw new Error("Tệp XLSX thiếu danh sách trang tính.");
   const workbook = parser.parseFromString(new TextDecoder().decode(workbookBytes), "application/xml");
   const rels = parser.parseFromString(new TextDecoder().decode(relsBytes), "application/xml");
   if (workbook.querySelector("parsererror") || rels.querySelector("parsererror")) throw new Error("Danh sách trang tính XLSX không hợp lệ.");
-  const relationById = new Map([...rels.getElementsByTagName("Relationship")].map(rel => [rel.getAttribute("Id") ?? "", rel.getAttribute("Target") ?? ""]));
+  const relationById = new Map(xmlElements(rels, "Relationship").map(rel => [rel.getAttribute("Id") ?? "", rel.getAttribute("Target") ?? ""]));
   const result: Record<string, SheetRow[]> = {};
-  for (const sheet of [...workbook.getElementsByTagName("sheet")]) {
+  for (const sheet of xmlElements(workbook, "sheet")) {
     const name = sheet.getAttribute("name") ?? "";
     const relationId = sheet.getAttribute("r:id") ?? sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? "";
     const target = relationById.get(relationId);

@@ -114,3 +114,16 @@ export class BranchesController {
     return this.branches.unassignUser(requireTenantId(user), id, userId);
   }
 }
+
+@Controller('staff-invitations')
+@AllowUserTypes('TENANT_STAFF')
+export class StaffInvitationsController {
+  constructor(private readonly branches: BranchesService) {}
+
+  @Delete(':userId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('user:manage', 'branch:manage')
+  cancel(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: Principal) {
+    return this.branches.cancelStaffInvitation(user, userId);
+  }
+}

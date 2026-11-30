@@ -20,6 +20,7 @@ export interface IdentityUser {
  */
 export abstract class IdentityClient {
   abstract findUser(userId: string, accessToken: string): Promise<IdentityUser | null>;
+  abstract cancelStaffInvitation(userId: string, accessToken: string): Promise<void>;
 }
 
 @Injectable()
@@ -39,5 +40,9 @@ export class HttpIdentityClient extends IdentityClient {
       `/internal/users/${encodeURIComponent(userId)}`,
       { accessToken },
     );
+  }
+
+  cancelStaffInvitation(userId: string, accessToken: string): Promise<void> {
+    return this.http.request<void>('DELETE', `/internal/users/${encodeURIComponent(userId)}/staff-invitation`, { accessToken });
   }
 }

@@ -18,6 +18,13 @@ const catalog = require('../../../../scripts/demo/catalog.cjs') as {
     vendor: { id: string; code: string };
     invitation: { email: string; fullName: string; phone: string };
     staff: DemoUser;
+    staffInvitations: {
+      email: string;
+      fullName: string;
+      role: string;
+      status: 'ACTIVE' | 'INVITED';
+      deliveryStatus: 'SENT' | 'EXPIRED';
+    }[];
   };
 };
 export const DEMO_TENANT = {
@@ -30,6 +37,7 @@ export const DEMO_CUSTOMER_ID = '00000000-0000-4000-8000-000000000101';
 export async function seedDevData(
   prisma: PrismaClient,
   password: string,
+  withStaffInvitations = false,
 ): Promise<void> {
   const passwordHash = await bcrypt.hash(password, 12);
   await prisma.tenantDirectory.upsert({
@@ -115,4 +123,49 @@ export async function seedDevData(
     });
     await enqueueRecipientSnapshot(tx, admin.id);
   });
+
+  if (!withStaffInvitations) return;
+  const day = 86_400_000;
+  const seedTime = Date.now();
+  for (const fixture of catalog.administration.staffInvitations) {
+    const roleId = roles.get(fixture.role);
+    if (!roleId) throw new Error(`Seed the permission catalogue first: ${fixture.role}`);
+    const active = fixture.status === 'ACTIVE';
+    const expired = fixture.deliveryStatus === 'EXPIRED';
+    const createdAt = new Date(seedTime - (expired ? 2 * day : active ? day : 60_000));
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT tenant_id FROM tenant_directory WHERE tenant_id = ${DEMO_TENANT.tenantId}::uuid FOR UPDATE`;
+      const existing = await tx.user.findFirst({ where: { email: { equals: fixture.email, mode: 'insensitive' } } });
+      if (existing) {
+        if (existing.tenantId !== DEMO_TENANT.tenantId || existing.userType !== 'TENANT_STAFF')
+          throw new Error(`Demo employee email is already in use: ${fixture.email}`);
+        return;
+      }
+      const employee = await tx.user.create({ data: {
+        tenantId: DEMO_TENANT.tenantId,
+        userType: 'TENANT_STAFF',
+        email: fixture.email,
+        fullName: fixture.fullName,
+        status: fixture.status,
+        passwordHash: active ? passwordHash : null,
+        createdAt,
+        roles: { create: { roleId } },
+        accountTokens: { create: {
+          purpose: 'ACCOUNT_ACTIVATION',
+          tokenHash: randomBytes(32).toString('hex'),
+          expiresAt: new Date(createdAt.getTime() + day),
+          usedAt: active ? new Date(createdAt.getTime() + 15 * 60_000) : null,
+          createdAt,
+          // Demo delivery history has no ciphertext or runnable SMTP job.
+          activationDelivery: { create: {
+            email: fixture.email,
+            status: fixture.deliveryStatus,
+            sentAt: expired ? null : createdAt,
+            createdAt,
+          } },
+        } },
+      } });
+      await enqueueRecipientSnapshot(tx, employee.id);
+    });
+  }
 }

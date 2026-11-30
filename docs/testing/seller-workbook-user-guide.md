@@ -5,10 +5,11 @@ seller-workbook-columns.md. Các nhánh Legacy Model không đổi.
 
 ## Nhân viên tiếp nhận / Service Manager
 
-1. Vào **Nhập lô CSV/XLSX**, tải workbook trống hoặc mẫu điền sẵn. Đối chiếu catalog
-   Hãng → Loại → Model; loại là mã chung ổn định, không gắn riêng vào một hãng.
-2. Điền ba sheet, giữ mã/serial dưới dạng Text. Tải file, bấm **Đối chiếu**, đọc
-   chẩn đoán sheet/dòng/cột. Có thể xác nhận riêng dòng hợp lệ rồi sửa phần lỗi.
+1. Mở **Hồ sơ đăng ký thiết bị**, bấm **Nhập lô CSV / XLSX** rồi tải mẫu CSV hoặc XLSX. Khai báo
+   đủ mã Hãng → Loại → Model → Thiết bị và tên của các mục danh mục cần tạo.
+2. Giữ mã và số sê-ri dưới dạng Text. Chọn file, bấm **Kiểm tra danh sách**,
+   xem danh mục sẽ bổ sung và chẩn đoán theo dòng. Khi xác nhận, hệ thống tạo danh
+   mục cần thiết cho các dòng hợp lệ và lưu hồ sơ thiết bị nháp.
 3. Nếu mất phản hồi, dùng **Gửi lại đúng lô đã lưu**. Nếu Organization đã ghi nhưng
    Asset chưa ghi thì lookup nối dữ liệu đã tồn tại trước khi tiếp tục. Không tự
    tạo Customer/Equipment khác để né xung đột chủ sở hữu.

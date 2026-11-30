@@ -7,9 +7,10 @@ const fixture = () => ({
   [equipmentSheet]: ['c1', 'c2'].map((code, i) => ({ customerCode: code, siteCode: `s${i}`, manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', assetCode: `A${i}`, serialNumber: `000${i}`, deliveryMethod: 'STORE', warrantyStatus: 'NO', maintenanceStatus: 'NO' })),
   [termSheet]: [],
 });
-function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false } = {}) {
+const activeModel = { id: 'model', manufacturer: 'Test', name: 'Test model', category: 'Test type', manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', status: 'ACTIVE' };
+function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel] } = {}) {
   const h = hooks(), tab = webTab(async () => { throw Error('Unexpected fetch'); });
-  const refs = { customers: [], sites: [], contacts: [], locations: [] }, calls = [], batches = new Map();
+  const refs = { customers: [], sites: [], contacts: [], locations: [] }, calls = [], batches = new Map(), downloads = [];
   let currentWorkbook = workbook, lostContact = false, lostAsset = false;
   const api = {
     organization: async (path, options) => {
@@ -25,6 +26,11 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
         const customerId = path.split('/')[2], customerCode = refs.customers.find(row => row.id === customerId).code;
         const row = { id, ...body, customerId, customerCode, status: 'ACTIVE' }; refs.sites.push(row); return row;
       }
+      if (path.endsWith('/locations')) {
+        const site = refs.sites.find(row => row.id === path.split('/')[2]);
+        const row = { id, ...body, customerCode: site.customerCode, siteCode: site.code, status: 'ACTIVE' };
+        refs.locations.push(row); return row;
+      }
       if (path.endsWith('/contacts')) {
         const customerId = path.split('/')[2], customerCode = refs.customers.find(row => row.id === customerId).code;
         const row = { id, ...body, customerId, customerCode }; refs.contacts.push(row);
@@ -35,7 +41,18 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
     },
     asset: async (path, options) => {
       if (path === '/seller-intake/resolve-codes') return { rows: options.body.rows.map(row => row.data), errors: [] };
-      if (path.startsWith('/equipment-models')) return { total: 1, items: [{ id: 'model', manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', status: 'ACTIVE' }] };
+      if (path.startsWith('/equipment-models')) return { total: models.length, items: models };
+      if (path === '/bulk-handovers/catalog-preview') {
+        return { rows: options.body.rows.map(({ sourceRow, modelCatalog }) => {
+          const exact = models.find(model => ['manufacturerCode', 'categoryCode', 'modelCode'].every(code => model[code] === modelCatalog[code]));
+          const candidate = models.find(model => model.manufacturer === modelCatalog.manufacturerName && model.modelCode === modelCatalog.modelCode);
+          if (candidate && !exact) {
+            return { row: sourceRow, valid: false, classification: 'CONFLICT', column: 'manufacturerCode,categoryCode,modelCode',
+              message: `Model đã có bộ mã ${candidate.manufacturerCode} / ${candidate.categoryCode} / ${candidate.modelCode}.` };
+          }
+          return { row: sourceRow, valid: true, ...modelCatalog, modelId: exact?.id, createManufacturer: !exact, createCategory: !exact, createModel: !exact };
+        }) };
+      }
       calls.push({ area: 'asset', path, options });
       if (path.endsWith('/preview')) return { valid: !conflict, count: options.body.rows.length,
         rows: options.body.rows.map((row, index) => ({ row: row.sourceRow, sheet: equipmentSheet, valid: !conflict || index === 0, classification: conflict && index ? 'CONFLICT' : 'NEW', column: 'assetCode', message: 'Check owner', suggestion: 'Correct assetCode' })) };
@@ -49,13 +66,14 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
     },
   };
   const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
-  const component = tab.load('routes/MinhAssetUx.tsx', { './SellerIntakePanel': { SellerAccountTasks: 'seller-account-tasks' },
+  const component = tab.load('routes/MinhAssetUx.tsx', { './administration-ui': { AdminDialog: 'bulk-dialog' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'a', useParams: () => ({}) },
     '../api/client': { ...tab.client, api }, '../api/config': tab.config, '../auth/session': tab.session,
-    './registration-shared': { DirectoryPicker: 'picker', SetupPage: 'setup-page' },
+    './registration-shared': { DirectoryPicker: 'picker', DirectoryPagination: 'page-controls', SetupPage: 'setup-page' },
     './registration-data': { useDirectory: () => ({}), errorText: error => error.message },
     './minh-asset-ux.css': {}, '../display-names': tab.load('display-names.ts'),
-    '../features/equipment/spreadsheet': { ...spreadsheet, parseXlsxWorkbook: async () => currentWorkbook },
+    '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts'),
+    '../features/equipment/spreadsheet': { ...spreadsheet, parseXlsxWorkbook: async () => currentWorkbook, downloadBlob: (blob, name) => downloads.push({ blob, name }) },
   }).BulkHandoverPage;
   const root = h.render(component), render = () => h.render(root.type, root.props);
   const click = async label => {
@@ -64,13 +82,109 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
     assert.ok(!button.props.disabled);
     await button.props.onClick(); await settle();
   };
-  const inspect = async () => {
-    await nodes(render(), n => n.type === 'input' && n.props.type === 'file')[0].props.onChange({ target: { files: [{ name: 'book.xlsx', size: 100 }] } });
+  const upload = file => nodes(render(), n => n.type === 'input' && n.props.type === 'file')[0].props.onChange({ target: { files: [file] } });
+  const inspect = async (file = { name: 'book.xlsx', size: 100 }) => {
+    await upload(file);
     await nodes(render(), n => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
     await settle();
   };
-  return { refs, calls, batches, render, click, inspect, setWorkbook: value => { currentWorkbook = value; } };
+  return { refs, calls, batches, downloads, spreadsheet, render, click, inspect, upload, setWorkbook: value => { currentWorkbook = value; } };
 }
+
+test('downloaded CSV imports 50 machines evenly across five companies', async () => {
+  const app = setup(fixture());
+  await app.click('Tải mẫu CSV');
+  const [file] = app.downloads;
+  assert.equal(file.name, 'mau-ban-giao-50-thiet-bi.csv');
+  const rows = await app.spreadsheet.parseCsvFile(file.blob);
+  assert.equal(rows.length, 50);
+  assert.equal(Object.keys(rows[0]).length, 58);
+  assert.equal(rows[0].serialNumber, '000000000001');
+  assert.equal(rows[0].contactPhone, '0900000051');
+  assert.equal(rows[0].warrantyDurationMonths, '24');
+  assert.equal(rows[1].maintenanceCount, '2');
+  const customers = Map.groupBy(rows, row => row.customerCode);
+  assert.deepEqual([...customers.values()].map(group => group.length), [10, 10, 10, 10, 10]);
+  await app.inspect({ name: file.name, size: file.blob.size, text: () => file.blob.text() });
+  const [pagination] = nodes(app.render(), n => n.type === 'page-controls');
+  assert.equal(pagination.props.total, 50);
+  assert.equal(nodes(app.render(), n => n.props.className === 'bulk-import__row').length, 20);
+  pagination.props.onChange(2);
+  assert.equal(nodes(app.render(), n => n.type === 'page-controls')[0].props.page, 2);
+  await app.click('Xác nhận 50 dòng hợp lệ');
+  assert.equal(app.refs.customers.length, 5);
+  assert.equal(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows.length, 50);
+});
+
+test('workbook groups mismatched model codes and shows the current catalog codes without importing', async () => {
+  const workbook = fixture();
+  workbook[equipmentSheet].forEach(row => { row.manufacturerName = activeModel.manufacturer; });
+  const app = setup(workbook, { models: [{ ...activeModel, manufacturerCode: 'ACTUAL-MFG', categoryCode: 'ACTUAL-CAT' }] });
+  await app.inspect();
+  const rendered = app.render();
+  const [group] = nodes(rendered, n => n.props.className === 'bulk-import__catalog');
+  assert.equal(nodes(group, n => n.type === 'li').length, 1);
+  assert.match(JSON.stringify(group), /MFG \/ CAT \/ MODEL/);
+  assert.match(JSON.stringify(group), /ACTUAL-MFG \/ ACTUAL-CAT \/ MODEL/);
+  assert.match(JSON.stringify(group), /2," dòng · "/);
+  const [counts] = nodes(rendered, n => n.props.className === 'bulk-import__counts');
+  assert.match(JSON.stringify(counts), /0," hợp lệ"/);
+  assert.match(JSON.stringify(counts), /2," cần sửa"/);
+  assert.equal(nodes(rendered, n => n.type === 'button' && String(n.props.children).startsWith('Xác nhận')).length, 0);
+  assert.ok(app.calls.every(call => call.path === '/lookups/batch'));
+});
+
+test('empty catalog can download 50 samples, preview new catalog entries and confirm their declarations', async () => {
+  const app = setup(fixture(), { models: [] });
+  await app.click('Tải mẫu CSV');
+  const [{ name, blob }] = app.downloads;
+  await app.inspect({ name, size: blob.size, text: () => blob.text() });
+  assert.match(JSON.stringify(app.render()), /Danh mục sẽ cập nhật khi xác nhận/);
+  assert.equal(app.refs.customers.length, 0);
+  await app.click('Xác nhận 50 dòng hợp lệ');
+  const { rows } = app.calls.find(call => call.path === '/bulk-handovers').options.body;
+  assert.equal(rows.length, 50);
+  assert.equal(rows[0].modelId, undefined);
+  assert.deepEqual(Object.fromEntries(Object.entries(rows[0].modelCatalog)), {
+    manufacturerCode: 'MFG-MEDIVIET', manufacturerName: 'Mediviet', categoryCode: 'CAT-MAY-SIEU-AM',
+    categoryName: 'Máy siêu âm', modelCode: 'US-100', modelName: 'Máy siêu âm US-100',
+  });
+});
+
+test('CSV resolves multiple customers without pickers and keeps imported warranty per serial', async () => {
+  const book = fixture(), app = setup(book);
+  const rows = book[equipmentSheet].map((row, index) => ({ ...book[customerSheet][index], ...row }));
+  Object.assign(rows[0], { warrantyStatus: 'YES', policyCode: 'BH', policyVersion: '1',
+    deliveryMethod: 'CUSTOMER_SITE', modelName: 'Tên model', displayName: 'Tên máy riêng',
+    actualHandoverDate: '2026-11-01', installationDate: '2026-11-02', commissionedDate: '2026-11-03',
+    warrantyDurationMonths: '12', warrantyScope: 'Lỗi, linh kiện' });
+  const headers = [...new Set(rows.flatMap(Object.keys))];
+  const csv = app.spreadsheet.makeCsv(headers, rows);
+  await app.inspect({ name: 'after-sales.csv', size: csv.length, text: async () => csv });
+  assert.equal(nodes(app.render(), n => n.type === 'picker').length, 0);
+  await app.click('Xác nhận 2 dòng hợp lệ');
+  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
+  assert.notEqual(imported[0].customerId, imported[1].customerId);
+  assert.equal(imported[0].serialNumber, '0000');
+  assert.equal(imported[0].displayName, 'Tên máy riêng');
+  assert.equal(imported[0].installationDate, '2026-11-02');
+  assert.equal(imported[0].commissionedDate, '2026-11-03');
+  assert.equal(imported[0].warranty.endDate, '2027-11-01');
+  assert.equal(imported[0].serviceCommitment.warranty.snapshot.scope, 'Lỗi, linh kiện');
+  assert.equal(imported[1].warranty.mode, 'NONE');
+});
+
+test('CSV missing current warranty fields cannot confirm an unconfigured mapping', async () => {
+  const book = fixture(), app = setup(book);
+  const row = { ...book[customerSheet][0], ...book[equipmentSheet][0] };
+  delete row.warrantyStatus;
+  const csv = app.spreadsheet.makeCsv(Object.keys(row), [row]);
+  await app.upload({ name: 'mapping.csv', size: csv.length, text: async () => csv });
+  assert.match(JSON.stringify(app.render()), /API mapping/);
+  assert.equal(app.calls.length, 0);
+  const [check] = nodes(app.render(), n => n.type === 'button' && n.props.children === 'Kiểm tra danh sách');
+  assert.equal(check.props.disabled, true);
+});
 test('H3 confirms valid rows, preserves declaration diagnostics and permits corrected reupload', async () => {
   const book = fixture(); book[customerSheet][1].siteAddress = '';
   const app = setup(book); await app.inspect();

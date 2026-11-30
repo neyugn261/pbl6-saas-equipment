@@ -1,3 +1,4 @@
+import { FilePenLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/Badges";
@@ -8,6 +9,7 @@ export default function EquipmentGridRow({
   item,
   portal,
   canManage,
+  canStartRegistration = true,
   columns,
   selected,
   onSelect,
@@ -16,6 +18,7 @@ export default function EquipmentGridRow({
   item: EquipmentRecord;
   portal: boolean;
   canManage: boolean;
+  canStartRegistration?: boolean;
   columns: string[];
   selected: boolean;
   onSelect: (checked: boolean) => void;
@@ -101,8 +104,8 @@ export default function EquipmentGridRow({
     COMPLETED: "Đã hoàn tất",
     PENDING_MAINTENANCE: "Chờ bảo trì",
     PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
-    DRAFT: "Tiếp tục hồ sơ",
   };
+  const draft = item.registrationStatus === "DRAFT";
   return (
     <tr>
       <td>
@@ -114,7 +117,7 @@ export default function EquipmentGridRow({
         />
       </td>
       <td className="equipment-grid__identity">
-        <Link to={`${portal ? "/portal" : "/app"}/equipment/${item.id}`}>
+        <Link to={`${portal ? "/portal" : "/app"}/equipment/${item.id}`} aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}>
           {item.assetCode}
         </Link>
         <strong>
@@ -127,13 +130,6 @@ export default function EquipmentGridRow({
             item.model?.name ||
             "Chưa có thông tin model"}
         </small>
-        <Link
-          className="ws-button ws-button--secondary equipment-grid__detail"
-          aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
-          to={`${portal ? "/portal" : "/app"}/equipment/${item.id}`}
-        >
-          Xem chi tiết
-        </Link>
       </td>
       {columns
         .filter((key) => cells[key])
@@ -154,16 +150,19 @@ export default function EquipmentGridRow({
         ))}
       {canManage && (
         <td data-label="Hồ sơ dịch vụ">
-          <Link
+          {item.registrationId || canStartRegistration ? <Link
+            className={draft ? "row-icon-action" : undefined}
+            title={draft ? "Tiếp tục hồ sơ" : undefined}
+            aria-label={draft ? `Tiếp tục hồ sơ thiết bị ${item.assetCode}` : undefined}
             to={
               item.registrationId
                 ? `/app/equipment-registrations/${item.registrationId}`
                 : `/app/equipment-registrations/new?equipmentId=${item.id}`
             }
           >
-            {registrationLabels[item.registrationStatus || ""] ||
-              "Hoàn thiện bàn giao"}
-          </Link>
+            {draft ? <FilePenLine size={17} aria-hidden="true" /> :
+              registrationLabels[item.registrationStatus || ""] || "Hoàn thiện bàn giao"}
+          </Link> : "—"}
         </td>
       )}
     </tr>

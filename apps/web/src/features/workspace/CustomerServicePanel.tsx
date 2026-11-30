@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Page } from "../../types/domain";
@@ -7,73 +8,24 @@ import { ServiceCard } from "./ServiceDetailUI";
 
 export default function CustomerServicePanel({
   customerId,
-  mode = 'all',
 }: {
   customerId: string;
-  mode?: 'all' | 'equipment' | 'requests';
 }) {
-  const [page, setPage] = useState(1),
-    [requestPage, setRequestPage] = useState(1),
+  const [requestPage, setRequestPage] = useState(1),
     [orderPage, setOrderPage] = useState(1),
     [revision, setRevision] = useState(0);
-  const equipment = useWorkspaceData<Page<Row>>(
-    "assetM2",
-    mode !== 'requests' ? `/equipment?customerId=${customerId}&page=${page}&pageSize=20` : null,
-    revision,
-  );
   const requests = useWorkspaceData<Page<Row>>(
     "requestsLive",
-    mode !== 'equipment' ? `/service-requests?customerId=${customerId}&page=${requestPage}&pageSize=20` : null,
+    `/service-requests?customerId=${customerId}&page=${requestPage}&pageSize=20`,
     revision,
   );
-  const orders = useWorkspaceData<Page<Row>>('workorders', mode !== 'equipment' ? `/work-orders?customerId=${customerId}&page=${orderPage}&pageSize=20` : null, revision);
+  const orders = useWorkspaceData<Page<Row>>('workorders', `/work-orders?customerId=${customerId}&page=${orderPage}&pageSize=20`, revision);
   const retry = () => setRevision((v) => v + 1);
   return (
     <div className="sd-stack">
-      {mode !== 'requests' && <ServiceCard
-        title="Thiết bị của khách hàng"
-        description="Chọn thiết bị để xem bảo hành, địa điểm và lịch sử tác động."
-      >
-        <DataState
-          loading={equipment.loading}
-          error={equipment.error}
-          retry={retry}
-        >
-          {equipment.data?.items.length ? (
-            <>
-              <ul className="m2-linked-list">
-                {equipment.data.items.map((row) => (
-                  <li key={String(row.id)}>
-                    <div>
-                      <Link to={`/app/equipment/${row.id}`}>
-                        {value(row.displayName, value(row.assetCode))}
-                      </Link>
-                      <p>
-                        {value(row.assetCode)} · Serial{" "}
-                        {value(row.serialNumber)}
-                      </p>
-                    </div>
-                    <Badge status={row.status} />
-                  </li>
-                ))}
-              </ul>
-              <Pagination
-                page={page}
-                total={equipment.data.total}
-                onChange={setPage}
-              />
-            </>
-          ) : (
-            <EmptyState
-              title="Chưa có thiết bị"
-              description="Thiết bị sẽ xuất hiện sau khi ghi nhận bàn giao cho khách hàng này."
-            />
-          )}
-        </DataState>
-      </ServiceCard>}
-      {mode !== 'equipment' && <ServiceCard
+      <ServiceCard
         title="Yêu cầu dịch vụ"
-        description="Theo dõi các yêu cầu của khách hàng trên mọi thiết bị."
+        actions={<CustomerListLink to={`/app/service-requests?customerId=${customerId}`} label="yêu cầu dịch vụ" />}
       >
         <DataState
           loading={requests.loading}
@@ -107,11 +59,35 @@ export default function CustomerServicePanel({
             />
           )}
         </DataState>
-      </ServiceCard>}
-      {mode !== 'equipment' && <ServiceCard title="Lệnh công việc của khách hàng" description="Các lệnh được ghi nhận trong phạm vi bạn được phép xem."><DataState {...orders} retry={retry}>{orders.data && <><ul className="m2-linked-list">{orders.data.items.map(row => <li key={String(row.id)}><Link to={`/app/work-orders/${row.id}`}>{value(row.workOrderNo)} · {value(row.title)}</Link><Badge status={row.status}/></li>)}</ul>{!orders.data.items.length && <p>Chưa có lệnh công việc.</p>}<Pagination page={orderPage} total={orders.data.total} onChange={setOrderPage}/></>}</DataState></ServiceCard>}
+      </ServiceCard>
+      <ServiceCard
+        title="Lệnh công việc"
+        actions={<CustomerListLink to={`/app/work-orders?view=list&customerId=${customerId}`} label="lệnh công việc" />}
+      >
+        <DataState {...orders} retry={retry}>
+          {orders.data?.items.length ? (
+            <>
+              <ul className="m2-linked-list">
+                {orders.data.items.map(row => (
+                  <li key={String(row.id)}>
+                    <Link to={`/app/work-orders/${row.id}`}>{value(row.workOrderNo)} · {value(row.title)}</Link>
+                    <Badge status={row.status} />
+                  </li>
+                ))}
+              </ul>
+              <Pagination page={orderPage} total={orders.data.total} onChange={setOrderPage} />
+            </>
+          ) : <EmptyState title="Chưa có lệnh công việc" description="Lệnh sẽ xuất hiện khi có công việc được ghi nhận cho khách hàng." />}
+        </DataState>
+      </ServiceCard>
     </div>
   );
 }
+
+function CustomerListLink({ to, label }: { to: string; label: string }) {
+  return <Link to={to} className="ws-text-link" aria-label={`Xem tất cả ${label}`}>Xem tất cả <ArrowRight size={14} aria-hidden="true" /></Link>;
+}
+
 export function RequestLinkedOrders({ requestId }: { requestId: string }) {
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(1);

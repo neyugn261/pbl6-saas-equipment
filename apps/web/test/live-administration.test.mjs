@@ -30,11 +30,12 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
     './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
+    './StaffInvitations': { __esModule: true, default: 'staff-invitations' },
     './UserManagement': { __esModule: true, default: 'user-management' },
     './TenantProvisioning': { PlatformTenantAdmins: 'tenant-admins' },
     '../features/workspace/LocationTreeView': { SiteLocationContents: 'site-location-contents' },
     react: host.react, 'react/jsx-runtime': host.jsx,
-    'lucide-react': { Building2: 'icon', ChevronDown: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
+    'lucide-react': { Building2: 'icon', ChevronDown: 'icon', Mail: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
     'react-router-dom': { Link: 'link', useNavigate: () => (path) => navigations.push(path), useParams: () => params,
       useSearchParams: () => {
         const [query, setQuery] = host.react.useState(() => new URLSearchParams())
@@ -182,9 +183,12 @@ test('tenant staff creation opens on the users list and refreshes the current fi
   const render = () => host.render(pages.UsersPage)
   const toolbar = nodes(render(), n => n.type === 'table-toolbar')[0]
   toolbar.props.onQuery('Phan')
-  const before = render()
-  assert.equal(before.props.actions.type, 'button')
-  before.props.actions.props.onClick()
+  const action = (label) => nodes(render().props.actions, n => n.type === 'button' && strings(n.props.children).includes(label))[0]
+  action('Lời mời nhân viên').props.onClick()
+  const [invitations] = nodes(render(), n => n.type === 'staff-invitations')
+  assert.ok(invitations)
+  invitations.props.close()
+  action('Thêm nhân viên').props.onClick()
   const dialog = nodes(render(), n => n.type === 'staff-create-dialog')[0]
   assert.ok(dialog)
   dialog.props.onCreated()
@@ -269,20 +273,24 @@ test('tenant list combines server search and status, preserves filters while pag
   assert.equal(query().has('status'), false)
 })
 
-test('tenant creation sends only Organization fields and opens the committed tenant before admin invitation', async () => {
+test('tenant creation saves Organization fields, then invites the initial administrator through Identity', async () => {
   const calls = []
   const { host, pages, navigations } = setup((url, options) => { calls.push({ url, options })
     return Response.json({ id: 'created-tenant' }) })
   const tree = host.render(pages.TenantCreatePage)
-  nodes(tree, (n) => n.type === 'form')[0].props.onSubmit(submit({ code: ' REAL ', name: ' Công ty ', plan: '' }),
+  nodes(tree, (n) => n.type === 'form')[0].props.onSubmit(submit({ code: ' REAL ', name: ' Công ty ', plan: '',
+    adminFullName: ' Nguyễn Minh Anh ', adminEmail: ' qa@example.test ', adminPhone: '0901234567', }),
   )
   await settle()
-  assert.equal(calls.length, 1)
+  assert.equal(calls.length, 2)
   assert.equal(calls[0].url, '/gateway/api/organization/tenants')
   assert.equal(calls[0].options.method, 'POST')
   assert.deepEqual(JSON.parse(calls[0].options.body), { code: 'REAL', name: 'Công ty',
   })
-  assert.deepEqual(navigations, ['/admin/tenants/created-tenant'])
+  assert.equal(calls[1].url, '/gateway/api/identity/platform/tenants/created-tenant/admins')
+  assert.equal(calls[1].options.method, 'POST')
+  assert.deepEqual(JSON.parse(calls[1].options.body), { fullName: 'Nguyễn Minh Anh', email: 'qa@example.test', phone: '0901234567' })
+  assert.deepEqual(navigations, ['/admin/tenants/created-tenant#section=admins'])
 })
 
 test('missing tenant renders error and no detail/form for a fallback tenant', async () => {
@@ -404,12 +412,15 @@ test('runtime route tree has no sample data provider or sample page imports', ()
 
 test('double submit before React rerenders sends only one tenant creation', async () => {
   let resolve, calls = 0
-  const { host, pages } = setup(() => { calls++
+  const { host, pages } = setup(url => {
+    if (!url.endsWith('/organization/tenants')) return Response.json({ user: { id: 'new-admin' } })
+    calls++
     return new Promise((yes) => { resolve = yes }) })
   const tree = host.render(pages.TenantCreatePage)
   const form = nodes(tree, (n) => n.type === 'form')[0]
-  form.props.onSubmit(submit({ code: 'TEST', name: 'Test', plan: '' }))
-  form.props.onSubmit(submit({ code: 'TEST', name: 'Test', plan: '' }))
+  const input = { code: 'TEST', name: 'Test', plan: '', adminFullName: 'Test Admin', adminEmail: 'qa@example.test' }
+  form.props.onSubmit(submit(input))
+  form.props.onSubmit(submit(input))
   assert.equal(calls, 1)
   resolve(Response.json({ id: 'created' }))
   await settle()

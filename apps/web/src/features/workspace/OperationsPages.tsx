@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
+  Eye,
   Info,
   Plus,
   RefreshCw,
@@ -1803,11 +1804,12 @@ export function WorkspaceRequestsPage() {
                     </td>
                     <td data-label="Thao tác">
                       <Link
-                        className="ws-button ws-button--secondary ws-request-detail"
+                        className="row-icon-action"
                         to={`${base}/${row.id}`}
+                        title="Xem chi tiết"
                         aria-label={`Xem chi tiết yêu cầu ${value(row.requestNo)}`}
                       >
-                        Xem chi tiết
+                        <Eye size={17} aria-hidden="true" />
                       </Link>
                     </td>
                   </tr>

@@ -173,24 +173,6 @@
   gap: 4px;
 }
 
-.registration-directory .model-row-actions .model-row-action {
-  display: inline-grid;
-  flex: none;
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: var(--shop-radius);
-  background: transparent;
-  color: var(--shop-muted);
-}
-
-.registration-directory .model-row-actions .model-row-action:hover:not(:disabled) {
-  background: var(--shop-soft);
-  color: var(--shop-accent);
-}
-
 .registration-directory .model-row-actions .model-row-action--deactivate:hover:not(:disabled) {
   background: #f8e7e1;
   color: #a23d2d;
@@ -289,17 +271,17 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.registration-page table {
+.registration-page table:where(:not(.equipment-grid)) {
   width: 100%;
   border-collapse: collapse;
 }
-.registration-page th,
-.registration-page td {
+.registration-page :where(table:not(.equipment-grid)) th,
+.registration-page :where(table:not(.equipment-grid)) td {
   text-align: left;
   padding: 15px 10px;
   border-bottom: 1px solid #e8edf4;
 }
-.registration-page td small {
+.registration-page :where(table:not(.equipment-grid)) td small {
   display: block;
   color: #697a91;
   margin-top: 5px;
@@ -438,6 +420,13 @@
   line-height: 1.4;
   font-style: italic;
 }
+.registration-field-example {
+  color: var(--shop-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.registration-field-example strong { margin-inline-end: 3px; font-weight: 600; }
 /* Registration contacts section */
 .registration-contact-section {
   margin-top: 24px;

@@ -78,8 +78,9 @@ export class EquipmentModelRepository {
     taxonomy: { manufacturerId: string; categoryId: string },
     actorId?: string,
     roles: readonly string[] = [],
+    transaction?: Prisma.TransactionClient,
   ): Promise<EquipmentModelWithCount> {
-    return this.prisma.$transaction(async (tx) => {
+    const create = async (tx: Prisma.TransactionClient) => {
       const row = await tx.equipmentModel.create({
         include: includeEquipmentCount,
         data: {
@@ -116,7 +117,8 @@ export class EquipmentModelRepository {
         },
       });
       return row;
-    });
+    };
+    return transaction ? create(transaction) : this.prisma.$transaction(create);
   }
 
   update(

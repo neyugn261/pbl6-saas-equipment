@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api/client'
 import { getSessionGeneration } from '../auth/session'
 import type { Page } from '../types/domain'
@@ -77,6 +77,7 @@ type Field = {
   max?: number
   readonly?: boolean
   placeholder?: string
+  example?: string
   hint?: string
   wide?: boolean
 }
@@ -91,26 +92,24 @@ const fields: Record<QuickKind, Field[]> = {
       label: 'Mã khách hàng',
       required: true,
       max: 50,
-      placeholder: 'Ví dụ: KH-001 hoặc CTY-ACHAU',
-      hint: 'Mẫu: KH-001, CTY-ACHAU, DL-HOALONG...',
+      example: 'KH-001 hoặc CTY-ACHAU',
     },
     {
       key: 'name',
       label: 'Tên doanh nghiệp',
       required: true,
       max: 200,
-      placeholder: 'Ví dụ: Công ty TNHH Cơ điện & Thiết bị Á Châu',
+      example: 'Công ty TNHH Cơ điện & Thiết bị Á Châu',
     },
-    { key: 'taxCode', label: 'Mã số thuế', max: 50, placeholder: 'Ví dụ: 0101234567' },
-    { key: 'email', label: 'Email', type: 'email', max: 255, placeholder: 'contact@doanhnghiep.vn' },
-    { key: 'phone', label: 'Điện thoại', max: 30, placeholder: 'Ví dụ: 0905123456' },
+    { key: 'taxCode', label: 'Mã số thuế', max: 50, example: '0101234567' },
+    { key: 'email', label: 'Email', type: 'email', max: 255, example: 'contact@doanhnghiep.vn' },
+    { key: 'phone', label: 'Điện thoại', max: 30, example: '0905123456' },
     {
       key: 'address',
       label: 'Địa chỉ',
       max: 2000,
       wide: true,
-      placeholder: 'Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố',
-      hint: 'Mẫu: Số 123 Đường Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+      example: '123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
     },
   ],
   site: [
@@ -189,6 +188,7 @@ export function QuickForm({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const formId = useId()
   const edit = Boolean(initial)
   const model = kind === 'model'
 
@@ -305,7 +305,7 @@ export function QuickForm({
   const formContent = (
     <>
       <div className="registration-modal-header">
-        <h2 id="quick-form-title">{title}</h2>
+        <h2 id={`${formId}-title`}>{title}</h2>
         {embedded && (
           <button
             type="button"
@@ -326,6 +326,7 @@ export function QuickForm({
       <form onSubmit={submit} className="registration-fields">
         {shown.map((field, index) => {
           const value = String((initial as Record<string, unknown> | undefined)?.[field.key] ?? '')
+          const fieldId = `${formId}-${field.key}`
           const inputProps = {
             name: field.key,
             autoFocus: index === firstEditableIndex,
@@ -334,10 +335,11 @@ export function QuickForm({
             placeholder: field.placeholder,
             defaultValue: value,
             disabled: busy,
+            ...(field.example ? { 'aria-labelledby': `${fieldId}-label`, 'aria-describedby': `${fieldId}-example` } : {}),
           }
           return (
             <label key={field.key} className={field.wide ? 'registration-wide' : undefined}>
-              <span>
+              <span id={field.example ? `${fieldId}-label` : undefined}>
                 {field.label}
                 {field.required ? <span className="required-star"> *</span> : ''}
               </span>
@@ -356,6 +358,7 @@ export function QuickForm({
                 <input {...inputProps} type={field.type || 'text'} />
               )}
               {field.hint && <small className="registration-field-hint">{field.hint}</small>}
+              {field.example && <small id={`${fieldId}-example`} className="registration-field-example"><strong>Ví dụ</strong> {field.example}</small>}
             </label>
           )
         })}
@@ -392,7 +395,7 @@ export function QuickForm({
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="true"
-          aria-labelledby="quick-form-title"
+          aria-labelledby={`${formId}-title`}
         >
           {formContent}
         </section>

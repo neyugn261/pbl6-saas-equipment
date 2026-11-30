@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type Principal, requireTenantId } from '@pbl6/auth';
-import { type Page, toPage } from '@pbl6/service-kit';
+import { type Page, toPage, UpstreamError } from '@pbl6/service-kit';
 import { conflict, notFound } from '../common/errors';
 import type { ListQueryDto } from '../common/validation';
 import { IdentityClient } from '../identity/identity.client';
@@ -80,15 +80,28 @@ export class BranchesService {
     const branch = await this.load(tenantId, branchId);
     if (branch.status !== 'ACTIVE')
       throw conflict('BRANCH_INACTIVE', 'Assign staff to an active branch');
-    await requireUser(this.identity, caller, input.userId, 'TENANT_STAFF', 'USER_NOT_TENANT_STAFF',
-    );
     const assignment = await this.branches.assign(
       tenantId,
       branchId,
       input.userId,
       input.isPrimary ?? false,
+      () => requireUser(this.identity, caller, input.userId, 'TENANT_STAFF', 'USER_NOT_TENANT_STAFF'),
     );
     return toAssignmentResponse(assignment);
+  }
+
+  async cancelStaffInvitation(caller: Principal, userId: string): Promise<void> {
+    const tenantId = requireTenantId(caller);
+    try {
+      await this.identity.cancelStaffInvitation(userId, caller.accessToken);
+    } catch (error) {
+      if (error instanceof UpstreamError && error.code === 'INVITATION_NOT_PENDING')
+        throw conflict('INVITATION_NOT_PENDING', 'Chỉ thu hồi được lời mời của tài khoản đang chờ kích hoạt.');
+      if (error instanceof UpstreamError && error.code === 'NOT_FOUND')
+        throw notFound('NOT_FOUND', 'Lời mời không còn tồn tại.');
+      throw error;
+    }
+    await this.branches.removeStaffAssignments(tenantId, userId);
   }
 
   async unassignUser(tenantId: string, branchId: string, userId: string,

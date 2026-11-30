@@ -15,13 +15,28 @@ export const emptyEquipmentFilters = {
   installationTo: "",
 };
 export type EquipmentFilters = typeof emptyEquipmentFilters;
+export const operationalLabels: Record<string, string> = {
+  UNKNOWN: "Chưa đánh giá",
+  OPERATIONAL: "Đang vận hành",
+  DEGRADED: "Hoạt động hạn chế",
+  NOT_OPERATIONAL: "Không vận hành",
+};
+export const registrationLabels: Record<string, string> = {
+  NOT_RECORDED: "Chưa ghi nhận",
+  DRAFT: "Chưa hoàn tất",
+  PENDING_MAINTENANCE: "Chờ bảo trì",
+  PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
+  COMPLETED: "Đã hoàn tất",
+};
 export function scopeEquipmentFilters(
   filters: EquipmentFilters,
   profile?: { userType: string; customerId?: string | null } | null,
+  customerId?: string,
 ): EquipmentFilters {
-  return profile?.userType === "CUSTOMER"
-    ? { ...filters, customerId: profile.customerId || "" }
-    : filters;
+  if (profile?.userType === "CUSTOMER") {
+    return { ...filters, customerId: profile.customerId || "" };
+  }
+  return customerId ? { ...filters, customerId } : filters;
 }
 export function equipmentFilters(params: URLSearchParams): EquipmentFilters {
   return Object.fromEntries(

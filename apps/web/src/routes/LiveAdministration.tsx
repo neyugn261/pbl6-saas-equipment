@@ -3,9 +3,9 @@ import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspac
 import TableToolbar from '../features/workspace/TableToolbar'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Building2, ChevronDown, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
-import { api } from '../api/client'
-import { useSession, type Profile } from '../auth/session'
+import { Building2, ChevronDown, Mail, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
+import { api, ApiError } from '../api/client'
+import { getSessionGeneration, useSession, type Profile } from '../auth/session'
 import { StatusBadge } from '../components/Badges'
 import { AccountIdentity, AdminDialog, Feedback, Field, Screen, State } from './administration-ui'
 import { useMutation, values } from './administration-form'
@@ -13,6 +13,7 @@ import { ChangePasswordPanel } from './PasswordPages'
 import { useDirectory } from './registration-data'
 import { DirectoryPagination, SetupPage } from './registration-shared'
 import StaffCreateDialog from './StaffCreateDialog'
+import StaffInvitations from './StaffInvitations'
 import TenantContracts from './TenantContracts'
 import UserManagement, { type ManagedUser } from './UserManagement'
 import { PlatformTenantAdmins } from './TenantProvisioning'
@@ -176,39 +177,63 @@ export function TenantListPage() {
   )
 }
 export function TenantCreatePage() {
-  const action = useMutation(),
-    navigate = useNavigate()
+  const action = useMutation()
+  const navigate = useNavigate()
+  const [createdTenant, setCreatedTenant] = useState<Tenant>()
+
+  async function createAndInvite(body: Record<string, string>) {
+    if (!body.adminFullName || !body.adminEmail) throw new Error('Nhập họ tên và email của quản trị viên.')
+    const generation = getSessionGeneration()
+    const tenant = createdTenant ?? await api.organization<Tenant>('/tenants', {
+      method: 'POST',
+      body: {
+        code: body.code,
+        name: body.name,
+        ...(body.plan ? { plan: body.plan } : {}),
+        ...Object.fromEntries(profileFields.slice(0, 3).filter(({ name }) => body[name]).map(({ name }) => [name, body[name]])),
+      },
+    })
+    if (generation !== getSessionGeneration()) return
+    setCreatedTenant(tenant)
+    const path = `/platform/tenants/${tenant.id}/admins`
+    const invitation = { fullName: body.adminFullName, email: body.adminEmail, phone: body.adminPhone || undefined }
+
+    // Identity hears about the newly created tenant through TenantCreated.
+    for (const delay of [0, 500, 1000, 2000, 3000]) {
+      if (delay) await new Promise(resolve => window.setTimeout(resolve, delay))
+      if (generation !== getSessionGeneration()) return
+      try {
+        await api.identity(path, { method: 'POST', body: invitation })
+        if (generation === getSessionGeneration()) navigate(`/admin/tenants/${tenant.id}#section=admins`, { replace: true })
+        return
+      } catch (cause) {
+        if (!(cause instanceof ApiError && cause.code === 'TENANT_NOT_FOUND')) throw cause
+      }
+    }
+    throw new Error('Doanh nghiệp đang đồng bộ. Hãy thử gửi lời mời lại.')
+  }
+
   return (
     <Screen
       title="Tạo doanh nghiệp"
       back={{ to: '/admin/tenants', label: 'Về danh sách doanh nghiệp' }}
     >
-      <ServiceCard title="Hồ sơ doanh nghiệp" description="Sau khi lưu, bạn có thể thêm hợp đồng và mời quản trị viên.">
+      <ServiceCard title="Hồ sơ doanh nghiệp">
         <Feedback action={action} />
+        {createdTenant && action.error && <p role="status">Đã tạo doanh nghiệp <strong>{createdTenant.name}</strong>. Kiểm tra lời mời trong mục Quản trị viên hoặc thử gửi lại tại đây.</p>}
         <form
           className="live-form admin-form"
           onSubmit={(e) => {
             e.preventDefault()
             const body = values(e)
-            void action.run(async () => {
-              const row = await api.organization<Tenant>('/tenants', {
-                method: 'POST',
-                body: {
-                  code: body.code,
-                  name: body.name,
-                  ...(body.plan ? { plan: body.plan } : {}),
-                  ...Object.fromEntries(profileFields.filter(({ name }) => body[name]).map(({ name }) => [name, body[name]])),
-                },
-              })
-              navigate(`/admin/tenants/${row.id}`)
-            })
+            void action.run(() => createAndInvite(body))
           }}
         >
           <fieldset disabled={action.busy}>
             <div className="tenant-form-groups">
               <div className="admin-form-section">
                 <h3>Thông tin đăng ký</h3>
-                <div className="ws-form-grid">
+                <fieldset className="ws-form-grid" disabled={Boolean(createdTenant)}>
                   <Field name="name" label="Tên hiển thị" example="Thiết bị An Phú" required />
                   <Field
                     name="code"
@@ -221,16 +246,22 @@ export function TenantCreatePage() {
                   />
                   <TenantProfileFields group="legal" />
                   <Field name="plan" label="Gói dịch vụ" example="BASIC" hint="Mặc định BASIC nếu để trống." max={50} />
-                </div>
+                </fieldset>
               </div>
               <div className="admin-form-section tenant-form-contact">
-                <h3>Thông tin liên hệ</h3>
-                <div className="ws-form-grid"><TenantProfileFields group="contact" /></div>
+                <h3>Quản trị viên doanh nghiệp</h3>
+                <div className="ws-form-grid">
+                  <Field name="adminFullName" label="Họ tên quản trị viên" example="Nguyễn Minh Anh" required max={150} />
+                  <Field name="adminEmail" label="Email nhận lời mời" example="quantri@example.com" type="email" required max={255} />
+                  <Field name="adminPhone" label="Số điện thoại" example="0901 234 567" max={30} />
+                </div>
               </div>
             </div>
             <div className="ws-form-actions admin-form-actions">
-              <Link className="ws-button ws-button--secondary" to="/admin/tenants">Hủy</Link>
-              <button type="submit" className="ws-button">{action.busy ? 'Đang tạo…' : 'Tạo doanh nghiệp'}</button>
+              {createdTenant ? (
+                <Link className="ws-button ws-button--secondary" to={`/admin/tenants/${createdTenant.id}#section=admins`}>Xem quản trị viên</Link>
+              ) : <Link className="ws-button ws-button--secondary" to="/admin/tenants">Hủy</Link>}
+              <button type="submit" className="ws-button">{action.busy ? 'Đang lưu…' : createdTenant ? 'Thử gửi lời mời lại' : 'Tạo và gửi lời mời'}</button>
             </div>
           </fieldset>
         </form>
@@ -560,7 +591,9 @@ export function UsersPage() {
     [revision, refresh] = useState(0),
     [managedUser, manageUser] = useState<ManagedUser | null>(null)
   const customer = profile?.userType === 'CUSTOMER'
+  const isTenantAdmin = !customer && profile?.roles.includes('TENANT_ADMIN')
   const addingStaff = !customer && params.get('add') === 'staff'
+  const [showInvitations, setShowInvitations] = useState(false)
   function showStaffDialog(open: boolean) {
     const next = new URLSearchParams(params)
     if (open) next.set('add', 'staff')
@@ -583,15 +616,20 @@ export function UsersPage() {
         <Link className="m1-button" to="/portal/users/invite">
           <UserPlus size={16} aria-hidden="true" /> Mời người dùng
         </Link>
-      ) : (
+      ) : <>
+        {isTenantAdmin && <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => setShowInvitations(true)}>
+          <Mail size={16} aria-hidden="true" /> Lời mời nhân viên
+        </button>}
         <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => showStaffDialog(true)}>
           <UserPlus size={16} aria-hidden="true" /> Thêm nhân viên
         </button>
-      )}
+      </>}
     >
       {addingStaff && (
         <StaffCreateDialog close={() => showStaffDialog(false)} onCreated={() => refresh(value => value + 1)} />
       )}
+      {isTenantAdmin && showInvitations && <StaffInvitations close={() => setShowInvitations(false)}
+        onRemoved={() => { setPage(1); refresh(value => value + 1) }} />}
       {!addingStaff && managedUser && (
         <UserManagement
           key={managedUser.id}

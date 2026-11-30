@@ -147,37 +147,17 @@ test('service managers cannot use the Web create-request capability while both c
   assert.equal(has(['CUSTOMER_USER'], creators), true)
 })
 
-test('CSV import maps custom headers, keeps serial zeros and submits mapped data to the real preview contract', async () => {
-  const tab = webTab(async () => {}), h = hooks(), calls = []
-  const sheet = tab.load('features/equipment/spreadsheet.ts')
-  const { BulkHandoverPage } = tab.load('routes/MinhAssetUx.tsx', { './SellerIntakePanel': { SellerAccountTasks: 'seller-account-tasks' },
-    react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link', useParams: () => ({}) },
-    '../api/client': { ...tab.client, api: { asset: async (path, options) => { calls.push({ path, options }); return { valid: true, count: 1, rows: [] } } } },
-    '../api/config': tab.config, '../auth/session': tab.session, './registration-shared': { DirectoryPicker: 'picker', SetupPage: 'setup' },
-    './registration-data': { useDirectory: () => ({}), errorText: error => error.message }, './minh-asset-ux.css': {},
-    '../display-names': tab.load('display-names.ts'), '../features/equipment/spreadsheet': sheet,
-  })
-  const root = h.render(BulkHandoverPage), render = () => h.render(root.type, root.props)
-  let tree = render()
-  nodes(tree, node => node.type === 'picker')[0].props.onChange('customer')
-  tree = render(); nodes(tree, node => node.type === 'picker')[1].props.onChange('site')
-  tree = render(); nodes(tree, node => node.type === 'picker')[2].props.onChange('model')
-  tree = render()
-  await nodes(tree, node => node.type === 'input' && node.props.type === 'file')[0].props.onChange({ target: { files: [{ name: 'machines.csv', size: 50, text: async () => 'machine_code,serial\nMAY-001,0000123' }] } })
-  tree = render()
-  const map = nodes(tree, node => node.type === 'fieldset' && JSON.stringify(node).includes('Ghép cột trong tệp')).at(-1)
-  const selects = nodes(map, node => node.type === 'select')
-  selects[1].props.onChange({ target: { value: 'machine_code' } })
-  tree = render()
-  const mapped = nodes(tree, node => node.type === 'fieldset' && JSON.stringify(node).includes('Ghép cột trong tệp')).at(-1)
-  nodes(mapped, node => node.type === 'select')[2].props.onChange({ target: { value: 'serial' } })
-  tree = render()
-  await nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
-  await settle()
-  assert.equal(calls[0].path, '/bulk-handovers/preview')
-  assert.equal(calls[0].options.body.rows[0].assetCode, 'MAY-001')
-  assert.equal(calls[0].options.body.rows[0].serialNumber, '0000123')
-  assert.equal(calls[0].options.body.rows[0].modelId, 'model')
+test('CSV parser keeps serial zeros and reports physical lines after quoted content and blank rows', async () => {
+  const tab = webTab(async () => {})
+  const { parseCsvFile, workbookSourceRow, makeCsv } = tab.load('features/equipment/spreadsheet.ts')
+  const csv = makeCsv(['assetCode', 'serialNumber', 'notes'], [
+    { assetCode: 'MAY-001', serialNumber: '0000123', notes: 'Điều kiện "A",\n dòng thứ hai' },
+  ]) + '\r\n\r\n"MAY-002","0000124",""'
+  const rows = await parseCsvFile({ text: async () => csv })
+  assert.equal(rows[0].serialNumber, '0000123')
+  assert.equal(rows[0].notes, 'Điều kiện "A",\n dòng thứ hai')
+  assert.equal(workbookSourceRow(rows[0], 0), 2)
+  assert.equal(workbookSourceRow(rows[1], 1), 5)
 })
 
 test('shared toolbar debounces search for 300 ms and accepts URL changes without remounting the input', () => {
@@ -217,6 +197,7 @@ test('column order is shared by the equipment grid and export, while customer ro
   assert.equal(fields.includes('costPrice'), false)
   const { default: Row } = tab.load('features/equipment/EquipmentGridRow.tsx', {
     'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' }, '../../components/Badges': { StatusBadge: 'badge' },
+    'lucide-react': { FilePenLine: 'file-pen' },
     '../workspace/service-detail-data': tab.load('features/workspace/service-detail-data.ts'),
   })
   const tree = Row({ item: { id: 'machine', assetCode: 'M01', serialNumber: '000123', handoverDate: null, status: 'ACTIVE' }, portal: true, canManage: false, columns, selected: false, onSelect() {}, operationalLabels: {} })
@@ -232,13 +213,15 @@ test('equipment rows use full-detail links without a quick-view action and retai
     const tab = webTab(async () => {}), h = hooks(), selections = []
     const { default: Row } = tab.load('features/equipment/EquipmentGridRow.tsx', {
       'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
+      'lucide-react': { FilePenLine: 'file-pen' },
       '../../components/Badges': { StatusBadge: 'badge' },
       '../workspace/service-detail-data': tab.load('features/workspace/service-detail-data.ts'),
     })
     const tree = Row({ item: { id: 'machine', assetCode: 'SA-003', serialNumber: '000123', status: 'ACTIVE', model: { name: 'Máy siêu âm' }, purchaseDate: '2026-11-01' }, portal, canManage: false, columns: ['serial', 'dates'], selected: false, onSelect: value => selections.push(value), operationalLabels: {} })
-    const detail = nodes(tree, node => node.type === 'link' && node.props.children === 'Xem chi tiết')[0]
+    const detail = nodes(tree, node => node.type === 'link' && node.props.children === 'SA-003')[0]
     assert.equal(detail.props.to, `${portal ? '/portal' : '/app'}/equipment/machine`)
     assert.equal(detail.props['aria-label'], 'Xem chi tiết thiết bị SA-003')
+    assert.equal(nodes(tree, node => node.type === 'link' && node.props.to === detail.props.to).length, 1)
     assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'Xem nhanh').length, 0)
     assert.equal(nodes(tree, node => node.type === 'dialog').length, 0)
     assert.equal(nodes(tree, node => node.type === 'td' && node.props['data-label'] === 'Số sê-ri')[0].props.children, '000123')
@@ -248,17 +231,109 @@ test('equipment rows use full-detail links without a quick-view action and retai
   }
 })
 
-test('equipment filter offers collapse and expand toggle to hide and show advanced filters', () => {
-  const tab = webTab(async () => {})
-  const { equipmentFilters } = tab.load('features/equipment/list-view.ts')
-  const defaultFilters = equipmentFilters(new URLSearchParams(''))
-  assert.equal(defaultFilters.status, '')
-  assert.equal(defaultFilters.siteId, '')
-  assert.equal(defaultFilters.purchaseFrom, '')
-  // URL with advanced filters marks them present
-  const advancedUrlFilters = equipmentFilters(new URLSearchParams('siteId=site-1&purchaseFrom=2026-11-01'))
-  assert.equal(advancedUrlFilters.siteId, 'site-1')
-  assert.equal(advancedUrlFilters.purchaseFrom, '2026-11-01')
+test('equipment draft action opens the existing registration through a labelled icon', () => {
+  const tab = webTab(async () => {}), h = hooks()
+  const { default: Row } = tab.load('features/equipment/EquipmentGridRow.tsx', {
+    'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' }, 'lucide-react': { FilePenLine: 'file-pen' },
+    '../../components/Badges': { StatusBadge: 'badge' },
+    '../workspace/service-detail-data': tab.load('features/workspace/service-detail-data.ts'),
+  })
+  const tree = Row({ item: { id: 'machine', assetCode: 'SA-003', registrationStatus: 'DRAFT', registrationId: 'draft' }, canManage: true, columns: [], operationalLabels: {} })
+  const [action] = nodes(tree, node => node.type === 'link' && node.props.to === '/app/equipment-registrations/draft')
+  assert.equal(action.props['aria-label'], 'Tiếp tục hồ sơ thiết bị SA-003')
+  assert.equal(action.props.title, 'Tiếp tục hồ sơ')
+  assert.equal(action.props.children.type, 'file-pen')
+  const linked = Row({ item: { id: 'machine', assetCode: 'SA-003' }, canManage: true, canStartRegistration: false, columns: [], operationalLabels: {} })
+  assert.equal(nodes(linked, node => node.type === 'link' && node.props.to.includes('/equipment-registrations/')).length, 0)
+})
+
+test('customer equipment list locks queries, filter reset and CSV export to the same customer', async () => {
+  const tab = webTab(async () => {}), h = hooks()
+  const queries = [], exports = [], downloads = []
+  const item = { id: 'machine', assetCode: 'SA-003', customerId: 'buyer', serialNumber: '123' }
+  const result = { items: [item], total: 1 }
+  const { default: Directory } = tab.load('features/equipment/EquipmentDirectory.tsx', {
+    react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
+    'react-router-dom': { useSearchParams: () => [new URLSearchParams('customerId=another-customer'), () => assert.fail('Embedded filters must not change the dossier URL')] },
+    '../../auth/session': { useSession: () => ({ profile: { userType: 'TENANT_STAFF', roles: ['SERVICE_MANAGER'] } }) },
+    '../../api/client': { api: { assetM2: async path => { exports.push(path); return result } } },
+    '../../display-names': { equipmentStatusLabels: {} },
+    '../../routes/registration-data': { useDirectory: (area, path) => {
+      if (path) queries.push({ area, params: new URL(path, 'http://local').searchParams, path })
+      return { value: area === 'assetM2' ? result : [], loading: false }
+    } },
+    './EquipmentAdvancedFilters': { __esModule: true, default: 'advanced-filters' },
+    './EquipmentBatchUpdatePanel': { default: 'batch-panel' },
+    './EquipmentGridRow': { default: 'equipment-row' },
+    './list-view': tab.load('features/equipment/list-view.ts'),
+    './spreadsheet': { makeCsv: () => 'equipment', downloadBlob: (...args) => downloads.push(args) },
+  })
+  const render = () => h.render(Directory, { customer: { id: 'buyer', name: 'Buyer' } })
+  let tree = render()
+  assert.equal(queries.find(entry => entry.area === 'assetM2').params.get('customerId'), 'buyer')
+  assert.equal(queries.some(entry => entry.path === '/customers/buyer/sites'), false)
+  assert.equal(queries.some(entry => entry.path.startsWith('/customers?')), false)
+  nodes(tree, node => node.type === 'input' && node.props['aria-label']?.includes('Tìm mã thiết bị'))[0].props.onChange({ target: { value: 'SA' } })
+  tree = render()
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  tree = render()
+  assert.equal(queries.filter(entry => entry.area === 'assetM2').at(-1).params.get('q'), 'SA')
+  const [csv] = nodes(tree, node => node.type === 'button' && node.props.children === 'Xuất tất cả đã lọc · CSV')
+  csv.props.onClick()
+  await settle()
+  assert.deepEqual([...new URL(exports[0], 'http://local').searchParams], [['page', '1'], ['pageSize', '100'], ['q', 'SA'], ['customerId', 'buyer']])
+  assert.equal(downloads.length, 1)
+  nodes(tree, node => node.type === 'button' && node.props.className === 'equipment-reset-button')[0].props.onClick()
+  render()
+  const unfiltered = queries.filter(entry => entry.area === 'assetM2').at(-1).params
+  assert.equal(unfiltered.get('customerId'), 'buyer')
+  assert.equal(unfiltered.get('q'), null)
+  tree = render()
+  nodes(tree, node => node.type === 'button' && node.props['aria-haspopup'] === 'dialog')[0].props.onClick()
+  const [advanced] = nodes(render(), node => node.type === 'advanced-filters')
+  assert.equal(advanced.props.initial.customerId, 'buyer')
+  assert.equal(advanced.props.canFilterCustomer, false)
+  advanced.props.onApply({ ...advanced.props.initial, siteId: 'site-1', purchaseFrom: '2026-11-01' })
+  tree = render()
+  assert.equal(nodes(tree, node => node.type === 'advanced-filters').length, 0)
+  const filtered = queries.filter(entry => entry.area === 'assetM2').at(-1).params
+  assert.equal(filtered.get('customerId'), 'buyer')
+  assert.equal(filtered.get('siteId'), 'site-1')
+  assert.equal(filtered.get('purchaseFrom'), '2026-11-01')
+})
+
+test('the advanced equipment dialog keeps draft dates and location separate until applied', () => {
+  const tab = webTab(async () => {}), h = hooks()
+  const lookups = [], applied = []
+  let closed = 0
+  const filters = tab.load('features/equipment/list-view.ts')
+  const { default: AdvancedFilters } = tab.load('features/equipment/EquipmentAdvancedFilters.tsx', {
+    react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
+    '../../routes/administration-ui': { AdminDialog: 'admin-dialog' },
+    '../../routes/registration-data': { useDirectory: (_area, path) => {
+      if (path) lookups.push(path)
+      return { value: [], loading: false }
+    } },
+    './list-view': filters,
+  })
+  const initial = filters.equipmentFilters(new URLSearchParams('customerId=buyer&siteId=site-1&purchaseFrom=2026-11-01'))
+  const render = () => h.render(AdvancedFilters, {
+    initial, canFilterCustomer: false, canFilterRegistration: false,
+    onApply: value => applied.push(value), close: () => { closed++ },
+  })
+  let tree = render()
+  assert.deepEqual(lookups, ['/customers/buyer/sites', '/sites/site-1/locations'])
+  assert.equal(nodes(tree, node => node.props['aria-label'] === 'Lọc theo khách hàng').length, 0)
+  const [firstDate] = nodes(tree, node => node.type === 'input' && node.props.type === 'date')
+  assert.equal(firstDate.props.value, '2026-11-01')
+  firstDate.props.onChange({ target: { value: '2026-11-05' } })
+  tree = render()
+  nodes(tree, node => node.type === 'button' && node.props.children === 'Hủy')[0].props.onClick()
+  assert.equal(closed, 1)
+  assert.equal(applied.length, 0)
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  assert.equal(applied[0].purchaseFrom, '2026-11-05')
+  assert.equal(applied[0].siteId, 'site-1')
 })
 
 

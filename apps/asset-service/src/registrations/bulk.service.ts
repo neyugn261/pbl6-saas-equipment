@@ -10,10 +10,24 @@ import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EquipmentService } from '../equipment/equipment.service';
+import { EquipmentModelRepository } from '../equipment-models/equipment-model.repository';
 import { todayInVietnam } from '../equipment/equipment.repository';
 import { RegistrationService, checkedServiceCommitment, inputHash } from './registration.service';
-import { BulkEquipmentUpdateInput, BulkInput, BulkRow, parseEquipmentCsv } from './bulk.dto';
+import { BulkEquipmentUpdateInput, BulkInput, BulkRow, parseEquipmentCsv, type WorkbookCatalogRow } from './bulk.dto';
 import { invalidInput, maintenanceChoice, warrantyChoice } from './registration.dto';
+import { planWorkbookCatalog, saveWorkbookModel, workbookModelKey } from './workbook-catalog';
+
+function commitmentHash(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return inputHash(value);
+  const commitment = { ...value } as Record<string, unknown>;
+  for (const service of ['warranty', 'maintenance']) {
+    const entry = commitment[service] as { snapshot?: Record<string, unknown> } | undefined;
+    if (!entry?.snapshot || typeof entry.snapshot !== 'object' || Array.isArray(entry.snapshot)) continue;
+    const snapshot = Object.fromEntries(Object.entries(entry.snapshot).filter(([, field]) => field !== ''));
+    commitment[service] = { ...entry, snapshot };
+  }
+  return inputHash(commitment);
+}
 
 @Injectable()
 export class BulkHandoverService {
@@ -21,6 +35,7 @@ export class BulkHandoverService {
     private readonly db: PrismaService,
     private readonly registrations: RegistrationService,
     private readonly equipment: EquipmentService,
+    private readonly modelRepository: EquipmentModelRepository,
   ) {}
 
   rows(input: BulkInput) {
@@ -33,21 +48,22 @@ export class BulkHandoverService {
       invalidInput('Provide 1–2,000 equipment rows');
     return rows;
   }
-  private equipmentInput(input: BulkInput, row: BulkRow) {
+  private equipmentDetails(input: BulkInput, row: BulkRow) {
     return {
-      modelId: row.modelId,
       assetCode: row.assetCode.trim(),
       serialNumber: row.serialNumber.trim(),
       ...(row.displayName === undefined ? {} : { displayName: row.displayName }),
       ...(row.purchaseDate === undefined ? {} : { purchaseDate: row.purchaseDate }),
       ...(row.handoverDate === undefined ? {} : { handoverDate: row.handoverDate }),
+      ...(row.installationDate === undefined ? {} : { installationDate: row.installationDate }),
+      ...(row.commissionedDate === undefined ? {} : { commissionedDate: row.commissionedDate }),
       customerId: row.customerId ?? input.customerId,
       customerSiteId: row.customerSiteId ?? input.customerSiteId,
       ...(row.locationId === undefined ? {} : { locationId: row.locationId }),
       ...(row.locationId || !input.defaultLocationId ? {} : { locationId: input.defaultLocationId }),
     };
   }
-  private issue(row: BulkRow, index: number, column: string, message: string, classification = 'MISSING_INFORMATION') {
+  private issue(row: Pick<BulkRow, 'sourceRow' | 'sheet'>, index: number, column: string, message: string, classification = 'MISSING_INFORMATION') {
     return {
       row: row.sourceRow ?? index + 2,
       sheet: row.sheet ?? 'Thiết bị bàn giao',
@@ -67,31 +83,61 @@ export class BulkHandoverService {
     const matches = await db.equipment.findMany({
       where: { tenantId: dataScope(p).tenantId, OR: [
         { assetCode: { equals: row.assetCode.trim(), mode: 'insensitive' } },
-        { modelId: row.modelId, serialNumber: { equals: row.serialNumber.trim(), mode: 'insensitive' } },
+        ...(row.modelId ? [{ modelId: row.modelId, serialNumber: { equals: row.serialNumber.trim(), mode: 'insensitive' as const } }] : []),
       ] },
       include: { registration: true },
     });
     const eq = matches[0];
     if (!eq) return null;
     const same = matches.length === 1 && eq.assetCode === row.assetCode.trim() &&
-      eq.modelId.toLowerCase() === row.modelId.toLowerCase() && eq.serialNumber === row.serialNumber.trim() &&
+      eq.modelId.toLowerCase() === row.modelId?.toLowerCase() && eq.serialNumber === row.serialNumber.trim() &&
       eq.customerId.toLowerCase() === (row.customerId ?? input.customerId).toLowerCase() &&
       eq.customerSiteId.toLowerCase() === (row.customerSiteId ?? input.customerSiteId).toLowerCase() &&
       (eq.locationId ?? '').toLowerCase() === (row.locationId ?? input.defaultLocationId ?? '').toLowerCase() &&
       (!eq.registration?.deliveryMethod || eq.registration.deliveryMethod === (row.deliveryMethod ?? input.deliveryMethod)) &&
-      (!row.serviceCommitment || !eq.registration || inputHash(eq.registration.importedCommitment) === inputHash(row.serviceCommitment));
+      (!row.installationDate || eq.installationDate?.toISOString().slice(0, 10) === row.installationDate) &&
+      (!row.commissionedDate || eq.commissionedDate?.toISOString().slice(0, 10) === row.commissionedDate) &&
+      (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment) === commitmentHash(row.serviceCommitment));
     return { eq, same };
+  }
+  async previewCatalog(p: Principal, rows: WorkbookCatalogRow[]) {
+    const decisions = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
+    return { rows: rows.map((row, index) => {
+      const decision = decisions[index];
+      if (!decision) return this.issue(row, index, 'modelCode', 'Thiếu thông tin danh mục model.');
+      if ('error' in decision) {
+        const { column, message, classification } = decision.error;
+        return this.issue(row, index, column, message, classification);
+      }
+      const { plan } = decision;
+      return {
+        row: row.sourceRow, valid: true, modelId: plan.modelId,
+        manufacturerCode: plan.input.manufacturerCode, categoryCode: plan.input.categoryCode,
+        modelCode: plan.input.modelCode, createManufacturer: plan.createManufacturer,
+        createCategory: plan.createCategory, createModel: !plan.modelId, linkModel: plan.linkModel,
+      };
+    }) };
   }
   async preview(p: Principal, input: BulkInput) {
     const rows = this.rows(input);
+    const catalog = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
+    const plans = catalog.map(decision => decision && 'plan' in decision ? decision.plan : null);
+    const modelIds = rows.map((row, index) => plans[index]?.modelId ?? row.modelId);
+    const modelKeys = rows.map((_, index) => {
+      const plan = plans[index];
+      return modelIds[index]?.toLowerCase() ?? (plan ? workbookModelKey(plan.input) : undefined);
+    });
     const results = [];
     const ownersByIdentity = new Map<string, Set<string>>();
-    for (const row of rows) {
-      if (typeof row.assetCode !== 'string' || typeof row.serialNumber !== 'string' || typeof row.modelId !== 'string') continue;
-      const identity = inputHash({ modelId: row.modelId.toLowerCase(), assetCode: row.assetCode.trim().toLowerCase(), serialNumber: row.serialNumber.trim().toLowerCase(),
+    for (const [index, row] of rows.entries()) {
+      const modelKey = modelKeys[index];
+      if (typeof row.assetCode !== 'string' || typeof row.serialNumber !== 'string' || !modelKey) continue;
+      const identity = inputHash({ modelId: modelKey, assetCode: row.assetCode.trim().toLowerCase(), serialNumber: row.serialNumber.trim().toLowerCase(),
         customerId: row.customerId ?? input.customerId, customerSiteId: row.customerSiteId ?? input.customerSiteId,
-        locationId: row.locationId ?? input.defaultLocationId ?? null, serviceCommitment: row.serviceCommitment ?? null });
-      for (const key of [`code:${row.assetCode.trim().toLowerCase()}`, `serial:${row.modelId.toLowerCase()}:${row.serialNumber.trim().toLowerCase()}`]) {
+        locationId: row.locationId ?? input.defaultLocationId ?? null, serviceCommitment: row.serviceCommitment ?? null,
+        deliveryMethod: row.deliveryMethod ?? input.deliveryMethod, purchaseDate: row.purchaseDate, handoverDate: row.handoverDate,
+        installationDate: row.installationDate, commissionedDate: row.commissionedDate });
+      for (const key of [`code:${row.assetCode.trim().toLowerCase()}`, `serial:${modelKey}:${row.serialNumber.trim().toLowerCase()}`]) {
         const identities = ownersByIdentity.get(key) ?? new Set<string>(); identities.add(identity); ownersByIdentity.set(key, identities);
       }
     }
@@ -108,8 +154,18 @@ export class BulkHandoverService {
           results.push({ ...issues[0], issues });
           continue;
         }
+        if ((row.modelId === undefined) === (row.modelCatalog === undefined)) {
+          results.push(this.issue(row, index, 'modelId,modelCatalog', 'Chọn một model có sẵn hoặc khai báo bộ mã danh mục trong file.'));
+          continue;
+        }
+        const decision = catalog[index];
+        if (decision && 'error' in decision) {
+          const { column: field, message, classification } = decision.error;
+          results.push(this.issue(row, index, field, message, classification));
+          continue;
+        }
         const codeKey = row.assetCode.trim().toLowerCase();
-        const serialKey = `${row.modelId.toLowerCase()}:${row.serialNumber.trim().toLowerCase()}`;
+        const serialKey = `${modelKeys[index]}:${row.serialNumber.trim().toLowerCase()}`;
         if ((ownersByIdentity.get(`code:${codeKey}`)?.size ?? 0) > 1 || (ownersByIdentity.get(`serial:${serialKey}`)?.size ?? 0) > 1) {
           results.push(this.issue(row, index, 'assetCode,modelId,serialNumber,customerId,customerSiteId', 'Các dòng cùng định danh có chủ sở hữu hoặc nội dung khác nhau; đối chiếu tất cả dòng liên quan.', 'CONFLICT'));
           continue;
@@ -127,17 +183,26 @@ export class BulkHandoverService {
         column = 'maintenance';
         const maintenance = maintenanceChoice(row.maintenance);
         if (maintenance.mode !== 'UNCONFIRMED' && !p.permissions.has('maintenance:manage')) throw new Error('Thiếu quyền quản lý bảo trì.');
-        column = 'handoverDate';
-        if (row.handoverDate && row.handoverDate > todayInVietnam()) throw new Error('Actual handover date cannot be in the future');
+        const today = todayInVietnam();
+        for (const field of ['handoverDate', 'installationDate', 'commissionedDate'] as const) {
+          const date = row[field];
+          if (!date) continue;
+          column = field;
+          if (date > today) throw new Error('Ngày thực tế không được ở tương lai.');
+          if (field !== 'handoverDate' && (row.deliveryMethod ?? input.deliveryMethod) === 'STORE')
+            throw new Error('Chỉ ghi ngày lắp đặt và đưa vào sử dụng khi bàn giao tại cơ sở.');
+        }
         column = 'modelId,customerId,customerSiteId,locationId,purchaseDate';
         // Always validate backend tenant/customer/site scope, including EXISTING rows.
-        const equipmentInput = this.equipmentInput(input, row);
-        const validationKey = inputHash({ ...equipmentInput, assetCode: undefined, serialNumber: undefined });
+        const details = this.equipmentDetails(input, row);
+        const modelId = modelIds[index];
+        const validationKey = inputHash({ ...details, modelId, assetCode: undefined, serialNumber: undefined });
         if (!validatedInputs.has(validationKey)) {
-          await this.equipment.validateCreate(p, equipmentInput);
+          if (modelId) await this.equipment.validateCreate(p, { ...details, modelId });
+          else await this.equipment.validateCreateDetails(p, details);
           validatedInputs.add(validationKey);
         }
-        const match = await this.existing(p, input, row);
+        const match = await this.existing(p, input, { ...row, modelId });
         if (match && !match.same) {
           results.push(this.issue(row, index, 'assetCode,modelId,serialNumber,customerId,customerSiteId', 'Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.', 'CONFLICT'));
           continue;
@@ -166,13 +231,28 @@ export class BulkHandoverService {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bulk-import:${tenantId}`},0))::text`;
       const replay = await tx.bulkHandover.findFirst({ where: { id: key, tenantId, actorId: p.userId } });
       if (replay) return this.replay(replay, hash);
+      const catalog = await planWorkbookCatalog(tx, tenantId, rows.map((row, index) => check.rows[index].valid ? row : {}));
+      const resolvedModels = new Map<string, string>();
       const registrations = [], outcomes = [];
       for (const [index, row] of rows.entries()) {
         const validation = check.rows[index];
         if (!validation.valid) { outcomes.push(validation); continue; }
         await tx.$executeRawUnsafe('SAVEPOINT import_row');
         try {
-          const match = await this.existing(p, input, row, tx);
+          const decision = catalog[index];
+          if (decision && 'error' in decision) {
+            if (!input.allowPartial) throw new Error(decision.error.message);
+            const { column, message, classification } = decision.error;
+            outcomes.push(this.issue(row, index, column, message, classification));
+            await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
+            continue;
+          }
+          const plan = decision?.plan;
+          const modelKey = plan ? workbookModelKey(plan.input) : '';
+          const modelId = row.modelId ?? (plan && (resolvedModels.get(modelKey) ??
+            await saveWorkbookModel(tx, this.modelRepository, p, tenantId, plan)));
+          if (!modelId) throw new Error('Thiếu model đã đối chiếu.');
+          const match = await this.existing(p, input, { ...row, modelId }, tx);
           if (match && !match.same) throw new Error('Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.');
           const registration = match?.eq.registration
             ? this.registrations.view(match.eq.registration, p)
@@ -182,14 +262,16 @@ export class BulkHandoverService {
               ...(row.warranty ? { warranty: row.warranty } : {}),
               ...(row.maintenance ? { maintenance: row.maintenance } : {}),
               ...(row.serviceCommitment ? { serviceCommitment: row.serviceCommitment } : {}),
-              equipment: match ? { mode: 'EXISTING', id: match.eq.id } : { mode: 'NEW', data: this.equipmentInput(input, row) },
+              equipment: match ? { mode: 'EXISTING', id: match.eq.id } : { mode: 'NEW', data: { ...this.equipmentDetails(input, row), modelId } },
             }, randomUUID(), tx);
+          await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
           registrations.push({ ...registration, equipmentSummary: { assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), displayName: row.displayName?.trim() ?? null } });
           outcomes.push({ ...validation, classification: match ? 'EXISTING' : 'NEW', registrationId: registration.id });
-          await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
+          if (modelKey) resolvedModels.set(modelKey, modelId);
         } catch (error) {
           await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT import_row');
           if (!input.allowPartial) throw error;
+          await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
           outcomes.push(this.issue(row, index, 'assetCode,modelId,serialNumber,serviceCommitment', error instanceof Error ? error.message : 'Import failed', 'CONFLICT'));
         }
       }

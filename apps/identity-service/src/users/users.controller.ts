@@ -56,6 +56,13 @@ export class UsersController {
     return this.users.listUsers(principal, query);
   }
 
+  @Get('staff-invitations')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('user:manage')
+  listStaffInvitations(@CurrentUser() principal: Principal, @Query() query: ListUsersDto) {
+    return this.users.listStaffInvitations(principal, query);
+  }
+
   /** Get a single user by id. Requires user:read permission. */
   @Get(':id')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
