@@ -784,11 +784,13 @@ components:
         manufacturer: { type: string }
         manufacturerId: { type: [string, 'null'], format: uuid }
         manufacturerCode: { type: [string, 'null'] }
+        manufacturerName: { type: [string, 'null'], description: Canonical name associated with manufacturerCode. }
         modelCode: { type: string }
         name: { type: string }
         category: { type: [string, 'null'] }
         categoryId: { type: [string, 'null'], format: uuid }
         categoryCode: { type: [string, 'null'] }
+        categoryName: { type: [string, 'null'], description: Canonical name associated with categoryCode. }
         taxonomyReviewRequired: { type: boolean, description: Legacy manufacturer/category mapping requires human review. }
         description: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/EquipmentModelStatus' }

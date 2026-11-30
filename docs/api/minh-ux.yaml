@@ -13,6 +13,31 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /bulk-handovers/catalog-preview:
+    post:
+      tags: [Bulk]
+      description: Tenant staff with equipment:manage. Checks workbook manufacturer, category and model codes without writes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  items:
+                    type: object
+                    required: [sourceRow, modelCatalog]
+                    properties:
+                      sourceRow: { type: integer, minimum: 2, maximum: 1000000 }
+                      modelCatalog: { $ref: '#/components/schemas/WorkbookModel' }
+      responses:
+        '201': { description: 'Per-row catalog decision. Valid rows return codes, optional modelId, createManufacturer, createCategory, createModel and linkModel. Invalid rows return diagnostics.' }
+        '403': { description: Permission denied }
   /bulk-handovers/preview:
     post:
       tags: [Bulk]
@@ -29,7 +54,7 @@ paths:
   /bulk-handovers:
     post:
       tags: [Bulk]
-      description: Reconciles equipment identities in the current tenant and creates missing DRAFT registrations. allowPartial=true processes valid rows and isolates row failures with savepoints; absent/false preserves atomic legacy behavior. An identical equipment identity/customer/site/location links the existing registration without changing its policies. Different owners or conflicting workbook identities are blocked. Actor/tenant-scoped Idempotency-Key replays the immutable result; after correcting PARTIAL rows use a new key. Uploading the same workbook under a new key also reconciles existing equipment and registrations. Organization owns customers/sites/locations/contacts and is accessed through its scoped REST APIs; no distributed transaction is claimed. Import does not activate service benefits.
+      description: Reconciles equipment identities in the current tenant and creates missing DRAFT registrations. A row with modelCatalog resolves or creates its taxonomy in the same Asset transaction as the equipment. allowPartial=true processes valid rows and isolates row failures with savepoints; absent/false preserves atomic legacy behavior. An identical equipment identity/customer/site/location links the existing registration without changing its policies. Different owners or conflicting workbook identities are blocked. Actor/tenant-scoped Idempotency-Key replays the immutable result; after correcting PARTIAL rows use a new key. Uploading the same workbook under a new key also reconciles existing equipment and registrations. Organization owns customers/sites/locations/contacts and is accessed through its scoped REST APIs; no distributed transaction is claimed. Import does not activate service benefits.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -220,6 +245,17 @@ components:
     IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
   schemas:
     Price: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$' }
+    WorkbookModel:
+      type: object
+      required: [manufacturerCode, categoryCode, modelCode]
+      description: Names are required when creating the corresponding record. Existing codes use the current tenant catalog; conflicts are returned per row.
+      properties:
+        manufacturerCode: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$' }
+        manufacturerName: { type: string, minLength: 1, maxLength: 150 }
+        categoryCode: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$' }
+        categoryName: { type: string, minLength: 1, maxLength: 100 }
+        modelCode: { type: string, minLength: 1, maxLength: 100 }
+        modelName: { type: string, minLength: 1, maxLength: 200 }
     BulkInput:
       type: object
       additionalProperties: false
@@ -231,7 +267,7 @@ components:
         deliveryMethod: { type: string, enum: [STORE, CUSTOMER_SITE] }
         defaultModelId: { type: string, format: uuid }
         defaultLocationId: { type: string, format: uuid, description: Used when a row has no locationId; validated within the common customer site. }
-        csv: { type: string, maxLength: 5000000, description: CSV requires assetCode and serialNumber; modelId required per row unless defaultModelId supplied. Optional displayName/customerId/customerSiteId/locationId/deliveryMethod/purchaseDate/handoverDate. }
+        csv: { type: string, maxLength: 5000000, description: CSV requires assetCode and serialNumber; modelId required per row unless defaultModelId supplied. Optional displayName/customerId/customerSiteId/locationId/deliveryMethod/purchaseDate/handoverDate/installationDate/commissionedDate. }
         rows:
           type: array
           minItems: 1
@@ -239,7 +275,10 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [modelId, assetCode, serialNumber]
+            required: [assetCode, serialNumber]
+            oneOf:
+              - required: [modelId]
+              - required: [modelCatalog]
             properties:
               sheet: { type: string, maxLength: 100, default: Thiết bị bàn giao }
               sourceRow: { type: integer, minimum: 2, maximum: 1000000, description: Physical worksheet row including header. }
@@ -250,6 +289,7 @@ components:
               maintenance: { type: object, description: Existing registration MaintenanceChoice; requires maintenance:manage for decisions. }
               serviceCommitment: { type: object, description: Per-serial seller workbook snapshot from equipment-registration contract. Does not itself provision benefits. }
               modelId: { type: string, format: uuid }
+              modelCatalog: { $ref: '#/components/schemas/WorkbookModel' }
               assetCode: { type: string, minLength: 1, maxLength: 100 }
               serialNumber: { type: string, minLength: 1, maxLength: 150 }
               displayName: { type: string, minLength: 1, maxLength: 200 }
@@ -257,6 +297,8 @@ components:
               customerSiteId: { type: string, format: uuid, description: Optional site override within the row customer or default customer. }
               purchaseDate: { type: string, format: date, description: Recorded purchase date; does not start warranty. }
               handoverDate: { type: string, format: date }
+              installationDate: { type: string, format: date, description: Actual installation date for CUSTOMER_SITE. }
+              commissionedDate: { type: string, format: date, description: Actual commissioning date for CUSTOMER_SITE. }
       oneOf:
         - required: [csv]
           not: { required: [rows] }

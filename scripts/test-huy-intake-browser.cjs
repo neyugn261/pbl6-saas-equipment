@@ -240,14 +240,13 @@ module.exports = async function ({
         "base64",
       ),
     );
-    await navigate("/app/bulk-handovers");
-    // Actual route is discovered by normal links if the application uses another bulk path.
-    if (await evaluate("document.body.innerText.includes('Không tìm thấy')"))
-      await navigate("/app/bulk-handovers");
-    await until("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Tải workbook XLSX trống'))",'Bulk workbook form absent');
-    await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:outDir});
+    await navigate("/app/equipment-registrations");
     const click = async label => evaluate(`(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)}));if(!button||button.disabled)throw Error('Missing enabled button: '+${JSON.stringify(label)});button.click();return true;})()`);
-    await click('Tải workbook XLSX trống');
+    await until("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Nhập lô CSV / XLSX'))",'Import button absent');
+    await click('Nhập lô CSV / XLSX');
+    await until("document.querySelector('dialog.bulk-import-dialog[open]')",'Bulk workbook dialog absent');
+    await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:outDir});
+    await click('Tải mẫu XLSX');
     const ts=req('typescript'), compiled=ts.transpileModule(fs.readFileSync(path.join(root,'apps/web/src/features/equipment/spreadsheet.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2023}}).outputText;
     const spreadsheet={};new Function('exports',compiled)(spreadsheet);
     const workbookBase64=(()=>{
@@ -258,18 +257,21 @@ module.exports = async function ({
     phase('upload XLSX');
     await evaluate(`(()=>{const bytes=Uint8Array.from(atob(${JSON.stringify(workbookBase64)}),c=>c.charCodeAt(0));const file=new File([bytes],'browser-acceptance.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),transfer=new DataTransfer();transfer.items.add(file);const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;
     })()`);
-    await until("document.body.innerText.includes('Đã đọc browser-acceptance.xlsx')",'Workbook upload not parsed');
+    await until("document.body.innerText.includes('browser-acceptance.xlsx') && document.body.innerText.includes('3 dòng thiết bị')",'Workbook upload not parsed');
     phase('preview XLSX');await click('Kiểm tra danh sách');
     await until("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Xác nhận 2 dòng hợp lệ')&&!b.disabled)",'Partial workbook preview absent');
     phase('confirm valid XLSX rows');await click('Xác nhận 2 dòng hợp lệ');
     await until("document.body.innerText.includes('Đã đối chiếu 2 hồ sơ')",'Valid workbook rows were not imported');
     assert.ok(await evaluate("document.body.innerText.includes('serialNumber')"),'Invalid row diagnostics disappeared');
     fs.writeFileSync(path.join(outDir,'workbook-partial.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
+    const browserRegistration=await evaluate("[...document.querySelectorAll('dialog[open] a')].find(a=>a.textContent.includes('BROWSER-0')&&a.href.includes('equipment-registrations/'))?.getAttribute('href')");
+    assert.ok(browserRegistration,'Imported registration link absent');
+    await evaluate("document.querySelector('dialog.bulk-import-dialog[open] button[aria-label=Đóng]').click()");
+    await until("!document.querySelector('dialog.bulk-import-dialog[open]')",'Import dialog did not close');
+    await evaluate("document.querySelector('.registration-after-sales summary').click()");
     await until("document.querySelector('select[aria-label=\"Khách nhận phiếu\"] option[value=\""+customerId+"\"]')",'Receipt customer not loaded');
     await fill('select[aria-label="Khách nhận phiếu"]',customerId);
     await click('Xuất phiếu HTML');
-    const browserRegistration=await evaluate("[...document.querySelectorAll('a')].find(a=>a.textContent.includes('BROWSER-0')&&a.href.includes('equipment-registrations/'))?.getAttribute('href')");
-    assert.ok(browserRegistration,'Imported registration link absent');
     await navigate(browserRegistration);
     await until("document.body.innerText.includes('Tiếp nhận theo chứng từ bên bán')",'Imported browser registration absent');
     await evaluate(`(()=>{for(const [label,value] of [['Bên giao','Seller browser'],['Lý do và căn cứ','Browser checked original document']]){const node=[...document.querySelectorAll('label')].find(el=>el.textContent.startsWith(label))?.querySelector('input,textarea');if(!node)throw Error('Missing '+label);Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node),'value').set.call(node,value);node.dispatchEvent(new Event('input',{bubbles:true}));}return true;})()`);

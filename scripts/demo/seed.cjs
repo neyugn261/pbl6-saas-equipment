@@ -4,8 +4,13 @@ const path = require("node:path");
 const { DemoRuntime, names, req, run, root } = require("./runtime.cjs");
 const catalog = require("./catalog.cjs");
 const { refreshOwnedLabels, logs: seedLogs } = require("./labels.cjs");
-const { seedAdministrationCases, verifyAdministrationCases } = require("./vendor-administration.cjs");
-const loginAccounts = [...catalog.users, catalog.administration.staff];
+const { seedAdministrationCases, seedStaffInvitationBranches, verifyAdministrationCases } = require("./vendor-administration.cjs");
+const loginAccounts = [
+  ...catalog.users,
+  catalog.administration.staff,
+  ...catalog.administration.staffInvitations.filter((row) => row.status === "ACTIVE"),
+];
+const staffInvitationsKey = "administration:staff-invitations";
 const A = "/api/assets",
   W = "/api/workorders",
   M = "/api/maintenance",
@@ -73,7 +78,10 @@ async function seed(options = {}) {
     await r.idle();
     for (const name of names) await refreshOwnedLabels(r.dbs[name], name);
     console.log("1/6 Identity and Organization");
-    await ownerSeed("identity", "exec", "prisma", "db", "seed", "--", "--dev");
+    r.state.markers ||= {};
+    const seedStaffInvitations = !r.state.markers[staffInvitationsKey];
+    await ownerSeed("identity", "exec", "prisma", "db", "seed", "--", "--dev",
+      ...(seedStaffInvitations ? ["--staff-invitations"] : []));
     await ownerSeed("organization", "exec", "prisma", "db", "seed");
     await ownerSeed("identity", "recipient:bootstrap", catalog.tenant.id);
     await r.idle();
@@ -88,9 +96,13 @@ async function seed(options = {}) {
       sessions.set(u.email, login);
     }
     const admin = token("tenant.admin@demo.local");
+    if (seedStaffInvitations) {
+      await seedStaffInvitationBranches(r, admin);
+      r.state.markers[staffInvitationsKey] = true;
+      r.save();
+    }
     console.log("2/6 Equipment, QR and model policies");
     await ownerSeed("asset", "exec", "prisma", "db", "seed");
-    r.state.markers ||= {};
     for (const eq of catalog.equipment) {
       const mark = "qr:" + eq.id;
       if (!r.state.markers[mark]) {

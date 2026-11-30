@@ -6,6 +6,19 @@ const O = "/api/organization";
 const I = "/api/identity";
 const S = "/api/service-requests";
 
+async function seedStaffInvitationBranches(runtime, admin) {
+  for (const fixture of fixtures.staffInvitations) {
+    const { items } = await runtime.api("GET", `${I}/users?q=${encodeURIComponent(fixture.email)}`, admin);
+    const employee = items.find((row) => row.email === fixture.email);
+    assert.ok(employee, `Missing demo employee: ${fixture.email}`);
+    const { branch } = await runtime.api("GET", `${O}/staff/${employee.id}/branch`, admin);
+    if (!branch) await runtime.api("POST", `${O}/branches/${fixture.branchId}/users`, admin, {
+      userId: employee.id,
+      isPrimary: true,
+    }, 201);
+  }
+}
+
 async function seedAdministrationCases(runtime, admin, customer) {
   const api = (...args) => runtime.api(...args);
   const model = models.find((row) => row.modelCode === "PUMP-200");
@@ -88,6 +101,16 @@ async function verifyAdministrationCases(runtime, platform, admin) {
   assert.equal(invitation?.status, "INVITED");
   assert.equal(invitation.invitation.activationDelivery, null);
 
+  const staffInvitations = await api("GET", `${I}/users/staff-invitations?pageSize=100`, admin);
+  for (const fixture of fixtures.staffInvitations) {
+    const employee = staffInvitations.items.find((row) => row.email === fixture.email);
+    assert.equal(employee?.status, fixture.status);
+    assert.equal(employee.invitation.activationDelivery.status, fixture.deliveryStatus);
+    assert.equal(Boolean(employee.activatedAt), fixture.status === "ACTIVE");
+    const { branch } = await api("GET", `${O}/staff/${employee.id}/branch`, admin);
+    assert.equal(branch?.id, fixture.branchId);
+  }
+
   const handovers = await api("GET", `${A}/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION`, admin);
   assert.ok(handovers.items.some((row) => row.customerId === fixtures.customer.id && row.snapshot.assetCode === fixtures.handoverAssetCode));
   const readiness = await api("GET", `${O}/customers/${fixtures.customer.id}/representatives`, admin);
@@ -105,4 +128,4 @@ async function verifyAdministrationCases(runtime, platform, admin) {
   assert.ok(unallocated.items.some((row) => row.title === fixtures.unallocatedTitle));
 }
 
-module.exports = { seedAdministrationCases, verifyAdministrationCases };
+module.exports = { seedAdministrationCases, seedStaffInvitationBranches, verifyAdministrationCases };

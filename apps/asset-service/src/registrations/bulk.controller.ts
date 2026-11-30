@@ -13,7 +13,7 @@ import {
   RequirePermissions,
   type Principal,
 } from '@pbl6/auth';
-import { BulkEquipmentUpdateInput, BulkInput } from './bulk.dto';
+import { BulkEquipmentUpdateInput, BulkInput, WorkbookCatalogPreview } from './bulk.dto';
 import { BulkHandoverService } from './bulk.service';
 
 @Controller('bulk-handovers')
@@ -21,6 +21,12 @@ import { BulkHandoverService } from './bulk.service';
 @RequirePermissions('equipment:manage')
 export class BulkHandoverController {
   constructor(private readonly bulk: BulkHandoverService) {}
+  @Post('catalog-preview') previewCatalog(
+    @CurrentUser() p: Principal,
+    @Body() input: WorkbookCatalogPreview,
+  ) {
+    return this.bulk.previewCatalog(p, input.rows);
+  }
   @Post('preview') preview(
     @CurrentUser() p: Principal,
     @Body() input: BulkInput,

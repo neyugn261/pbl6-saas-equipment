@@ -151,14 +151,33 @@ export class UsersService {
 
   async cancelTenantAdminInvitation(principal: Principal, tenantId: string, userId: string): Promise<void> {
     this.assertPlatformAdmin(principal);
-    const result = await this.usersRepo.cancelTenantAdminInvitation(tenantId, userId);
-    if (result === 'not-found') {
+    await this.cancelInvitation(tenantId, userId, true);
+  }
+
+  listStaffInvitations(principal: Principal, query: ListUsersDto) {
+    return this.usersRepo.listStaffInvitations(this.staffInvitationTenant(principal), query);
+  }
+
+  async cancelStaffInvitation(principal: Principal, userId: string): Promise<void> {
+    await this.cancelInvitation(this.staffInvitationTenant(principal), userId, false);
+  }
+
+  private staffInvitationTenant(principal: Principal): string {
+    if (principal.userType !== 'TENANT_STAFF' || !principal.roles.includes('TENANT_ADMIN')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Chỉ quản trị doanh nghiệp mới được quản lý lời mời nhân viên.' });
+    }
+    return dataScope(principal).tenantId;
+  }
+
+  private async cancelInvitation(tenantId: string, userId: string, tenantAdmin: boolean): Promise<void> {
+    const result = await this.usersRepo.cancelInvitation(tenantId, userId, tenantAdmin);
+    if (result === 'not-found' || (tenantAdmin && result === 'missing')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Lời mời không còn tồn tại.' });
     }
     if (result === 'not-invited') {
       throw new ConflictException({ code: 'INVITATION_NOT_PENDING', message: 'Chỉ hủy được lời mời của tài khoản đang chờ kích hoạt.' });
     }
-    this.logger.log(`Cancelled Tenant Admin invitation ${userId} in tenant ${tenantId}`);
+    if (result === 'cancelled') this.logger.log(`Cancelled invitation ${userId} in tenant ${tenantId}`);
   }
 
   async customerRepresentative(principal: Principal, dto: InviteTenantAdminDto, resendUserId?: string) {

@@ -2,7 +2,7 @@
 
 ## Platform Admin
 
-1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Nhập mã đăng nhập, tên hiển thị, tên pháp lý, mã số thuế, địa chỉ và thông tin liên hệ. Các trường bổ sung có thể nhập sau.
+1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Điền mã đăng nhập, tên hiển thị, họ tên và email của quản trị viên đầu tiên. Bấm **Tạo và gửi lời mời** để tạo doanh nghiệp và xếp email kích hoạt vào hàng gửi.
 2. Mở tab **Hợp đồng** trong hồ sơ doanh nghiệp. Nút **Tải hợp đồng mẫu** nằm cạnh **Thêm hợp đồng**. Khi thêm, nhập thông tin hai bên, ngày ký, thời hạn và phạm vi. Có thể đính kèm PDF tối đa 2 MiB. Bấm số hợp đồng để mở trang chi tiết, tải PDF, gia hạn hoặc chấm dứt và xem **Lịch sử phiên bản**.
 3. Mở **Quản trị viên doanh nghiệp** và mời Tenant Admin bằng email của người được giao quản trị. Nếu danh mục tài khoản đang đồng bộ, làm mới trang và thao tác trên doanh nghiệp đã lưu. Theo dõi gửi email, hạn kích hoạt và gửi lại khi cần.
 4. Với quản trị viên đang hoạt động có hộp thư thật, chọn **Cấp lại mật khẩu**. Servio gửi email chứa liên kết và mật khẩu tạm dùng một lần trong 30 phút. Người nhận mở liên kết, nhập mật khẩu tạm trong thư, nhập mật khẩu mới và nhập lại mật khẩu mới. Mật khẩu đổi sau khi lưu thành công. Luồng này dùng cấu hình SMTP và khóa mã hóa thư của Identity.
@@ -27,7 +27,8 @@ Hợp đồng ghi nhận thỏa thuận sử dụng PBL6 giữa đơn vị vận
 3. Tải lại trang tài khoản đại diện để lấy trạng thái mới nhất sau khi khách kích hoạt. Khách có thể phản hồi khi Customer Admin và liên kết với doanh nghiệp khách đều hoạt động. Với lời mời sai địa chỉ, ngừng liên kết/tài khoản sai trong quản trị người dùng rồi mời đúng người.
 4. Hai hàng chờ phân bổ mở riêng danh sách yêu cầu và lệnh chưa có chi nhánh. Danh sách nhân viên chưa có chi nhánh cho gán chi nhánh ngay khi mở nhân viên. Từ bàn làm việc có thể vào quản lý kho.
 5. Tại **Quản trị doanh nghiệp → Người dùng**, chọn **Thêm nhân viên**. Nhập họ tên, email, chọn vai trò rồi tìm và chọn chi nhánh chính. Nếu tài khoản đã tạo nhưng gán chi nhánh gặp lỗi, thử lại bước gán hoặc mở **Quản lý → Chi nhánh chính** của nhân viên trong danh sách. Với kỹ thuật viên, dùng cùng mục này để tạo hồ sơ kỹ thuật viên trước khi phân công công việc.
-6. Với nhân viên đang hoạt động trong doanh nghiệp, mở **Quản lý → Mật khẩu → Cấp lại mật khẩu**. Servio gửi liên kết và mật khẩu tạm dùng một lần đến email của nhân viên. Trong 30 phút, nhân viên mở liên kết và nhập mật khẩu tạm, mật khẩu mới và xác nhận mật khẩu mới.
+6. Mở **Lời mời nhân viên** trên trang **Người dùng** để xem riêng trạng thái gửi email và kích hoạt tài khoản. Chọn **Thu hồi lời mời** để xóa tài khoản còn chờ và vô hiệu hóa liên kết kích hoạt của thư đã gửi.
+7. Với nhân viên đang hoạt động trong doanh nghiệp, mở **Quản lý → Mật khẩu → Cấp lại mật khẩu**. Servio gửi liên kết và mật khẩu tạm dùng một lần đến email của nhân viên. Trong 30 phút, nhân viên mở liên kết và nhập mật khẩu tạm, mật khẩu mới và xác nhận mật khẩu mới.
 
 Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Servio trên toàn hệ thống. Địa chỉ được so sánh không phân biệt chữ hoa và chữ thường. Tại màn hình đăng nhập, chọn **Quên mật khẩu** và nhập email để nhận mã xác nhận qua thư. Mở liên kết trong thư hoặc nhập mã xác nhận ngay trên trang để đặt mật khẩu mới.
 
@@ -45,6 +46,7 @@ Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Ser
 | Cùng tài khoản Platform Admin | **Hợp đồng sắp hết hạn** | `TD-001` còn 21 ngày ở lần seed đầu, có bản gia hạn và PDF đính kèm. `TD-002`, `TD-003` và `TD-004` nằm trong các bộ lọc chưa hiệu lực, hết hạn và chấm dứt. Minh Phát có thêm hợp đồng `PBL6-DEMO-MP`. |
 | `tenant.admin@demo.local`, mã `MP` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
 | Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu cần phân bổ** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
+| Cùng tài khoản Tenant Admin | **Người dùng → Lời mời nhân viên** | Xem lời mời đã gửi, đã kích hoạt hoặc hết hiệu lực. Thu hồi lời mời của **Nguyễn Gia Linh** để thử luồng. |
 
 Mật khẩu lấy từ `SEED_DEMO_PASSWORD`. Seed không gửi thư mời hoặc OTP. Để nhận thư khi thao tác trên giao diện, môi trường demo cần cấu hình SMTP và địa chỉ email mà bạn truy cập được. Các hạn hợp đồng, hạn mời và hạn bàn giao được ghi ở lần tạo đầu tiên. Chạy seed lại giữ các mốc này và các thay đổi đã thực hiện.
 

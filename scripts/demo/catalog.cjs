@@ -26,6 +26,11 @@ const administration = {
     userType: "TENANT_STAFF",
     role: "SERVICE_MANAGER",
   },
+  staffInvitations: [
+    { email: "staff.invited@demo.local", fullName: "Nguyễn Gia Linh", role: "TECHNICIAN", branchId: id(302), status: "INVITED", deliveryStatus: "SENT" },
+    { email: "staff.activated@demo.local", fullName: "Trần Minh Khoa", role: "SERVICE_MANAGER", branchId: id(301), status: "ACTIVE", deliveryStatus: "SENT" },
+    { email: "staff.expired@demo.local", fullName: "Lê Bảo Trâm", role: "INVENTORY_STAFF", branchId: id(301), status: "INVITED", deliveryStatus: "EXPIRED" },
+  ],
   customer: {
     id: id(103),
     code: "VT-BM",
@@ -249,12 +254,18 @@ const models = [
   {
     id: id(1001),
     manufacturer: "Mediviet",
+    manufacturerCode: "MFG-MEDIVIET",
+    category: "Máy siêu âm",
+    categoryCode: "CAT-MAY-SIEU-AM",
     modelCode: "US-100",
     name: "Máy siêu âm US-100",
   },
   {
     id: id(1002),
     manufacturer: "VinaPump",
+    manufacturerCode: "MFG-VINAPUMP",
+    category: "Máy bơm",
+    categoryCode: "CAT-MAY-BOM",
     modelCode: "PUMP-200",
     name: "Máy bơm PUMP-200",
   },

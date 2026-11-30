@@ -46,7 +46,7 @@ paths:
                       data:
                         {
                           type: object,
-                          description: Bulk row data; reference IDs are overwritten by backend resolution,
+                          description: 'Bulk row data. Organization IDs are resolved here. When modelCatalog is supplied, the final bulk endpoint resolves or creates the equipment taxonomy.',
                         }
       responses:
         "201":
@@ -383,6 +383,8 @@ components:
         serialNumber: { type: string }
         name: { type: string }
         model: { type: string }
+        installationDate: { type: [string, "null"], format: date }
+        commissionedDate: { type: [string, "null"], format: date }
         sellerName: { type: string }
         customerName: { type: string }
         siteName: { type: string }

@@ -57,6 +57,8 @@ type Frozen = {
   siteName: string;
   siteAddress: string;
   handoverDate: string | null;
+  installationDate?: string | null;
+  commissionedDate?: string | null;
   terms: SellerTerms;
   warranty: WarrantyChoice;
   maintenance: ReturnType<typeof maintenanceCommitment>;
@@ -161,7 +163,9 @@ export class SellerIntakeService {
           item.siteCode === text(row, 'siteCode') &&
           item.code === text(row, 'locationCode'),
       );
-      const models = await this.db.equipmentModel.findMany({
+      const data = (row.data && typeof row.data === 'object' && !Array.isArray(row.data) ? row.data : {}) as Record<string, unknown>;
+      const catalog = data.modelCatalog;
+      const models = catalog ? [] : await this.db.equipmentModel.findMany({
         where: {
           tenantId: dataScope(p).tenantId,
           status: 'ACTIVE',
@@ -180,7 +184,7 @@ export class SellerIntakeService {
       if (
         !customer ||
         !site ||
-        models.length !== 1 ||
+        (!catalog && models.length !== 1) ||
         (text(row, 'locationCode') && !location)
       ) {
         errors.push({
@@ -198,10 +202,10 @@ export class SellerIntakeService {
         continue;
       }
       results.push({
-        ...(row.data as object),
+        ...data,
         sheet: 'Thiết bị bàn giao',
         sourceRow: Number(row.sourceRow) || index + 2,
-        modelId: models[0].id,
+        ...(catalog ? {} : { modelId: models[0].id }),
         customerId: customer.id,
         customerSiteId: site.id,
         ...(location ? { locationId: location.id } : {}),
@@ -390,6 +394,8 @@ export class SellerIntakeService {
       siteName: orgSite.name,
       siteAddress: orgSite.address,
       handoverDate: actual,
+      installationDate: dateString(eq.installationDate),
+      commissionedDate: dateString(eq.commissionedDate),
       terms,
       warranty,
       maintenance,
@@ -620,7 +626,9 @@ export class SellerIntakeService {
       eq.locationId !== frozen.locationId ||
       eq.assetCode !== frozen.assetCode ||
       eq.serialNumber !== frozen.serialNumber ||
-      dateString(eq.handoverDate) !== frozen.handoverDate
+      dateString(eq.handoverDate) !== frozen.handoverDate ||
+      (frozen.installationDate !== undefined && dateString(eq.installationDate) !== frozen.installationDate) ||
+      (frozen.commissionedDate !== undefined && dateString(eq.commissionedDate) !== frozen.commissionedDate)
     )
       throw conflict('Submitted seller snapshot changed');
     let warrantyId: string | null = null;

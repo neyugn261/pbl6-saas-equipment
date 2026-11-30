@@ -557,6 +557,67 @@
 .admin-account-status small { color: var(--shop-muted, var(--ws-muted)); font-size: 12px; }
 .admin-account-actions:empty { display: none; }
 .workshop-shell .admin-account-actions .admin-invitation-cancel { color: var(--shop-danger, #a43b33); }
+
+.workshop-shell dialog.staff-invitations-dialog {
+  --staff-invitations-inset: clamp(14px, 3vw, 24px);
+  width: min(860px, calc(100% - 24px));
+  max-width: none;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.staff-invitations-dialog[open] { display: flex; flex-direction: column; }
+.staff-invitations-dialog .registration-modal-header {
+  margin: 0;
+  padding: 12px var(--staff-invitations-inset);
+}
+.staff-invitations__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px var(--staff-invitations-inset);
+  color: var(--shop-muted, var(--ws-muted));
+}
+.staff-invitations__body { min-height: 0; overflow: auto; }
+.staff-invitations__body > :is(p, .m1-error, .live-success) { margin: 12px var(--staff-invitations-inset); }
+.staff-invitations__head,
+.staff-invitations__list > li.staff-invitations__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.65fr) 8.5rem;
+  align-items: center;
+  column-gap: 16px;
+  padding: 12px var(--staff-invitations-inset);
+}
+.staff-invitations__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--shop-soft);
+  border-block: 1px solid var(--shop-line);
+}
+.staff-invitations__head,
+.staff-invitations__label { font-size: 12px; font-weight: 600; }
+.staff-invitations__states {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff-invitations__head > :last-child { text-align: end; }
+.staff-invitations__label { display: none; color: var(--shop-muted, var(--ws-muted)); }
+.staff-invitations__list { margin: 0; }
+.staff-invitations__list .admin-account-actions { justify-self: end; }
+.staff-invitations-dialog .registration-directory__pagination { padding-inline: var(--staff-invitations-inset); }
+
+@media (max-width: 680px) {
+  .staff-invitations__head { display: none; }
+  .staff-invitations__label { display: block; }
+  .staff-invitations__list { border-block-start: 1px solid var(--shop-line); }
+  .staff-invitations__list > li.staff-invitations__row { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
+}
 .account-profile-summary,
 .account-security-row {
   display: flex;

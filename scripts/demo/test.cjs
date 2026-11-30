@@ -83,7 +83,7 @@ async function main() {
   const r = new DemoRuntime({ test: true });
   await seed(["--reset", "--strict"]);
   const before = await snapshot(r.urls);
-  assert.equal(before.identity.users, 16);
+  assert.equal(before.identity.users, 16 + catalog.administration.staffInvitations.length);
   assert.equal(before.organization.customer_sites, 6);
   assert.equal(before.organization.tenant_contracts, 7);
   assert.equal(before.organization.tenant_contract_attachments, 1);
@@ -156,6 +156,10 @@ async function main() {
       email: "platform.admin@pbl6.local",
       password: process.env.SEED_DEMO_PASSWORD,
     })).accessToken;
+    const admin = await login("tenant.admin@demo.local");
+    const { items: invitations } = await edit.api("GET", "/api/identity/users/staff-invitations", admin);
+    const pending = invitations.find(row => row.email === "staff.invited@demo.local");
+    await edit.api("DELETE", `/api/organization/staff-invitations/${pending.id}`, admin, undefined, 204);
     const vendor = catalog.administration.vendor;
     const contractsPath = `/api/organization/tenants/${vendor.id}/contracts`;
     const { items } = await edit.api("GET", contractsPath, platform);
@@ -213,7 +217,7 @@ async function main() {
   assert.deepEqual(
     await snapshot(r.urls),
     edited,
-    "Seed must preserve a paused job and operator stock receipts",
+    "Seed must preserve a paused job, operator stock receipts and revoked invitations",
   );
   const { Client } = req("identity")("pg");
   for (const [service, query, expected] of [
@@ -263,7 +267,7 @@ async function main() {
     }
   }
   console.log(
-    "PASS: clean reset, 15 logins, one pending invitation, vendor contracts and renewal, branch and customer queues, three seed runs and preserved operator changes",
+    "PASS: clean reset, 16 logins, employee invitation history, vendor contracts and renewal, branch and customer queues, three seed runs and preserved operator changes",
   );
 }
 main().catch((error) => {

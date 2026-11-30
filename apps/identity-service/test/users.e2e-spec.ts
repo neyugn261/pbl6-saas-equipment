@@ -812,6 +812,46 @@ describe('Identity Users & Internal API (e2e)', () => {
   // ─────────────────────────────────────────────────────────────────────────
   // 2. Activate Account & Set Password
   // ─────────────────────────────────────────────────────────────────────────
+  it('lists staff email and activation separately, and revokes only a pending invitation in the tenant', async () => {
+    const ownAdmin = `Bearer ${tenantAdminTokenA}`;
+    const otherAdmin = `Bearer ${tenantAdminTokenB}`;
+    const technician = `Bearer ${techTokenA}`;
+    const invite = (email: string, authorization: string) => http().post('/users')
+      .set('Authorization', authorization)
+      .send({ email, fullName: 'Invited staff', userType: 'TENANT_STAFF', roles: ['TECHNICIAN'] })
+      .expect(201);
+    const pending = (await invite('pending-staff@example.com', ownAdmin)).body;
+    const accepted = (await invite('accepted-staff@example.com', ownAdmin)).body;
+    await invite('other-tenant-staff@example.com', otherAdmin);
+    const token = await prisma.accountToken.findFirstOrThrow({ where: { userId: pending.user.id } });
+    await prisma.activationDelivery.create({ data: {
+      tokenId: token.id, email: pending.user.email, status: 'SENT', sentAt: new Date(),
+    } });
+    await http().post('/users/activate').send({ token: accepted.activationToken, password: PASSWORD }).expect(200);
+
+    const list = '/users/staff-invitations';
+    await http().get(list).set('Authorization', technician).expect(403);
+    const response = await http().get(list).set('Authorization', ownAdmin).expect(200);
+    expect(response.body.total).toBe(2);
+    expect(response.body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: pending.user.id, status: 'INVITED', activatedAt: null,
+        invitation: expect.objectContaining({ activationDelivery: expect.objectContaining({ status: 'SENT' }) }) }),
+      expect.objectContaining({ id: accepted.user.id, status: 'ACTIVE', activatedAt: expect.any(String) }),
+    ]));
+    const path = (id: string) => `/internal/users/${id}/staff-invitation`;
+    await http().delete(path(pending.user.id)).set('Authorization', otherAdmin).expect(204);
+    expect(await prisma.user.findUnique({ where: { id: pending.user.id } })).toMatchObject({ status: 'INVITED' });
+    await http().delete(path(pending.user.id)).set('Authorization', technician).expect(403);
+    await http().delete(path(adminUserIdA)).set('Authorization', ownAdmin).expect(404);
+    await http().delete(path(accepted.user.id)).set('Authorization', ownAdmin).expect(409);
+    await http().delete(path(pending.user.id)).set('Authorization', ownAdmin).expect(204);
+    await http().delete(path(pending.user.id)).set('Authorization', ownAdmin).expect(204);
+    await http().post('/users/activate').send({ token: pending.activationToken, password: PASSWORD }).expect(422);
+    expect(await prisma.activationDelivery.count({ where: { tokenId: token.id } })).toBe(0);
+    const remaining = await http().get(list).set('Authorization', ownAdmin).expect(200);
+    expect(remaining.body.items.map((row: { id: string }) => row.id)).toEqual([accepted.user.id]);
+  });
+
   describe('POST /users/activate', () => {
     let activationToken: string;
     let invitedEmail: string;

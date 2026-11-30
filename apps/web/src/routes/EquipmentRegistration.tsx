@@ -1,4 +1,5 @@
-import { SellerIntakePanel } from './SellerIntakePanel'
+import { SellerAccountTasks, SellerIntakePanel } from './SellerIntakePanel'
+import { BulkHandoverPage } from './MinhAssetUx'
 import { HandoverPolicyPanel, ModelPolicySummary, type ModelPolicySnapshot } from './ModelPolicyPanels'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -232,6 +233,9 @@ const registrationFilters = [
 
 export function RegistrationListPage() {
   const [params, setParams] = useSearchParams()
+  const [revision, setRevision] = useState(0)
+  const [showAfterSales, setShowAfterSales] = useState(false)
+  const showImport = params.get('import') === '1'
   const rawPage = Number(params.get('page'))
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
   const wasHandoverTab = params.get('tab') === 'handovers'
@@ -241,7 +245,7 @@ export function RegistrationListPage() {
       : params.get(key) ?? (wasHandoverTab && key === 'handoverStatus' ? params.get('status') : null)
     if (value && Object.hasOwn(options, value)) query.set(key, value)
   }
-  const state = useDirectory<RegistrationList>('assetM2', `/equipment-registrations?${query}`)
+  const state = useDirectory<RegistrationList>('assetM2', `/equipment-registrations?${query}`, revision)
   const summary = state.value?.summary
   const counts = [
     { label: 'Tổng thiết bị trong hồ sơ', count: summary?.total },
@@ -259,19 +263,32 @@ export function RegistrationListPage() {
     setParams(next)
   }
 
+  function toggleImport(open: boolean) {
+    const next = new URLSearchParams(params)
+    if (open) next.set('import', '1')
+    else next.delete('import')
+    setParams(next, { replace: true })
+  }
+
   return (
     <div className="registration-page registration-page--directory">
       <header className="registration-header page-title-header">
         <h1>Hồ sơ đăng ký thiết bị</h1>
         <div className="registration-actions page-title-actions">
-          <Link className="ws-button ws-button--secondary" to="/app/bulk-handovers">
+          <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => toggleImport(true)}>
             Nhập lô CSV / XLSX
-          </Link>
+          </button>
           <Link className="m1-button" to="/app/equipment-registrations/new">
             + Đăng ký thiết bị
           </Link>
         </div>
       </header>
+      {showImport && <BulkHandoverPage close={() => toggleImport(false)} onImported={() => setRevision(value => value + 1)} />}
+
+      <details className="registration-after-sales" onToggle={event => setShowAfterSales(event.currentTarget.open)}>
+        <summary>Hàng chờ hậu mãi và xuất phiếu</summary>
+        {showAfterSales && <SellerAccountTasks />}
+      </details>
 
       <div className="equipment-summary registration-summary-cards" aria-label="Số thiết bị theo trạng thái" aria-busy={state.loading}>
         {counts.map(({ label, count }) => (

@@ -20,7 +20,7 @@ export type TenantAdmin = {
   invitation?: {
     expiresAt: string
     usedAt: string | null
-    activationDelivery?: { status: string; lastError: string | null } | null
+    activationDelivery?: { status: string; lastError: string | null; sentAt?: string | null } | null
   } | null
 }
 export type AccountInvitation = { user: TenantAdmin; activationToken?: string }
@@ -29,13 +29,36 @@ function invitationStatus(admin: TenantAdmin) {
   if (admin.status !== 'INVITED') return null
   const invitation = admin.invitation
   if (!invitation) return 'Chờ kích hoạt'
-  if (new Date(invitation.expiresAt).getTime() <= Date.now() || invitation.usedAt)
+  if (invitationHasEnded(invitation))
     return 'Lời mời hết hiệu lực'
-  const delivery = invitation.activationDelivery
+  const delivery = invitationDeliveryStatus(admin)
+  return delivery === 'Đã gửi email' ? `${delivery} · chờ kích hoạt` : delivery
+}
+
+function invitationHasEnded(invitation: NonNullable<TenantAdmin['invitation']>) {
+  return Boolean(invitation.usedAt) || new Date(invitation.expiresAt).getTime() <= Date.now()
+}
+
+function invitationDeliveryStatus(account: TenantAdmin) {
+  const delivery = account.invitation?.activationDelivery
+  if (delivery?.status === 'SENT') return 'Đã gửi email'
+  if (delivery?.status === 'EXPIRED') return delivery.lastError ? 'Email gửi thất bại' : 'Đã dừng gửi email'
   if (delivery?.lastError) return 'Gửi email lỗi · hệ thống sẽ thử lại'
-  if (delivery?.status === 'SENT') return 'Đã gửi email · chờ kích hoạt'
   if (delivery?.status === 'PENDING') return 'Đang chờ gửi email'
-  return 'Chờ kích hoạt · chưa có bản ghi gửi email'
+  return 'Chưa có bản ghi gửi email'
+}
+
+export function InvitationDelivery({ account }: { account: TenantAdmin }) {
+  const sentAt = account.invitation?.activationDelivery?.sentAt
+  return <>
+    <span>{invitationDeliveryStatus(account)}</span>
+    {sentAt && <small>{new Date(sentAt).toLocaleDateString('vi-VN')}</small>}
+  </>
+}
+
+export function InvitationExpiry({ account }: { account: TenantAdmin }) {
+  return account.status === 'INVITED' && account.invitation && invitationHasEnded(account.invitation)
+    ? <small>Lời mời hết hiệu lực</small> : null
 }
 
 export function ActivationLink({ token }: { token?: string }) {
@@ -56,9 +79,10 @@ export function AdminAccountRows({ rows }: { rows: TenantAdmin[] }) {
   </ul> : <p>Không có lời mời đang chờ.</p>
 }
 
-function CancelInvitationDialog({ admin, path, close, onRemoved }: {
+export function CancelInvitationDialog({ admin, path, area = 'identity', close, onRemoved }: {
   admin: TenantAdmin
   path: string
+  area?: 'identity' | 'organization'
   close: () => void
   onRemoved: () => void
 }) {
@@ -73,7 +97,7 @@ function CancelInvitationDialog({ admin, path, close, onRemoved }: {
       <div className="ws-form-actions admin-form-actions">
         <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={close}>Giữ lời mời</button>
         <button type="button" className="ws-button" disabled={action.busy} onClick={() => void action.run(async () => {
-          await api.identity<void>(path, { method: 'DELETE' })
+          await api[area]<void>(path, { method: 'DELETE' })
           onRemoved()
         })}>{action.busy ? 'Đang hủy…' : 'Hủy lời mời'}</button>
       </div>

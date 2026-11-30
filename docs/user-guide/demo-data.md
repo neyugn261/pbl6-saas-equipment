@@ -42,12 +42,23 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |
 | service.manager.unassigned@demo.local | Service Manager | Minh Phát, chờ gán chi nhánh |
+| staff.activated@demo.local | Service Manager | HCM, đã kích hoạt từ lời mời mẫu |
 
-`tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH)) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập. Seed tạo trạng thái mẫu mà không gửi email. Có thể dùng **Gửi lại lời mời** trong hồ sơ doanh nghiệp để demo thao tác.
+`tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH`) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập.
+
+Đăng nhập `tenant.admin@demo.local` với mã `MP`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
+
+| Email mẫu | Chi nhánh | Tình huống |
+| --- | --- | --- |
+| `staff.invited@demo.local` | Đà Nẵng | Đã gửi email, đang chờ kích hoạt. Có thể thu hồi để demo. |
+| `staff.activated@demo.local` | Hồ Chí Minh | Đã gửi email, đã kích hoạt. Đăng nhập bằng `SEED_DEMO_PASSWORD`. |
+| `staff.expired@demo.local` | Hồ Chí Minh | Lời mời hết hiệu lực, tài khoản vẫn chờ kích hoạt. |
+
+Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏng. Seed không gửi thư thật. `demo:seed` bổ sung các lời mời mẫu trong lần chạy đầu của bộ seed mới và giữ kết quả thu hồi khi chạy lại. `demo:reset` phục hồi cả ba tình huống.
 
 ## Dữ liệu và kịch bản
 
-- 2 chi nhánh; mỗi chi nhánh 1 Service Manager, 1 Inventory Staff, 2 Technician.
+- 2 chi nhánh, mỗi chi nhánh có đội dịch vụ và kho mẫu. Có thêm 3 tài khoản để demo trạng thái lời mời nhân viên.
 - 3 khách hàng, 6 cơ sở, 8 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách.
 - 2 model US-100/PUMP-200. Sáu thiết bị của các ca dịch vụ có 5 bảo hành và 6 QR hoạt động. Hai máy bổ sung phục vụ demo bàn giao và phân bổ yêu cầu.
 - 2 chính sách bảo hành và 2 mẫu bảo trì đã publish. Mẫu bảo trì có 3 mục checklist để dùng khi đăng ký thiết bị mới.
@@ -83,19 +94,21 @@ Số tồn được tính từ nhập đầu kỳ và giao dịch cấp/trả, k
 
 `pnpm demo:seed` bổ sung dữ liệu thiếu và giữ hồ sơ đã thao tác, số tồn, ngày bảo hành, mật khẩu/role tài khoản hiện có, chi nhánh nhân viên và cấu hình site đã đổi. Tiến trình seed dang dở được ghi trong `.local/demo/`, gắn với bộ database đích, không chứa token/mật khẩu và bị Git ignore. Seed được khóa để hai process không tạo tình huống trùng đồng thời.
 
-Muốn thay **toàn bộ dữ liệu local thuộc dự án** bằng trạng thái ban đầu:
+Muốn thay **toàn bộ dữ liệu local thuộc dự án** bằng trạng thái ban đầu, sao lưu những dữ liệu cần giữ và dừng backend đang chạy bằng `Ctrl+C`. Giữ Docker Desktop chạy, rồi chạy tại thư mục gốc:
 
 ```sh
-# Dừng pnpm dev:backend trước.
+pnpm infra:up
 pnpm demo:reset
 pnpm dev:backend
+# Mở terminal khác nếu web đang tắt.
+pnpm dev:web
 ```
 
 Lệnh reset xóa dữ liệu ứng dụng trong đúng tám `<service>_db`, giữ migration/schema và nạp lại catalog quyền. Nó từ chối production/staging, host DB từ xa, tên DB lạ hoặc backend đang kết nối; không đụng DB dự án khác. Nó dọn message cũ của các queue dự án khi consumer đã dừng. Bucket MinIO không bị xóa toàn bộ; các tệp cũ không còn bản ghi tham chiếu sẽ không xuất hiện trong ứng dụng. Đăng xuất tài khoản cũ và đăng nhập lại sau reset.
 
 ## Kiểm tra
 
-`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 15 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
+`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 16 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
 
 Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành địa chỉ LAN mà điện thoại truy cập được. Seed uploader tự tạo ticket cho origin nội bộ; backend thông thường vẫn ký URL theo `.env` và không sửa host của URL đã ký.
 

@@ -11,6 +11,6 @@ import { ActivationDeliveryWorker } from './activation-delivery.worker';
   imports: [AuthModule],
   controllers: [UsersController, PlatformAdminsController, PlatformProvisioningController, RolesController],
   providers: [UsersService, UsersRepository, ActivationDeliveryWorker],
-  exports: [UsersRepository],
+  exports: [UsersRepository, UsersService],
 })
 export class UsersModule {}

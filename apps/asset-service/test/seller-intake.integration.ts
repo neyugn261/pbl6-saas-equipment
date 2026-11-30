@@ -65,7 +65,13 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
         return;
       }
       const path = new URL(req.url!, 'http://fixture.test').pathname;
-      const value = path.endsWith('/memberships')
+      const value = path === '/lookups/batch'
+        ? {
+            customers: [{ id: customerId, code: 'BUYER' }],
+            sites: [{ id: siteId, customerCode: 'BUYER', code: 'SITE' }],
+            locations: [],
+          }
+        : path.endsWith('/memberships')
         ? ready
           ? [{ userId: recipientId, status: membershipStatus }]
           : []
@@ -243,6 +249,91 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
         sellerName: 'Equipment vendor',
         ...extra,
       });
+  it('previews a new hierarchy without writing, creates it once with two devices, and safely replays the upload', async () => {
+    const code = randomUUID().slice(0, 8).toUpperCase();
+    const modelCatalog = {
+      manufacturerCode: `MFG-${code}`, manufacturerName: `Hãng ${code}`,
+      categoryCode: `CAT-${code}`, categoryName: `Loại ${code}`,
+      modelCode: `MODEL-${code}`, modelName: `Model ${code}`,
+    };
+    const catalog = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(header())
+      .send({ rows: [{ sourceRow: 2, modelCatalog }] }).expect(201);
+    expect(catalog.body.rows[0]).toMatchObject({ valid: true, createManufacturer: true, createCategory: true, createModel: true });
+    expect(await db.equipmentManufacturer.count({ where: { tenantId, code: modelCatalog.manufacturerCode } })).toBe(0);
+    const rows = [2, 3].map(sourceRow => ({
+      sourceRow, modelCatalog, assetCode: `${code}-${sourceRow}`, serialNumber: `00${sourceRow}`,
+    }));
+    const resolved = await request(app.getHttpServer()).post('/seller-intake/resolve-codes').set(header())
+      .send({ rows: rows.map(row => ({ sourceRow: row.sourceRow, customerCode: 'BUYER', siteCode: 'SITE', data: row })) }).expect(201);
+    expect(resolved.body.errors).toEqual([]);
+    expect(resolved.body.rows[0]).toMatchObject({ modelCatalog, customerId, customerSiteId: siteId });
+    const batch = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: resolved.body.rows };
+    const importKey = randomUUID();
+    const imported = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', importKey).send(batch).expect(201);
+    expect(imported.body.registrations).toHaveLength(2);
+    expect(imported.body.registrations).toMatchObject([{ status: 'DRAFT' }, { status: 'DRAFT' }]);
+    const models = await db.equipmentModel.findMany({ where: { tenantId, modelCode: modelCatalog.modelCode },
+      include: { manufacturerRef: true, categoryRef: true, equipments: true, auditHistory: true } });
+    expect(models).toHaveLength(1);
+    expect(models[0]).toMatchObject({
+      manufacturerRef: { code: modelCatalog.manufacturerCode }, categoryRef: { code: modelCatalog.categoryCode },
+      auditHistory: [{ eventType: 'MODEL_CREATED' }],
+    });
+    expect(models[0].equipments).toHaveLength(2);
+    const retry = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', importKey).send(batch).expect(201);
+    expect(retry.body).toEqual(imported.body);
+    const rerun = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send(batch).expect(201);
+    expect(rerun.body.rows).toEqual(rows.map(row => expect.objectContaining({ row: row.sourceRow, classification: 'EXISTING' })));
+    const otherTenant = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(header(foreign))
+      .send({ rows: [{ sourceRow: 2, modelCatalog }] }).expect(201);
+    expect(otherTenant.body.rows[0]).toMatchObject({ valid: true, createManufacturer: true, createCategory: true, createModel: true });
+  });
+
+  it('rolls back newly created catalog entries if equipment registration fails for that row', async () => {
+    const code = randomUUID().slice(0, 8).toUpperCase();
+    const modelCatalog = {
+      manufacturerCode: `MFG-${code}`, manufacturerName: 'Hãng khi nhập lỗi',
+      categoryCode: `CAT-${code}`, categoryName: 'Loại khi nhập lỗi',
+      modelCode: `MODEL-${code}`, modelName: 'Model khi nhập lỗi',
+    };
+    const result = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send({
+        customerId, customerSiteId: siteId, deliveryMethod: 'STORE', allowPartial: true,
+        rows: [{ sourceRow: 2, modelCatalog, assetCode: code, serialNumber: code, handoverDetails: {} }],
+      }).expect(201);
+    expect(result.body).toMatchObject({ status: 'PARTIAL', rows: [{ row: 2, valid: false }], registrations: [] });
+    expect(await db.equipmentManufacturer.count({ where: { tenantId, code: modelCatalog.manufacturerCode } })).toBe(0);
+    expect(await db.equipmentCategory.count({ where: { tenantId, code: modelCatalog.categoryCode } })).toBe(0);
+    expect(await db.equipmentModel.count({ where: { tenantId, modelCode: modelCatalog.modelCode } })).toBe(0);
+  });
+
+  it('fills in a legacy model hierarchy without duplicating the model', async () => {
+    const code = randomUUID().slice(0, 8).toUpperCase();
+    const modelCatalog = {
+      manufacturerCode: `MFG-${code}`, manufacturerName: `Hãng cũ ${code}`,
+      categoryCode: `CAT-${code}`, categoryName: `Loại mới ${code}`,
+      modelCode: `OLD-${code}`, modelName: `Model cũ ${code}`,
+    };
+    const previous = await db.equipmentModel.create({ data: {
+      tenantId, manufacturer: modelCatalog.manufacturerName, modelCode: modelCatalog.modelCode, name: modelCatalog.modelName,
+    } });
+    const row = { sourceRow: 2, modelCatalog, assetCode: `LEGACY-${code}`, serialNumber: '00023' };
+    const preview = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(header())
+      .send({ rows: [{ sourceRow: row.sourceRow, modelCatalog }] }).expect(201);
+    expect(preview.body.rows[0]).toMatchObject({ modelId: previous.id, linkModel: true, createModel: false });
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send({ customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: [row] }).expect(201);
+    const current = await db.equipmentModel.findUniqueOrThrow({ where: { id: previous.id }, include: { manufacturerRef: true, categoryRef: true } });
+    expect(current).toMatchObject({
+      manufacturerRef: { code: modelCatalog.manufacturerCode }, categoryRef: { code: modelCatalog.categoryCode },
+    });
+    expect(await db.equipmentModel.count({ where: { tenantId, modelCode: modelCatalog.modelCode } })).toBe(1);
+    expect(await db.equipmentModelHistory.count({ where: { tenantId, modelId: previous.id, eventType: 'MODEL_UPDATED' } })).toBe(1);
+  });
+
   it('completes verified warranty while maintenance is unknown, without a Model policy or Maintenance write', async () => {
     const row = await fixture();
     const saved = await submit(row.id).expect(201);
@@ -296,8 +387,20 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
   });
   it('verifies signed CUSTOMER_SITE evidence and keeps a verifier audit instead of requiring a Model template', async () => {
     const row = await fixture('CUSTOMER_SITE');
+    await db.equipment.update({
+      where: { id: row.equipmentId },
+      data: {
+        installationDate: new Date('2026-11-02T00:00:00Z'),
+        commissionedDate: new Date('2026-11-03T00:00:00Z'),
+      },
+    });
     const saved = await submit(row.id, 1, { signedDocument: true }).expect(201);
     expect(saved.body.status).toBe('COMPLETED');
+    const handover = await db.equipmentHandover.findUniqueOrThrow({ where: { id: saved.body.handoverId } });
+    expect(handover.snapshot).toMatchObject({
+      installationDate: '2026-11-02',
+      commissionedDate: '2026-11-03',
+    });
     expect(
       await db.equipmentHandoverAudit.count({
         where: {

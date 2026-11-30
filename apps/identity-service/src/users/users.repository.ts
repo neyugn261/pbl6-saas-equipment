@@ -50,13 +50,26 @@ export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async listTenantAdmins(query: ListUsersDto, tenantId?: string) {
-    const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
-    const where: Prisma.UserWhereInput = {
+    return this.listInvitedAccounts(query, {
       tenantId: tenantId ?? { not: null },
       userType: 'TENANT_STAFF',
       status: query.status,
       roles: { some: { role: { code: 'TENANT_ADMIN' } } },
-    };
+    });
+  }
+
+  async listStaffInvitations(tenantId: string, query: ListUsersDto) {
+    return this.listInvitedAccounts(query, {
+      tenantId,
+      userType: 'TENANT_STAFF',
+      status: query.status,
+      roles: { none: { role: { code: 'TENANT_ADMIN' } } },
+      accountTokens: { some: { purpose: 'ACCOUNT_ACTIVATION' } },
+    });
+  }
+
+  private async listInvitedAccounts(query: ListUsersDto, where: Prisma.UserWhereInput) {
+    const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where, ...toSkipTake(page), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -419,15 +432,17 @@ export class UsersRepository {
     });
   }
 
-  async cancelTenantAdminInvitation(
+  async cancelInvitation(
     tenantId: string,
     userId: string,
-  ): Promise<'cancelled' | 'not-found' | 'not-invited'> {
+    tenantAdmin: boolean,
+  ): Promise<'cancelled' | 'missing' | 'not-found' | 'not-invited'> {
     return this.prisma.$transaction(async (tx) => {
-      if (!(await lockRecipient(tx, userId, { allowMissing: true }))) return 'not-found';
+      if (!(await lockRecipient(tx, userId, { allowMissing: true }))) return 'missing';
       const user = await tx.user.findUnique({ where: { id: userId }, ...userWithRoles });
-      if (!user || user.tenantId !== tenantId || user.userType !== 'TENANT_STAFF' ||
-          !user.roles.some(({ role }) => role.code === 'TENANT_ADMIN')) return 'not-found';
+      if (!user || user.tenantId !== tenantId) return 'missing';
+      if (user.userType !== 'TENANT_STAFF' ||
+          user.roles.some(({ role }) => role.code === 'TENANT_ADMIN') !== tenantAdmin) return 'not-found';
       if (user.status !== 'INVITED') return 'not-invited';
 
       // Stop downstream routing and let the user deletion cascade to tokens and mail jobs.

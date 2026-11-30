@@ -1,91 +1,50 @@
-import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useDirectory } from "../../routes/registration-data";
 import { DirectoryPicker } from "../../routes/registration-shared";
-import type { Page, EquipmentRecord } from "../../types/domain";
-import "./management.css";
+import type { EquipmentRecord, Page } from "../../types/domain";
+import { ServiceCard } from "./ServiceDetailUI";
+import { Badge, DataState, EmptyState } from "./WorkspaceUI";
+import { formatDate } from "./workspace-data";
 
 const openStatuses =
   "NEW,REVIEWING,AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL,ACCEPTED,PROCESSING,COST_REJECTED";
-export default function CustomerOverview({
-  customerId,
-}: {
+
+export default function CustomerOverview({ customerId, revision }: {
   customerId: string;
+  revision: number;
 }) {
   const equipment = useDirectory<
     Page<EquipmentRecord> & { summary?: { inWarranty: number } }
-  >("assetM2", `/equipment?customerId=${customerId}&pageSize=1`);
+  >("assetM2", `/equipment?customerId=${customerId}&pageSize=1`, revision);
   const requests = useDirectory<Page<unknown>>(
     "requestsLive",
     `/service-requests?customerId=${customerId}&pageSize=1&status=${openStatuses}`,
+    revision,
   );
   const metrics = [
-    {
-      label: "Thiết bị đã ghi nhận",
-      value: equipment.value?.total,
-      error: equipment.error,
-    },
-    {
-      label: "Máy còn bảo hành",
-      value: equipment.value?.summary?.inWarranty,
-      error: equipment.error,
-    },
-    {
-      label: "Yêu cầu đang mở",
-      value: requests.value?.total,
-      error: requests.error,
-    },
+    { label: "Thiết bị đã ghi nhận", value: equipment.value?.total, state: equipment, url: `/app/equipment?customerId=${customerId}` },
+    { label: "Thiết bị còn bảo hành", value: equipment.value?.summary?.inWarranty, state: equipment, url: `/app/equipment?customerId=${customerId}&warranty=IN_WARRANTY` },
+    { label: "Yêu cầu đang mở", value: requests.value?.total, state: requests, url: `/app/service-requests?customerId=${customerId}&status=${openStatuses}` },
   ];
   return (
-    <section aria-label="Tổng quan khách hàng">
-      <div className="management-metrics">
-        {metrics.map((metric) => (
-          <div key={metric.label}>
-            <span>{metric.label}</span>
-            <strong>
-              {metric.value == null
-                ? "—"
-                : metric.value.toLocaleString("vi-VN")}
-            </strong>
-            <small>
-              {metric.error
-                ? "Chưa tải được số liệu"
-                : metric.value == null
-                  ? "Đang tải dữ liệu"
-                  : "Toàn bộ hồ sơ được phép xem"}
-            </small>
-          </div>
-        ))}
-        <div>
-          <span>Chi phí dịch vụ lũy kế</span>
-          <strong>—</strong>
-          <small>Chưa có số liệu chi phí dịch vụ tổng hợp.</small>
+    <section className="equipment-summary customer-dossier__metrics" aria-label="Tổng quan khách hàng" aria-busy={equipment.loading || requests.loading}>
+      {metrics.map(({ label, value, state, url }) => (
+        <div className="equipment-summary__card" key={label}>
+          <span>{label}</span>
+          <strong>{value?.toLocaleString("vi-VN") ?? "—"}</strong>
+          {value == null && !state.loading && <small>{state.error ? "Chưa tải được số liệu" : "Chưa có số liệu"}</small>}
+          <Link className="ws-text-link" to={url} aria-label={`Xem danh sách · ${label}`}>Xem danh sách <ArrowRight size={14} aria-hidden="true" /></Link>
         </div>
-      </div>
-      {(equipment.error || requests.error) && (
-        <p role="alert">
-          Một số số liệu chưa tải được; dấu — không có nghĩa là không phát sinh.
-        </p>
-      )}
-      <p>
-        <Link to={`/app/equipment?customerId=${customerId}`}>
-          Tra cứu toàn bộ thiết bị
-        </Link>{" "}
-        ·{" "}
-        <Link to={`/app/service-requests?customerId=${customerId}`}>
-          Yêu cầu dịch vụ
-        </Link>{" "}
-        ·{" "}
-        <Link to={`/app/work-orders?view=list&customerId=${customerId}`}>
-          Lệnh công việc
-        </Link>
-      </p>
+      ))}
     </section>
   );
 }
 
 export function CustomerMaintenance({ customerId }: { customerId: string }) {
   const [equipmentId, setEquipmentId] = useState("");
+  const [revision, setRevision] = useState(0);
   const plans = useDirectory<
     Page<{ id: string; name: string; status: string; nextDueDate: string }>
   >(
@@ -93,40 +52,41 @@ export function CustomerMaintenance({ customerId }: { customerId: string }) {
     equipmentId
       ? `/maintenance-plans?equipmentId=${equipmentId}&pageSize=100`
       : null,
+    revision,
   );
   return (
-    <section className="m1-card">
-      <h2>Kế hoạch bảo trì</h2>
-      <p>Chọn máy của khách hàng để xem kế hoạch và kỳ đến hạn.</p>
-      <DirectoryPicker
-        label="Thiết bị của khách hàng"
-        area="assetM2"
-        path={`/equipment?customerId=${customerId}`}
-        selected={equipmentId}
-        onChange={setEquipmentId}
-      />
-      {plans.loading && <p role="status">Đang tải kế hoạch…</p>}
-      {plans.error && <p role="alert">{plans.error}</p>}
-      {plans.value && (
-        <>
-          <ul className="m2-linked-list">
-            {plans.value.items.map((plan) => (
-              <li key={plan.id}>
-                <Link to={`/app/maintenance/${plan.id}`}>{plan.name}</Link>
-                <span>
-                  Kỳ tiếp: {plan.nextDueDate} · {plan.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!plans.value.items.length && (
-            <p>Thiết bị chưa có kế hoạch bảo trì.</p>
-          )}
-          <Link to={`/app/maintenance?equipmentId=${equipmentId}`}>
-            Mở đầy đủ kế hoạch và công việc bảo trì
-          </Link>
-        </>
-      )}
-    </section>
+    <ServiceCard
+      title="Kế hoạch bảo trì"
+      actions={equipmentId && <Link className="ws-text-link" to={`/app/maintenance?equipmentId=${equipmentId}`}>
+        Xem tất cả <ArrowRight size={14} aria-hidden="true" />
+      </Link>}
+    >
+      <div className="customer-dossier__maintenance sd-stack">
+        <DirectoryPicker
+          label="Thiết bị của khách hàng"
+          area="assetM2"
+          path={`/equipment?customerId=${customerId}`}
+          selected={equipmentId}
+          onChange={setEquipmentId}
+        />
+        {equipmentId && (
+          <DataState {...plans} retry={() => setRevision(value => value + 1)}>
+            {plans.value?.items.length ? (
+              <ul className="m2-linked-list">
+                {plans.value.items.map(plan => (
+                  <li key={plan.id}>
+                    <div>
+                      <Link to={`/app/maintenance/${plan.id}`}>{plan.name}</Link>
+                      <p>Kỳ tiếp theo · {formatDate(plan.nextDueDate)}</p>
+                    </div>
+                    <Badge status={plan.status} />
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState title="Chưa có kế hoạch bảo trì" description="Thiết bị này chưa có lịch bảo trì được ghi nhận." />}
+          </DataState>
+        )}
+      </div>
+    </ServiceCard>
   );
 }

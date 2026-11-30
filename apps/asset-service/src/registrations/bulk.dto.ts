@@ -21,10 +21,29 @@ import {
 import { invalidInput } from './registration.dto';
 
 const present = (_: unknown, value: unknown) => value !== undefined;
+const catalogCode = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
+export class WorkbookModelInput {
+  @IsString() @Matches(catalogCode) manufacturerCode: string;
+  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(150) manufacturerName?: string;
+  @IsString() @Matches(catalogCode) categoryCode: string;
+  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(100) categoryName?: string;
+  @IsString() @Matches(/\S/) @MaxLength(100) modelCode: string;
+  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(200) modelName?: string;
+}
+export class WorkbookCatalogRow {
+  @IsInt() @Min(2) @Max(1000000) sourceRow: number;
+  @IsObject() modelCatalog: Record<string, unknown>;
+}
+export class WorkbookCatalogPreview {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000)
+  @ValidateNested({ each: true }) @Type(() => WorkbookCatalogRow)
+  rows: WorkbookCatalogRow[];
+}
 export class BulkRow {
   @ValidateIf(present) @IsString() @MaxLength(100) sheet?: string;
   @ValidateIf(present) @IsInt() @Min(2) @Max(1000000) sourceRow?: number;
-  @IsUUID() modelId: string;
+  @ValidateIf(present) @IsUUID() modelId?: string;
+  @ValidateIf(present) @IsObject() modelCatalog?: Record<string, unknown>;
   @IsString() @Matches(/\S/) @MaxLength(100) assetCode: string;
   @IsString() @Matches(/\S/) @MaxLength(150) serialNumber: string;
   @ValidateIf(present) @IsUUID() customerId?: string;
@@ -50,6 +69,10 @@ export class BulkRow {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
   handoverDate?: string;
+  @ValidateIf(present) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
+  installationDate?: string;
+  @ValidateIf(present) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
+  commissionedDate?: string;
 }
 export class BulkInput {
   @ValidateIf(present) @IsBoolean() allowPartial?: boolean;
@@ -135,6 +158,8 @@ export function parseEquipmentCsv(
     'deliveryMethod',
     'purchaseDate',
     'handoverDate',
+    'installationDate',
+    'commissionedDate',
   ];
   if (
     new Set(headers).size !== headers.length ||
@@ -143,7 +168,7 @@ export function parseEquipmentCsv(
     (!defaultModelId && !headers.includes('modelId'))
   )
     invalidInput(
-      'CSV requires modelId,assetCode,serialNumber; optional displayName,locationId,handoverDate',
+      'CSV requires modelId,assetCode,serialNumber; use supported equipment fields for optional columns',
     );
   if (!records.length || records.length > 2000)
     invalidInput('Provide 1–2,000 equipment rows');

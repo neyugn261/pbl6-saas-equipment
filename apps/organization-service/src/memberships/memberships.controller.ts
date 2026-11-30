@@ -43,7 +43,7 @@ export class MembershipsController {
 
   @Get('customers/:customerId/representatives')
   @AllowUserTypes('TENANT_STAFF')
-  @RequirePermissions('user:manage', 'role:assign')
+  @RequirePermissions('customer:read')
   representatives(@Param('customerId', ParseUUIDPipe) customerId: string, @CurrentUser() user: Principal) {
     return this.memberships.representatives(user, customerId);
   }

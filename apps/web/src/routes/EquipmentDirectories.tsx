@@ -1,21 +1,24 @@
 import { SiteBranchRouting } from "../features/workspace/BranchManagement";
+import EquipmentDirectory from "../features/equipment/EquipmentDirectory";
 import SiteLocationTree from '../features/workspace/LocationTreeView';
 import TableToolbar from '../features/workspace/TableToolbar';
 import CustomerOverview, { CustomerMaintenance } from '../features/workspace/CustomerOverview';
 import {
+  ServiceCard,
   ServiceSections,
   ServiceFacts,
-  ServiceNotice,
 } from "../features/workspace/ServiceDetailUI";
+import { DataState, EmptyState } from "../features/workspace/WorkspaceUI";
 import CustomerServicePanel from "../features/workspace/CustomerServicePanel";
 import { useState } from "react";
-import { Ban, CircleCheck, Eye, Plus } from "lucide-react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowRight, Ban, CircleCheck, Eye, MapPin, Pencil, Plus } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useSession } from "../auth/session";
 import { StatusBadge } from "../components/Badges";
 import type { Page } from "../types/domain";
 import { DirectoryPagination, LoadState, QuickForm, SetupPage } from "./registration-shared";
+import type { RepresentativeReadiness } from "./CustomerRepresentative";
 import {
   type DirectoryRow,
   errorText,
@@ -23,9 +26,9 @@ import {
   useDirectory,
 } from "./registration-data";
 import "./equipment-registration.css";
+import "./customer-dossier.css";
 
 export function CustomerDirectoryPage() {
-  const { profile } = useSession();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '', status = params.get('status') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -38,18 +41,10 @@ export function CustomerDirectoryPage() {
     "organization",
     `/customers?page=${page}&pageSize=20&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ''}`,
   );
-  const manage = profile?.roles.some((role) => setupRoles.includes(role));
   return (
     <SetupPage
       title="Khách hàng"
       description="Doanh nghiệp đang sử dụng thiết bị và các địa điểm được phục vụ."
-      actions={
-        manage && (
-          <Link className="m1-button" to="/app/customers/new">
-            + Thêm khách hàng
-          </Link>
-        )
-      }
     >
       <section className="m1-card registration-directory">
         <TableToolbar query={q} onQuery={value => filter({ q: value })} placeholder="Tìm tên hoặc mã khách hàng…" onReset={() => setParams({})}>
@@ -64,7 +59,7 @@ export function CustomerDirectoryPage() {
                   <th>Khách hàng</th>
                   <th>Liên hệ</th>
                   <th>Trạng thái</th>
-                  <th />
+                  <th className="customer-directory__action">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -76,14 +71,10 @@ export function CustomerDirectoryPage() {
                     </td>
                     <td>{row.email || row.phone || "Chưa có"}</td>
                     <td><StatusBadge status={row.status || "INACTIVE"} label={row.status === "ACTIVE" ? "Đang hoạt động" : "Ngừng hoạt động"} /></td>
-                    <td>
-                      {manage && row.status === "ACTIVE" && (
-                        <Link
-                          to={`/app/equipment-registrations/new?customerId=${row.id}`}
-                        >
-                          Ghi nhận bàn giao
-                        </Link>
-                      )}
+                    <td className="customer-directory__action">
+                      <Link className="row-icon-action" to={`/app/customers/${row.id}`} title="Xem chi tiết" aria-label={`Xem chi tiết khách hàng ${row.name}`}>
+                        <Eye size={17} aria-hidden="true" />
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -99,241 +90,196 @@ export function CustomerDirectoryPage() {
     </SetupPage>
   );
 }
-export function CustomerCreatePage() {
-  const navigate = useNavigate();
+export function CustomerWorkspacePage() {
+  const { id } = useParams();
+  return <CustomerWorkspace key={id} id={id} />;
+}
+
+function CustomerWorkspace({ id }: { id?: string }) {
+  const { profile } = useSession();
+  const [revision, setRevision] = useState(0);
+  const [form, setForm] = useState<
+    { kind: "customer" | "site"; row: DirectoryRow } | null
+  >(null);
+  const customerPath = id ? `/customers/${id}` : null;
+  const state = useDirectory<DirectoryRow>("organization", customerPath, revision);
+  const customer = state.value;
+  const manage = profile?.roles.some(role => setupRoles.includes(role));
+  const isTenantAdmin = profile?.roles.includes("TENANT_ADMIN");
+  const refresh = () => setRevision(value => value + 1);
+  const formPath = form?.kind === "customer"
+    ? customerPath
+    : form?.kind === "site"
+      ? `/sites/${form.row.id}`
+      : null;
+
   return (
     <SetupPage
-      title="Thêm khách hàng"
+      wide
+      title={customer?.name || "Chi tiết khách hàng"}
       back={{ to: "/app/customers", label: "Về danh sách khách hàng" }}
-      description="Tạo hồ sơ doanh nghiệp; tài khoản Customer Portal được mời riêng theo quyền."
+      actions={customer && <CustomerStatus status={customer.status} />}
     >
-      <QuickForm
-        embedded={false}
-        kind="customer"
-        path="/customers"
-        onSaved={(row) => navigate(`/app/customers/${row.id}`)}
-        onCancel={() => navigate("/app/customers")}
-      />
+      <div className="customer-dossier">
+        <LoadState {...state} />
+        {customer && id && (
+          <ServiceSections items={[
+            {
+              key: "overview",
+              label: "Tổng quan",
+              content: (
+                <div className="sd-stack">
+                  <CustomerOverview customerId={id} revision={revision} />
+                  <div className="sd-columns customer-dossier__profile">
+                    <ServiceCard
+                      title="Thông tin doanh nghiệp"
+                      actions={manage && (
+                        <button type="button" className="ws-button ws-button--secondary" onClick={() => setForm({ kind: "customer", row: customer })}>
+                          Chỉnh sửa
+                        </button>
+                      )}
+                    >
+                      <ServiceFacts items={[
+                        { label: "Mã khách hàng", value: customer.code || "—" },
+                        { label: "Mã số thuế", value: customer.taxCode || "—" },
+                        { label: "Địa chỉ", value: customer.address || "—" },
+                      ]} />
+                    </ServiceCard>
+                    {profile?.userType === "TENANT_STAFF" && <CustomerAdministrators customerId={id} canManage={Boolean(isTenantAdmin)} />}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "sites",
+              label: "Địa điểm & thiết bị",
+              content: (
+                <div className="sd-stack">
+                  <CustomerSites
+                    customerId={id}
+                    revision={revision}
+                    manage={Boolean(manage)}
+                    routeBranch={Boolean(isTenantAdmin)}
+                    edit={row => setForm({ kind: "site", row })}
+                  />
+                  <EquipmentDirectory customer={customer} revision={revision} />
+                </div>
+              ),
+            },
+            {
+              key: "services",
+              label: "Yêu cầu & lệnh",
+              content: <CustomerServicePanel customerId={id} />,
+            },
+            {
+              key: "maintenance",
+              label: "Bảo trì",
+              content: <CustomerMaintenance customerId={id} />,
+            },
+          ]} />
+        )}
+        {form && formPath && (
+          <QuickForm
+            key={`${form.kind}:${form.row.id}`}
+            kind={form.kind}
+            path={formPath}
+            initial={form.row}
+            onSaved={() => { setForm(null); refresh(); }}
+            onCancel={() => setForm(null)}
+          />
+        )}
+      </div>
     </SetupPage>
   );
 }
-export function CustomerWorkspacePage() {
-  const { id } = useParams(),
-    { profile } = useSession(),
-    [revision, setRevision] = useState(0);
-  const [form, setForm] = useState<{
-    kind: "customer" | "site" | "contact";
-    row?: DirectoryRow;
-  } | null>(null);
-  const state = useDirectory<DirectoryRow>(
-    "organization",
-    `/customers/${id}`,
-    revision,
-  );
-  const sites = useDirectory<DirectoryRow[]>(
-    "organization",
-    `/customers/${id}/sites`,
-    revision,
-  );
-  const contacts = useDirectory<DirectoryRow[]>(
-    "organization",
-    `/customers/${id}/contacts`,
-    revision,
-  );
-  const manage = profile?.roles.some((role) => setupRoles.includes(role));
-  const path =
-    form?.kind === "customer"
-      ? `/customers/${id}`
-      : form?.kind === "site"
-        ? form.row
-          ? `/sites/${form.row.id}`
-          : `/customers/${id}/sites`
-        : `/customers/${id}/contacts`;
+
+function CustomerStatus({ status }: { status?: string }) {
+  return <StatusBadge status={status || "INACTIVE"} label={status === "ACTIVE" ? "Đang hoạt động" : "Ngừng hoạt động"} />;
+}
+
+function CustomerSites({ customerId, revision, manage, routeBranch, edit }: {
+  customerId: string;
+  revision: number;
+  manage: boolean;
+  routeBranch: boolean;
+  edit: (row: DirectoryRow) => void;
+}) {
+  const [refreshCount, setRefreshCount] = useState(0);
+  const refreshSites = () => setRefreshCount(value => value + 1);
+  const sites = useDirectory<DirectoryRow[]>("organization", `/customers/${customerId}/sites`, revision + refreshCount);
   return (
-    <SetupPage
-      title={state.value?.name || "Chi tiết khách hàng"}
-      back={{ to: "/app/customers", label: "Về danh sách khách hàng" }}
-      description={
-        state.value
-          ? `${state.value.code} · ${state.value.address || "Chưa có địa chỉ"}`
-          : undefined
-      }
-      actions={
-        manage && state.value?.status === "ACTIVE" && (
-          <Link
-            className="m1-button"
-            to={`/app/equipment-registrations/new?customerId=${id}`}
-          >
-            Ghi nhận bàn giao
-          </Link>
-        )
-      }
+    <ServiceCard
+      title="Địa điểm đặt thiết bị"
+      flushBody
     >
-      <LoadState {...state} />
-      {state.value && id && <CustomerOverview key={id} customerId={id}/>}
-      <ServiceNotice title="Hồ sơ phục vụ chăm sóc sau bán hàng">
-        <p>
-          Quản lý địa điểm đặt thiết bị và đầu mối liên hệ để tiếp nhận, điều
-          phối dịch vụ đúng nơi.
-        </p>
-      </ServiceNotice>
-      {state.value && (
-        <section className="m1-card">
-          <h2>Thông tin doanh nghiệp</h2>
-          <ServiceFacts
-            items={[
-              { label: "Mã khách hàng", value: state.value.code },
-              {
-                label: "Mã số thuế",
-                value: state.value.taxCode || "Chưa ghi nhận",
-              },
-              {
-                label: "Email",
-                value: state.value.email ? (
-                  <a href={`mailto:${state.value.email}`}>
-                    {state.value.email}
-                  </a>
-                ) : (
-                  "Chưa có email"
-                ),
-              },
-              {
-                label: "Điện thoại",
-                value: state.value.phone ? (
-                  <a href={`tel:${state.value.phone}`}>{state.value.phone}</a>
-                ) : (
-                  "Chưa có điện thoại"
-                ),
-              },
-            ]}
-          />
-          {manage && (
-            <button
-              onClick={() => setForm({ kind: "customer", row: state.value! })}
-            >
-              Chỉnh sửa khách hàng
-            </button>
-          )}
-        </section>
-      )}
-      {form && (
-        <QuickForm
-          key={`${form.kind}:${form.row?.id || "new"}`}
-          kind={form.kind}
-          path={path}
-          initial={form.row}
-          onSaved={() => {
-            setForm(null);
-            setRevision((v) => v + 1);
-          }}
-          onCancel={() => setForm(null)}
-        />
-      )}
-      <ServiceSections
-        items={[
-          { key: 'overview', label: 'Tổng quan', content: id && <CustomerServicePanel key={id} customerId={id}/> },
-          {
-            key: "sites",
-            label: "Vị trí & thiết bị",
-            content: (
-              <section className="m1-card">
-                <div className="registration-header">
-                  <h2>Địa điểm đặt thiết bị</h2>
+      <DataState {...sites} retry={refreshSites}>
+        {sites.value?.length ? (
+          <ul className="customer-dossier__sites">
+            {sites.value.map(row => (
+              <li key={row.id}>
+                <div className="customer-dossier__site-head">
+                  <div className="customer-dossier__site-identity">
+                    <span className="customer-dossier__site-icon"><MapPin size={18} aria-hidden="true" /></span>
+                    <div>
+                      <div className="customer-dossier__site-title">
+                        <h3>{row.name}</h3>
+                        {row.code && <small>{row.code}</small>}
+                      </div>
+                      <p>{row.address || "Chưa có địa chỉ"}</p>
+                    </div>
+                  </div>
+                  <CustomerStatus status={row.status} />
                   {manage && (
-                    <button onClick={() => setForm({ kind: "site" })}>
-                      + Thêm địa điểm
+                    <button type="button" className="row-icon-action" title="Chỉnh sửa địa điểm" aria-label={`Chỉnh sửa địa điểm ${row.name}`} onClick={() => edit(row)}>
+                      <Pencil size={16} aria-hidden="true" />
                     </button>
                   )}
                 </div>
-                <LoadState {...sites} />
-                {sites.value?.length === 0 && (
-                  <p>
-                    Chưa có địa điểm. Cần tạo địa điểm thực tế trước khi ghi
-                    nhận máy.
-                  </p>
-                )}
-                <div className="registration-cards">
-                  {sites.value?.map((row) => (
-                    <article key={row.id}>
-                      <h3>{row.name}</h3>
-                      <SiteLocationTree siteId={row.id}/>
-                      <p>
-                        {row.code} · {row.address}
-                      </p>
-                      <p>
-                        {row.status === "ACTIVE"
-                          ? "Đang hoạt động"
-                          : "Ngừng hoạt động"}
-                      </p>
-                      {profile?.roles.includes("TENANT_ADMIN") && (
-                        <SiteBranchRouting
-                          key={`${row.id}:${revision}`}
-                          siteId={row.id}
-                          branchId={row.defaultServicingBranchId}
-                          onSaved={() => setRevision((v) => v + 1)}
-                        />
-                      )}
-                      {manage && (
-                        <div className="registration-actions">
-                          <button
-                            onClick={() => setForm({ kind: "site", row })}
-                          >
-                            Chỉnh sửa
-                          </button>
-                          {row.status === "ACTIVE" && (
-                            <Link
-                              to={`/app/equipment-registrations/new?customerId=${id}&siteId=${row.id}`}
-                            >
-                              Ghi nhận bàn giao tại đây
-                            </Link>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                </div>
-                {id && <CustomerServicePanel customerId={id} mode="equipment"/>}
-              </section>
-            ),
-          },
-          {
-            key: "contacts",
-            label: "Người liên hệ",
-            content: (
-              <section className="m1-card">
-                <div className="registration-header">
-                  <h2>Người liên hệ</h2>
-                  {manage && (
-                    <button onClick={() => setForm({ kind: "contact" })}>
-                      + Thêm liên hệ
-                    </button>
+                <div className="customer-dossier__site-details">
+                  <SiteLocationTree siteId={row.id} />
+                  {routeBranch && (
+                    <details className="customer-dossier__routing">
+                      <summary>Chi nhánh phục vụ</summary>
+                      <SiteBranchRouting
+                        siteId={row.id}
+                        branchId={row.defaultServicingBranchId}
+                        onSaved={refreshSites}
+                      />
+                    </details>
                   )}
                 </div>
-                <LoadState {...contacts} />
-                {contacts.value?.length === 0 && <p>Chưa có người liên hệ.</p>}
-                {contacts.value?.map((row) => (
-                  <p key={row.id}>
-                    <strong>{row.name}</strong> ·{" "}
-                    {row.email && (
-                      <a href={`mailto:${row.email}`}>{row.email}</a>
-                    )}
-                    {row.email && row.phone && " · "}
-                    {row.phone && <a href={`tel:${row.phone}`}>{row.phone}</a>}
-                    {!row.email && !row.phone && "Chưa có thông tin liên lạc"}
-                  </p>
-                ))}
-              </section>
-            ),
-          },
-          {
-            key: "services",
-            label: "Yêu cầu & lệnh",
-            content: id && <CustomerServicePanel key={id} customerId={id} mode="requests" />,
-          },
-          { key: 'maintenance', label: 'Kế hoạch bảo trì', content: id && <CustomerMaintenance key={id} customerId={id}/> },
-        ]}
-      />
-    </SetupPage>
+              </li>
+            ))}
+          </ul>
+        ) : <EmptyState title="Chưa có địa điểm" description="Địa điểm sẽ xuất hiện sau khi được ghi nhận trong hồ sơ đăng ký thiết bị." />}
+      </DataState>
+    </ServiceCard>
+  );
+}
+
+function CustomerAdministrators({ customerId, canManage }: { customerId: string; canManage: boolean }) {
+  const [retry, setRetry] = useState(0);
+  const accounts = useDirectory<RepresentativeReadiness>("organization", `/customers/${customerId}/representatives`, retry);
+  const administrators = accounts.value?.representatives ?? [];
+  return (
+    <ServiceCard title="Quản trị viên khách hàng">
+      <DataState {...accounts} retry={() => setRetry(value => value + 1)}>
+        {administrators.length ? (
+          <ul className="m2-linked-list customer-dossier__admins">
+            {administrators.map(account => <li key={account.id}>
+              <div>
+                <strong>{account.fullName}</strong>
+                <p><a className="ws-text-link" href={`mailto:${account.email}`}>{account.email}</a></p>
+              </div>
+              <StatusBadge status={account.status} />
+            </li>)}
+          </ul>
+        ) : <p>Chưa có quản trị viên được gắn với khách hàng.</p>}
+      </DataState>
+      {canManage && <Link className="ws-text-link customer-dossier__representative" to={`/app/organization/customers/${customerId}/representative`}>
+        Quản lý tài khoản đại diện <ArrowRight size={14} aria-hidden="true" />
+      </Link>}
+    </ServiceCard>
   );
 }
 export function EquipmentModelsPage() {

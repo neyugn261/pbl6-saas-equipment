@@ -21,12 +21,34 @@ const prisma = new PrismaClient({
 });
 try {
   await prisma.$transaction(async (tx) => {
-    for (const row of catalog.models)
-      await tx.equipmentModel.upsert({
+    for (const { manufacturerCode, categoryCode, ...row } of catalog.models) {
+      const existing = await tx.equipmentModel.findUnique({
         where: { id: row.id },
-        create: { ...row, tenantId: tenant.id },
+        include: { manufacturerRef: true, categoryRef: true },
+      });
+      const manufacturer = await tx.equipmentManufacturer.upsert({
+        where: { tenantId_code: { tenantId: tenant.id, code: manufacturerCode } },
+        create: { tenantId: tenant.id, code: manufacturerCode, name: row.manufacturer },
         update: {},
       });
+      const category = await tx.equipmentCategory.upsert({
+        where: { tenantId_code: { tenantId: tenant.id, code: categoryCode } },
+        create: { tenantId: tenant.id, code: categoryCode, name: row.category },
+        update: {},
+      });
+      const seedManufacturer = !existing?.manufacturerId ||
+        (existing.manufacturerRef?.code.startsWith('LEGACY-') &&
+          existing.manufacturerRef.legacyName === row.manufacturer);
+      const seedCategory = !existing?.categoryId || existing.categoryRef?.code === 'LEGACY-UNCLASSIFIED';
+      await tx.equipmentModel.upsert({
+        where: { id: row.id },
+        create: { ...row, tenantId: tenant.id, manufacturerId: manufacturer.id, categoryId: category.id },
+        update: {
+          ...(seedManufacturer ? { manufacturerId: manufacturer.id } : {}),
+          ...(seedCategory ? { category: row.category, categoryId: category.id } : {}),
+        },
+      });
+    }
     for (const [i, { warranty, ...row }] of catalog.equipment.entries()) {
       await tx.equipment.upsert({
         where: { id: row.id },

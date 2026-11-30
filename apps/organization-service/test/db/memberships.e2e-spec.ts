@@ -63,6 +63,12 @@ describe('Customer memberships and branch staff (e2e, organization_test_db)', ()
       expect((await tenantAdmin().get(path).expect(200)).body.ready).toBe(false);
       identity.add({ id: userId, tenantId: tenantA, userType: 'CUSTOMER', roles: ['CUSTOMER_ADMIN'] });
       expect((await tenantAdmin().get(path).expect(200)).body.ready).toBe(true);
+      const manager = api(app, bearer('SERVICE_MANAGER', tenantA));
+      expect((await manager.get(path).expect(200)).body.representatives).toEqual([
+        expect.objectContaining({ id: userId, email: `${userId}@example.com` }),
+      ]);
+      await manager.post(path, { userId }).expect(403);
+      await api(app, bearer('SERVICE_MANAGER', tenantB)).get(path).expect(404);
       await tenantAdmin().post(`/customers/${other}/representatives`, { userId }).expect(409);
       await customerAdmin().http.get(path).expect(403);
       expect(await events()).toHaveLength(1);
@@ -110,6 +116,22 @@ describe('Customer memberships and branch staff (e2e, organization_test_db)', ()
       await api(app, bearer('CUSTOMER_USER', tenantA, own)).post(`/customers/${own}/memberships`, { userId }).expect(403);
       await api(app, bearer('SERVICE_MANAGER', tenantA)).get(`/customers/${own}/memberships`).expect(403);
     });
+  });
+
+  it('cleans every branch assignment after a pending employee invitation is revoked', async () => {
+    const userId = identity.add({ tenantId: tenantA, userType: 'TENANT_STAFF', roles: ['TECHNICIAN'], status: 'INVITED' });
+    const activeId = identity.add({ tenantId: tenantA, userType: 'TENANT_STAFF', roles: ['TECHNICIAN'] });
+    for (const code of ['BR1', 'BR2']) {
+      const branch = (await tenantAdmin().post('/branches', { code, name: code, address: 'Đà Nẵng' }).expect(201)).body;
+      await tenantAdmin().post(`/branches/${branch.id}/users`, { userId, isPrimary: code === 'BR1' }).expect(201);
+      await tenantAdmin().post(`/branches/${branch.id}/users`, { userId: activeId }).expect(201);
+    }
+    await api(app, bearer('SERVICE_MANAGER', tenantA)).delete(`/staff-invitations/${userId}`).expect(403);
+    await tenantAdmin().delete(`/staff-invitations/${activeId}`).expect(409);
+    await tenantAdmin().delete(`/staff-invitations/${userId}`).expect(204);
+    await tenantAdmin().delete(`/staff-invitations/${userId}`).expect(204);
+    expect(await prisma.branchUserAssignment.count({ where: { userId } })).toBe(0);
+    expect(await prisma.branchUserAssignment.count({ where: { userId: activeId } })).toBe(2);
   });
 
   describe('linking by a Customer Admin (ADR 0006, ADR 0008 D1)', () => {

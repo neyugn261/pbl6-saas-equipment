@@ -330,6 +330,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Tenant' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /staff-invitations/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Revoke an employee invitation and clear branch assignments
+      description: Tenant Admin only. Revokes the pending account through Identity and deletes its branch assignments. The request may be retried if cleanup is interrupted.
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [user:manage, branch:manage]
+      responses:
+        '204': { description: Invitation revoked and branch assignments removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /branches:
     get:
       tags: [Branches]
@@ -771,7 +784,7 @@ paths:
       - { name: customerId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       summary: Check customer handover representative readiness
-      x-permissions: [user:manage, role:assign]
+      x-permissions: [customer:read]
       x-user-types: [TENANT_STAFF]
       responses:
         '200':

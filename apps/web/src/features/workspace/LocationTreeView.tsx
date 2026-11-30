@@ -170,10 +170,11 @@ export default function SiteLocationTree({ siteId }: { siteId: string }) {
     <div>
       <button
         type="button"
+        className="ws-text-link"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "Thu gọn cây vị trí" : "Xem cây vị trí & số thiết bị"}
+        {open ? "Thu gọn vị trí lắp đặt" : "Xem vị trí lắp đặt"}
       </button>
       {open && <SiteLocationContents siteId={siteId} />}
     </div>

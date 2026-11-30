@@ -247,7 +247,7 @@ function operationsFixture(profile, search, response) {
     react: h.react, "../../api/client": local.client, "../../auth/session": session,
   });
   const names = ["Badge", "DataState", "EmptyState", "EntityPicker", "EquipmentIdentity", "NextStep", "PageHeading", "Pagination", "RelatedName", "SearchField"];
-  const icons = ["ArrowRight", "CalendarDays", "CheckCircle2", "Clock3", "Info", "Plus", "RefreshCw", "Users", "Wrench"];
+  const icons = ["ArrowRight", "CalendarDays", "CheckCircle2", "Clock3", "Eye", "Info", "Plus", "RefreshCw", "Users", "Wrench"];
   let params = new URLSearchParams(search);
   const module = local.load("features/workspace/OperationsPages.tsx", {
     './TableToolbar': { __esModule: true, default: 'table-toolbar' },
@@ -356,9 +356,10 @@ test('request lists expose a concise summary and full-detail links without any q
     const tree = fixture.render('WorkspaceRequestsPage');
     assert.equal(nodes(tree, node => node.type === 'record-quick-view').length, 0);
     assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'Xem nhanh').length, 0);
-    const detail = nodes(tree, node => node.type === 'a' && node.props.children === 'Xem chi tiết')[0];
+    const detail = nodes(tree, node => node.type === 'a' && node.props['aria-label'] === 'Xem chi tiết yêu cầu SR-001')[0];
     assert.equal(detail.props.to, `${customer ? '/portal/requests' : '/app/service-requests'}/request`);
-    assert.equal(detail.props['aria-label'], 'Xem chi tiết yêu cầu SR-001');
+    assert.equal(detail.props.children.type, 'Eye');
+    assert.equal(detail.props.title, 'Xem chi tiết');
     const excerpt = nodes(tree, node => node.props.className === 'ws-request-description')[0].props.children;
     assert.ok(excerpt.length <= 141);
     assert.ok(excerpt.endsWith('…'));

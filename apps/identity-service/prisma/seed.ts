@@ -37,7 +37,7 @@ async function main(): Promise<void> {
       `Seeded permission catalog (${CATALOG_STATUS}).`,
     );
     if (withDevData) {
-      await seedDevData(prisma, demoPassword!);
+      await seedDevData(prisma, demoPassword!, process.argv.includes('--staff-invitations'));
       console.log(`Seeded tenant ${DEMO_TENANT.code} and development accounts.`);
     }
   } finally {

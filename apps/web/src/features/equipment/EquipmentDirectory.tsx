@@ -1,0 +1,365 @@
+import { useEffect, useId, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { api } from "../../api/client";
+import { useSession } from "../../auth/session";
+import { equipmentStatusLabels } from "../../display-names";
+import { useDirectory, type DirectoryRow } from "../../routes/registration-data";
+import type { CustomerRecord, EquipmentListSummary, EquipmentRecord, Page } from "../../types/domain";
+import EquipmentBatchUpdatePanel from "./EquipmentBatchUpdatePanel";
+import EquipmentAdvancedFilters from "./EquipmentAdvancedFilters";
+import EquipmentGridRow from "./EquipmentGridRow";
+import { emptyEquipmentFilters, equipmentColumns, equipmentExportColumns, equipmentFilters, equipmentViewParams, operationalLabels, registrationLabels, scopeEquipmentFilters, type EquipmentFilters } from "./list-view";
+import { downloadBlob, makeCsv, makeXlsx } from "./spreadsheet";
+
+export default function EquipmentDirectory({ customer, revision = 0 }: {
+  customer?: Pick<DirectoryRow, "id" | "name" | "code">;
+  revision?: number;
+}) {
+  const { profile } = useSession();
+  const [routeParams, setRouteParams] = useSearchParams();
+  const [panelParams, setPanelParams] = useState(() => new URLSearchParams());
+  const viewParams = customer ? panelParams : routeParams;
+  const setViewParams = customer ? setPanelParams : setRouteParams;
+  const filterTitleId = useId();
+  const viewKey = viewParams.toString();
+  const canManage = profile?.roles.some((role) =>
+    ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
+  );
+  const canFilterOrganization = !customer && profile?.userType !== "CUSTOMER";
+  const canBulkUpdate = canManage && !customer;
+  const search = viewParams.get('q') || '';
+  const requestedPage = Number(viewParams.get('page'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const filters = scopeEquipmentFilters(equipmentFilters(viewParams), profile, customer?.id);
+  const [queryState, setQueryState] = useState({ key: viewKey, value: search });
+  const query = queryState.key === viewKey ? queryState.value : search;
+  const setQuery = (value: string) => setQueryState({ key: viewKey, value });
+  const setPage = (value: number) => setViewParams(equipmentViewParams(filters, search, value));
+  const [equipmentRevision, setEquipmentRevision] = useState(0);
+  const [draftState, setDraftState] = useState({ key: viewKey, value: filters });
+  const draftFilters = scopeEquipmentFilters(draftState.key === viewKey ? draftState.value : filters, profile, customer?.id);
+  const setDraftFilters = (value: EquipmentFilters) => setDraftState({ key: viewKey, value });
+  const selectionScope = equipmentViewParams(filters, search).toString();
+  const visibleColumns = equipmentColumns.map((column) => column.key);
+  type Selection = Record<string, EquipmentRecord>;
+  const [selectionState, setSelectionState] = useState<{ scope: string; items: Selection }>({ scope: selectionScope, items: {} });
+  const selected = selectionState.scope === selectionScope ? selectionState.items : {};
+  const setSelected = (value: Selection | ((current: Selection) => Selection)) => setSelectionState(current => ({ scope: selectionScope, items: typeof value === 'function' ? value(current.scope === selectionScope ? current.items : {}) : value }));
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [exportPreset, setExportPreset] = useState('view');
+  const [showBulkUpdate, setShowBulkUpdate] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const appliedCustomer = useDirectory<CustomerRecord>("organization", canFilterOrganization && filters.customerId ? `/customers/${filters.customerId}` : null);
+  const sites = useDirectory<DirectoryRow[]>("organization", filters.customerId && filters.siteId ? `/customers/${filters.customerId}/sites` : null);
+  const appliedLocations = useDirectory<DirectoryRow[]>("organization", filters.siteId ? `/sites/${filters.siteId}/locations` : null);
+  const params = new URLSearchParams({ page: String(page), pageSize: "20" });
+  if (search) params.set("q", search);
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value && (key !== "registrationStatus" || canManage)) params.set(key, value);
+  });
+  if (filters.customerId) params.set("customerId", filters.customerId);
+  if (filters.siteId) params.set("siteId", filters.siteId);
+  if (filters.locationId) params.set("locationId", filters.locationId);
+  const data = useDirectory<Page<EquipmentRecord> & { summary?: EquipmentListSummary }>(
+    "assetM2",
+    `/equipment?${params.toString()}`,
+    revision + equipmentRevision,
+  );
+  const summary = data.value?.summary;
+  const scrollKey = `pbl6.registration.list-scroll.${profile?.tenantId}.${profile?.id}.${viewKey}`;
+  const rememberScroll = () => { try { sessionStorage.setItem(scrollKey, String(window.scrollY)); } catch { /* Browsing remains available without storage. */ } };
+  useEffect(() => {
+    if (customer || data.loading) return;
+    let top = 0;
+    try { top = Number(sessionStorage.getItem(scrollKey)) || 0; } catch { /* Keep the default position. */ }
+    const frame = window.requestAnimationFrame(() => window.scrollTo({ top, behavior: 'instant' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [customer, data.loading, scrollKey]);
+  const statusLabels = equipmentStatusLabels;
+  const warrantyLabels: Record<string, string> = {
+    IN_WARRANTY: "Còn hiệu lực hôm nay",
+    OUT_OF_WARRANTY: "Đã hết hạn",
+    NO_WARRANTY: "Không có hiệu lực hôm nay",
+  };
+  const activeFilterKeys = [['q'], ['status'], ['operationalStatus'], ['warranty'], ['registrationStatus'], ['customerId'], ['siteId'], ['locationId'], ['installationDateMissing'], ['handoverFrom', 'handoverTo'], ['purchaseFrom', 'purchaseTo'], ['installationFrom', 'installationTo']];
+  const activeFilterItems = [
+    search ? `Tìm: ${search}` : "",
+    filters.status ? `Trạng thái: ${statusLabels[filters.status]}` : "",
+    filters.operationalStatus ? `Vận hành: ${operationalLabels[filters.operationalStatus]}` : "",
+    filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
+    filters.registrationStatus && canManage ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}` : "",
+    canFilterOrganization && filters.customerId ? `Khách: ${appliedCustomer.value?.name ?? "đã chọn"}` : "",
+    filters.siteId ? `Cơ sở: ${(sites.value ?? []).find(row => row.id === filters.siteId)?.name ?? "đã chọn"}` : "",
+    filters.locationId ? `Vị trí: ${(appliedLocations.value ?? []).find(row => row.id === filters.locationId)?.name ?? "đã chọn"}` : "",
+    filters.installationDateMissing === "YES" ? "Ngày lắp chưa ghi nhận" : "",
+    filters.installationDateMissing === "NO" ? "Đã ghi nhận ngày lắp" : "",
+    filters.handoverFrom || filters.handoverTo
+      ? `Bàn giao: ${filters.handoverFrom || "…"} – ${filters.handoverTo || "…"}`
+      : "",
+    filters.purchaseFrom || filters.purchaseTo
+      ? `Ngày mua: ${filters.purchaseFrom || "…"} – ${filters.purchaseTo || "…"}`
+      : "",
+    filters.installationFrom || filters.installationTo
+      ? `Lắp đặt: ${filters.installationFrom || "…"} – ${filters.installationTo || "…"}`
+      : "",
+  ].map((label, index) => ({ label, keys: activeFilterKeys[index] })).filter(item => item.label);
+  const activeFilters = activeFilterItems.map(item => item.label);
+  const advancedFilterItems = activeFilterItems.filter(({ keys: [key] }) =>
+    key !== "q" && key !== "status" && key !== "warranty",
+  );
+  const applyFilters = (next: EquipmentFilters) => {
+    setViewParams(equipmentViewParams(scopeEquipmentFilters(next, profile, customer?.id), query));
+    setSelected({});
+    setShowAdvanced(false);
+  };
+  const clearFilter = (keys: string[]) => {
+    const next = { ...filters };
+    keys.forEach(key => { if (key in next) next[key as keyof EquipmentFilters] = ''; });
+    if (keys.includes('customerId')) { next.siteId = ''; next.locationId = ''; }
+    if (keys.includes('siteId')) next.locationId = '';
+    setViewParams(equipmentViewParams(next, keys.includes('q') ? '' : search));
+    setSelected({});
+  };
+  const clearFilters = () => {
+    setQuery("");
+    setDraftFilters(emptyEquipmentFilters);
+    setViewParams(new URLSearchParams());
+    setSelected({});
+  };
+  const updateHeaders = ['equipmentId', 'updatedAt', 'assetCode', 'serialNumber', 'customerSiteId', 'locationId', 'purchaseDate', 'handoverDate', 'installationDate'];
+  const exportHeaders = exportPreset === 'update' ? updateHeaders : equipmentExportColumns(visibleColumns);
+  const exportRows = async (onlySelected: boolean, format: "csv" | "xlsx") => {
+    setExporting(true);
+    setExportError("");
+    try {
+      let all: EquipmentRecord[] = [];
+      let total = data.value?.total ?? 0;
+      let expectedTotal: number | undefined;
+      const seen = new Set<string>();
+      const exportedAt = new Date().toISOString();
+      for (let currentPage = 1; currentPage <= Math.max(1, Math.ceil(total / 100)); currentPage++) {
+        const query = new URLSearchParams(params);
+        query.set("page", String(currentPage));
+        query.set("pageSize", "100");
+        const result = await api.assetM2<Page<EquipmentRecord> & { summary?: EquipmentListSummary }>(`/equipment?${query.toString()}`);
+        if (expectedTotal !== undefined && result.total !== expectedTotal) throw new Error('Số lượng thiết bị thay đổi trong lúc xuất. Vui lòng tải lại và xuất lại.');
+        expectedTotal = result.total;
+        for (const item of result.items) { if (seen.has(item.id)) throw new Error('Danh sách thay đổi giữa các trang. Vui lòng xuất lại để tránh trùng dòng.'); seen.add(item.id); }
+        all = all.concat(result.items);
+        total = result.total;
+        setExportProgress(Math.min(all.length, total).toLocaleString("vi-VN") + " / " + total.toLocaleString("vi-VN"));
+        if (all.length >= total || result.items.length === 0) break;
+      }
+      if (onlySelected) {
+        const ids = new Set(Object.keys(selected));
+        all = all.filter(row => ids.has(row.id));
+        if (all.length !== ids.size) throw new Error('Một số dòng đã chọn không còn thuộc kết quả hiện tại. Vui lòng chọn lại trước khi xuất.');
+      }
+      const rows = all.map(item => ({
+        equipmentId: item.id,
+        updatedAt: item.updatedAt ?? "",
+        customerSiteId: item.customerSiteId ?? '',
+        locationId: item.locationId ?? '',
+        assetCode: item.assetCode,
+        serialNumber: item.serialNumber,
+        displayName: item.displayName ?? "",
+        model: item.model?.name ?? "",
+        customer: item.customerDisplay?.name ?? "",
+        customerCode: item.customerDisplay?.code ?? "",
+        site: item.siteDisplay?.name ?? "",
+        siteCode: item.siteDisplay?.code ?? "",
+        siteAddress: item.siteDisplay?.address ?? '',
+        location: item.locationDisplay?.name ?? "",
+        locationCode: item.locationDisplay?.code ?? "",
+        status: item.status,
+        operationalStatus: item.operationalStatus ?? "UNKNOWN",
+        purchaseDate: item.purchaseDate ?? "",
+        handoverDate: item.handoverDate ?? "",
+        installationDate: item.installationDate ?? "",
+        warranty: item.warranty?.result ?? "",
+        warrantyEndDate: item.warranty?.endDate ?? "",
+        exportedAt,
+        appliedFilters: activeFilters.join(" | ") || "Không lọc",
+      }));
+      const scopeLabel = onlySelected ? "da-chon" : "ket-qua-loc";
+      const date = new Date().toISOString().slice(0, 10);
+      if (format === "xlsx") downloadBlob(new Blob([makeXlsx(exportHeaders, rows)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `thiet-bi-${scopeLabel}-${date}.xlsx`);
+      else downloadBlob(new Blob([makeCsv(exportHeaders, rows)], { type: "text/csv;charset=utf-8" }), `thiet-bi-${scopeLabel}-${date}.csv`);
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "Không xuất được dữ liệu thiết bị.");
+    } finally { setExporting(false); setExportProgress(""); }
+  };
+  const currentItems = data.value?.items ?? [];
+  const pageSelected = currentItems.length > 0 && currentItems.every(item => selected[item.id]);
+  const togglePage = () => setSelected(current => {
+    const next = { ...current };
+    if (pageSelected) currentItems.forEach(item => delete next[item.id]);
+    else currentItems.forEach(item => { next[item.id] = item; });
+    return next;
+  });
+  return (
+    <>
+      {!customer && <div className="equipment-summary" aria-label="Tổng quan kết quả đã lọc">
+        {[
+          ["Thiết bị phù hợp", data.value?.total],
+          ["Hoạt động", summary?.active],
+          ["Đang sử dụng", summary?.inService],
+          ["Ngoài dịch vụ", summary?.outOfService],
+          ["Còn bảo hành", summary?.inWarranty],
+          ["Chưa ghi nhận ngày lắp", summary?.withoutInstallationDate],
+        ].map(([label, value]) => (
+          <div className="equipment-summary__card" key={String(label)}>
+            <span>{label}</span>
+            <strong>{typeof value === "number" ? value.toLocaleString("vi-VN") : "—"}</strong>
+            <small>Trong kết quả lọc</small>
+          </div>
+        ))}
+      </div>}
+      <section className="m1-card equipment-filter-card" aria-labelledby={filterTitleId}>
+        <div className="equipment-filter-heading">
+          <h2 id={filterTitleId}>Tìm và lọc thiết bị</h2>
+          {activeFilters.length > 0 && (
+            <button type="button" className="equipment-reset-button" onClick={clearFilters}>
+              <RotateCcw size={14} aria-hidden="true" /> Xóa điều kiện
+            </button>
+          )}
+        </div>
+        <form className="equipment-filter-grid equipment-filter-bar" onSubmit={event => {
+          event.preventDefault();
+          applyFilters(draftFilters);
+        }}>
+          <label>
+            <span>Mã thiết bị, số sê-ri hoặc model</span>
+            <span className="equipment-search-input">
+              <Search size={16} aria-hidden="true" />
+              <input type="search" aria-label="Tìm mã thiết bị, serial hoặc model" placeholder="Nhập mã, số sê-ri hoặc model" value={query} onChange={event => setQuery(event.target.value)} />
+            </span>
+          </label>
+          <label>
+            <span>Trạng thái thiết bị</span>
+            <select value={draftFilters.status} onChange={event => setDraftFilters({ ...draftFilters, status: event.target.value })}>
+              <option value="">Tất cả</option>
+              {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Bảo hành</span>
+            <select value={draftFilters.warranty} onChange={event => setDraftFilters({ ...draftFilters, warranty: event.target.value })}>
+              <option value="">Tất cả</option>
+              {Object.entries(warrantyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <div className="equipment-filter-bar__actions">
+            <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => setShowAdvanced(true)}>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Bộ lọc nâng cao
+              {advancedFilterItems.length > 0 && <span className="equipment-filter-count">{advancedFilterItems.length}</span>}
+            </button>
+            <button type="submit" className="m1-button" aria-label="Áp dụng bộ lọc">Áp dụng</button>
+          </div>
+        </form>
+        {advancedFilterItems.length > 0 && (
+          <div className="equipment-active-filters" aria-live="polite">
+            {advancedFilterItems.map(item => <button type="button" className="equipment-filter-chip" key={item.label} aria-label={`Bỏ điều kiện ${item.label}`} onClick={() => clearFilter(item.keys)}>{item.label} <span aria-hidden="true">×</span></button>)}
+          </div>
+        )}
+      </section>
+      {showAdvanced && (
+        <EquipmentAdvancedFilters
+          initial={draftFilters}
+          canFilterCustomer={canFilterOrganization}
+          canFilterRegistration={Boolean(canManage)}
+          onApply={applyFilters}
+          close={() => setShowAdvanced(false)}
+        />
+      )}
+      <section className="m1-card m1-table-card equipment-results-card" aria-label={customer ? "Thiết bị của khách hàng" : "Danh sách thiết bị"} aria-busy={data.loading}>
+        <div className="equipment-results-heading">
+          <div>
+            <h2>{customer ? "Thiết bị của khách hàng" : "Danh sách thiết bị"}</h2>
+            {data.value && <p>{data.value.total} kết quả · sắp xếp theo thời gian tạo mới nhất</p>}
+          </div>
+          <div className="equipment-export-actions">
+            <label>Nội dung xuất<select value={exportPreset} onChange={event => setExportPreset(event.target.value)}><option value="view">Các cột đang hiển thị</option>{canBulkUpdate && <option value="update">Mẫu cập nhật thiết bị</option>}</select></label>
+            {canBulkUpdate && <button type="button" className="ws-button ws-button--secondary" onClick={() => setShowBulkUpdate(value => !value)}>{showBulkUpdate ? "Đóng nhập lô" : "Nhập / cập nhật lô"}</button>}
+            <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !data.value?.total} onClick={() => void exportRows(false, "csv")}>{exporting ? "Đang xuất " + exportProgress + "…" : "Xuất tất cả đã lọc · CSV"}</button>
+            <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !data.value?.total} onClick={() => void exportRows(false, "xlsx")}>{exporting ? "Đang xuất " + exportProgress + "…" : "XLSX"}</button>
+            <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !Object.keys(selected).length} onClick={() => void exportRows(true, "csv")}>Xuất {Object.keys(selected).length} dòng đã chọn</button>
+            <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !Object.keys(selected).length} onClick={() => void exportRows(true, "xlsx")}>XLSX đã chọn</button>
+          </div>
+        </div>
+        {exportError && <p className="m1-error" role="alert">{exportError}</p>}
+        {showBulkUpdate && canBulkUpdate && <EquipmentBatchUpdatePanel onClose={() => setShowBulkUpdate(false)} onUpdated={() => setEquipmentRevision(value => value + 1)} onComplete={() => { setShowBulkUpdate(false); setSelected({}); setPage(1); setEquipmentRevision(value => value + 1); }} />}
+        {data.loading ? (
+          <p className="equipment-empty-state" role="status">Đang tải thiết bị…</p>
+        ) : data.error ? (
+          <p className="m1-error" role="alert">{data.error}</p>
+        ) : !data.value?.items.length ? (
+          <div className="equipment-empty-state">
+            <strong>Không tìm thấy thiết bị</strong>
+            <span>Thử bỏ bớt điều kiện lọc hoặc kiểm tra mã/serial đã nhập.</span>
+          </div>
+        ) : (
+          <>
+            <div className="equipment-grid-scroll" role="region" aria-label="Bảng thiết bị, cuộn ngang để xem thêm cột" tabIndex={0} onClickCapture={customer ? undefined : rememberScroll}>
+              <table className="equipment-grid">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" aria-label="Chọn tất cả thiết bị trang này" checked={pageSelected} onChange={togglePage} /></th>
+                  <th className="equipment-grid__identity">Thiết bị</th>
+                  {visibleColumns.map(key => <th key={key}>{equipmentColumns.find(column => column.key === key)?.label}</th>)}
+                  {canManage && <th>Hồ sơ dịch vụ</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {data.value?.items.map(item => (
+                  <EquipmentGridRow
+                    key={item.id}
+                    item={item}
+                    portal={profile?.userType === 'CUSTOMER'}
+                    canManage={!!canManage}
+                    canStartRegistration={!customer}
+                    columns={visibleColumns}
+                    selected={!!selected[item.id]}
+                    operationalLabels={operationalLabels}
+                    onSelect={checked => setSelected(current => {
+                      const next = { ...current };
+                      if (checked) next[item.id] = item; else delete next[item.id];
+                      return next;
+                    })}
+                  />
+                ))}
+              </tbody>
+              </table>
+            </div>
+            <footer className="m1-table-pagination ws-pagination">
+              <span>
+                Hiển thị {(page - 1) * 20 + 1}–{Math.min(page * 20, data.value?.total ?? 0)} / {data.value?.total ?? 0}
+              </span>
+              <div>
+                <button
+                  type="button"
+                  className="ws-button ws-button--secondary"
+                  disabled={page === 1}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Trước
+                </button>
+                <button
+                  type="button"
+                  className="ws-button ws-button--secondary"
+                  disabled={page * 20 >= (data.value?.total ?? 0)}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Sau
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
