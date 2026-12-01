@@ -12,6 +12,7 @@ import { createPrismaAdapter } from '@pbl6/service-kit/prisma';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_EMAILS, DEMO_PLATFORM_ADMIN, DEMO_TENANT, seedDemoData } from './seed/demo-data';
 import { lookUpDemoUsers } from './seed/demo-users';
+const { locations } = require('../../../scripts/demo/catalog.cjs') as { locations: unknown[] };
 
 loadEnv({ path: '.env', quiet: true });
 loadEnv({ path: '../../.env', quiet: true });
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
   try {
     const summary = await seedDemoData(prisma, userIds);
     console.log(
-      `Seeded 2 tenants, 2 branches, 3 customers, 6 sites, 8 locations, 5 contacts; ` +
+      `Seeded 2 tenants, 2 branches, 3 customers, 6 sites, ${locations.length} locations, 5 contacts; ` +
         `${summary.memberships} memberships and ${summary.branchStaff} branch staff linked.`,
     );
   } finally {

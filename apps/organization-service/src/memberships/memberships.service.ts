@@ -5,6 +5,7 @@ import { assertCustomerVisible } from '../common/scope';
 import { CustomersService } from '../customers/customers.service';
 import { IdentityClient } from '../identity/identity.client';
 import { assertCanManageUser, requireUser } from '../identity/user-checks';
+import { SitesService } from '../sites/sites.service';
 import type { ChangeMembershipStatusDto } from './dto/membership.dto';
 import {
   type MembershipResponse,
@@ -23,6 +24,7 @@ export class MembershipsService {
     private readonly memberships: MembershipsRepository,
     private readonly customers: CustomersService,
     private readonly identity: IdentityClient,
+    private readonly sites: SitesService,
   ) {}
 
   async self(caller: Principal): Promise<MembershipResponse> {
@@ -42,11 +44,30 @@ export class MembershipsService {
     return rows.map(toMembershipResponse);
   }
 
+  branchDirectory(caller: Principal, customerId: string) {
+    const membershipUserId = caller.roles.includes('CUSTOMER_ADMIN') ? undefined : caller.userId;
+    return this.sites.list(dataScope(caller), customerId, membershipUserId);
+  }
+
+  async listSiteUsers(caller: Principal, siteId: string) {
+    const scope = dataScope(caller);
+    const site = await this.sites.load(scope, siteId);
+    const rows = await this.memberships.listSite(scope.tenantId, site.customerId, site.id);
+    const accounts = await Promise.all(rows.map(async row => {
+      const user = await this.identity.findUser(row.userId, caller.accessToken);
+      if (!user || user.tenantId !== scope.tenantId || user.userType !== 'CUSTOMER' ||
+          !user.roles.includes('CUSTOMER_USER') || user.roles.includes('CUSTOMER_ADMIN')) return null;
+      return { id: user.id, fullName: user.fullName, email: user.email, status: user.status };
+    }));
+    return accounts.filter(account => account !== null);
+  }
+
   async link(
     caller: Principal,
     customerId: string,
     userId: string,
     representative = false,
+    customerSiteId?: string,
   ): Promise<MembershipResponse> {
     const scope = dataScope(caller);
     const customer = await this.customers.load(scope, customerId);
@@ -61,12 +82,21 @@ export class MembershipsService {
     if (representative && (customer.status !== 'ACTIVE' || !this.canRespond(user.roles) ||
       !['ACTIVE', 'INVITED'].includes(user.status)))
       throw unprocessable('REPRESENTATIVE_NOT_ELIGIBLE', 'Select an active customer and an eligible Customer Admin');
+    if (customerSiteId) {
+      if (user.roles.length !== 1 || user.roles[0] !== 'CUSTOMER_USER')
+        throw unprocessable('SITE_EMPLOYEE_REQUIRED', 'Chỉ gắn người dùng khách hàng vào chi nhánh.');
+      const site = await this.sites.load(scope, customerSiteId);
+      if (site.customerId !== customer.id) throw notFound('SITE_NOT_FOUND', 'Không tìm thấy chi nhánh của khách hàng.');
+      if (site.status !== 'ACTIVE' || customer.status !== 'ACTIVE')
+        throw unprocessable('SITE_NOT_ACTIVE', 'Chọn chi nhánh đang hoạt động.');
+    }
     // Only staff may move an account away from another customer.
     const outcome = await this.memberships.link(
       scope.tenantId,
       customerId,
       userId,
       scope.customerId === null && !representative,
+      customerSiteId,
     );
     if (outcome.result === 'linked-to-other-customer') {
       throw conflict(
@@ -74,6 +104,8 @@ export class MembershipsService {
         'The account belongs to another customer',
       );
     }
+    if (outcome.result === 'linked-to-other-site')
+      throw conflict('USER_LINKED_TO_OTHER_SITE', 'Tài khoản đã được gắn với một chi nhánh khác.');
     return toMembershipResponse(outcome.membership);
   }
 

@@ -1,12 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ActiveStatus } from '../common/validation';
-import { CustomerUserMembership } from '../generated/prisma/client.js';
+import { Prisma, type CustomerUserMembership } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueMembershipChanged } from './membership-events';
 
 export type LinkOutcome =
   | { result: 'linked' | 'unchanged'; membership: CustomerUserMembership }
-  | { result: 'linked-to-other-customer' };
+  | { result: 'linked-to-other-customer' }
+  | { result: 'linked-to-other-site' };
 
 /**
  * Customer memberships (`customer_user_memberships`). Every change writes
@@ -24,6 +25,23 @@ export class MembershipsRepository {
     });
   }
 
+  async listSite(tenantId: string, customerId: string, customerSiteId: string): Promise<CustomerUserMembership[]> {
+    try {
+      return await this.prisma.customerUserMembership.findMany({
+        where: { tenantId, customerId, customerSiteId, status: 'ACTIVE' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2022') {
+        throw new ServiceUnavailableException({
+          code: 'CUSTOMER_SITE_MEMBERSHIPS_UNAVAILABLE',
+          message: 'Cần cập nhật cơ sở dữ liệu để xem nhân viên theo chi nhánh.',
+        }, { cause: error });
+      }
+      throw error;
+    }
+  }
+
   find(tenantId: string, id: string): Promise<CustomerUserMembership | null> {
     return this.prisma.customerUserMembership.findFirst({ where: { id, tenantId } });
   }
@@ -38,6 +56,7 @@ export class MembershipsRepository {
     customerId: string,
     userId: string,
     allowMove: boolean,
+    customerSiteId?: string,
   ): Promise<LinkOutcome> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 0))`;
@@ -45,21 +64,25 @@ export class MembershipsRepository {
       const existing = await tx.customerUserMembership.findUnique({ where: { userId } });
       if (!existing) {
         const created = await tx.customerUserMembership.create({
-          data: { tenantId, customerId, userId },
+          data: { tenantId, customerId, userId, customerSiteId },
         });
         await enqueueMembershipChanged(tx, created);
         return { result: 'linked', membership: created };
       }
       const sameCustomer = existing.customerId === customerId;
-      if (sameCustomer && existing.status === 'ACTIVE') {
-        return { result: 'unchanged', membership: existing };
-      }
       if (!sameCustomer && (!allowMove || existing.tenantId !== tenantId)) {
         return { result: 'linked-to-other-customer' };
       }
+      if (sameCustomer && customerSiteId && existing.customerSiteId && customerSiteId !== existing.customerSiteId) {
+        return { result: 'linked-to-other-site' };
+      }
+      const nextSiteId = customerSiteId ?? (sameCustomer ? existing.customerSiteId : null);
+      if (sameCustomer && existing.status === 'ACTIVE' && nextSiteId === existing.customerSiteId) {
+        return { result: 'unchanged', membership: existing };
+      }
       const updated = await tx.customerUserMembership.update({
         where: { id: existing.id },
-        data: { customerId, status: 'ACTIVE' },
+        data: { customerId, customerSiteId: nextSiteId, status: 'ACTIVE' },
       });
       await enqueueMembershipChanged(tx, updated);
       return { result: 'linked', membership: updated };

@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { useSession } from '../auth/session'
 import type { Role } from '../types/domain'
+import { LoadState } from './registration-shared'
+import { useDirectory } from './registration-data'
 
 interface InviteResult {
   user: { id: string; email: string }
@@ -24,6 +27,7 @@ function errorText(error: unknown): string {
 
 export default function InvitePage() {
   const { profile } = useSession()
+  const [params] = useSearchParams()
   const isCustomerAdmin = profile?.userType === 'CUSTOMER'
   const roles = isCustomerAdmin ? (['CUSTOMER_USER'] as Role[]) : tenantRoles
   const [role, setRole] = useState<Role>(roles[0])
@@ -34,28 +38,35 @@ export default function InvitePage() {
   const [error, setError] = useState('')
   const [linkError, setLinkError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [chosenSite, setChosenSite] = useState<string>()
+  const sites = useDirectory<{ id: string; name: string; status: string }[]>('organization',
+    isCustomerAdmin && profile.customerId ? `/customers/${profile.customerId}/branch-directory` : null)
+  const allowedSites = sites.value?.filter(site => site.status === 'ACTIVE') ?? []
+  const branchFromPage = allowedSites.find(option => option.id === params.get('siteId'))
+  const site = branchFromPage ?? allowedSites.find(option => option.id === chosenSite)
 
   async function linkCustomer(userId: string) {
-    if (!profile?.customerId) {
-      setLinkError('Tài khoản của bạn chưa được gắn với khách hàng.')
+    if (!profile?.customerId || !site) {
+      setLinkError('Chọn chi nhánh trước khi gắn tài khoản.')
       return
     }
     try {
       await api.organization(`/customers/${profile.customerId}/memberships`, {
         method: 'POST',
-        body: { userId },
+        body: { userId, customerSiteId: site.id },
       })
       setLinked(true)
       setLinkError('')
     } catch (cause) {
       setLinkError(
-        `Đã tạo lời mời nhưng chưa gắn khách hàng: ${errorText(cause)}`,
+        `Đã tạo lời mời nhưng chưa gắn chi nhánh. ${errorText(cause)}`,
       )
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (isCustomerAdmin && !site) return
     setBusy(true)
     setError('')
     setLinkError('')
@@ -86,7 +97,7 @@ export default function InvitePage() {
   return (
     <>
       <header className="m1-header">
-        <h1>Mời người dùng</h1>
+        <h1>{isCustomerAdmin ? 'Thêm nhân viên' : 'Mời người dùng'}</h1>
       </header>
       <div className="m1-card m1-form">
         {result ? (
@@ -96,8 +107,8 @@ export default function InvitePage() {
             {isCustomerAdmin && (
               <p role="status">
                 {linked
-                  ? 'Đã gắn tài khoản với khách hàng của bạn.'
-                  : 'Tài khoản chưa được gắn với khách hàng.'}
+                  ? `Đã gắn tài khoản với ${site?.name}.`
+                  : 'Tài khoản chưa được gắn với chi nhánh.'}
               </p>
             )}
             {linkError && (
@@ -117,7 +128,7 @@ export default function InvitePage() {
                   }
                 }}
               >
-                Gắn lại với khách hàng
+                Gắn lại với chi nhánh
               </button>
             )}
             {activationUrl ? (
@@ -137,6 +148,7 @@ export default function InvitePage() {
                 kênh gửi hướng dẫn kích hoạt của hệ thống.
               </p>
             )}
+            {isCustomerAdmin && linked && site && <Link className="ws-button ws-button--secondary" to={`/portal/locations/${encodeURIComponent(site.id)}#section=users`}>Xem nhân viên chi nhánh</Link>}
             <button
               onClick={() => {
                 setResult(null)
@@ -154,6 +166,16 @@ export default function InvitePage() {
                 {error}
               </p>
             )}
+            {isCustomerAdmin && <>
+              <LoadState {...sites} />
+              {branchFromPage ? <p>Chi nhánh <strong>{branchFromPage.name}</strong></p> : <label>
+                Chi nhánh
+                <select required value={site?.id ?? ''} disabled={busy || !allowedSites.length} onChange={event => setChosenSite(event.target.value)}>
+                  <option value="">Chọn chi nhánh</option>
+                  {allowedSites.map(option => <option value={option.id} key={option.id}>{option.name}</option>)}
+                </select>
+              </label>}
+            </>}
             <label>
               Họ tên
               <input
@@ -173,7 +195,7 @@ export default function InvitePage() {
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <label>
+            {!isCustomerAdmin && <label>
               Vai trò
               <select
                 value={role}
@@ -185,8 +207,8 @@ export default function InvitePage() {
                   </option>
                 ))}
               </select>
-            </label>
-            <button disabled={busy}>
+            </label>}
+            <button disabled={busy || (isCustomerAdmin && !site)}>
               {busy ? 'Đang mời…' : 'Gửi lời mời'}
             </button>
           </form>

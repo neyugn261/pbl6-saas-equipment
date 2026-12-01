@@ -98,6 +98,7 @@ const users = [
     null,
     101,
     202,
+    401,
   ],
   [
     "factory.admin@demo.local",
@@ -107,8 +108,8 @@ const users = [
     102,
     203,
   ],
-  ["factory.user@demo.local", "Lê Văn Thành", "CUSTOMER_USER", null, 102, 204],
-].map(([email, fullName, role, branch, customer, membership]) => ({
+  ["factory.user@demo.local", "Lê Văn Thành", "CUSTOMER_USER", null, 102, 204, 403],
+].map(([email, fullName, role, branch, customer, membership, customerSite]) => ({
   email,
   fullName,
   role,
@@ -121,6 +122,7 @@ const users = [
   branchId: branch ? id(branch) : null,
   customerId: customer ? id(customer) : null,
   membershipId: membership ? id(membership) : null,
+  customerSiteId: customerSite ? id(customerSite) : null,
 }));
 const branches = [
   {
@@ -190,24 +192,19 @@ const sites = [
     defaultServicingBranchId: id(301),
   },
 ];
-const locations = sites.flatMap((site, i) => [
-  {
-    id: id(501 + i * 2),
-    customerSiteId: site.id,
-    code: "KT",
-    name: "Khu kỹ thuật",
-    type: "AREA",
-    parentId: null,
-  },
-  {
-    id: id(502 + i * 2),
-    customerSiteId: site.id,
-    code: "VH",
-    name: "Phòng vận hành",
-    type: "ROOM",
-    parentId: id(501 + i * 2),
-  },
-]);
+const locations = [...sites, administration.handoverSite, administration.unallocatedSite].flatMap((site, i) => {
+  const buildingId = id(551 + i * 3);
+  const floorId = id(552 + i * 3);
+  const areaId = id(501 + i * 2);
+  return [
+    { id: buildingId, customerSiteId: site.id, code: "A", name: "Tòa nhà A", type: "BUILDING", parentId: null },
+    { id: floorId, customerSiteId: site.id, code: "T1", name: "Tầng 1", type: "FLOOR", parentId: buildingId },
+    { id: id(553 + i * 3), customerSiteId: site.id, code: "P101", name: "Phòng 101", type: "ROOM", parentId: floorId },
+    // Some sites have an independent technical area outside the main building.
+    { id: areaId, customerSiteId: site.id, code: "KT", name: "Khu kỹ thuật", type: "AREA", parentId: i % 2 === 0 ? floorId : null },
+    { id: id(502 + i * 2), customerSiteId: site.id, code: "VH", name: "Phòng vận hành", type: "ROOM", parentId: areaId },
+  ];
+});
 const contacts = [
   {
     id: id(601),

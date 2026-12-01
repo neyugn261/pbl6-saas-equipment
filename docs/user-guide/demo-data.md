@@ -59,7 +59,7 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 ## Dữ liệu và kịch bản
 
 - 2 chi nhánh, mỗi chi nhánh có đội dịch vụ và kho mẫu. Có thêm 3 tài khoản để demo trạng thái lời mời nhân viên.
-- 3 khách hàng, 6 cơ sở, 8 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách.
+- 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
 - 2 model US-100/PUMP-200. Sáu thiết bị của các ca dịch vụ có 5 bảo hành và 6 QR hoạt động. Hai máy bổ sung phục vụ demo bàn giao và phân bổ yêu cầu.
 - 2 chính sách bảo hành và 2 mẫu bảo trì đã publish. Mẫu bảo trì có 3 mục checklist để dùng khi đăng ký thiết bị mới.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.

@@ -34,8 +34,9 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './UserManagement': { __esModule: true, default: 'user-management' },
     './TenantProvisioning': { PlatformTenantAdmins: 'tenant-admins' },
     '../features/workspace/LocationTreeView': { SiteLocationContents: 'site-location-contents' },
+    '../features/equipment/EquipmentDirectory': { __esModule: true, default: 'equipment-directory' },
     react: host.react, 'react/jsx-runtime': host.jsx,
-    'lucide-react': { Building2: 'icon', ChevronDown: 'icon', Mail: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
+    'lucide-react': { ArrowRight: 'icon', Building2: 'icon', Mail: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
     'react-router-dom': { Link: 'link', useNavigate: () => (path) => navigations.push(path), useParams: () => params,
       useSearchParams: () => {
         const [query, setQuery] = host.react.useState(() => new URLSearchParams())
@@ -315,8 +316,8 @@ test('portal site reads use current customer; switching session hides old data i
   profile.customerId = 'customer-b'
   assert.doesNotMatch(strings(host.render(pages.PortalLocationsPage)), /Site riêng A/,
   )
-  assert.ok(calls[0].endsWith('/customers/customer-a/sites'))
-  assert.ok(calls[1].endsWith('/customers/customer-b/sites'))
+  assert.ok(calls[0].endsWith('/customers/customer-a/branch-directory'))
+  assert.ok(calls[1].endsWith('/customers/customer-b/branch-directory'))
 })
 
 test('customer without membership makes no customer-directory request', async () => {

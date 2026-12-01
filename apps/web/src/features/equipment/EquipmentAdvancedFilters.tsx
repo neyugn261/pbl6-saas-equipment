@@ -11,10 +11,11 @@ const dateRanges = [
   { label: "Ngày lắp đặt thực tế", from: "installationFrom", to: "installationTo" },
 ] as const;
 
-export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, canFilterRegistration, onApply, close }: {
+export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, canFilterRegistration, fixedSite = false, onApply, close }: {
   initial: EquipmentFilters;
   canFilterCustomer: boolean;
   canFilterRegistration: boolean;
+  fixedSite?: boolean;
   onApply: (filters: EquipmentFilters) => void;
   close: () => void;
 }) {
@@ -30,7 +31,7 @@ export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, c
     "organization",
     canFilterCustomer ? `/customers?page=1&pageSize=100${customerQuery ? `&q=${encodeURIComponent(customerQuery)}` : ""}` : null,
   );
-  const sites = useDirectory<DirectoryRow[]>("organization", draft.customerId ? `/customers/${draft.customerId}/sites` : null);
+  const sites = useDirectory<DirectoryRow[]>("organization", !fixedSite && draft.customerId ? `/customers/${draft.customerId}/sites` : null);
   const locations = useDirectory<DirectoryRow[]>("organization", draft.siteId ? `/sites/${draft.siteId}/locations` : null);
   const update = (values: Partial<EquipmentFilters>) => setDraft(current => ({ ...current, ...values }));
 
@@ -64,7 +65,7 @@ export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, c
                   </label>
                 </>
               )}
-              <label>
+              {!fixedSite && <label>
                 <span>Cơ sở khách hàng</span>
                 <select aria-label="Lọc theo cơ sở khách hàng" value={draft.siteId} disabled={!draft.customerId || sites.loading || !!sites.error} onChange={event => update({ siteId: event.target.value, locationId: "" })}>
                   <option value="">{!draft.customerId ? "Chọn khách hàng trước" : sites.loading ? "Đang tải…" : "Tất cả cơ sở"}</option>
@@ -72,7 +73,7 @@ export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, c
                   {sites.value?.map(row => <option key={row.id} value={row.id}>{row.code ? `${row.code} · ` : ""}{row.name}</option>)}
                 </select>
                 {sites.error && <small role="alert">{sites.error}</small>}
-              </label>
+              </label>}
               <label>
                 <span>Vị trí lắp đặt</span>
                 <select aria-label="Lọc theo vị trí lắp đặt" value={draft.locationId} disabled={!draft.siteId || locations.loading || !!locations.error} onChange={event => update({ locationId: event.target.value })}>

@@ -41,6 +41,20 @@ export class MembershipsController {
     return this.memberships.list(user, customerId);
   }
 
+  @Get('customers/:customerId/branch-directory')
+  @AllowUserTypes('CUSTOMER')
+  @RequirePermissions('customer:read')
+  branchDirectory(@Param('customerId', ParseUUIDPipe) customerId: string, @CurrentUser() user: Principal) {
+    return this.memberships.branchDirectory(user, customerId);
+  }
+
+  @Get('sites/:siteId/users')
+  @AllowUserTypes('CUSTOMER')
+  @RequirePermissions('user:read')
+  siteUsers(@Param('siteId', ParseUUIDPipe) siteId: string, @CurrentUser() user: Principal) {
+    return this.memberships.listSiteUsers(user, siteId);
+  }
+
   @Get('customers/:customerId/representatives')
   @AllowUserTypes('TENANT_STAFF')
   @RequirePermissions('customer:read')
@@ -63,7 +77,7 @@ export class MembershipsController {
     @Body() body: LinkMembershipDto,
     @CurrentUser() user: Principal,
   ): Promise<MembershipResponse> {
-    return this.memberships.link(user, customerId, body.userId);
+    return this.memberships.link(user, customerId, body.userId, false, body.customerSiteId);
   }
 
   @Post('memberships/:membershipId/status')
