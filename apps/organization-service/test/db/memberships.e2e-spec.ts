@@ -134,6 +134,56 @@ describe('Customer memberships and branch staff (e2e, organization_test_db)', ()
     expect(await prisma.branchUserAssignment.count({ where: { userId: activeId } })).toBe(2);
   });
 
+  it('lists every branch for the customer administrator and only the employee’s assigned branch in the directory', async () => {
+    const admin = customerAdmin();
+    const employee = customerUserAccount(tenantA, { invitedBy: admin.id });
+    const createSite = async (customerId: string, code: string) => (await tenantAdmin()
+      .post(`/customers/${customerId}/sites`, { code, name: code, address: 'Đà Nẵng' }).expect(201)).body.id;
+    const selected = await createSite(own, 'AP-DN');
+    const second = await createSite(own, 'AP-HCM');
+    const foreign = await createSite(other, 'FOREIGN');
+    const path = `/customers/${own}/memberships`;
+    const customerUser = api(app, bearer('CUSTOMER_USER', tenantA, own, employee));
+    const directory = `/customers/${own}/branch-directory`;
+    expect((await customerUser.get(directory).expect(200)).body).toEqual([]);
+    expect((await admin.http.get(directory).expect(200)).body.map((row: { id: string }) => row.id)).toEqual([selected, second]);
+
+    await admin.http.post(path, { userId: employee, customerSiteId: foreign }).expect(404);
+    const linked = await admin.http.post(path, { userId: employee, customerSiteId: selected }).expect(201);
+    const replay = await admin.http.post(path, { userId: employee, customerSiteId: selected }).expect(201);
+    expect(replay.body).toEqual(linked.body);
+    expect(linked.body.customerSiteId).toBe(selected);
+    await admin.http.post(path, { userId: employee, customerSiteId: second }).expect(409);
+    await tenantAdmin().post(path, { userId: admin.id, customerSiteId: selected }).expect(422);
+
+    identity.linkTo(employee, own);
+    expect((await customerUser.get(directory).expect(200)).body.map((row: { id: string }) => row.id)).toEqual([selected]);
+    const siteUsers = (id: string) => `/sites/${id}/users`;
+    expect((await admin.http.get(siteUsers(selected)).expect(200)).body).toEqual([expect.objectContaining({ id: employee })]);
+    expect((await admin.http.get(siteUsers(second)).expect(200)).body).toEqual([]);
+    await admin.http.get(siteUsers(foreign)).expect(404);
+    await customerUser.get(siteUsers(selected)).expect(403);
+    await customerUser.get(`/customers/${other}/branch-directory`).expect(404);
+  });
+
+  it('explains that the database needs updating when the branch membership column is missing', async () => {
+    const admin = customerAdmin();
+    const site = (await tenantAdmin().post(`/customers/${own}/sites`, {
+      code: 'AP-DN', name: 'An Phúc - Đà Nẵng', address: 'Đà Nẵng',
+    }).expect(201)).body;
+    const path = `/sites/${site.id}/users`;
+
+    await prisma.$executeRaw`ALTER TABLE customer_user_memberships RENAME COLUMN customer_site_id TO customer_site_id_test`;
+    try {
+      const response = await admin.http.get(path).expect(503);
+      expect(response.body.code).toBe('CUSTOMER_SITE_MEMBERSHIPS_UNAVAILABLE');
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE customer_user_memberships RENAME COLUMN customer_site_id_test TO customer_site_id`;
+    }
+
+    expect((await admin.http.get(path).expect(200)).body).toEqual([]);
+  });
+
   describe('linking by a Customer Admin (ADR 0006, ADR 0008 D1)', () => {
     it('links a CUSTOMER_USER it invited to its own customer only', async () => {
       const admin = customerAdmin();

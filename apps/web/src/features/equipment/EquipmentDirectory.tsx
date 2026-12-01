@@ -12,33 +12,35 @@ import EquipmentGridRow from "./EquipmentGridRow";
 import { emptyEquipmentFilters, equipmentColumns, equipmentExportColumns, equipmentFilters, equipmentViewParams, operationalLabels, registrationLabels, scopeEquipmentFilters, type EquipmentFilters } from "./list-view";
 import { downloadBlob, makeCsv, makeXlsx } from "./spreadsheet";
 
-export default function EquipmentDirectory({ customer, revision = 0 }: {
+export default function EquipmentDirectory({ customer, site, revision = 0 }: {
   customer?: Pick<DirectoryRow, "id" | "name" | "code">;
+  site?: Pick<DirectoryRow, "id" | "name">;
   revision?: number;
 }) {
   const { profile } = useSession();
   const [routeParams, setRouteParams] = useSearchParams();
   const [panelParams, setPanelParams] = useState(() => new URLSearchParams());
-  const viewParams = customer ? panelParams : routeParams;
-  const setViewParams = customer ? setPanelParams : setRouteParams;
+  const embedded = Boolean(customer || site);
+  const viewParams = embedded ? panelParams : routeParams;
+  const setViewParams = embedded ? setPanelParams : setRouteParams;
   const filterTitleId = useId();
   const viewKey = viewParams.toString();
   const canManage = profile?.roles.some((role) =>
     ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
   );
-  const canFilterOrganization = !customer && profile?.userType !== "CUSTOMER";
-  const canBulkUpdate = canManage && !customer;
+  const canFilterOrganization = !embedded && profile?.userType !== "CUSTOMER";
+  const canBulkUpdate = canManage && !embedded;
   const search = viewParams.get('q') || '';
   const requestedPage = Number(viewParams.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const filters = scopeEquipmentFilters(equipmentFilters(viewParams), profile, customer?.id);
+  const filters = scopeEquipmentFilters(equipmentFilters(viewParams), profile, customer?.id, site?.id);
   const [queryState, setQueryState] = useState({ key: viewKey, value: search });
   const query = queryState.key === viewKey ? queryState.value : search;
   const setQuery = (value: string) => setQueryState({ key: viewKey, value });
   const setPage = (value: number) => setViewParams(equipmentViewParams(filters, search, value));
   const [equipmentRevision, setEquipmentRevision] = useState(0);
   const [draftState, setDraftState] = useState({ key: viewKey, value: filters });
-  const draftFilters = scopeEquipmentFilters(draftState.key === viewKey ? draftState.value : filters, profile, customer?.id);
+  const draftFilters = scopeEquipmentFilters(draftState.key === viewKey ? draftState.value : filters, profile, customer?.id, site?.id);
   const setDraftFilters = (value: EquipmentFilters) => setDraftState({ key: viewKey, value });
   const selectionScope = equipmentViewParams(filters, search).toString();
   const visibleColumns = equipmentColumns.map((column) => column.key);
@@ -53,7 +55,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
   const [showBulkUpdate, setShowBulkUpdate] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const appliedCustomer = useDirectory<CustomerRecord>("organization", canFilterOrganization && filters.customerId ? `/customers/${filters.customerId}` : null);
-  const sites = useDirectory<DirectoryRow[]>("organization", filters.customerId && filters.siteId ? `/customers/${filters.customerId}/sites` : null);
+  const sites = useDirectory<DirectoryRow[]>("organization", !site && filters.customerId && filters.siteId ? `/customers/${filters.customerId}/sites` : null);
   const appliedLocations = useDirectory<DirectoryRow[]>("organization", filters.siteId ? `/sites/${filters.siteId}/locations` : null);
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
   if (search) params.set("q", search);
@@ -72,12 +74,12 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
   const scrollKey = `pbl6.registration.list-scroll.${profile?.tenantId}.${profile?.id}.${viewKey}`;
   const rememberScroll = () => { try { sessionStorage.setItem(scrollKey, String(window.scrollY)); } catch { /* Browsing remains available without storage. */ } };
   useEffect(() => {
-    if (customer || data.loading) return;
+    if (embedded || data.loading) return;
     let top = 0;
     try { top = Number(sessionStorage.getItem(scrollKey)) || 0; } catch { /* Keep the default position. */ }
     const frame = window.requestAnimationFrame(() => window.scrollTo({ top, behavior: 'instant' }));
     return () => window.cancelAnimationFrame(frame);
-  }, [customer, data.loading, scrollKey]);
+  }, [embedded, data.loading, scrollKey]);
   const statusLabels = equipmentStatusLabels;
   const warrantyLabels: Record<string, string> = {
     IN_WARRANTY: "Còn hiệu lực hôm nay",
@@ -92,7 +94,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
     filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
     filters.registrationStatus && canManage ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}` : "",
     canFilterOrganization && filters.customerId ? `Khách: ${appliedCustomer.value?.name ?? "đã chọn"}` : "",
-    filters.siteId ? `Cơ sở: ${(sites.value ?? []).find(row => row.id === filters.siteId)?.name ?? "đã chọn"}` : "",
+    !site && filters.siteId ? `Cơ sở: ${(sites.value ?? []).find(row => row.id === filters.siteId)?.name ?? "đã chọn"}` : "",
     filters.locationId ? `Vị trí: ${(appliedLocations.value ?? []).find(row => row.id === filters.locationId)?.name ?? "đã chọn"}` : "",
     filters.installationDateMissing === "YES" ? "Ngày lắp chưa ghi nhận" : "",
     filters.installationDateMissing === "NO" ? "Đã ghi nhận ngày lắp" : "",
@@ -111,7 +113,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
     key !== "q" && key !== "status" && key !== "warranty",
   );
   const applyFilters = (next: EquipmentFilters) => {
-    setViewParams(equipmentViewParams(scopeEquipmentFilters(next, profile, customer?.id), query));
+    setViewParams(equipmentViewParams(scopeEquipmentFilters(next, profile, customer?.id, site?.id), query));
     setSelected({});
     setShowAdvanced(false);
   };
@@ -202,7 +204,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
   });
   return (
     <>
-      {!customer && <div className="equipment-summary" aria-label="Tổng quan kết quả đã lọc">
+      {(!customer || site) && <div className="equipment-summary" aria-label="Tổng quan kết quả đã lọc">
         {[
           ["Thiết bị phù hợp", data.value?.total],
           ["Hoạt động", summary?.active],
@@ -270,6 +272,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
         <EquipmentAdvancedFilters
           initial={draftFilters}
           canFilterCustomer={canFilterOrganization}
+          fixedSite={Boolean(site)}
           canFilterRegistration={Boolean(canManage)}
           onApply={applyFilters}
           close={() => setShowAdvanced(false)}
@@ -303,7 +306,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
           </div>
         ) : (
           <>
-            <div className="equipment-grid-scroll" role="region" aria-label="Bảng thiết bị, cuộn ngang để xem thêm cột" tabIndex={0} onClickCapture={customer ? undefined : rememberScroll}>
+            <div className="equipment-grid-scroll" role="region" aria-label="Bảng thiết bị, cuộn ngang để xem thêm cột" tabIndex={0} onClickCapture={embedded ? undefined : rememberScroll}>
               <table className="equipment-grid">
               <thead>
                 <tr>
@@ -320,7 +323,7 @@ export default function EquipmentDirectory({ customer, revision = 0 }: {
                     item={item}
                     portal={profile?.userType === 'CUSTOMER'}
                     canManage={!!canManage}
-                    canStartRegistration={!customer}
+                    canStartRegistration={!embedded}
                     columns={visibleColumns}
                     selected={!!selected[item.id]}
                     operationalLabels={operationalLabels}

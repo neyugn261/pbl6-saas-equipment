@@ -33,7 +33,7 @@ function TreeNode({ node }: { node: LocationNode }) {
         <strong>{node.name}</strong>
         <small>
           {" "}
-          · {node.code || labels[node.type ?? ""] || "Vị trí"}
+          · {labels[node.type ?? ""] || "Vị trí"}{node.code ? ` · ${node.code}` : ""}
           {node.status === "INACTIVE" ? " · Ngừng dùng" : ""}
         </small>
       </span>

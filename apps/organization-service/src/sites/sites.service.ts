@@ -17,9 +17,9 @@ export class SitesService {
     private readonly branches: BranchesRepository,
   ) {}
 
-  async list(scope: DataScope, customerId: string): Promise<SiteResponse[]> {
+  async list(scope: DataScope, customerId: string, membershipUserId?: string): Promise<SiteResponse[]> {
     await this.customers.load(scope, customerId);
-    const sites = await this.sites.listSites(scope.tenantId, customerId);
+    const sites = await this.sites.listSites(scope.tenantId, customerId, membershipUserId);
     return sites.map(toSiteResponse);
   }
 

@@ -99,3 +99,18 @@ test("business labels have practical codes and fault titles; account emails rema
   assert.equal(new Set(catalog.equipment.map((e) => e.assetCode)).size, 6);
   assert.equal(new Set(catalog.technicians.map((t) => t.employeeCode)).size, 4);
 });
+
+test("each sample site has valid location paths and stable equipment links", () => {
+  const sites = [...catalog.sites, catalog.administration.handoverSite, catalog.administration.unallocatedSite];
+  const byId = new Map(catalog.locations.map(location => [location.id, location]));
+  assert.equal(byId.size, catalog.locations.length);
+  for (const site of sites) {
+    const locations = catalog.locations.filter(location => location.customerSiteId === site.id);
+    assert.deepEqual([...new Set(locations.map(location => location.type))].sort(), ["AREA", "BUILDING", "FLOOR", "ROOM"]);
+    assert.ok(locations.some(location => location.type === "ROOM" && byId.get(location.parentId)?.type === "AREA"));
+    for (const location of locations.filter(row => row.parentId))
+      assert.equal(byId.get(location.parentId)?.customerSiteId, site.id);
+  }
+  for (const device of catalog.equipment)
+    assert.equal(byId.get(device.locationId)?.customerSiteId, device.customerSiteId);
+});

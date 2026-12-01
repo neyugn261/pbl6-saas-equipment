@@ -248,7 +248,7 @@ const links: NavigationItem[] = [
   },
   {
     path: "/portal/locations",
-    label: "Địa điểm của chúng tôi",
+    label: "Chi nhánh của doanh nghiệp",
     group: "Doanh nghiệp của bạn",
     icon: "MapPin",
     roles: customer,

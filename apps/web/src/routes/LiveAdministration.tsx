@@ -1,9 +1,10 @@
 import { SiteLocationContents } from '../features/workspace/LocationTreeView'
+import EquipmentDirectory from '../features/equipment/EquipmentDirectory'
 import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspace/ServiceDetailUI'
 import TableToolbar from '../features/workspace/TableToolbar'
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Building2, ChevronDown, Mail, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowRight, Mail, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import { getSessionGeneration, useSession, type Profile } from '../auth/session'
 import { StatusBadge } from '../components/Badges'
@@ -17,7 +18,7 @@ import StaffInvitations from './StaffInvitations'
 import TenantContracts from './TenantContracts'
 import UserManagement, { type ManagedUser } from './UserManagement'
 import { PlatformTenantAdmins } from './TenantProvisioning'
-import type { Page } from '../types/domain'
+import type { EquipmentRecord, Page } from '../types/domain'
 import { roleNames as workspaceRoleNames, staffCreationRoles, type WorkspaceRole,
 } from '../features/workspace/role-workspace'
 import './live-administration.css'
@@ -581,7 +582,7 @@ function BranchForm({
   )
 }
 
-export function UsersPage() {
+export function UsersPage({ site }: { site?: Site } = {}) {
   const [params, setParams] = useSearchParams()
   const { profile } = useSession(),
     [page, setPage] = useState(1),
@@ -592,9 +593,15 @@ export function UsersPage() {
     [managedUser, manageUser] = useState<ManagedUser | null>(null)
   const customer = profile?.userType === 'CUSTOMER'
   const isTenantAdmin = !customer && profile?.roles.includes('TENANT_ADMIN')
-  const addingStaff = !customer && params.get('add') === 'staff'
+  const [addingSiteStaff, setAddingSiteStaff] = useState(false)
+  const addingStaff = site ? addingSiteStaff : !customer && params.get('add') === 'staff'
+  const customerSite = site && profile?.customerId ? { ...site, customerId: profile.customerId } : undefined
   const [showInvitations, setShowInvitations] = useState(false)
   function showStaffDialog(open: boolean) {
+    if (site) {
+      setAddingSiteStaff(open)
+      return
+    }
     const next = new URLSearchParams(params)
     if (open) next.set('add', 'staff')
     else next.delete('add')
@@ -603,16 +610,24 @@ export function UsersPage() {
   const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
   if (status) query.set('status', status)
   if (!customer && role) query.set('role', role)
-  const data = useDirectory<Page<ManagedUser>>(
-    'identity',
-    `/users?${query}`,
+  const directory = useDirectory<Page<ManagedUser> | Pick<ManagedUser, 'id' | 'fullName' | 'email' | 'status'>[]>(
+    site ? 'organization' : 'identity',
+    site ? `/sites/${site.id}/users` : `/users?${query}`,
     revision,
   )
-  return (
-    <SetupPage
-      title={customer ? 'Người dùng doanh nghiệp của tôi' : 'Người dùng'}
-      wide={!customer}
-      actions={customer ? (
+  const siteRows = Array.isArray(directory.value) ? directory.value.filter(row => {
+    const search = q.trim().toLocaleLowerCase('vi-VN')
+    return (!status || row.status === status) && `${row.fullName} ${row.email}`.toLocaleLowerCase('vi-VN').includes(search)
+  }) : null
+  const data = { ...directory, value: siteRows ? {
+    items: siteRows.slice((page - 1) * 20, page * 20).map(row => ({ ...row, userType: 'CUSTOMER', roles: ['CUSTOMER_USER'] })),
+    total: siteRows.length,
+  } : Array.isArray(directory.value) ? null : directory.value }
+  const actions = site ? (site.status === 'ACTIVE' && customerSite && (
+    <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => showStaffDialog(true)}>
+      <UserPlus size={16} aria-hidden="true" /> Thêm nhân viên
+    </button>
+  )) : customer ? (
         <Link className="m1-button" to="/portal/users/invite">
           <UserPlus size={16} aria-hidden="true" /> Mời người dùng
         </Link>
@@ -623,10 +638,10 @@ export function UsersPage() {
         <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => showStaffDialog(true)}>
           <UserPlus size={16} aria-hidden="true" /> Thêm nhân viên
         </button>
-      </>}
-    >
+      </>
+  const table = <>
       {addingStaff && (
-        <StaffCreateDialog close={() => showStaffDialog(false)} onCreated={() => refresh(value => value + 1)} />
+        <StaffCreateDialog customerSite={customerSite} close={() => showStaffDialog(false)} onCreated={() => { setPage(1); refresh(value => value + 1) }} />
       )}
       {isTenantAdmin && showInvitations && <StaffInvitations close={() => setShowInvitations(false)}
         onRemoved={() => { setPage(1); refresh(value => value + 1) }} />}
@@ -715,8 +730,11 @@ export function UsersPage() {
           </>
         )}
       </section>
-    </SetupPage>
-  )
+  </>
+  return site ? <div className="portal-branch-users">
+    {actions && <div className="live-site-user-actions">{actions}</div>}
+    {table}
+  </div> : <SetupPage title={customer ? 'Người dùng doanh nghiệp của tôi' : 'Người dùng'} wide={!customer} actions={actions}>{table}</SetupPage>
 }
 export function ProfilePage() {
   const [revision, refresh] = useState(0),
@@ -754,18 +772,21 @@ export function ProfilePage() {
   )
 }
 export function PortalLocationsPage() {
-  const { profile } = useSession(),
-    [revision, refresh] = useState(0)
+  const { profile } = useSession()
+  const [params] = useSearchParams()
+  const [revision, refresh] = useState(0)
+  const activeSiteId = params.get('siteId')
+  const canManageUsers = profile?.roles.includes('CUSTOMER_ADMIN') === true
   const data = useDirectory<Site[]>(
     'organization',
-    profile?.customerId ? `/customers/${profile.customerId}/sites` : null,
+    profile?.customerId ? `/customers/${profile.customerId}/branch-directory` : null,
     revision,
   )
+  if (activeSiteId && data.value?.some(site => site.id === activeSiteId)) {
+    return <Navigate to={`/portal/locations/${encodeURIComponent(activeSiteId)}${window.location.hash}`} replace />
+  }
   return (
-    <Screen
-      title="Địa điểm của doanh nghiệp"
-      description="Địa điểm và vị trí lắp đặt trong phạm vi khách hàng của bạn."
-    >
+    <SetupPage title="Chi nhánh của doanh nghiệp" className="portal-branch-page" wide>
       {!profile?.customerId ? (
         <p role="alert">
           Tài khoản chưa được liên kết với khách hàng. Vui lòng liên hệ quản trị
@@ -774,60 +795,90 @@ export function PortalLocationsPage() {
       ) : (
         <>
           <State {...data} retry={() => refresh(revision + 1)} />
-          {data.value && !data.value.length && (
-            <section className="m1-card">Chưa có địa điểm.</section>
+          {data.value && (
+            <section className="m1-card registration-directory" aria-label="Danh sách chi nhánh">
+              {data.value.length ? (
+                <div className="ws-table-wrap">
+                  <table className="ws-table portal-branch-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Chi nhánh</th>
+                        <th scope="col">Địa chỉ</th>
+                        <th scope="col">Thiết bị đã lắp đặt</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.value.map(site => <PortalBranch key={site.id} site={site} />)}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="registration-directory__empty">
+                  {canManageUsers ? 'Chưa có chi nhánh được ghi nhận.' : 'Tài khoản chưa được gắn với chi nhánh.'}
+                </p>
+              )}
+            </section>
           )}
-          <div className="live-sites">
-            {data.value?.map((site) => (
-              <SiteLocations key={site.id} site={site} />
-            ))}
-          </div>
         </>
       )}
-    </Screen>
+    </SetupPage>
   )
 }
-function SiteLocations({ site }: { site: Site }) {
-  const [open, setOpen] = useState(false)
+function PortalBranch({ site }: { site: Site }) {
+  const [revision, refresh] = useState(0)
+  const installed = useDirectory<Page<EquipmentRecord>>('assetM2', `/equipment?siteId=${site.id}&installationDateMissing=NO&pageSize=1`, revision)
+  const details = `/portal/locations/${encodeURIComponent(site.id)}`
   return (
-    <section className="m1-card live-site">
-      <div className="live-site-header">
-        <div className="live-site-heading">
-          <span className="live-site-icon" aria-hidden="true">
-            <Building2 size={20} />
-          </span>
-          <div className="live-site-copy">
-            <div className="live-site-title">
-              <h2>{site.name}</h2>
-              <StatusBadge status={site.status} />
-            </div>
-            <div className="live-site-meta">
-              <span className="live-site-code">{site.code}</span>
-              <span className="live-site-address">
-                <MapPin size={14} aria-hidden="true" />
-                {site.address || 'Chưa có địa chỉ'}
-              </span>
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="live-site-toggle"
-          aria-expanded={open}
-          aria-controls={`site-locations-${site.id}`}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? 'Thu gọn vị trí' : 'Xem vị trí lắp đặt'}
-          <ChevronDown size={16} aria-hidden="true" />
-        </button>
-      </div>
-      {open && (
-        <div className="live-site-locations" id={`site-locations-${site.id}`}>
-          <h3>Vị trí lắp đặt</h3>
-          <SiteLocationContents siteId={site.id}/>
-        </div>
-      )}
-    </section>
+    <tr>
+      <td><Link className="registration-directory__name" to={details}>{site.name}</Link><small>{site.code}</small></td>
+      <td data-label="Địa chỉ">{site.address || 'Chưa có địa chỉ'}</td>
+      <td data-label="Thiết bị đã lắp đặt">
+        {installed.value ? <strong>{installed.value.total.toLocaleString('vi-VN')}</strong>
+          : installed.error ? <button type="button" className="ws-button ws-button--secondary" onClick={() => refresh(value => value + 1)}>Tải lại số thiết bị</button>
+            : <span role="status" aria-label="Đang tải số thiết bị">…</span>}
+      </td>
+      <td data-label="Trạng thái"><StatusBadge status={site.status} /></td>
+      <td>
+        <Link className="row-icon-action" to={details} title="Xem chi tiết" aria-label={`Xem chi tiết ${site.name}`}>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </td>
+    </tr>
+  )
+}
+
+export function PortalBranchDetailPage() {
+  const { siteId } = useParams()
+  const { profile } = useSession()
+  const [revision, refresh] = useState(0)
+  const directory = profile?.customerId ? `/customers/${profile.customerId}/branch-directory` : null
+  const data = useDirectory<Site[]>('organization', directory, revision)
+  const site = data.value?.find(row => row.id === siteId)
+  const canManageUsers = profile?.roles.includes('CUSTOMER_ADMIN') === true
+  return (
+    <SetupPage title={site?.name ?? 'Chi tiết chi nhánh'} className="portal-branch-page portal-branch-page--detail" wide
+      back={{ to: '/portal/locations', label: 'Về chi nhánh của doanh nghiệp' }}
+      description={site && <>
+        <span>Mã chi nhánh <strong>{site.code}</strong></span>
+        <span className="portal-branch-address">
+          <MapPin size={16} aria-hidden="true" />
+          {site.address || 'Chưa có địa chỉ'}
+        </span>
+        <StatusBadge status={site.status} />
+      </>}
+    >
+      <State {...data} retry={() => refresh(value => value + 1)} />
+      {(!directory || (data.value && !site)) && <p className="m1-error" role="alert">Không tìm thấy chi nhánh trong phạm vi tài khoản.</p>}
+      {site && <div className="admin-stack portal-branch-detail">
+        <ServiceSections key={site.id} items={[
+          { key: 'equipment', label: 'Thiết bị', content: <EquipmentDirectory site={site} /> },
+          { key: 'locations', label: 'Vị trí lắp đặt', content: <ServiceCard title="Cây vị trí lắp đặt"><SiteLocationContents siteId={site.id} /></ServiceCard> },
+          ...(canManageUsers ? [{ key: 'users', label: 'Nhân viên', content: <UsersPage site={site} /> }] : []),
+        ]} />
+      </div>}
+    </SetupPage>
   )
 }
 export function UnavailablePage({ type }: { type: 'audit' | 'settings' }) {

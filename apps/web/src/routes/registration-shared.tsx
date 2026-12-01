@@ -14,16 +14,18 @@ export function SetupPage({
   actions,
   back,
   wide = false,
+  className,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   children: ReactNode
   actions?: ReactNode
   back?: PageTitleBack
   wide?: boolean
+  className?: string
 }) {
   return (
-    <div className={wide ? 'registration-page registration-page--wide' : 'registration-page'}>
+    <div className={['registration-page', wide && 'registration-page--wide', className].filter(Boolean).join(' ')}>
       <header className="registration-header page-title-header">
         <PageTitle title={title} back={back} />
         {actions && <div className="registration-actions page-title-actions">{actions}</div>}

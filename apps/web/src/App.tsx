@@ -180,6 +180,11 @@ const PortalLocationsPage = lazy(() =>
     default: module.PortalLocationsPage,
   })),
 );
+const PortalBranchDetailPage = lazy(() =>
+  import("./routes/LiveAdministration").then((module) => ({
+    default: module.PortalBranchDetailPage,
+  })),
+);
 const UnavailablePage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.UnavailablePage,
@@ -1802,6 +1807,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/locations",
       element: <PortalLocationsPage />,
+      roles: customerRoles,
+    },
+    {
+      path: "/portal/locations/:siteId",
+      element: <PortalBranchDetailPage />,
       roles: customerRoles,
     },
     {

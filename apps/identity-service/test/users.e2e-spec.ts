@@ -782,6 +782,34 @@ describe('Identity Users & Internal API (e2e)', () => {
       expect(res.body.user.customerId).toBeNull();
     });
 
+    it('queues the activation email when a Customer Admin invites an employee', async () => {
+      const config = app.get(ConfigService);
+      const key = 'a'.repeat(64);
+      const settings = {
+        IDENTITY_ACTIVATION_ENCRYPTION_KEY: key,
+        IDENTITY_ACTIVATION_URL_BASE: 'http://localhost:5173/activate#token=',
+        SMTP_HOST: '127.0.0.1',
+      };
+      const originals = Object.keys(settings).map(name => ({ name, config: config.get(name), env: process.env[name] }));
+      try {
+        for (const [name, value] of Object.entries(settings)) config.set(name, value);
+        const email = 'site.employee@example.test';
+        const response = await http().post('/users').set('Authorization', `Bearer ${customerAdminTokenA}`)
+          .send({ email, fullName: 'Chi nhánh Đà Nẵng', userType: 'CUSTOMER', roles: ['CUSTOMER_USER'] }).expect(201);
+        const delivery = await prisma.activationDelivery.findFirstOrThrow({
+          where: { token: { userId: response.body.user.id, purpose: 'ACCOUNT_ACTIVATION' } },
+        });
+        expect(delivery).toMatchObject({ email, status: 'PENDING' });
+        expect(decryptActivationUrl(delivery.ciphertext!, key)).toMatch(/^http:\/\/localhost:5173\/activate#token=[a-f0-9]+$/);
+      } finally {
+        for (const setting of originals) {
+          config.set(setting.name, setting.config);
+          if (setting.env === undefined) delete process.env[setting.name];
+          else process.env[setting.name] = setting.env;
+        }
+      }
+    });
+
     it('Tenant Admin cannot grant TENANT_ADMIN through the tenant API', async () => {
       await http()
         .post('/users')

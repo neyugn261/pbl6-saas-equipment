@@ -10,6 +10,7 @@ type DemoUser = {
   branchId: string | null;
   customerId: string | null;
   membershipId: string | null;
+  customerSiteId: string | null;
 };
 const catalog = require('../../../../scripts/demo/catalog.cjs');
 const administration = catalog.administration as {
@@ -33,6 +34,7 @@ export const DEMO_MEMBERSHIPS = (catalog.users as DemoUser[])
     id: u.membershipId!,
     email: u.email,
     customerId: u.customerId!,
+    customerSiteId: u.customerSiteId,
   }));
 export const DEMO_BRANCH_STAFF = (catalog.users as DemoUser[])
   .filter((u) => u.branchId)
@@ -185,14 +187,23 @@ export async function seedDemoData(
     const userId = userIds.get(fixture.email);
     if (!userId) continue;
     await prisma.$transaction(async (tx) => {
-      if (await tx.customerUserMembership.findUnique({ where: { userId } }))
+      const existing = await tx.customerUserMembership.findUnique({ where: { userId } });
+      if (existing) {
+        if (fixture.customerSiteId && existing.id === fixture.id) {
+          await tx.customerUserMembership.updateMany({
+            where: { id: fixture.id, tenantId, customerId: fixture.customerId, customerSiteId: null, status: 'ACTIVE' },
+            data: { customerSiteId: fixture.customerSiteId },
+          });
+        }
         return;
+      }
       const row = await tx.customerUserMembership.create({
         data: {
           id: fixture.id,
           tenantId,
           userId,
           customerId: fixture.customerId,
+          customerSiteId: fixture.customerSiteId,
         },
       });
       await enqueueMembershipChanged(tx, row);

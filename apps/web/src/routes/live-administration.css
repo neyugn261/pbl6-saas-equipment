@@ -120,108 +120,64 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.live-sites {
-  display: grid;
-  gap: 14px;
+.workshop-shell .portal-branch-page > .registration-header {
+  margin-bottom: 0;
 }
-.live-site-header,
-.live-site-heading,
-.live-site-title,
-.live-site-meta,
-.live-site-address {
+.workshop-shell .portal-branch-page .page-title-back {
+  color: var(--shop-accent);
+}
+.workshop-shell .portal-branch-page .page-title-back:hover {
+  color: var(--shop-hover);
+}
+.workshop-shell .portal-branch-page--detail .page-title-description {
   display: flex;
-  align-items: center;
-}
-.live-site-header {
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.live-site-heading {
-  gap: 16px;
-  min-width: 0;
-}
-.live-site-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  border-radius: var(--shop-radius, 4px);
-  background: var(--shop-soft, #e5e9e2);
-  color: var(--shop-muted, #596762);
-}
-.live-site-copy { min-width: 0; }
-.live-site-title { flex-wrap: wrap; gap: 8px 12px; }
-.live-admin .live-site-title h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.live-site-meta {
   flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 7px;
-  color: var(--shop-muted, #596762);
-  font-size: 12px;
-}
-.live-site-code { font-family: Consolas, monospace; }
-.live-site-address { align-items: flex-start; gap: 6px; }
-.live-site-address svg { flex-shrink: 0; margin-top: 2px; }
-.live-admin .live-site button.live-site-toggle {
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 8px 10px;
-  border-color: transparent;
-  border-radius: var(--shop-radius, 4px);
-  background: transparent;
-  color: var(--shop-accent, #a74b26);
-  font-size: 12px;
-  font-weight: 400;
+  gap: 6px 20px;
+  padding-inline-start: 44px;
+  color: var(--shop-muted);
 }
-.live-admin .live-site button.live-site-toggle:hover:not(:disabled) {
-  border-color: var(--shop-line, #cdd4cb);
-  background: var(--shop-soft, #e5e9e2);
-  color: var(--shop-hover, #873b1c);
+.portal-branch-page--detail .page-title-description strong {
+  color: var(--shop-ink);
+  margin-inline-start: 4px;
 }
-.live-site-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
-.live-site-locations {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--shop-line, #cdd4cb);
-}
-.live-admin .live-site-locations h3 {
-  margin: 0 0 12px;
-  font-size: 13px;
-  font-weight: 500;
-}
-.live-site-location-list { list-style: none; padding: 0; margin: 0; }
-.live-site-location-list .live-location {
-  display: flex;
-  justify-content: space-between;
+.portal-branch-address {
+  display: inline-flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--shop-line, #cdd4cb);
-}
-.live-site-location-list .live-location:last-child { border-bottom: 0; padding-bottom: 0; }
-.live-location-details {
-  display: grid;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  color: var(--shop-muted, #596762);
-  font-size: 12px;
+  overflow-wrap: anywhere;
 }
-.live-location-name { color: var(--shop-ink, #242e2d); font-size: 14px; }
-.live-location > .status-badge { flex-shrink: 0; }
+.portal-branch-address svg { flex: none; margin-top: 2px; }
+.portal-branch-table td { overflow-wrap: anywhere; }
+.portal-branch-table td small { margin-top: 4px; }
+.portal-branch-table td strong { margin-bottom: 0; }
+.portal-branch-table td:last-child,
+.workshop-shell .portal-branch-table th:last-child {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+.portal-branch-detail { grid-template-columns: minmax(0, 1fr); }
+.portal-branch-detail .sd-card-body { overflow-wrap: anywhere; }
+.live-site-user-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+@media (max-width: 700px) {
+  .registration-directory .portal-branch-table { min-width: 0; }
+  .portal-branch-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    gap: 10px 12px;
+    padding: 14px 16px;
+  }
+  .portal-branch-table tbody td { align-items: flex-start; border: 0; }
+  .portal-branch-table td:first-child { grid-area: 1 / 1 / 2 / 3; align-self: center; }
+  .portal-branch-table td[data-label="Địa chỉ"] { grid-column: 1 / -1; }
+  .portal-branch-table td[data-label="Trạng thái"] { grid-column: 2 / -1; }
+  .portal-branch-table td:first-child::before { display: none; }
+  .portal-branch-table td:last-child { grid-area: 1 / 3 / 2 / 4; width: auto; }
+  .portal-branch-table tbody tr:last-child { border-bottom: 0; }
+}
 @media (max-width: 640px) {
-  .live-site-header { align-items: stretch; flex-direction: column; gap: 12px; }
-  .live-site-heading { align-items: flex-start; gap: 12px; }
-  .live-admin .live-site button.live-site-toggle { align-self: flex-start; margin-left: 54px; }
-  .live-site-location-list .live-location { flex-wrap: wrap; }
+  .live-site-user-actions { justify-content: flex-start; }
 }
 @media (max-width: 640px) {
   .live-admin .m1-card {

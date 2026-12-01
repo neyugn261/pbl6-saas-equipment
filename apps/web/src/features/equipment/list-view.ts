@@ -32,7 +32,9 @@ export function scopeEquipmentFilters(
   filters: EquipmentFilters,
   profile?: { userType: string; customerId?: string | null } | null,
   customerId?: string,
+  siteId?: string,
 ): EquipmentFilters {
+  if (siteId && filters.siteId !== siteId) filters = { ...filters, siteId, locationId: "" };
   if (profile?.userType === "CUSTOMER") {
     return { ...filters, customerId: profile.customerId || "" };
   }

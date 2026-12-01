@@ -142,9 +142,12 @@ export class SitesRepository {
     });
   }
 
-  listSites(tenantId: string, customerId: string): Promise<CustomerSite[]> {
+  listSites(tenantId: string, customerId: string, membershipUserId?: string): Promise<CustomerSite[]> {
     return this.prisma.customerSite.findMany({
-      where: { tenantId, customerId, deletedAt: null },
+      where: {
+        tenantId, customerId, deletedAt: null,
+        ...(membershipUserId && { memberships: { some: { userId: membershipUserId, status: 'ACTIVE' } } }),
+      },
       orderBy: { code: 'asc' },
     });
   }

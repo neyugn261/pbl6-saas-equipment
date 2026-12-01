@@ -41,6 +41,10 @@ test('equipment customer filters use the signed-in customer on the portal, inclu
     assert.equal(params.get('locationId'), 'room')
     assert.equal(params.get('status'), 'ACTIVE')
     assert.equal(scopeEquipmentFilters(emptyEquipmentFilters, profile).customerId, 'own-customer')
+    const pinned = scopeEquipmentFilters(requested, profile, undefined, 'own-site')
+    assert.equal(pinned.siteId, 'own-site')
+    assert.equal(pinned.locationId, '')
+    assert.equal(scopeEquipmentFilters(emptyEquipmentFilters, profile, undefined, 'own-site').siteId, 'own-site')
   }
   assert.equal(scopeEquipmentFilters(requested, { userType: 'TENANT_STAFF', customerId: null }).customerId, 'other-customer')
   assert.equal(scopeEquipmentFilters(requested, { userType: 'CUSTOMER', customerId: null }).customerId, '')

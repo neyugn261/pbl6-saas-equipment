@@ -823,6 +823,52 @@ paths:
       responses:
         '201': { description: Active membership }
         '409': { $ref: '#/components/responses/Conflict' }
+  /customers/{customerId}/branch-directory:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      tags: [Sites and locations]
+      summary: List sites for the customer portal branch directory
+      description: Customer Admin sees every site. Customer User sees only the site linked to its active membership.
+      x-user-types: [CUSTOMER]
+      x-permissions: [customer:read]
+      responses:
+        '200':
+          description: Sites in the caller's directory
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CustomerSite' } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /sites/{siteId}/users:
+    parameters:
+      - { name: siteId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Memberships]
+      summary: List employee accounts linked to a site of the caller's customer
+      description: Customer Admin only. Includes pending accounts with an active membership.
+      x-user-types: [CUSTOMER]
+      x-permissions: [user:read]
+      responses:
+        '200':
+          description: Employees of the site
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, fullName, email, status]
+                  properties:
+                    id: { type: string, format: uuid }
+                    fullName: { type: string }
+                    email: { type: string, format: email }
+                    status: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: Branch employee data is unavailable (CUSTOMER_SITE_MEMBERSHIPS_UNAVAILABLE when the database schema is outdated).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /customers/{customerId}/memberships:
     parameters:
       - $ref: '#/components/parameters/CustomerId'
@@ -852,7 +898,9 @@ paths:
         Tenant Admin: any customer of the tenant. Customer Admin (ADR 0006):
         only its own customer (another customer → 404), only accounts whose
         roles it may assign (CUSTOMER_USER), and never an account linked to
-        another customer (409 USER_LINKED_TO_OTHER_CUSTOMER).
+        another customer (409 USER_LINKED_TO_OTHER_CUSTOMER). Optional customerSiteId
+        assigns a CUSTOMER_USER to one active site of that customer. A different existing
+        site returns 409 USER_LINKED_TO_OTHER_SITE. Omission preserves an existing site assignment.
       x-permissions: [user:manage]
       x-events: [CustomerMembershipChanged.v1]
       requestBody:
@@ -865,6 +913,7 @@ paths:
               required: [userId]
               properties:
                 userId: { type: string, format: uuid }
+                customerSiteId: { type: string, format: uuid }
       responses:
         '201':
           description: Linked
@@ -872,7 +921,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Membership' }
         '409':
-          description: USER_LINKED_TO_OTHER_CUSTOMER (Customer Admin only)
+          description: USER_LINKED_TO_OTHER_CUSTOMER or USER_LINKED_TO_OTHER_SITE
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1520,10 +1569,11 @@ components:
                   customerCode: { type: string }
     Membership:
       type: object
-      required: [id, customerId, userId, status]
+      required: [id, customerId, customerSiteId, userId, status]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
+        customerSiteId: { type: [string, 'null'], format: uuid }
         userId: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/ActiveStatus' }
         updatedAt: { type: string, format: date-time }

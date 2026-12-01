@@ -147,6 +147,7 @@ model CustomerSite {
   defaultServicingBranch   Branch?           @relation(fields: [tenantId, defaultServicingBranchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   locations                Location[]
   contacts                 CustomerContact[]
+  memberships              CustomerUserMembership[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, id])
@@ -225,14 +226,17 @@ model CustomerUserMembership {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
   customerId String   @map("customer_id") @db.Uuid
+  customerSiteId String? @map("customer_site_id") @db.Uuid
   /// Logical reference to identity_db.users.id; one Customer per account.
   userId     String   @unique @map("user_id") @db.Uuid
   status     String   @default("ACTIVE") @db.VarChar(30)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   customer   Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  customerSite CustomerSite? @relation(fields: [customerId, customerSiteId], references: [customerId, id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([tenantId, customerId, status], map: "idx_customer_user_memberships_customer")
+  @@index([tenantId, customerSiteId, status], map: "idx_customer_user_memberships_site")
   @@map("customer_user_memberships")
 }
 
