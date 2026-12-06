@@ -58,6 +58,15 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     if (queue.kind === "task")
       assert.equal(list.searchParams.get("tab"), "tasks");
   }
+  const dispatchQueue = decisionQueues.find((q) => q.key === "dispatch");
+  assert.equal(
+    new URL(queuePath(dispatchQueue, "createdAt", "MAINTENANCE"), "http://local").searchParams.get("type"),
+    "MAINTENANCE",
+  );
+  assert.equal(
+    new URL(queueListPath(dispatchQueue, "createdAt", "REPAIR"), "http://local").searchParams.get("type"),
+    "REPAIR",
+  );
 });
 
 test("Field Desk selection is scoped to current queue rows and unavailable responses hide stale source links", () => {
@@ -86,6 +95,7 @@ test("Field Desk selection is scoped to current queue rows and unavailable respo
       "./WorkspaceUI": ui,
       "./RequestCoveragePreview": { default: "coverage" },
       "./RequestFollowUpQueue": { default: "follow-up" },
+      "./MaintenancePlanningDeskQueue": { default: "planning-queue" },
       "./decision-queues": queues,
       "./service-detail-data": tab.load(
         "features/workspace/service-detail-data.ts",

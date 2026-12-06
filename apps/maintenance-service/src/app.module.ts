@@ -29,6 +29,9 @@ import { EventsService } from './events/events.service';
     PlanningModule,
     AuthModule.forRootAsync({
       inject: [ConfigService],
+      branchServiceUrl: (config: ConfigService) =>
+        config.get<string>('ORGANIZATION_SERVICE_URL') ??
+        'http://organization.unused.test',
       useFactory: (config: ConfigService) => jwtOptionsFromConfig(config),
     }),
     HealthModule.forRootAsync({

@@ -352,6 +352,7 @@ test("customer dashboard switches focus to named equipment records and uses the 
         TenantAdministrationDashboard: "tenant-admin-dashboard",
       },
       "./RequestFollowUpQueue": { default: "follow-up" },
+      "./MaintenancePlanningDeskQueue": { default: "planning-queue" },
       "./role-workspace": tab.load("features/workspace/role-workspace.ts"),
       "./service-detail-data": tab.load(
         "features/workspace/service-detail-data.ts",
