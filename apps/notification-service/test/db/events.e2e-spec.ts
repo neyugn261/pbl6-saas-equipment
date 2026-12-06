@@ -93,6 +93,38 @@ describe('Notification event projections and fan-out (notification_test_db)', ()
     });
   }
 
+  it('notifies only Tenant Admin once for an imported customer who needs a representative', async () => {
+    const admin = randomUUID();
+    const linkedCustomerId = randomUUID();
+    const run = randomUUID();
+    bootstrapRunIds.push(run);
+    await recipientSnapshot(admin, 'TENANT_STAFF', 'TENANT_ADMIN', '1', null, 'ACTIVE', null);
+    await recipientSnapshot(users.manager, 'TENANT_STAFF', 'SERVICE_MANAGER', '1', null, 'ACTIVE', null);
+    await recipientSnapshot(users.customer, 'CUSTOMER', 'CUSTOMER_ADMIN', '1', {
+      membershipId: randomUUID(), customerId: linkedCustomerId, status: 'ACTIVE', sourceChangedAt: new Date().toISOString(),
+    }, 'ACTIVE', null);
+    await projections.applyBootstrapCompleted(envelope(Events.NotificationRecipientBootstrapCompleted, {
+      bootstrapRunId: run, expectedUsers: 0, startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+    }, run, new Date().toISOString()));
+    try {
+      const imported = envelope(Events.CustomerRepresentativeRequested, { customerId, assetCode: 'MAU-TS-0001' }, customerId, new Date().toISOString());
+      await events.handle(imported);
+      await events.handle(imported);
+      const delivered = await db.notification.findMany({ where: { sourceEventId: imported.eventId } });
+      expect(delivered).toEqual([expect.objectContaining({
+        userId: admin, customerId: null, payload: { resourceType: 'CUSTOMER_ACCOUNT', resourceId: customerId },
+      })]);
+      const linked = envelope(Events.CustomerRepresentativeRequested, {
+        customerId: linkedCustomerId, assetCode: 'MAU-TS-0002',
+      }, linkedCustomerId, new Date().toISOString());
+      await events.handle(linked);
+      expect(await db.notification.count({ where: { sourceEventId: linked.eventId } })).toBe(0);
+    } finally {
+      await db.recipientSnapshot.deleteMany({ where: { userId: { in: [admin, users.manager, users.customer] } } });
+      await db.recipientBootstrapRun.delete({ where: { bootstrapRunId: run } });
+    }
+  });
+
   it('delivers handover submission/results once and suppresses late older versions', async () => {
     await recipientSnapshot(users.manager, 'TENANT_STAFF', 'SERVICE_MANAGER', '1000', null, 'ACTIVE', null);
     await recipientSnapshot(users.customer, 'CUSTOMER', 'CUSTOMER_ADMIN', '1000', {

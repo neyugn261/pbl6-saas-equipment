@@ -49,6 +49,7 @@ export interface EquipmentRecord {
   displayName?: string | null
   registrationStatus?: string
   registrationId?: string | null
+  sellerImport?: SellerImportSummary
   id: string
   modelId: string
   customerId: string
@@ -68,6 +69,16 @@ export interface EquipmentRecord {
   customerDisplay?: { name: string; code?: string } | null
   siteDisplay?: { name: string; code?: string; address?: string } | null
   locationDisplay?: { name: string; code?: string } | null
+}
+export type SellerImportSummary = {
+  deliveryMethod?: 'STORE' | 'CUSTOMER_SITE' | null
+  handoverStatus?: 'DELIVERED' | 'PENDING'
+  documentNo?: string
+  documentDate?: string
+  warrantyStatus: string
+  maintenanceStatus: string
+  maintenanceCount?: string
+  maintenanceDates?: string
 }
 export interface EquipmentListSummary {
   active: number

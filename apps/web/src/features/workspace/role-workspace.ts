@@ -142,13 +142,6 @@ const links: NavigationItem[] = [
     roles: staff,
   },
   {
-    path: "/app/equipment-registrations",
-    label: "Đăng ký thiết bị",
-    group: "Khách hàng & thiết bị",
-    icon: "ClipboardList",
-    roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
-  },
-  {
     path: "/app/equipment-models",
     label: "Model & chính sách",
     group: "Khách hàng & thiết bị",

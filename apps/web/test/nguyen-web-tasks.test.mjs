@@ -249,6 +249,12 @@ test('equipment draft action opens the existing registration through a labelled 
   assert.equal(action.props.children.type, 'file-pen')
   const linked = Row({ item: { id: 'machine', assetCode: 'SA-003' }, canManage: true, canStartRegistration: false, columns: [], operationalLabels: {} })
   assert.equal(nodes(linked, node => node.type === 'link' && node.props.to.includes('/equipment-registrations/')).length, 0)
+
+  const imported = Row({ item: { id: 'machine', assetCode: 'SA-003', registrationStatus: 'DRAFT', registrationId: 'draft',
+    sellerImport: { handoverStatus: 'PENDING', deliveryMethod: 'CUSTOMER_SITE' } }, canManage: true, columns: [], operationalLabels: {} })
+  assert.equal(nodes(imported, node => node.type === 'link' && node.props.to.includes('/equipment-registrations/')).length, 0)
+  assert.match(JSON.stringify(imported), /Chờ bên bán giao/)
+  assert.match(JSON.stringify(imported), /Tại cơ sở khách hàng/)
 })
 
 test('customer equipment list locks queries, filter reset and CSV export to the same customer', async () => {

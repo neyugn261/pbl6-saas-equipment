@@ -5,21 +5,25 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { dataScope, type Principal } from '@pbl6/auth';
+import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { isUUID, validateSync } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EquipmentService } from '../equipment/equipment.service';
 import { EquipmentModelRepository } from '../equipment-models/equipment-model.repository';
-import { todayInVietnam } from '../equipment/equipment.repository';
+import { dateString, todayInVietnam } from '../equipment/equipment.repository';
 import { RegistrationService, checkedServiceCommitment, inputHash } from './registration.service';
 import { BulkEquipmentUpdateInput, BulkInput, BulkRow, parseEquipmentCsv, type WorkbookCatalogRow } from './bulk.dto';
 import { invalidInput, maintenanceChoice, warrantyChoice } from './registration.dto';
+import { maintenanceCommitment, sellerTerms } from './seller-terms';
 import { planWorkbookCatalog, saveWorkbookModel, workbookModelKey } from './workbook-catalog';
 
-function commitmentHash(value: unknown) {
+function commitmentHash(value: unknown, actualDate?: string | null) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return inputHash(value);
   const commitment = { ...value } as Record<string, unknown>;
+  if (commitment.source === 'SELLER_WORKBOOK' && !commitment.sellerHandoverStatus && actualDate)
+    commitment.sellerHandoverStatus = 'DELIVERED';
   for (const service of ['warranty', 'maintenance']) {
     const entry = commitment[service] as { snapshot?: Record<string, unknown> } | undefined;
     if (!entry?.snapshot || typeof entry.snapshot !== 'object' || Array.isArray(entry.snapshot)) continue;
@@ -95,14 +99,19 @@ export class BulkHandoverService {
       eq.customerSiteId.toLowerCase() === (row.customerSiteId ?? input.customerSiteId).toLowerCase() &&
       (eq.locationId ?? '').toLowerCase() === (row.locationId ?? input.defaultLocationId ?? '').toLowerCase() &&
       (!eq.registration?.deliveryMethod || eq.registration.deliveryMethod === (row.deliveryMethod ?? input.deliveryMethod)) &&
+      (!row.purchaseDate || dateString(eq.purchaseDate) === row.purchaseDate) &&
+      (!row.handoverDate || dateString(eq.handoverDate) === row.handoverDate) &&
       (!row.installationDate || eq.installationDate?.toISOString().slice(0, 10) === row.installationDate) &&
       (!row.commissionedDate || eq.commissionedDate?.toISOString().slice(0, 10) === row.commissionedDate) &&
-      (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment) === commitmentHash(row.serviceCommitment));
+      (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment, dateString(eq.handoverDate)) === commitmentHash(row.serviceCommitment, row.handoverDate));
     return { eq, same };
   }
   async previewCatalog(p: Principal, rows: WorkbookCatalogRow[]) {
     const decisions = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
-    return { rows: rows.map((row, index) => {
+    return { capabilities: {
+      recordWarranty: p.permissions.has('warranty:manage'),
+      recordMaintenance: p.permissions.has('maintenance:manage'),
+    }, rows: rows.map((row, index) => {
       const decision = decisions[index];
       if (!decision) return this.issue(row, index, 'modelCode', 'Thiếu thông tin danh mục model.');
       if ('error' in decision) {
@@ -176,13 +185,31 @@ export class BulkHandoverService {
         }
         seenCodes.add(codeKey); seenSerials.add(serialKey);
         column = 'serviceCommitment';
-        if (row.serviceCommitment) checkedServiceCommitment(row.serviceCommitment);
+        if (row.serviceCommitment) {
+          checkedServiceCommitment(row.serviceCommitment);
+          if (row.serviceCommitment.sellerHandoverStatus === 'PENDING' && row.handoverDate)
+            invalidInput('Dòng chờ giao phải để trống ngày bàn giao thực tế.');
+          if (row.serviceCommitment.sellerHandoverStatus === 'DELIVERED' && !row.handoverDate) {
+            column = 'handoverDate';
+            invalidInput('Dòng đã giao cần có ngày bàn giao thực tế.');
+          }
+        }
         column = 'warranty';
         const warranty = warrantyChoice(row.warranty);
         if (warranty.mode !== 'UNCONFIRMED' && !p.permissions.has('warranty:manage')) throw new Error('Thiếu quyền quản lý bảo hành.');
         column = 'maintenance';
         const maintenance = maintenanceChoice(row.maintenance);
         if (maintenance.mode !== 'UNCONFIRMED' && !p.permissions.has('maintenance:manage')) throw new Error('Thiếu quyền quản lý bảo trì.');
+        if (row.serviceCommitment && row.handoverDate) {
+          const terms = sellerTerms(row.serviceCommitment);
+          if (warranty.mode !== ({ YES: 'CREATE', NO: 'NONE', UNKNOWN: 'UNCONFIRMED' })[terms.warranty.status]) {
+            column = 'warranty';
+            invalidInput('Lựa chọn và thời hạn bảo hành phải khớp cam kết bên bán.');
+          }
+          if (maintenance.mode !== 'NONE' && maintenance.mode !== 'UNCONFIRMED')
+            invalidInput('Nhập cam kết bảo trì từ file. Kế hoạch bảo trì được lập riêng.');
+          maintenanceCommitment(terms, row.handoverDate);
+        }
         const today = todayInVietnam();
         for (const field of ['handoverDate', 'installationDate', 'commissionedDate'] as const) {
           const date = row[field];
@@ -204,7 +231,10 @@ export class BulkHandoverService {
         }
         const match = await this.existing(p, input, { ...row, modelId });
         if (match && !match.same) {
-          results.push(this.issue(row, index, 'assetCode,modelId,serialNumber,customerId,customerSiteId', 'Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.', 'CONFLICT'));
+          const dateColumns = (['purchaseDate', 'handoverDate'] as const).filter(field => row[field] && dateString(match.eq[field]) !== row[field]);
+          results.push(this.issue(row, index, dateColumns.join(',') || 'assetCode,modelId,serialNumber,customerId,customerSiteId',
+            dateColumns.length ? 'Ngày trong tệp khác với hồ sơ đã lưu. Đối chiếu hồ sơ trước khi cập nhật.' : 'Định danh trùng nhưng dữ liệu khác với hồ sơ đã lưu.',
+            'CONFLICT'));
           continue;
         }
         results.push({ row: row.sourceRow ?? index + 2, sheet: row.sheet ?? 'Thiết bị bàn giao', valid: true,
@@ -214,7 +244,7 @@ export class BulkHandoverService {
       }
     }
     return { valid: results.every(r => r.valid), count: rows.length, rows: results,
-      nextStep: 'CREATE_DRAFTS_THEN_CONFIRM_POLICIES_PER_EQUIPMENT' };
+      nextStep: 'VIEW_EQUIPMENT' };
   }
   async create(p: Principal, input: BulkInput, key: string) {
     if (!isUUID(key)) invalidInput('Idempotency-Key must be a UUID');
@@ -233,6 +263,7 @@ export class BulkHandoverService {
       if (replay) return this.replay(replay, hash);
       const catalog = await planWorkbookCatalog(tx, tenantId, rows.map((row, index) => check.rows[index].valid ? row : {}));
       const resolvedModels = new Map<string, string>();
+      const representativeRequests = new Map<string, string>();
       const registrations = [], outcomes = [];
       for (const [index, row] of rows.entries()) {
         const validation = check.rows[index];
@@ -254,7 +285,7 @@ export class BulkHandoverService {
           if (!modelId) throw new Error('Thiếu model đã đối chiếu.');
           const match = await this.existing(p, input, { ...row, modelId }, tx);
           if (match && !match.same) throw new Error('Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.');
-          const registration = match?.eq.registration
+          let registration = match?.eq.registration
             ? this.registrations.view(match.eq.registration, p)
             : await this.registrations.create(p, {
               deliveryMethod: row.deliveryMethod ?? input.deliveryMethod,
@@ -264,9 +295,15 @@ export class BulkHandoverService {
               ...(row.serviceCommitment ? { serviceCommitment: row.serviceCommitment } : {}),
               equipment: match ? { mode: 'EXISTING', id: match.eq.id } : { mode: 'NEW', data: { ...this.equipmentDetails(input, row), modelId } },
             }, randomUUID(), tx);
+          if (row.serviceCommitment && row.handoverDate) {
+            registration = await this.registrations.recordSellerDelivery(tx, p, registration.id, registration.equipmentId, row.handoverDate);
+          }
           await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
           registrations.push({ ...registration, equipmentSummary: { assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), displayName: row.displayName?.trim() ?? null } });
           outcomes.push({ ...validation, classification: match ? 'EXISTING' : 'NEW', registrationId: registration.id });
+          const customerId = row.customerId ?? input.customerId;
+          if (row.serviceCommitment && !representativeRequests.has(customerId))
+            representativeRequests.set(customerId, row.assetCode.trim());
           if (modelKey) resolvedModels.set(modelKey, modelId);
         } catch (error) {
           await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT import_row');
@@ -275,8 +312,19 @@ export class BulkHandoverService {
           outcomes.push(this.issue(row, index, 'assetCode,modelId,serialNumber,serviceCommitment', error instanceof Error ? error.message : 'Import failed', 'CONFLICT'));
         }
       }
-      const result = JSON.parse(JSON.stringify({ id: key, status: outcomes.every(row => row.valid) ? 'DRAFTS_CREATED' : 'PARTIAL',
+      const result = JSON.parse(JSON.stringify({ id: key, status: outcomes.every(row => row.valid) ? 'IMPORTED' : 'PARTIAL',
         registrations, rows: outcomes, nextStep: check.nextStep }));
+      if (representativeRequests.size) {
+        const definition = Events.CustomerRepresentativeRequested;
+        const alreadyQueued = await tx.outboxEvent.findMany({
+          where: { tenantId, eventType: definition.type, aggregateId: { in: [...representativeRequests.keys()] } },
+          select: { aggregateId: true },
+        });
+        for (const event of alreadyQueued) representativeRequests.delete(event.aggregateId);
+        for (const [customerId, assetCode] of representativeRequests) {
+          await enqueueEvent(tx, definition, { tenantId, aggregateId: customerId, payload: { customerId, assetCode } });
+        }
+      }
       await tx.bulkHandover.create({ data: { id: key, tenantId, actorId: p.userId, requestHash: hash, result } });
       return result;
     // Bounded 2,000-row transaction includes row savepoints, audit and immutable replay result.

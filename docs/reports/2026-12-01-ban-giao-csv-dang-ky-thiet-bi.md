@@ -2,6 +2,8 @@
 
 Cập nhật ngày 01/12/2026. Nhánh đã rà soát `feature/nguyen-web-task-completion`.
 
+Ngày 02/12/2026, mẫu CSV đã tăng lên 62 cột và triển khai đọc trạng thái bàn giao bên bán, thông tin quản trị viên và cây vị trí. Đã tách cột hình thức khỏi trạng thái bàn giao và thêm đối chiếu ngày khi nhập lại. Phần tự chọn phiên bản bảo hành theo model tại ngày mua vẫn chờ triển khai. Xem quy tắc hiện tại tại [Từ điển cột](../api/seller-workbook-columns.md).
+
 ## 1. Nghiệp vụ đã chốt
 
 Bên bán quyết định và ghi nhận hình thức bàn giao. Servio nhận file hậu mãi, đối chiếu dữ liệu rồi phân loại từng hồ sơ theo hình thức thực tế. Cùng một file có thể chứa thiết bị giao tại nơi bán và thiết bị giao tại cơ sở khách hàng.
@@ -55,7 +57,7 @@ Bảo trì trong file là cam kết nếu có. Sau tiếp nhận, quản lý d�
 
 ## 4. Dữ liệu mẫu và nghiệm thu
 
-- [CSV 50 thiết bị mẫu](../../outputs/servio-nhap-lo-50-thiet-bi-20261201/SERVIO-50-thiet-bi-mau.csv) có 58 cột, 5 khách hàng, 10 máy mỗi khách. Có 25 dòng `STORE` và 25 dòng `CUSTOMER_SITE`. Tất cả có bảo hành, 25 dòng có cam kết bảo trì. Cần dữ liệu thử riêng cho hồ sơ lịch sử không bảo hành hoặc không bảo trì.
+- [CSV 50 thiết bị mẫu](../../outputs/servio-nhap-lo-50-thiet-bi-20261201/SERVIO-50-thiet-bi-mau.csv) có 62 cột từ lần cập nhật ngày 02/12. File gồm 5 khách hàng, 10 máy mỗi khách, 25 dòng `STORE` và 25 dòng `CUSTOMER_SITE`. Có 5 hồ sơ chờ giao và 5 máy không kèm bảo hành lẫn bảo trì.
 - Lần kiểm tra trước đã đối chiếu đúng toàn bộ nội dung file với mẫu web dùng danh mục mặc định. Đã chạy đạt 20 bài kiểm thử web về workbook và 13 bài tích hợp Asset trên PostgreSQL thử nghiệm. Các kết quả đó xác nhận hành vi hiện tại. Lần bàn giao này rà lại các nhánh xử lý trong source và chỉ thêm tài liệu.
 - Nghiệm thu phần bàn giao bằng một lô có cả hai hình thức. Kiểm tra giá trị lưu đúng theo từng dòng, hiển thị và lọc được ngay lúc còn nháp. Thử thêm dòng có chứng từ ký sẵn, dòng thiếu căn cứ và dòng chưa có ngày giao. Kiểm tra mỗi hồ sơ đi đúng trạng thái sau đối chiếu và hồ sơ ghi nhận từ chứng từ đã xác minh không tạo yêu cầu khách ký lại.
 - Nghiệm thu phần bảo hành bằng hai lô trước và sau ngày đổi mapping. So sánh chính sách đã chốt trên từng sê-ri, thử nhập lại cùng file và xác nhận máy cũ giữ quyền lợi ban đầu. Các thay đổi nghiệp vụ trên vẫn chờ triển khai.

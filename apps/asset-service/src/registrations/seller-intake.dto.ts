@@ -43,7 +43,7 @@ export class SellerResolveDto {
 }
 export class SellerQueueQuery {
   @IsOptional()
-  @IsIn(['UNKNOWN_WARRANTY', 'WAITING_PLANNING', 'WAITING_RECIPIENT', 'ALL'])
+  @IsIn(['UNKNOWN_WARRANTY', 'WAITING_PLANNING', 'WAITING_RECIPIENT', 'ACCOUNT_CANDIDATES', 'ALL'])
   state?: string;
   @IsOptional() @IsUUID() customerId?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 50;

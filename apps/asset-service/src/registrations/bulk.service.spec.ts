@@ -100,6 +100,15 @@ describe('H3 row reconciliation', () => {
     db.equipment.findMany.mockResolvedValue([{ ...row, customerId: input.customerId, customerSiteId: input.customerSiteId }, { ...row, assetCode: 'other' }]);
     expect((await service.preview(p, input)).rows[0].classification).toBe('CONFLICT');
   });
+  it('reports changed purchase or handover dates on reimport without overwriting the stored equipment', async () => {
+    const { p, input, row, service, db } = setup();
+    db.equipment.findMany.mockResolvedValue([{ ...row, customerId: input.customerId, customerSiteId: input.customerSiteId,
+      purchaseDate: new Date('2026-01-01'), handoverDate: new Date('2026-01-03'), registration: null }]);
+    const same = await service.preview(p, { ...input, rows: [{ ...row, purchaseDate: '2026-01-01', handoverDate: '2026-01-03' }] });
+    expect(same.rows[0].classification).toBe('EXISTING');
+    const changed = await service.preview(p, { ...input, rows: [{ ...row, purchaseDate: '2026-01-02', handoverDate: '2026-01-04' }] });
+    expect(changed.rows[0]).toMatchObject({ column: 'purchaseDate,handoverDate', valid: false, classification: 'CONFLICT' });
+  });
   it('passes site installation and commissioning dates to equipment validation and rejects them for store handovers', async () => {
     const { p, input, row, service, equipment } = setup();
     const dates = { installationDate: '2026-01-02', commissionedDate: '2026-01-03' };

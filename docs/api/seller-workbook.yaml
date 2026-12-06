@@ -9,6 +9,10 @@ info:
     Every mutation validates backend tenant scope and optimistic version; no caller
     tenantId or impersonated Customer Admin is accepted. Equipment entitlement evidence
     does not create Maintenance Plans/Tasks. Shared owner review required before merge.
+    POST /bulk-handovers records delivered rows from seller data, including legacy rows with
+    an actual delivery date. It stores declared warranty and enables service for those rows
+    without generating portal handovers or customer acceptance. Pending rows stay pending.
+    Existing per-device seller handover endpoints remain available for historical workflows.
 servers:
   - url: /api/assets
 security:
@@ -78,7 +82,7 @@ paths:
               {
                 type: string,
                 enum:
-                  [ALL, UNKNOWN_WARRANTY, WAITING_PLANNING, WAITING_RECIPIENT],
+                  [ALL, UNKNOWN_WARRANTY, WAITING_PLANNING, WAITING_RECIPIENT, ACCOUNT_CANDIDATES],
               },
           }
         - {
@@ -98,7 +102,7 @@ paths:
           }
       responses:
         "200":
-          description: total, page, pageSize, items and accountTasks (customerId,count,registrationIds,href). Counts refer to all matching records, items are paginated. WAITING_PLANNING is evidence awaiting the Maintenance owner, not an active Plan count.
+          description: total, page, pageSize, items and accountTasks (customerId,count,registrationIds,href,optional customerAdmin). ACCOUNT_CANDIDATES groups accepted workbook rows by customer from draft onwards. The administration dashboard checks representative readiness before showing work. Counts refer to all matching records, items are paginated. WAITING_PLANNING is evidence awaiting the Maintenance owner.
         default: { $ref: "#/components/responses/Error" }
   /seller-intake/customers/{id}/readiness:
     get:
@@ -233,6 +237,8 @@ paths:
                   equipmentId: { type: string, format: uuid }
                   registrationId: { type: string, format: uuid }
                   status: { type: string }
+                  handoverDate: { type: [string, 'null'], format: date, description: Staff only for a completed import without a portal handover. }
+                  warrantyEndDate: { type: [string, 'null'], format: date, description: Staff only for a completed import without a portal handover. }
                   workflow:
                     oneOf:
                       - { $ref: "#/components/schemas/SellerWorkflow" }
@@ -314,6 +320,14 @@ components:
         documentNo: { type: string, maxLength: 2000 }
         documentDate: { type: string, format: date, maxLength: 2000 }
         deliveryEvidence: { type: string, maxLength: 2000 }
+        sellerHandoverStatus: { type: string, enum: [DELIVERED, PENDING] }
+        customerAdmin:
+          type: object
+          additionalProperties: false
+          required: [name, email]
+          properties:
+            name: { type: string, maxLength: 150 }
+            email: { type: string, format: email, maxLength: 255 }
         policyCode: { type: string, maxLength: 2000 }
         policyVersion: { type: string, maxLength: 2000 }
         warranty: { $ref: "#/components/schemas/SellerServiceEvidence" }

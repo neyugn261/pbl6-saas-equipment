@@ -27,6 +27,7 @@ export const NOTIFICATION_BUSINESS_CONSUMER =
 
 export const NOTIFICATION_BUSINESS_EVENTS = [
   Events.EquipmentHandoverChanged,
+  Events.CustomerRepresentativeRequested,
   Events.ServiceRequestCreated,
   Events.ServiceRequestBranchAssigned,
   Events.ServiceRequestStatusChanged,
@@ -44,6 +45,7 @@ const RETRY_POLICY = {
 } as const;
 
 type PendingPayload = { branchId?: string | null } & (
+  | { kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED'; occurredAt: string; customerId: string; assetCode: string }
   | { kind: 'EQUIPMENT_HANDOVER_CHANGED'; occurredAt: string; handoverId: string; equipmentId: string;
       customerId: string; createdBy: string; handoverNo: string; assetCode: string; version: number;
       status:
@@ -661,6 +663,26 @@ export class NotificationEventsService {
     let rendered: RenderedNotification;
 
     switch (payload.kind) {
+      case 'CUSTOMER_REPRESENTATIVE_REQUESTED': {
+        const existing = await tx.recipientSnapshot.findMany({
+          where: {
+            tenantId: row.tenantId, customerId: payload.customerId, userType: 'CUSTOMER',
+            membershipStatus: 'ACTIVE', accountStatus: { in: ['ACTIVE', 'INVITED'] },
+          },
+        });
+        if (existing.some(account => account.membershipId &&
+          permissionsOf(this.roles(account)).has('equipment_handover:respond')))
+          return { kind: 'STALE' };
+        await this.addStaffByRoles(tx, row.tenantId, ['TENANT_ADMIN'], recipients);
+        if (!recipients.size) return { kind: 'WAIT', reason: 'WAITING_FOR_TENANT_ADMIN_RECIPIENT' };
+        rendered = {
+          title: 'Khách hàng mới cần mời quản trị viên',
+          body: `Đã nhập thiết bị ${payload.assetCode}. Mở hồ sơ khách để kiểm tra thông tin và gửi lời mời.`,
+          resourceType: 'CUSTOMER_ACCOUNT',
+          resourceId: payload.customerId,
+        };
+        break;
+      }
       case 'EQUIPMENT_HANDOVER_CHANGED': {
         // A late submit notification must not override a terminal decision.
         const newer = await tx.pendingNotificationEvent.findFirst({
@@ -1217,6 +1239,11 @@ export class NotificationEventsService {
   private allowlistedPayload(
     envelope: EventEnvelope,
   ): PendingPayload | undefined {
+    if (isEvent(envelope, Events.CustomerRepresentativeRequested)) {
+      if (envelope.aggregateId !== envelope.payload.customerId) return undefined;
+      return { kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED', occurredAt: envelope.occurredAt,
+        customerId: envelope.payload.customerId, assetCode: envelope.payload.assetCode };
+    }
     if (isEvent(envelope, Events.EquipmentHandoverChanged)) {
       const p = envelope.payload;
       return {
@@ -1371,6 +1398,12 @@ export class NotificationEventsService {
       maintenanceTaskId: string | null,
     ) => (serviceRequestId === null) !== (maintenanceTaskId === null);
     switch (kind) {
+      case 'CUSTOMER_REPRESENTATIVE_REQUESTED':
+        if (branchId === undefined && hasOnlyKeys('kind', 'occurredAt', 'customerId', 'assetCode') &&
+          isoDateTime(occurredAt) && uuid(raw.customerId) && text(raw.assetCode, 100)) {
+          return { kind, occurredAt, customerId: raw.customerId, assetCode: raw.assetCode };
+        }
+        return undefined;
       case 'EQUIPMENT_HANDOVER_CHANGED':
         if (
           uuid(raw.handoverId) &&

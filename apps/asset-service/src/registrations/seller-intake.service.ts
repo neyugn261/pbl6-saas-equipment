@@ -27,6 +27,7 @@ import { inputHash } from '../model-policies/policy-hash';
 import {
   sellerTerms,
   maintenanceCommitment,
+  sellerWarrantySnapshot,
   type SellerTerms,
 } from './seller-terms';
 import {
@@ -338,6 +339,12 @@ export class SellerIntakeService {
     )
       invalidInput('Customer/site must be active');
     const actual = dateString(eq.handoverDate);
+    if (terms.sellerHandoverStatus === 'PENDING' && actual)
+      invalidInput('Cập nhật trạng thái do bên bán ghi nhận trước khi xác nhận ngày giao thực tế.');
+    if (terms.sellerHandoverStatus === 'DELIVERED' && !actual)
+      invalidInput('Bổ sung ngày giao thực tế từ chứng từ bên bán.');
+    if (terms.sellerHandoverStatus === 'DELIVERED' && source.deliveryMethod === 'CUSTOMER_SITE' && !dto.signedDocument)
+      invalidInput('Hồ sơ đã giao tại cơ sở cần đối chiếu biên bản ký sẵn trước khi ghi nhận hoàn tất.');
     if (!actual && !dto.plannedDeliveryDate)
       invalidInput('Record an actual or planned delivery date');
     if (actual && actual > todayInVietnam())
@@ -652,16 +659,7 @@ export class SellerIntakeService {
             endDate: new Date(frozen.warranty.endDate),
             warrantyType: frozen.warranty.warrantyType,
             terms: frozen.warranty.terms,
-            policySnapshot: json({
-              schema: 'seller-warranty.v1',
-              registrationId: row.id,
-              status: 'YES',
-              terms: frozen.terms.warranty.snapshot ?? {},
-              documentNo: frozen.terms.documentNo ?? null,
-              documentDate: frozen.terms.documentDate ?? null,
-              startDate: frozen.warranty.startDate,
-              endDate: frozen.warranty.endDate,
-            }),
+            policySnapshot: json(sellerWarrantySnapshot(frozen.terms, row.id, frozen.warranty.startDate, frozen.warranty.endDate)),
           },
         })
       ).id;
@@ -765,11 +763,14 @@ export class SellerIntakeService {
     )
       throw new NotFoundException();
     const row = eq.registration;
+    const sellerImport = row?.status === 'COMPLETED' && !row.handoverId && row.importedCommitment && p.userType === 'TENANT_STAFF';
+    const importedWarranty = sellerImport ? row.warrantyPayload as { endDate?: string } | null : null;
     return {
       equipmentId,
       registrationId: row?.id,
       status: row?.status,
       workflow: row?.sellerWorkflow ?? null,
+      ...(sellerImport ? { handoverDate: dateString(eq.handoverDate), warrantyEndDate: importedWarranty?.endDate ?? null } : {}),
       commitment:
         p.userType === 'CUSTOMER' ? null : (row?.importedCommitment ?? null),
     };
@@ -802,12 +803,14 @@ export class SellerIntakeService {
         count: number;
         registrationIds: string[];
         href: string;
+        customerAdmin?: SellerTerms['customerAdmin'];
       }
     >();
     for (const row of matches) {
+      const admin = (row.importedCommitment as unknown as SellerTerms).customerAdmin;
       if (
         (row.sellerWorkflow as unknown as SellerWorkflow | null)?.phase !==
-        'WAITING_RECIPIENT'
+        'WAITING_RECIPIENT' && q.state !== 'ACCOUNT_CANDIDATES'
       )
         continue;
       const c = row.equipment.customerId,
@@ -819,6 +822,7 @@ export class SellerIntakeService {
         };
       task.count++;
       task.registrationIds.push(row.id);
+      if (admin && !task.customerAdmin) task.customerAdmin = admin;
       tasks.set(c, task);
     }
     return {

@@ -132,6 +132,11 @@ paths:
         schema:
           type: string
           enum: [DRAFT, PENDING_CUSTOMER_CONFIRMATION, REJECTED, EXPIRED, CANCELLED, ACTIVATED]
+      - name: deliveryMethod
+        in: query
+        schema:
+          type: string
+          enum: [STORE, CUSTOMER_SITE]
       - name: equipmentId
         in: query
         schema:

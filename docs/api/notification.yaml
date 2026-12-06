@@ -72,7 +72,7 @@ paths:
           description: Filter by the allowlisted linked resource kind. The link does not grant access to that resource.
           schema:
             type: string
-            enum: [EQUIPMENT_HANDOVER, SERVICE_REQUEST, WORK_ORDER, EQUIPMENT, STOCK]
+            enum: [EQUIPMENT_HANDOVER, SERVICE_REQUEST, WORK_ORDER, EQUIPMENT, STOCK, CUSTOMER_ACCOUNT]
       responses:
         "200":
           description: Page of the authenticated user's notifications

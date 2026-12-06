@@ -26,7 +26,11 @@ export const termGroups = [
 ];
 export const termColumn = (prefix: string, field: string) =>
   field.startsWith(prefix) ? field : prefix + field[0].toUpperCase() + field.slice(1);
-export const csvColumns = [...new Set([...customerSiteColumns, ...equipmentColumns, ...termGroups.flatMap(({ prefix, fields }) => fields.map(field => termColumn(prefix, field)))])];
+export const csvColumns = [...new Set([
+  ...customerSiteColumns, "customerAdminName", "customerAdminEmail",
+  ...equipmentColumns, "sellerHandoverStatus", "locationPath",
+  ...termGroups.flatMap(({ prefix, fields }) => fields.map(field => termColumn(prefix, field))),
+])];
 const demoCompanies = [
   ["Thiết bị An Phát", "Văn phòng Đà Nẵng", "Nguyễn An", "Đà Nẵng"],
   ["Cơ điện Sao Mai", "Xưởng lắp ráp", "Trần Bình", "Hà Nội"],
@@ -42,12 +46,17 @@ export function handoverWorkbook(models: HandoverModel[] = []): WorkbookSheet[] 
     { name: "Thiết bị bàn giao", headers: equipmentColumns, rows: [] },
     { name: "Điều khoản dịch vụ", headers: serviceTermColumns, rows: [] },
   ];
-  const customers = demoCompanies.map(([company, siteName, contactName, city], index) => ({
-    customerCode: `MAU-KH-0${index + 1}`, customerName: `Công ty ${company} (mẫu)`,
-    customerAddress: city, siteCode: "CS-01", siteName, siteAddress: `Khu kỹ thuật, ${city}`,
-    contactCode: "LH-01", contactName, contactPosition: "Phụ trách thiết bị",
-    contactPhone: `090000005${index + 1}`, contactEmail: `demo-company-${index + 1}@example.test`, handoverContact: "YES",
-  }));
+  const customers = demoCompanies.map(([company, siteName, contactName, city], index) => {
+    const customerCode = `MAU-KH-0${index + 1}`;
+    return {
+      customerCode, customerName: `Công ty ${company} (mẫu)`, customerAddress: city,
+      // Keep the first site's code so the first ten devices from the previous sample can be reused.
+      siteCode: index === 0 ? "CS-01" : `${customerCode}-CS-01`,
+      siteName, siteAddress: `Khu kỹ thuật, ${city}`,
+      contactCode: "LH-01", contactName, contactPosition: "Phụ trách thiết bị",
+      contactPhone: `090000005${index + 1}`, contactEmail: `demo-company-${index + 1}@example.test`, handoverContact: "YES",
+    };
+  });
   const equipment: SheetRow[] = customers.flatMap((customer, companyIndex) =>
     Array.from({ length: 10 }, (_, index) => {
       const model = modelCatalog[(companyIndex * 10 + index) % modelCatalog.length];
@@ -94,6 +103,27 @@ export function handoverCsvRows([customers, equipment, terms]: WorkbookSheet[]):
       const term = terms.rows.find(item => item.policyCode === row.policyCode && item.policyVersion === row.policyVersion && item.serviceType === type);
       return term ? fields.map(field => [termColumn(prefix, field), term[field] ?? ""]) : [];
     });
-    return { ...customer, ...row, ...Object.fromEntries(values) };
+    const siteDelivery = row.deliveryMethod === "CUSTOMER_SITE";
+    const withoutMaintenance = row.maintenanceStatus === "NO";
+    const noServices = withoutMaintenance && row.assetCode.endsWith("0");
+    const awaitingDelivery = siteDelivery && row.assetCode.endsWith("5");
+    return {
+      ...customer, ...row, ...Object.fromEntries(values),
+      customerAdminName: customer?.contactName ?? "",
+      customerAdminEmail: customer?.contactEmail ?? "",
+      sellerHandoverStatus: awaitingDelivery ? "PENDING" : "DELIVERED",
+      ...(siteDelivery ? {
+        locationCode: "P-01", locationName: "Phòng thiết bị",
+        locationPath: "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>AREA|KT|Khu kỹ thuật>ROOM|P-01|Phòng thiết bị",
+      } : {}),
+      ...(noServices ? { policyCode: "", policyVersion: "" } : {}),
+      ...(noServices || awaitingDelivery ? {
+        warrantyStatus: noServices ? "NO" : "UNKNOWN",
+        ...Object.fromEntries(termGroups[0].fields.map(field => [termColumn("warranty", field), ""])),
+      } : {}),
+      ...(awaitingDelivery ? {
+        actualHandoverDate: "", installationDate: "", commissionedDate: "", documentNo: "", documentDate: "", deliveryEvidence: "",
+      } : {}),
+    };
   });
 }

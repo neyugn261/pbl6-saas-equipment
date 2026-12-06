@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminDialog } from "../../routes/administration-ui";
 import { useDirectory, type DirectoryRow } from "../../routes/registration-data";
 import type { CustomerRecord, Page } from "../../types/domain";
-import { operationalLabels, registrationLabels, type EquipmentFilters } from "./list-view";
+import { deliveryMethodLabels, operationalLabels, registrationLabels, sellerHandoverLabels, type EquipmentFilters } from "./list-view";
 
 const dateRanges = [
   { label: "Ngày mua", from: "purchaseFrom", to: "purchaseTo" },
@@ -103,15 +103,19 @@ export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, c
                   <option value="NO">Đã ghi nhận ngày lắp</option>
                 </select>
               </label>
-              {canFilterRegistration && (
-                <label>
-                  <span>Hồ sơ dịch vụ</span>
-                  <select value={draft.registrationStatus} onChange={event => update({ registrationStatus: event.target.value })}>
+              {canFilterRegistration && ([
+                ['registrationStatus', 'Hồ sơ dịch vụ', registrationLabels],
+                ['deliveryMethod', 'Hình thức bàn giao', deliveryMethodLabels],
+                ['sellerHandoverStatus', 'Trạng thái theo bên bán', sellerHandoverLabels],
+              ] as const).map(([key, label, options]) => (
+                <label key={key}>
+                  <span>{label}</span>
+                  <select value={draft[key]} onChange={event => update({ [key]: event.target.value })}>
                     <option value="">Tất cả</option>
-                    {Object.entries(registrationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
-              )}
+              ))}
             </div>
           </fieldset>
           <fieldset className="equipment-filter-group equipment-filter-dates">

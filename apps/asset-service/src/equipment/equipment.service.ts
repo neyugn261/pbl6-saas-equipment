@@ -73,6 +73,29 @@ function displayReference(row: DisplayName | undefined): EquipmentDisplayReferen
   };
 }
 
+type RegistrationContext = { id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
+type SellerImportSummary = {
+  deliveryMethod?: string | null;
+  handoverStatus?: 'DELIVERED' | 'PENDING';
+  documentNo?: string;
+  documentDate?: string;
+  warrantyStatus: string;
+  maintenanceStatus: string;
+  maintenanceCount?: string;
+  maintenanceDates?: string;
+};
+
+function sellerImportSummary(registration: RegistrationContext | null | undefined): SellerImportSummary | undefined {
+  const terms = registration?.importedCommitment as import('../registrations/seller-terms').SellerTerms | null | undefined;
+  if (terms?.source !== 'SELLER_WORKBOOK') return undefined;
+  return {
+    deliveryMethod: registration?.deliveryMethod, handoverStatus: terms.sellerHandoverStatus,
+    documentNo: terms.documentNo, documentDate: terms.documentDate,
+    warrantyStatus: terms.warranty?.status ?? 'UNKNOWN', maintenanceStatus: terms.maintenance?.status ?? 'UNKNOWN',
+    maintenanceCount: terms.maintenance?.snapshot?.maintenanceCount, maintenanceDates: terms.maintenance?.snapshot?.fixedDates,
+  };
+}
+
 export interface EquipmentResponse {
   displayName: string | null;
   description: string | null;
@@ -83,6 +106,7 @@ export interface EquipmentResponse {
   operationalStatusUpdatedBy: string | null;
   registrationStatus?: string;
   registrationId?: string | null;
+  sellerImport?: SellerImportSummary;
   id: string;
   modelId: string;
   customerId: string;
@@ -99,7 +123,7 @@ export interface EquipmentResponse {
 }
 
 export function equipmentResponse(
-  row: Equipment & { registration?: { id: string; status: string } | null },
+  row: Equipment & { registration?: RegistrationContext | null },
   customer = false,
 ): EquipmentResponse {
   return {
@@ -107,6 +131,7 @@ export function equipmentResponse(
       ? {
           registrationStatus: row.registration?.status ?? 'NOT_RECORDED',
           registrationId: row.registration?.id ?? null,
+          sellerImport: sellerImportSummary(row.registration),
         }
       : {}),
     displayName: row.displayName ?? null,
@@ -180,7 +205,7 @@ export class EquipmentService {
       summary: EquipmentListSummary;
     }
   > {
-    if (principal.userType === 'CUSTOMER' && query.registrationStatus)
+    if (principal.userType === 'CUSTOMER' && (query.registrationStatus || query.deliveryMethod || query.sellerHandoverStatus))
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'Registration progress filters are staff-only',

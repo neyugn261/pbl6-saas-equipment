@@ -140,6 +140,10 @@ export class EquipmentRepository {
       });
     if (query.warranty === 'NO_WARRANTY')
       filterAnd.push({ warranties: { none: covering }, AND: [{ warranties: { none: ended } }] });
+    if (query.deliveryMethod || query.sellerHandoverStatus) filterAnd.push({ registration: { is: {
+      ...(query.deliveryMethod ? { deliveryMethod: query.deliveryMethod } : {}),
+      ...(query.sellerHandoverStatus ? { importedCommitment: { path: ['sellerHandoverStatus'], equals: query.sellerHandoverStatus } } : {}),
+    } } });
     const where: Prisma.EquipmentWhereInput = {
       ...(query.registrationStatus === 'NOT_RECORDED'
         ? { registration: { is: null } }
@@ -182,7 +186,7 @@ export class EquipmentRepository {
         orderBy,
         include: {
           model: { select: { id: true, manufacturer: true, modelCode: true, name: true, category: true } },
-          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true } },
+          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true } },
           warranties: {
             // A covering period sorts before every ended period. Future and
             // VOID periods never participate, matching warrantyAt(). Bound the
@@ -222,7 +226,7 @@ export class EquipmentRepository {
       where: { ...scopeWhere(scope), id },
       include: {
         model: true,
-        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true } },
+        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true } },
         qrCodes: { where: { revokedAt: null }, select: { id: true }, take: 1 },
       },
     }) as Promise<EquipmentDetailRow | null>;

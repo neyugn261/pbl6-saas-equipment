@@ -280,6 +280,14 @@ paths:
           in: query
           description: Filter by warranty state today
           schema: { $ref: '#/components/schemas/WarrantyCheckResult' }
+        - name: deliveryMethod
+          in: query
+          description: Staff-only delivery method recorded on the registration.
+          schema: { type: string, enum: [STORE, CUSTOMER_SITE] }
+        - name: sellerHandoverStatus
+          in: query
+          description: Staff-only status declared by the seller workbook.
+          schema: { type: string, enum: [DELIVERED, PENDING] }
         - name: sort
           in: query
           description: Default -createdAt, then id for stable pagination.
@@ -839,8 +847,20 @@ components:
       type: object
       required: [id, modelId, customerId, customerSiteId, locationId, assetCode, serialNumber, purchaseDate, installationDate, handoverDate, status, createdAt, updatedAt, displayName, description, commissionedDate, technicalSpecifications, operationalStatus, operationalStatusUpdatedAt, operationalStatusUpdatedBy]
       properties:
-        registrationStatus: { type: string, enum: [NOT_RECORDED, DRAFT, PENDING_MAINTENANCE, COMPLETED], description: Staff list/detail only; initial setup progress is separate from equipment lifecycle }
+        registrationStatus: { type: string, enum: [NOT_RECORDED, DRAFT, PENDING_MAINTENANCE, PENDING_CUSTOMER_CONFIRMATION, COMPLETED], description: Staff list/detail only; initial setup progress is separate from equipment lifecycle }
         registrationId: { type: [string, 'null'], format: uuid, description: Staff list/detail only; omitted for CUSTOMER }
+        sellerImport:
+          type: object
+          description: Staff-only workbook source summary. Omitted for manually registered equipment.
+          properties:
+            deliveryMethod: { type: [string, 'null'], enum: [STORE, CUSTOMER_SITE, null] }
+            handoverStatus: { type: string, enum: [PENDING, DELIVERED] }
+            documentNo: { type: string }
+            documentDate: { type: string, format: date }
+            warrantyStatus: { type: string, enum: [YES, NO, UNKNOWN] }
+            maintenanceStatus: { type: string, enum: [YES, NO, UNKNOWN] }
+            maintenanceCount: { type: string }
+            maintenanceDates: { type: string }
         displayName: { type: [string, 'null'] }
         description: { type: [string, 'null'] }
         commissionedDate: { type: [string, 'null'], format: date }

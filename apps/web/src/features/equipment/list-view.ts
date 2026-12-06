@@ -3,6 +3,8 @@ export const emptyEquipmentFilters = {
   operationalStatus: "",
   warranty: "",
   registrationStatus: "",
+  deliveryMethod: "",
+  sellerHandoverStatus: "",
   customerId: "",
   siteId: "",
   locationId: "",
@@ -28,6 +30,8 @@ export const registrationLabels: Record<string, string> = {
   PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
   COMPLETED: "Đã hoàn tất",
 };
+export const deliveryMethodLabels: Record<string, string> = { STORE: 'Tại nơi bán', CUSTOMER_SITE: 'Tại cơ sở khách hàng' };
+export const sellerHandoverLabels: Record<string, string> = { DELIVERED: 'Đã giao theo bên bán', PENDING: 'Chờ bên bán giao' };
 export function scopeEquipmentFilters(
   filters: EquipmentFilters,
   profile?: { userType: string; customerId?: string | null } | null,
@@ -36,7 +40,7 @@ export function scopeEquipmentFilters(
 ): EquipmentFilters {
   if (siteId && filters.siteId !== siteId) filters = { ...filters, siteId, locationId: "" };
   if (profile?.userType === "CUSTOMER") {
-    return { ...filters, customerId: profile.customerId || "" };
+    return { ...filters, customerId: profile.customerId || "", registrationStatus: '', deliveryMethod: '', sellerHandoverStatus: '' };
   }
   return customerId ? { ...filters, customerId } : filters;
 }

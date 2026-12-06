@@ -326,6 +326,13 @@ export const Events = {
       status: is.oneOf(['PENDING_CUSTOMER_CONFIRMATION', 'ACTIVATED', 'REJECTED', 'CANCELLED', 'EXPIRED',
       ]), },
   }),
+  CustomerRepresentativeRequested: define<{ customerId: string; assetCode: string }>({
+    type: 'CustomerRepresentativeRequested',
+    version: 1,
+    producer: 'asset-service',
+    aggregateType: 'Customer',
+    fields: { customerId: is.uuid, assetCode: is.string(100) },
+  }),
   EquipmentMoved: define<EquipmentMovedV1>({
     type: 'EquipmentMoved',
     version: 1,

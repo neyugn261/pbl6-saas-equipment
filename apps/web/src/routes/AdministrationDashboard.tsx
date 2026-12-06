@@ -11,7 +11,7 @@ import { errorText, useDirectory } from './registration-data'
 import { ContractRows } from './TenantContracts'
 import { contractStatuses, type TenantContract } from './tenant-contract-data'
 import { AdminAccountRows, type TenantAdmin } from './TenantProvisioning'
-import type { RepresentativeReadiness } from './CustomerRepresentative'
+import type { ImportedCustomerAccounts, RepresentativeReadiness } from './CustomerRepresentative'
 
 const pageQuery = (page: number) => `page=${page}&pageSize=20`
 
@@ -95,14 +95,18 @@ async function readAll<T>(read: (page: number) => Promise<Page<T>>, active: () =
 }
 
 async function customerWork(active: () => boolean) {
-  const all = await readAll(page => api.assetM2<Page<Handover>>(
-    `/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION&page=${page}&pageSize=100`,
-  ), active)
+  const [all, imported] = await Promise.all([
+    readAll(page => api.assetM2<Page<Handover>>(
+      `/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION&page=${page}&pageSize=100`,
+    ), active),
+    api.assetM2<ImportedCustomerAccounts>('/seller-intake?state=ACCOUNT_CANDIDATES&pageSize=1'),
+  ])
   const grouped = new Map<string, number>()
   for (const row of all) {
     if (Date.parse(row.expiresAt) > Date.now())
       grouped.set(row.customerId, (grouped.get(row.customerId) ?? 0) + 1)
   }
+  for (const task of imported.accountTasks) grouped.set(task.customerId, Math.max(grouped.get(task.customerId) ?? 0, task.count))
   const work: CustomerWork[] = []
   const groups = [...grouped]
   for (let index = 0; index < groups.length && active(); index += 6) {
@@ -164,7 +168,7 @@ export function TenantAdministrationDashboard() {
     </nav>
     {requests.error && <State {...requests} retry={reload} />}
     {orders.error && <State {...orders} retry={reload} />}
-    <ServiceCard title={queue === 'customers' ? 'Khách cần tài khoản để xác nhận bàn giao' : 'Nhân viên chưa gán chi nhánh'}>
+    <ServiceCard title={queue === 'customers' ? 'Khách cần tài khoản đại diện' : 'Nhân viên chưa gán chi nhánh'}>
       {queue === 'customers' ? <>
         <State {...customers} retry={reload} />
         {customers.value && (
@@ -172,7 +176,7 @@ export function TenantAdministrationDashboard() {
             {customers.value.map(row => <li key={row.customer.id}>
               <div className="admin-row-content">
                 <Link className="ws-text-link" to={`/app/organization/customers/${row.customer.id}/representative`}>{row.customer.name}</Link>
-                <small>{row.customer.code} · {row.count} thiết bị chờ</small>
+                <small>{row.customer.code} · {row.count} hồ sơ thiết bị</small>
               </div>
               <span className="admin-row-meta">{row.representatives.some(member => member.status === 'INVITED') ? 'Chờ kích hoạt' : 'Cần mời đại diện'}</span>
             </li>)}
