@@ -7,14 +7,22 @@ import { api, ApiError } from "../api/client";
 import { getSessionGeneration, useSession } from "../auth/session";
 import { useFormDraft } from "../features/workspace/use-form-draft";
 import EstimateReview from "../features/workspace/EstimateReview";
+import EstimatePartPicker from "../features/inventory/EstimatePartPicker";
+import {
+  applyPriceChanges,
+  blankLine,
+  changeLineType,
+  editableLines,
+  estimateLineBody,
+  lineFromPart,
+  partLineProblem,
+  priceChanges,
+  refreshLinePrices,
+  type CatalogPart,
+  type EstimateLine,
+} from "../features/inventory/estimate-part-lines";
 
-type Item = {
-  itemType: string;
-  description: string;
-  quantity: string;
-  unitPrice: string;
-  amount?: string;
-};
+type Item = EstimateLine;
 type Estimate = {
   id: string;
   revisionNo: number;
@@ -25,12 +33,7 @@ type Estimate = {
   notes?: string | null;
   items: Item[];
 };
-const blankItem = (): Item => ({
-  itemType: "LABOR",
-  description: "",
-  quantity: "1",
-  unitPrice: "0",
-});
+const blankItem = blankLine;
 const message = (error: unknown) =>
   error instanceof ApiError
     ? `${error.status} · ${error.message}`
@@ -44,6 +47,7 @@ export default function EstimatePanel({
   onChange,
   requestNo,
   equipmentSummary,
+  equipmentModelId,
   openDraft = 0,
 }: {
   requestId: string;
@@ -51,6 +55,8 @@ export default function EstimatePanel({
   onChange: () => void;
   requestNo?: string;
   equipmentSummary?: string;
+  /** Narrows the part picker to parts compatible with the equipment model. */
+  equipmentModelId?: string;
   openDraft?: number;
 }) {
   const { profile } = useSession();
@@ -91,6 +97,7 @@ export default function EstimatePanel({
   const setNotes = (value: string) =>
     setDraft((old) => ({ ...old, createOpen: true, notes: value }));
   const [decisionReason, setDecisionReason] = useState("");
+  const [priceNotice, setPriceNotice] = useState("");
   const [receipt, setReceipt] = useState("");
   const [pending, setPending] = useState<{
     path: string;
@@ -158,18 +165,50 @@ export default function EstimatePanel({
   function edit(estimate: Estimate) {
     setCreateOpen(true);
     setSelected(estimate.id);
-    setItems(
-      estimate.items.map(({ itemType, description, quantity, unitPrice }) => ({
-        itemType,
-        description,
-        quantity,
-        unitPrice,
-      })),
-    );
+    const lines = editableLines(estimate.items);
+    setItems(lines);
     setValidUntil(estimate.validUntil?.slice(0, 10) ?? "");
     setNotes(estimate.notes ?? "");
+    setPriceNotice("");
+    const ids = [
+      ...new Set(lines.flatMap((line) => (line.partId ? [line.partId] : []))),
+    ];
+    if (!ids.length) return;
+    // A draft must carry today's standard prices before it can be sent.
+    void api
+      .inventory<{ items: CatalogPart[] }>(
+        `/parts?ids=${ids.join(",")}&pageSize=50`,
+      )
+      .then(
+        (page) => {
+          if (getSessionGeneration() !== sessionGeneration) return;
+          const refreshed = refreshLinePrices(lines, page.items);
+          setItems(refreshed.lines);
+          setPriceNotice(
+            [
+              refreshed.changed
+                ? `Đã cập nhật giá chuẩn mới cho ${refreshed.changed} dòng phụ tùng. Kiểm tra lại rồi lưu bản nháp.`
+                : "",
+              refreshed.unavailable
+                ? `${refreshed.unavailable} phụ tùng đã ngừng hoặc chưa có giá chuẩn; chọn phụ tùng khác.`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+        },
+        () =>
+          setPriceNotice(
+            "Chưa kiểm tra được giá chuẩn hiện tại. Khi lưu, hệ thống sẽ đối chiếu lại giá.",
+          ),
+      );
   }
-  async function act(path: string, method = "POST", body?: unknown) {
+  async function act(
+    path: string,
+    method = "POST",
+    body?: unknown,
+    onRejected?: (cause: ApiError) => void,
+  ) {
     if (
       getSessionGeneration() !== sessionGeneration ||
       actionLock.current ||
@@ -221,6 +260,8 @@ export default function EstimatePanel({
           submissionPending: false,
           submissionConfirmed: false,
         });
+      if (!unknown && !writeConfirmed && cause instanceof ApiError)
+        onRejected?.(cause);
       setError(
         writeConfirmed
           ? "Thay đổi đã được ghi nhận nhưng chưa tải được phiên bản mới. Đọc lại hồ sơ trước khi thao tác thêm."
@@ -244,14 +285,16 @@ export default function EstimatePanel({
   }
   function save(event: FormEvent) {
     event.preventDefault();
+    const problem = items.map(partLineProblem).find(Boolean);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     const body = {
       currency: "VND",
       ...(validUntil ? { validUntil } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
-      items: items.map((item) => ({
-        ...item,
-        description: item.description.trim(),
-      })),
+      items: items.map(estimateLineBody),
     };
     void act(
       selected
@@ -259,8 +302,17 @@ export default function EstimatePanel({
         : `/service-requests/${requestId}/estimates`,
       selected ? "PUT" : "POST",
       body,
+      (cause) => {
+        if (cause.code !== "ESTIMATE_PART_PRICE_CHANGED") return;
+        setItems(applyPriceChanges(items, priceChanges(cause.details)));
+        setPriceNotice(
+          "Giá chuẩn vừa thay đổi; đã cập nhật đơn giá theo kho. Kiểm tra tổng tiền rồi lưu lại.",
+        );
+      },
     );
   }
+  const updateItem = (index: number, next: Item) =>
+    setItems(items.map((row, i) => (i === index ? next : row)));
   return (
     <section className="m1-card m1-section-card">
       <div className="m1-section-header">
@@ -512,96 +564,118 @@ export default function EstimatePanel({
                 onChange={(event) => setNotes(event.target.value)}
               />
             </label>
-            {items.map((item, index) => (
-              <fieldset key={index}>
-                <legend>Hạng mục {index + 1}</legend>
-                <label>
-                  Nhóm chi phí
-                  <select
-                    value={item.itemType}
-                    onChange={(event) =>
-                      setItems(
-                        items.map((row, i) =>
-                          i === index
-                            ? { ...row, itemType: event.target.value }
-                            : row,
-                        ),
-                      )
-                    }
+            {priceNotice ? (
+              <p role="status" className="sd-feedback">
+                {priceNotice}
+              </p>
+            ) : null}
+            {items.map((item, index) => {
+              const part = item.itemType === "PART";
+              const wholeUnits = part && item.allowFractional === false;
+              return (
+                <fieldset key={index}>
+                  <legend>Hạng mục {index + 1}</legend>
+                  <label>
+                    Nhóm chi phí
+                    <select
+                      value={item.itemType}
+                      onChange={(event) =>
+                        updateItem(index, changeLineType(item, event.target.value))
+                      }
+                    >
+                      <option value="LABOR">Nhân công</option>
+                      <option value="PART">Phụ tùng</option>
+                      <option value="TRAVEL">Di chuyển</option>
+                      <option value="OTHER">Khác</option>
+                    </select>
+                  </label>
+                  {part ? (
+                    <div className="estimate-part-field">
+                      <span>Phụ tùng từ danh mục kho</span>
+                      {!item.partId && item.description ? (
+                        <p role="alert">
+                          Dòng phụ tùng cũ "{item.description}" chưa gắn danh
+                          mục. Chọn lại phụ tùng hoặc đổi sang loại Khác.
+                        </p>
+                      ) : null}
+                      <EstimatePartPicker
+                        modelId={equipmentModelId}
+                        selectedId={item.partId}
+                        selectedLabel={item.partId ? item.description : undefined}
+                        unit={item.partUnit}
+                        disabled={busy || uncertain}
+                        onSelect={(picked) =>
+                          updateItem(index, lineFromPart(item, picked))
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <label>
+                      Mô tả hạng mục
+                      <input
+                        required
+                        maxLength={255}
+                        placeholder="Ví dụ: Kiểm tra và hiệu chỉnh"
+                        value={item.description}
+                        onChange={(event) =>
+                          updateItem(index, {
+                            ...item,
+                            description: event.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  )}
+                  <label>
+                    Số lượng{item.partUnit ? ` (${item.partUnit})` : ""}
+                    <input
+                      required
+                      type="number"
+                      min={wholeUnits ? "1" : "0.01"}
+                      step={wholeUnits ? "1" : "0.01"}
+                      aria-label="Số lượng"
+                      value={item.quantity}
+                      onChange={(event) =>
+                        updateItem(index, { ...item, quantity: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Đơn giá (VND)
+                    {part ? (
+                      <>
+                        <input
+                          readOnly
+                          aria-label="Đơn giá"
+                          value={item.unitPrice}
+                          placeholder="Chọn phụ tùng để lấy giá chuẩn"
+                        />
+                        <small>Giá chuẩn của kho, không sửa được.</small>
+                      </>
+                    ) : (
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label="Đơn giá"
+                        value={item.unitPrice}
+                        onChange={(event) =>
+                          updateItem(index, { ...item, unitPrice: event.target.value })
+                        }
+                      />
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={items.length === 1}
+                    onClick={() => setItems(items.filter((_, i) => i !== index))}
                   >
-                    <option value="LABOR">Nhân công</option>
-                    <option value="PART">Phụ tùng</option>
-                    <option value="TRAVEL">Di chuyển</option>
-                    <option value="OTHER">Khác</option>
-                  </select>
-                </label>
-                <label>
-                  Mô tả hạng mục
-                  <input
-                    required
-                    maxLength={255}
-                    placeholder="Ví dụ: Kiểm tra và hiệu chỉnh"
-                    value={item.description}
-                    onChange={(event) =>
-                      setItems(
-                        items.map((row, i) =>
-                          i === index
-                            ? { ...row, description: event.target.value }
-                            : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Số lượng
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    aria-label="Số lượng"
-                    value={item.quantity}
-                    onChange={(event) =>
-                      setItems(
-                        items.map((row, i) =>
-                          i === index
-                            ? { ...row, quantity: event.target.value }
-                            : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Đơn giá (VND)
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    aria-label="Đơn giá"
-                    value={item.unitPrice}
-                    onChange={(event) =>
-                      setItems(
-                        items.map((row, i) =>
-                          i === index
-                            ? { ...row, unitPrice: event.target.value }
-                            : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={items.length === 1}
-                  onClick={() => setItems(items.filter((_, i) => i !== index))}
-                >
-                  Bỏ
-                </button>
-              </fieldset>
-            ))}
+                    Bỏ
+                  </button>
+                </fieldset>
+              );
+            })}
             <button
               type="button"
               onClick={() => setItems([...items, blankItem()])}

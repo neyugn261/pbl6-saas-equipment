@@ -30,6 +30,8 @@ test('the estimate step opens an editable draft only with server permission and 
     '../features/workspace/service-detail-data': tab.load('features/workspace/service-detail-data.ts'),
     '../features/workspace/use-form-draft': draftHook(tab, h, session),
     '../features/workspace/EstimateReview': { __esModule: true, default: 'estimate-review' },
+    '../features/inventory/EstimatePartPicker': { __esModule: true, default: 'estimate-part-picker' },
+    '../features/inventory/estimate-part-lines': tab.load('features/inventory/estimate-part-lines.ts'),
   })
   const render = (allowedActions, openDraft) => h.render(EstimatePanel, { requestId: 'sr-1', allowedActions, openDraft, onChange() {} })
   const form = tree => nodes(tree, node => node.type === 'form' && node.props.className === 'm2-editor')

@@ -76,9 +76,22 @@ export class WarehousePatch {
   @ValidateIf(nullable) @IsString() @MaxLength(4000) address?: string | null;
   @ValidateIf(supplied) @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
 }
+const csv = ({ value }: { value: unknown }) =>
+  typeof value === 'string'
+    ? value.split(',').map((item) => item.trim()).filter(Boolean)
+    : value;
 export class PartQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) q?: string;
+  /** Comma-separated Part ids, used by peers to price a known selection. */
+  @ValidateIf(supplied)
+  @Transform(csv)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsUUID(undefined, { each: true })
+  ids?: string[];
+  @ValidateIf(supplied) @IsUUID() compatibleModelId?: string;
 }
 export class WarehouseQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
@@ -119,6 +132,7 @@ export class OperationQuery extends PaginationQueryDto {
 }
 export interface InventoryQuery extends PaginationQueryDto {
   q?: string;
+  ids?: string[];
   status?: string;
   branchId?: string;
   warehouseId?: string;

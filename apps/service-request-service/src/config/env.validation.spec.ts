@@ -4,6 +4,7 @@ const valid = {
   ORGANIZATION_SERVICE_URL: 'http://organization.test',
   ASSET_SERVICE_URL: 'http://localhost:3002',
   WORKORDER_SERVICE_URL: 'http://localhost:3004',
+  INVENTORY_SERVICE_URL: 'http://localhost:3008',
   SERVICE_REQUEST_DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   JWT_ACCESS_SECRET: 'x'.repeat(32),
 };

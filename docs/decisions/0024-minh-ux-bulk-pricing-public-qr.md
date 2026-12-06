@@ -46,6 +46,8 @@ The current inventory:manage permission controls price writes and visibility of 
 
 ## Approved-parts projection — producer work still required
 
+> Cập nhật: phần Service Request (lưu partId, định giá theo giá chuẩn, outbox và sourceVersion) cùng ô chọn phụ tùng đã được triển khai theo [ADR 0029](0029-estimate-part-catalogue-pricing.md).
+
 `CostEstimatePartsSnapshot.v1` is a proposed full snapshot emitted by Service Request, with a sourceVersion increasing **per Request**, estimateId/revision, APPROVED/WITHDRAWN status, VND and linked part lines (lineId, partId, description, quantity, unitPrice). WITHDRAWN has an empty line list. The producer must persist this sequence and enqueue snapshots in its owning transaction on approval, replacement or withdrawal. Manual legacy PART descriptions cannot be guessed into catalogue IDs.
 
 Inventory owns the projection and inbox. It validates the envelope/producer/tenant, checks referenced Parts in its DB, deduplicates event IDs, rejects conflicting equal versions and ignores stale versions. WO is resolved through the existing authenticated Work Order API, including its branch and Request reference. `GET /work-orders/{id}/recommended-parts` returns NO_SNAPSHOT/WITHDRAWN/APPROVED, immutable approved prices and a per-Part reconciliation summary for the current WO.

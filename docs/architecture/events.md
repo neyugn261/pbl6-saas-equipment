@@ -2,10 +2,11 @@
 
 ## 19/11 UX proposal — approved-parts snapshot
 
-`CostEstimatePartsSnapshot.v1` (producer Service Request, aggregate ServiceRequest)
-is defined in the executable catalog for owner/consumer review. Inventory's consumer
-and inbox are implemented; Request production is a handoff dependency, not a live
-integrated capability yet. Payload: serviceRequestId, estimateId, estimateRevision,
+`CostEstimatePartsSnapshot.v1` (producer Service Request, aggregate ServiceRequest).
+Inventory's consumer and inbox are implemented. Service Request produces it since
+[ADR 0029](../decisions/0029-estimate-part-catalogue-pricing.md): APPROVED on customer
+approval (linked catalogue PART lines, standard prices), WITHDRAWN when the request is
+cancelled, rejected or reopened for a new estimate. Payload: serviceRequestId, estimateId, estimateRevision,
 per-Request sourceVersion, APPROVED/WITHDRAWN, VND and linked part lines containing
 lineId/partId/description/decimal quantity/unitPrice. Withdrawal is an empty full
 snapshot. It creates no inventory reservation or automatic demand. See
