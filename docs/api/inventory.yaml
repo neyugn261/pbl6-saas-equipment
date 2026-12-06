@@ -90,7 +90,7 @@ paths:
     $ref: './inventory-accountability.yaml#/paths/~1equipment~1{id}~1service-parts'
   /parts:
     get:
-      summary: List parts in tenant, with optional q and status filters
+      summary: List parts in tenant, with optional q, status, ids and compatible model filters
       x-permissions: [inventory:read]
       parameters:
         - { $ref: "#/components/parameters/Page" }
@@ -101,6 +101,18 @@ paths:
             in: query,
             schema: { $ref: "#/components/schemas/Status" },
           }
+        - name: ids
+          in: query
+          description: >-
+            Comma-separated Part ids (1–50). Unknown or other-tenant ids are simply
+            absent. Service Request prices estimate PART lines with it (ADR 0029);
+            pass pageSize ≥ the number of ids.
+          schema: { type: string }
+          example: 0b8f9c39-6f2e-4a51-9a52-6b8c3c1c2d10,7d1c2b40-0c5e-4f0a-9b8e-2a1d3c4b5e6f
+        - name: compatibleModelId
+          in: query
+          description: Only parts whose compatibleModels contain this equipment model id.
+          schema: { type: string, format: uuid }
       responses:
         "200":
           {
