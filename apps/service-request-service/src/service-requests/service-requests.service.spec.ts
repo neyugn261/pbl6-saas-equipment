@@ -3,6 +3,7 @@ import type { PermissionCode, Principal } from '@pbl6/auth';
 import type { ServiceRequest } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service';
 import { FakeAssetClient } from '../asset/fake-asset.client';
+import { FakeInventoryClient } from '../inventory/fake-inventory.client';
 import { ServiceRequestsService } from './service-requests.service';
 
 const TENANT_ID = '00000000-0000-4000-8000-000000000001';
@@ -55,6 +56,8 @@ function serviceRequest(
     resolvedWorkOrderNo: null,
     resolutionCompletedAt: null,
     activeWorkOrderId: null,
+    estimatePartsVersion: 0,
+    estimatePartsEstimateId: null,
     warrantyCheckResult: null,
     warrantyId: null,
     warrantyEndDate: null,
@@ -109,7 +112,7 @@ describe('ServiceRequestsService', () => {
       warrantyAssessmentHistory: { create: jest.fn().mockResolvedValue({}) },
     };
     const db = { $transaction: (work: (arg: typeof tx) => Promise<unknown>) => work(tx) } as unknown as PrismaService;
-    return { service: new ServiceRequestsService(db, new FakeAssetClient()), tx };
+    return { service: new ServiceRequestsService(db, new FakeAssetClient(), new FakeInventoryClient()), tx };
   }
   it('assesses the frozen seller warranty for this serial with a reason and preserves that snapshot in history', async () => {
     const snapshot = { schema: 'seller-warranty.v1', registrationId: REQUEST_ID, status: 'YES', terms: { coveredCauses: 'Original seller evidence', scope: 'Serial A only' } };
@@ -135,7 +138,7 @@ describe('ServiceRequestsService', () => {
     const getEquipment = jest.spyOn(assets, 'getEquipment');
     const service = new ServiceRequestsService(
       {} as PrismaService,
-      assets,
+      assets, new FakeInventoryClient()
     );
 
     await expect(
@@ -170,7 +173,7 @@ describe('ServiceRequestsService', () => {
         (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       ),
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
       service.review(principal(), REQUEST_ID),
@@ -191,7 +194,7 @@ describe('ServiceRequestsService', () => {
         ]),
       },
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
     const query = {
       page: 1,
       pageSize: 20,
@@ -244,7 +247,7 @@ describe('ServiceRequestsService', () => {
   it('returns a customer-safe report projection and rejects tenant-staff access', async () => {
     const service = new ServiceRequestsService(
       {} as PrismaService,
-      new FakeAssetClient(),
+      new FakeAssetClient(), new FakeInventoryClient()
     );
     jest.spyOn(service, 'list').mockResolvedValue({
       page: 1,
@@ -305,7 +308,7 @@ describe('ServiceRequestsService', () => {
         (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       ),
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
       service.internalReference(principal('CUSTOMER'), REQUEST_ID),
@@ -317,7 +320,7 @@ describe('ServiceRequestsService', () => {
     const prisma = {
       serviceRequest: { findFirst },
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
       service.authorizeResultAttachments(principal('CUSTOMER'), REQUEST_ID),
@@ -365,7 +368,7 @@ describe('ServiceRequestsService', () => {
       warrantyId: '00000000-0000-4000-8000-000000001201',
       endDate: '2027-01-01',
     });
-    const service = new ServiceRequestsService(prisma, assets);
+    const service = new ServiceRequestsService(prisma, assets, new FakeInventoryClient());
     const warrantyLookup = jest.spyOn(assets, 'getWarrantyStatus');
 
     const result = await service.create(principal('CUSTOMER'), {
@@ -415,7 +418,7 @@ describe('ServiceRequestsService', () => {
         (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       ),
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(service.accept(principal(), REQUEST_ID)).rejects.toMatchObject(
       {
@@ -460,7 +463,7 @@ describe('ServiceRequestsService', () => {
       warrantyId: '00000000-0000-4000-8000-000000001201',
       endDate: '2026-09-01',
     });
-    const service = new ServiceRequestsService(prisma, assets);
+    const service = new ServiceRequestsService(prisma, assets, new FakeInventoryClient());
 
     const result = await service.review(principal(), REQUEST_ID);
 
@@ -488,7 +491,7 @@ describe('ServiceRequestsService', () => {
     const prisma = {
       serviceRequest: { findFirst: jest.fn().mockResolvedValue(request) },
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
       service.internalReference(principal(), REQUEST_ID),
@@ -522,7 +525,7 @@ describe('ServiceRequestsService', () => {
         (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       ),
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
       service.cancel(principal(), REQUEST_ID),
@@ -551,7 +554,7 @@ describe('ServiceRequestsService', () => {
         (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       ),
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(service.cancel(principal(), REQUEST_ID)).rejects.toMatchObject(
       {
@@ -581,7 +584,7 @@ describe('ServiceRequestsService', () => {
       },
       requestComment: { findMany },
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await service.comments(customer, REQUEST_ID);
 
@@ -629,7 +632,7 @@ describe('ServiceRequestsService', () => {
       },
       requestComment: { findMany: findManyComments },
     } as unknown as PrismaService;
-    const service = new ServiceRequestsService(prisma, new FakeAssetClient());
+    const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     const history = await service.history(customer, REQUEST_ID);
 

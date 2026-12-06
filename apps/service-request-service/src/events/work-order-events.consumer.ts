@@ -20,6 +20,7 @@ import {
   type WorkOrderLifecycle,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
+import { enqueueWithdrawnEstimateParts } from '../service-requests/estimate-parts';
 
 type Tx = Prisma.TransactionClient;
 type Payload = WorkOrderCreatedV1 | WorkOrderCompletedV1 | WorkOrderCancelledV1;
@@ -434,6 +435,8 @@ export class WorkOrderEventsConsumer {
           : {}),
       },
     });
+    if (nextStatus === 'CANCELLED' && request.estimatePartsEstimateId)
+      await enqueueWithdrawnEstimateParts(tx, request);
     await this.recordStatusChange(
       tx,
       updated,

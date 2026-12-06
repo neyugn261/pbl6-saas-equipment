@@ -161,18 +161,32 @@ export class CostEstimateItemDto {
   @IsIn(['LABOR', 'PART', 'TRAVEL', 'OTHER'])
   itemType!: 'LABOR' | 'PART' | 'TRAVEL' | 'OTHER';
 
+  /**
+   * Required for LABOR/TRAVEL/OTHER. Ignored on PART lines: the server writes
+   * "SKU · name" from the Inventory catalogue (ADR 0029).
+   */
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(255)
-  description!: string;
+  description?: string;
 
   @IsNumberString({ no_symbols: false })
   @MinLength(1)
   quantity!: string;
 
+  /**
+   * Required for LABOR/TRAVEL/OTHER. Optional on PART lines, whose price is
+   * always the catalogue standard price; when supplied it must equal it.
+   */
+  @IsOptional()
   @IsNumberString({ no_symbols: false })
   @MinLength(1)
-  unitPrice!: string;
+  unitPrice?: string;
+
+  /** Inventory Part id; required on PART lines, forbidden on other lines. */
+  @IsOptional()
+  @IsUUID()
+  partId?: string;
 }
 
 export class CostEstimateInputDto {

@@ -12,6 +12,7 @@ import { signTestAccessToken } from '@pbl6/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { FakeAssetClient } from '../../src/asset/fake-asset.client';
+import { FakeInventoryClient } from '../../src/inventory/fake-inventory.client';
 import { WorkOrderEventsConsumer } from '../../src/events/work-order-events.consumer';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { ServiceRequestsService } from '../../src/service-requests/service-requests.service';
@@ -22,6 +23,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let assets: FakeAssetClient;
+  let inventory: FakeInventoryClient;
   let tenantA: string;
   let tenantB: string;
   let customerA: string;
@@ -29,7 +31,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   let equipmentId: string;
 
   beforeAll(async () => {
-    ({ app, prisma, assets } = await createTestApp());
+    ({ app, prisma, assets, inventory } = await createTestApp());
   });
 
   afterAll(async () => {
@@ -392,7 +394,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       .send({
         items: [
           {
-            itemType: 'PART',
+            itemType: 'OTHER',
             description: 'Filter',
             quantity: '2',
             unitPrice: '1250.10',
@@ -486,7 +488,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         .send({
           items: [
             {
-              itemType: 'PART',
+              itemType: 'OTHER',
               description: 'Concurrent update A',
               quantity: '2',
               unitPrice: '10',
@@ -498,7 +500,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         .send({
           items: [
             {
-              itemType: 'PART',
+              itemType: 'OTHER',
               description: 'Concurrent update B',
               quantity: '3',
               unitPrice: '10',
@@ -613,6 +615,190 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         },
       }),
     ).toBe(1);
+  });
+
+  it('prices PART lines from the catalogue, blocks stale prices and publishes approved parts', async () => {
+    assets.warranties.set(equipmentId, {
+      equipmentId,
+      date: '2026-10-23',
+      result: 'OUT_OF_WARRANTY',
+      warrantyId: randomUUID(),
+      endDate: '2026-09-23',
+    });
+    const partId = randomUUID();
+    const unpricedId = randomUUID();
+    const inactiveId = randomUUID();
+    const part = {
+      id: partId,
+      sku: 'FLT-01',
+      name: 'Lọc gió',
+      unit: 'cái',
+      status: 'ACTIVE',
+      allowFractional: false,
+      standardPrice: '150000.00',
+      pricingVersion: 3,
+      currency: 'VND',
+    };
+    inventory.parts.clear();
+    inventory.parts.set(partId, part);
+    inventory.parts.set(unpricedId, { ...part, id: unpricedId, sku: 'NO-PRICE', standardPrice: null });
+    inventory.parts.set(inactiveId, { ...part, id: inactiveId, sku: 'OLD', status: 'INACTIVE' });
+    const created = await createRequest('Catalogue priced estimate').expect(201);
+    const requestId = created.body.id as string;
+    await staff().post(`/service-requests/${requestId}/review`).expect(200);
+    const estimates = `/service-requests/${requestId}/estimates`;
+    const labor = { itemType: 'LABOR', description: 'Công sửa', quantity: '1', unitPrice: '200000' };
+    const rejected = async (items: unknown[], status: number, code: string) => {
+      const response = await staff().post(estimates).send({ items }).expect(status);
+      expect(response.body.code).toBe(code);
+      return response;
+    };
+
+    await rejected([{ itemType: 'PART', description: 'Free text', quantity: '1', unitPrice: '1' }], 422, 'ESTIMATE_PART_REQUIRED');
+    await rejected([{ ...labor, partId }], 400, 'ESTIMATE_PART_ONLY_FOR_PART_LINES');
+    await rejected([{ itemType: 'PART', partId: randomUUID(), quantity: '1' }], 422, 'ESTIMATE_PART_NOT_FOUND');
+    await rejected([{ itemType: 'PART', partId: unpricedId, quantity: '1' }], 422, 'ESTIMATE_PART_PRICE_MISSING');
+    await rejected([{ itemType: 'PART', partId: inactiveId, quantity: '1' }], 422, 'ESTIMATE_PART_INACTIVE');
+    await rejected([{ itemType: 'PART', partId, quantity: '1.5' }], 422, 'ESTIMATE_PART_FRACTIONAL_QUANTITY');
+    await rejected(
+      [{ itemType: 'PART', partId, quantity: '1' }, { itemType: 'PART', partId: partId.toUpperCase(), quantity: '1' }],
+      422,
+      'ESTIMATE_PART_DUPLICATE',
+    );
+    const stale = await rejected([{ itemType: 'PART', partId, quantity: '1', unitPrice: '1' }], 409, 'ESTIMATE_PART_PRICE_CHANGED');
+    expect(stale.body.details).toEqual([
+      { partId, sku: 'FLT-01', estimatePrice: '1.00', catalogPrice: '150000.00' },
+    ]);
+    const usd = await staff()
+      .post(estimates)
+      .send({ currency: 'USD', items: [{ itemType: 'PART', partId, quantity: '1' }] })
+      .expect(422);
+    expect(usd.body.code).toBe('ESTIMATE_CURRENCY_MISMATCH');
+
+    const draft = await staff()
+      .post(estimates)
+      .send({ items: [{ itemType: 'PART', partId, quantity: '2', description: 'ignored' }, labor] })
+      .expect(201);
+    expect(draft.body).toMatchObject({
+      totalAmount: '500000.00',
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          itemType: 'PART',
+          description: 'FLT-01 · Lọc gió',
+          quantity: '2.00',
+          unitPrice: '150000.00',
+          amount: '300000.00',
+          partId,
+          partSku: 'FLT-01',
+          partUnit: 'cái',
+          catalogPricingVersion: 3,
+        }),
+      ]),
+    });
+
+    // The catalogue price changes after the draft was saved: sending is blocked.
+    inventory.parts.set(partId, { ...part, standardPrice: '175000.00', pricingVersion: 4 });
+    const blocked = await staff().post(`/estimates/${draft.body.id}/send`).expect(409);
+    expect(blocked.body.code).toBe('ESTIMATE_PART_PRICE_CHANGED');
+    expect(blocked.body.details).toEqual([
+      expect.objectContaining({ partId, estimatePrice: '150000.00', catalogPrice: '175000.00' }),
+    ]);
+    const refreshed = await staff()
+      .put(`/estimates/${draft.body.id}`)
+      .send({ items: [{ itemType: 'PART', partId, quantity: '2', unitPrice: '175000' }, labor] })
+      .expect(200);
+    expect(refreshed.body.totalAmount).toBe('550000.00');
+    await staff().post(`/estimates/${draft.body.id}/send`).expect(200);
+
+    // Sent and approved prices never follow later catalogue changes.
+    inventory.parts.set(partId, { ...part, standardPrice: '999999.00', pricingVersion: 5 });
+    const customerView = await customer(customerA, 'CUSTOMER_ADMIN')
+      .get(estimates)
+      .expect(200);
+    const customerPart = customerView.body[0].items.find(
+      (item: { itemType: string }) => item.itemType === 'PART',
+    );
+    expect(customerPart).toEqual({
+      id: expect.any(String),
+      itemType: 'PART',
+      description: 'FLT-01 · Lọc gió',
+      quantity: '2.00',
+      unitPrice: '175000.00',
+      amount: '350000.00',
+    });
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: requestId, eventType: 'CostEstimatePartsSnapshot' } })).toBe(0);
+    const approved = await customer(customerA, 'CUSTOMER_ADMIN')
+      .post(`/estimates/${draft.body.id}/approve`)
+      .expect(200);
+    expect(approved.body.totalAmount).toBe('550000.00');
+    expect(JSON.stringify(approved.body)).not.toContain('partId');
+
+    const snapshots = () =>
+      prisma.outboxEvent.findMany({
+        where: { aggregateId: requestId, eventType: 'CostEstimatePartsSnapshot' },
+        orderBy: { occurredAt: 'asc' },
+      });
+    const [approvedEvent] = await snapshots();
+    const partLine = draft.body.items.find((item: { itemType: string }) => item.itemType === 'PART');
+    const storedPart = await prisma.costEstimateItem.findFirstOrThrow({
+      where: { estimateId: draft.body.id, itemType: 'PART' },
+    });
+    expect(partLine).toBeDefined();
+    expect(approvedEvent.payload).toMatchObject({
+      data: {
+        serviceRequestId: requestId,
+        estimateId: draft.body.id,
+        estimateRevision: 1,
+        sourceVersion: 1,
+        status: 'APPROVED',
+        currency: 'VND',
+        lines: [
+          {
+            lineId: storedPart.id,
+            partId,
+            description: 'FLT-01 · Lọc gió',
+            quantity: '2.00',
+            unitPrice: '175000.00',
+          },
+        ],
+      },
+    });
+    expect(
+      await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }),
+    ).toMatchObject({ status: 'ACCEPTED', estimatePartsVersion: 1, estimatePartsEstimateId: draft.body.id });
+
+    // Cancelling the accepted request withdraws the published parts.
+    await staff().post(`/service-requests/${requestId}/cancel`).send({ reason: 'Khách hủy' }).expect(200);
+    const events = await snapshots();
+    expect(events).toHaveLength(2);
+    expect(events[1].payload).toMatchObject({
+      data: { estimateId: draft.body.id, sourceVersion: 2, status: 'WITHDRAWN', lines: [] },
+    });
+    expect(
+      await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }),
+    ).toMatchObject({ status: 'CANCELLED', estimatePartsVersion: 2, estimatePartsEstimateId: null });
+  });
+
+  it('requires legacy free-text PART lines to be re-selected before sending', async () => {
+    assets.warranties.set(equipmentId, {
+      equipmentId,
+      date: '2026-10-23',
+      result: 'OUT_OF_WARRANTY',
+      warrantyId: randomUUID(),
+      endDate: '2026-09-23',
+    });
+    const created = await createRequest('Legacy estimate').expect(201);
+    await staff().post(`/service-requests/${created.body.id}/review`).expect(200);
+    const draft = await staff()
+      .post(`/service-requests/${created.body.id}/estimates`)
+      .send({ items: [{ itemType: 'OTHER', description: 'Placeholder', quantity: '1', unitPrice: '10' }] })
+      .expect(201);
+    await prisma.costEstimateItem.updateMany({
+      where: { estimateId: draft.body.id },
+      data: { itemType: 'PART', description: 'Legacy filter' },
+    });
+    const response = await staff().post(`/estimates/${draft.body.id}/send`).expect(422);
+    expect(response.body.code).toBe('ESTIMATE_PART_REQUIRED');
   });
 
   it('records customer rejection and creates revisions through the approved state transitions', async () => {

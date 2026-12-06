@@ -85,9 +85,10 @@ isolated tests.
 - Errors follow `{code, message, details?}`; logs are JSON lines with the
   correlation id.
 
-Set `ASSET_SERVICE_URL` and `WORKORDER_SERVICE_URL` to the respective service
-base URLs. Both are validated at startup and are already listed in the root
-`.env.example`.
+Set `ASSET_SERVICE_URL`, `WORKORDER_SERVICE_URL` and `INVENTORY_SERVICE_URL` to
+the respective service base URLs. All are validated at startup and are already
+listed in the root `.env.example`. Inventory prices estimate PART lines from the
+catalogue standard price (ADR 0029).
 For local runs without RabbitMQ, leave `RABBITMQ_URL` empty; events are retained
 in the outbox until the relay is enabled, and Work Order events are not consumed.
 Production requires the broker URL.

@@ -25,6 +25,18 @@ import { getCorrelationId } from '@pbl6/service-kit';
 import type { Page } from '@pbl6/service-kit';
 import { Prisma, type ServiceRequest } from '../generated/prisma/client.js';
 import {
+  INVENTORY_CLIENT,
+  type InventoryClient,
+} from '../inventory/inventory-client';
+import {
+  assertEstimatePricesCurrent,
+  enqueueApprovedEstimateParts,
+  enqueueWithdrawnEstimateParts,
+  type EstimateItemValues,
+  loadEstimateCatalogue,
+  priceEstimateItems,
+} from './estimate-parts';
+import {
   ASSET_CLIENT,
   type AssetClient,
   type WarrantyStatus,
@@ -101,7 +113,12 @@ function publicRequest(request: ServiceRequest) {
   };
 }
 
-function publicEstimate(estimate: EstimateWithItems) {
+/**
+ * Customers see what they are asked to pay; catalogue references and pricing
+ * versions stay internal to staff (ADR 0029).
+ */
+function publicEstimate(estimate: EstimateWithItems, principal: Principal) {
+  const internal = principal.userType !== 'CUSTOMER';
   return {
     id: estimate.id,
     requestId: estimate.requestId,
@@ -121,6 +138,14 @@ function publicEstimate(estimate: EstimateWithItems) {
       quantity: item.quantity.toFixed(2),
       unitPrice: item.unitPrice.toFixed(2),
       amount: item.amount?.toFixed(2) ?? '0.00',
+      ...(internal
+        ? {
+            partId: item.partId,
+            partSku: item.partSku,
+            partUnit: item.partUnit,
+            catalogPricingVersion: item.catalogPricingVersion,
+          }
+        : {}),
     })),
   };
 }
@@ -215,6 +240,7 @@ export class ServiceRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ASSET_CLIENT) private readonly assets: AssetClient,
+    @Inject(INVENTORY_CLIENT) private readonly inventory: InventoryClient,
   ) {}
 
   private requestWhere(
@@ -656,7 +682,9 @@ export class ServiceRequestsService {
             checkedAt: request.warrantyCheckedAt,
           }
         : null,
-      liveEstimate: liveEstimate ? publicEstimate(liveEstimate) : null,
+      liveEstimate: liveEstimate
+        ? publicEstimate(liveEstimate, principal)
+        : null,
       allowedActions: allowedActions(
         request,
         principal,
@@ -686,7 +714,7 @@ export class ServiceRequestsService {
       include: { items: true },
       orderBy: [{ revisionNo: 'desc' }, { id: 'desc' }],
     });
-    return estimates.map(publicEstimate);
+    return estimates.map((estimate) => publicEstimate(estimate, principal));
   }
 
   async createEstimate(
@@ -695,7 +723,7 @@ export class ServiceRequestsService {
     input: CostEstimateInputDto,
   ) {
     const scope = branchDataScope(principal);
-    const values = this.validateEstimateInput(input);
+    const values = await this.validateEstimateInput(principal, input);
     const estimate = await this.prisma.$transaction(async (tx) => {
       const request = await this.lockRequest(tx, scope, requestId);
       if (!['REVIEWING', 'COST_REJECTED'].includes(request.status)) {
@@ -749,7 +777,7 @@ export class ServiceRequestsService {
         include: { items: true },
       });
     });
-    return publicEstimate(estimate);
+    return publicEstimate(estimate, principal);
   }
 
   async updateEstimate(
@@ -758,7 +786,7 @@ export class ServiceRequestsService {
     input: CostEstimateInputDto,
   ) {
     const scope = branchDataScope(principal);
-    const values = this.validateEstimateInput(input);
+    const values = await this.validateEstimateInput(principal, input);
     const estimate = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockEstimate(tx, scope, estimateId);
       if (current.status !== 'DRAFT') {
@@ -779,7 +807,7 @@ export class ServiceRequestsService {
         include: { items: true },
       });
     });
-    return publicEstimate(estimate);
+    return publicEstimate(estimate, principal);
   }
 
   async deleteEstimate(
@@ -798,6 +826,23 @@ export class ServiceRequestsService {
 
   async sendEstimate(principal: Principal, estimateId: string) {
     const scope = branchDataScope(principal);
+    // Read the catalogue before locking rows; never hold locks across HTTP.
+    const preview = await this.prisma.costEstimate.findFirst({
+      where: {
+        id: estimateId,
+        tenantId: scope.tenantId,
+        ...(scope.branchId ? { request: { branchId: scope.branchId } } : {}),
+      },
+      include: { items: true },
+    });
+    const catalogue =
+      preview?.status === 'DRAFT'
+        ? await loadEstimateCatalogue(
+          preview.items,
+          this.inventory,
+          principal.accessToken,
+        )
+      : new Map();
     const updated = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockEstimate(tx, scope, estimateId);
       if (current.status !== 'DRAFT') {
@@ -827,6 +872,14 @@ export class ServiceRequestsService {
           message: 'An estimate must contain at least one item',
         });
       }
+      // The catalogue was read for the pre-lock version of the draft.
+      if (preview?.updatedAt.getTime() !== current.updatedAt.getTime()) {
+        throw new ConflictException({
+          code: 'ESTIMATE_CHANGED',
+          message: 'The estimate changed while it was being sent; try again',
+        });
+      }
+      assertEstimatePricesCurrent(current.items, catalogue);
       if (
         current.validUntil &&
         current.validUntil.toISOString().slice(0, 10) < this.todayInVietnam()
@@ -857,7 +910,7 @@ export class ServiceRequestsService {
         include: { items: true },
       });
     });
-    return publicEstimate(updated);
+    return publicEstimate(updated, principal);
   }
 
   async reviseEstimate(principal: Principal, estimateId: string) {
@@ -896,6 +949,10 @@ export class ServiceRequestsService {
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
+              partId: item.partId,
+              partSku: item.partSku,
+              partUnit: item.partUnit,
+              catalogPricingVersion: item.catalogPricingVersion,
             })),
           },
         },
@@ -914,7 +971,7 @@ export class ServiceRequestsService {
       );
       return { expired: false as const, estimate: draft };
     });
-    return this.estimateAfterExpirationCheck(result);
+    return this.estimateAfterExpirationCheck(principal, result);
   }
 
   async approveEstimate(principal: Principal, estimateId: string) {
@@ -955,6 +1012,7 @@ export class ServiceRequestsService {
         'ACCEPTED',
         principal.userId,
       );
+      await enqueueApprovedEstimateParts(tx, request, current);
       return {
         expired: false as const,
         estimate: await tx.costEstimate.findUniqueOrThrow({
@@ -963,7 +1021,7 @@ export class ServiceRequestsService {
         }),
       };
     });
-    return this.estimateAfterExpirationCheck(result);
+    return this.estimateAfterExpirationCheck(principal, result);
   }
 
   async rejectEstimate(
@@ -1025,10 +1083,11 @@ export class ServiceRequestsService {
         }),
       };
     });
-    return this.estimateAfterExpirationCheck(result);
+    return this.estimateAfterExpirationCheck(principal, result);
   }
 
   private estimateAfterExpirationCheck(
+    principal: Principal,
     result: { expired: true } | { expired: false; estimate: EstimateWithItems },
   ) {
     // Throw only after the transaction committed the EXPIRED status.
@@ -1038,7 +1097,7 @@ export class ServiceRequestsService {
         message: 'This estimate has expired',
       });
     }
-    return publicEstimate(result.estimate);
+    return publicEstimate(result.estimate, principal);
   }
 
   private async expireLockedEstimate(
@@ -1104,62 +1163,32 @@ export class ServiceRequestsService {
     return estimate;
   }
 
-  private validateEstimateInput(input: CostEstimateInputDto): {
-    total: Prisma.Decimal;
-    items: {
-      itemType: string;
-      description: string;
-      quantity: Prisma.Decimal;
-      unitPrice: Prisma.Decimal;
-    }[];
-  } {
-    const items = input.items.map((item) => {
+  private async validateEstimateInput(
+    principal: Principal,
+    input: CostEstimateInputDto,
+  ): Promise<{ total: Prisma.Decimal; items: EstimateItemValues[] }> {
+    for (const item of input.items) {
       if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(item.quantity)) {
         throw new BadRequestException({
           code: 'INVALID_ESTIMATE_QUANTITY',
           message: 'Quantity must fit NUMERIC(12,2)',
         });
       }
-      if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(item.unitPrice)) {
+      if (
+        item.unitPrice !== undefined &&
+        !/^\d{1,12}(?:\.\d{1,2})?$/.test(item.unitPrice)
+      ) {
         throw new BadRequestException({
           code: 'INVALID_ESTIMATE_UNIT_PRICE',
           message: 'Unit price must fit NUMERIC(14,2)',
         });
       }
-      const quantity = new Prisma.Decimal(item.quantity);
-      const unitPrice = new Prisma.Decimal(item.unitPrice);
-      if (!quantity.greaterThan(0)) {
+      if (!new Prisma.Decimal(item.quantity).greaterThan(0)) {
         throw new BadRequestException({
           code: 'INVALID_ESTIMATE_QUANTITY',
           message: 'Quantity must be greater than zero',
         });
       }
-      const amount = quantity
-        .mul(unitPrice)
-        .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      if (amount.greaterThan(MONEY_LIMIT)) {
-        throw new BadRequestException({
-          code: 'ESTIMATE_AMOUNT_OVERFLOW',
-          message: 'Estimate item amount exceeds the supported range',
-        });
-      }
-      return {
-        itemType: item.itemType,
-        description: item.description,
-        quantity,
-        unitPrice,
-        amount,
-      };
-    });
-    const total = items.reduce(
-      (sum, item) => sum.plus(item.amount),
-      new Prisma.Decimal(0),
-    );
-    if (total.greaterThan(MONEY_LIMIT)) {
-      throw new BadRequestException({
-        code: 'ESTIMATE_TOTAL_OVERFLOW',
-        message: 'Estimate total exceeds the supported range',
-      });
     }
     if (input.validUntil !== undefined && !this.isDateOnly(input.validUntil)) {
       throw new BadRequestException({
@@ -1173,15 +1202,37 @@ export class ServiceRequestsService {
         message: 'Currency must be a three-letter code',
       });
     }
-    return {
-      total,
-      items: items.map(({ itemType, description, quantity, unitPrice }) => ({
-        itemType,
-        description,
-        quantity,
-        unitPrice,
-      })),
-    };
+    // Catalogue lookup happens only after the cheap shape checks pass.
+    const priced = await priceEstimateItems(
+      input.items,
+      (input.currency ?? 'VND').toUpperCase(),
+      this.inventory,
+      principal.accessToken,
+    );
+    const items = priced.map((item) => {
+      const { quantity, unitPrice } = item;
+      const amount = quantity
+        .mul(unitPrice)
+        .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      if (amount.greaterThan(MONEY_LIMIT)) {
+        throw new BadRequestException({
+          code: 'ESTIMATE_AMOUNT_OVERFLOW',
+          message: 'Estimate item amount exceeds the supported range',
+        });
+      }
+      return { ...item, amount };
+    });
+    const total = items.reduce(
+      (sum, item) => sum.plus(item.amount),
+      new Prisma.Decimal(0),
+    );
+    if (total.greaterThan(MONEY_LIMIT)) {
+      throw new BadRequestException({
+        code: 'ESTIMATE_TOTAL_OVERFLOW',
+        message: 'Estimate total exceeds the supported range',
+      });
+    }
+    return { total, items: items.map(({ amount: _amount, ...item }) => item) };
   }
 
   private dateOnly(value: string | undefined): Date | null {
@@ -1873,6 +1924,12 @@ export class ServiceRequestsService {
         throw invalidTransition(current.status, action);
       }
       validate?.(current);
+      if (
+        current.estimatePartsEstimateId &&
+        (['CANCELLED', 'REJECTED'].includes(toStatus) ||
+          (action === 'reopen' && toStatus === 'REVIEWING'))
+      )
+        await enqueueWithdrawnEstimateParts(tx, current);
       if (action === 'reopen' && toStatus === 'REVIEWING')
         await tx.costEstimate.updateMany({
           where: {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AssetModule } from '../asset/asset.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import {
   HttpWorkOrderAttachmentsClient,
   WORKORDER_ATTACHMENTS_CLIENT,
@@ -15,7 +16,7 @@ import { ServiceRequestsService } from './service-requests.service';
 import { RequestBranchController } from './request-branch.controller';
 
 @Module({
-  imports: [AssetModule],
+  imports: [AssetModule, InventoryModule],
   controllers: [
     RequestBranchController,
     ServiceRequestsController,

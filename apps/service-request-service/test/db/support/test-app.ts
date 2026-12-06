@@ -6,6 +6,8 @@ import { configureApp } from '@pbl6/service-kit';
 import { App } from 'supertest/types';
 import { FakeAssetClient } from '../../../src/asset/fake-asset.client';
 import { ASSET_CLIENT } from '../../../src/asset/asset-client';
+import { FakeInventoryClient } from '../../../src/inventory/fake-inventory.client';
+import { INVENTORY_CLIENT } from '../../../src/inventory/inventory-client';
 import { AppModule } from '../../../src/app.module';
 import { PrismaService } from '../../../src/prisma/prisma.service';
 import { testDatabaseUrl } from './test-env';
@@ -14,8 +16,10 @@ export async function createTestApp(): Promise<{
   app: INestApplication<App>;
   prisma: PrismaService;
   assets: FakeAssetClient;
+  inventory: FakeInventoryClient;
 }> {
   const assets = new FakeAssetClient(FIXTURE_BRANCH);
+  const inventory = new FakeInventoryClient();
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   })
@@ -23,11 +27,13 @@ export async function createTestApp(): Promise<{
     .useValue(fixtureBranchContext())
     .overrideProvider(ASSET_CLIENT)
     .useValue(assets)
+    .overrideProvider(INVENTORY_CLIENT)
+    .useValue(inventory)
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app, { logger: new Logger('e2e') });
   await app.init();
-  return { app, prisma: app.get(PrismaService), assets };
+  return { app, prisma: app.get(PrismaService), assets, inventory };
 }
 
 export async function resetDatabase(prisma: PrismaService): Promise<void> {

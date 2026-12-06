@@ -74,6 +74,10 @@ model ServiceRequest {
   resolutionCompletedAt   DateTime?                    @map("resolution_completed_at") @db.Timestamptz(6)
   /// Logical reference to workorder_db.work_orders.id for stale-event protection.
   activeWorkOrderId       String?                      @map("active_work_order_id") @db.Uuid
+  /// Source version of CostEstimatePartsSnapshot.v1, increasing per request (ADR 0029).
+  estimatePartsVersion    Int                          @default(0) @map("estimate_parts_version")
+  /// Estimate whose approved parts were last published; NULL when none is active.
+  estimatePartsEstimateId String?                      @map("estimate_parts_estimate_id") @db.Uuid
   confirmedBy             String?                      @map("confirmed_by") @db.Uuid
   confirmedAt             DateTime?                    @map("confirmed_at") @db.Timestamptz(6)
   closedAt                DateTime?                    @map("closed_at") @db.Timestamptz(6)
@@ -185,6 +189,12 @@ model CostEstimateItem {
   description String       @db.VarChar(255)
   quantity    Decimal      @db.Decimal(12, 2)
   unitPrice   Decimal      @map("unit_price") @db.Decimal(14, 2)
+  /// Logical reference to inventory_db.parts.id; only PART lines priced from the catalogue.
+  partId      String?      @map("part_id") @db.Uuid
+  /// Catalogue snapshots taken when the line was priced (ADR 0029).
+  partSku     String?      @map("part_sku") @db.VarChar(100)
+  partUnit    String?      @map("part_unit") @db.VarChar(30)
+  catalogPricingVersion Int? @map("catalog_pricing_version")
   /// GENERATED ALWAYS AS (round(quantity * unit_price, 2)) STORED in SQL.
   /// Read-only: never set it in create/update.
   amount      Decimal?     @default(dbgenerated("round((quantity * unit_price), 2)")) @db.Decimal(14, 2)
