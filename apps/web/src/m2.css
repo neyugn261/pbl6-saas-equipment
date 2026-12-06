@@ -207,3 +207,16 @@
   .m2-row-meta { justify-content: flex-start; }
   .m2-page .m1-timeline li > span { display: block; margin: 4px 0 0; }
 }
+
+/* Estimate PART lines priced from the Inventory catalogue (ADR 0029). */
+.estimate-part-field { display: grid; gap: 6px; grid-column: 1 / -1; min-width: 0; color: #4c5b70; font-size: 12px; font-weight: 650; }
+.estimate-part-picker { display: grid; gap: 8px; padding: 10px; border: 1px solid #d4ddec; border-radius: 8px; background: #f8faff; }
+.estimate-part-selected { display: grid; gap: 2px; margin: 0; }
+.estimate-part-selected small { color: #5d6b80; font-weight: 500; }
+.estimate-part-search { display: flex; gap: 8px; }
+.estimate-part-search input { flex: 1; min-width: 0; }
+.estimate-part-filter { display: flex !important; align-items: center; gap: 6px; font-weight: 500; }
+.estimate-part-results { display: grid; gap: 6px; max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.estimate-part-results button { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+.estimate-part-results button[aria-pressed="true"] { border-color: #5565ee; background: #eef0ff; }
+.estimate-part-results button span { color: #5d6b80; font-weight: 500; white-space: nowrap; }

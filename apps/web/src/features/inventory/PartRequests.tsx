@@ -1,5 +1,5 @@
 import { WarehouseSupport, LegacyRequestWarehouse } from "./WarehouseOperations";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
@@ -12,6 +12,7 @@ import { DataState, EmptyState, PageHeading, Pagination } from "../workspace/Wor
 import { formatDate, useWorkspaceData } from "../workspace/workspace-data";
 import { quantityInput, quantityText } from "../workspace/ui-values";
 import { StockMutation, type StockRequest } from "./stock-mutation";
+import type { RecommendedRequestLine } from "./RecommendedParts";
 import "./inventory-parts.css";
 import "./part-requests.css";
 
@@ -803,10 +804,13 @@ export function WorkOrderPartRequests({
   workOrderId,
   workOrderNo,
   status,
+  prefill,
 }: {
   workOrderId: string;
   workOrderNo: string;
   status: unknown;
+  /** Lines copied from the approved estimate; a new key replaces the form lines. */
+  prefill?: { key: number; lines: RecommendedRequestLine[] };
 }) {
   const {profile}=useSession();
   const [warehouse,setWarehouse]=useState<Warehouse>();
@@ -815,7 +819,19 @@ export function WorkOrderPartRequests({
     { key: number; part?: Part; input: string }[]
   >([{ key: 0, input: "" }]);
   const nextKey = useRef(1);
+  const createForm = useRef<HTMLDetailsElement>(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!prefill?.lines.length) return;
+    setLines(
+      prefill.lines.map((line) => ({
+        key: nextKey.current++,
+        part: line.part,
+        input: line.quantity,
+      })),
+    );
+    if (createForm.current) createForm.current.open = true;
+  }, [prefill]);
   const reload = () => setRevision((v) => v + 1);
   const operation = useMutation(reload);
   const requestable = eligible.some((value) => value === status);
@@ -887,7 +903,7 @@ export function WorkOrderPartRequests({
       {(profile?.roles.includes("TECHNICIAN")||profile?.roles.includes("SERVICE_MANAGER"))&&<WarehouseSupport workOrderId={workOrderId}/>}
       <MutationStatus state={operation} />
       {requestable && (
-        <details className="part-request-create">
+        <details className="part-request-create" ref={createForm}>
           <summary>Lập phiếu xin cấp</summary>
           <form className="part-request-create-form" onSubmit={save}>
             <fieldset
@@ -906,6 +922,7 @@ export function WorkOrderPartRequests({
                   <CatalogSelect<Part>
                     path="/parts?status=ACTIVE"
                     label={"Phụ tùng " + (index + 1)}
+                    selectedItem={line.part}
                     onChange={(part) =>
                       setLines((current) =>
                         current.map((entry) =>

@@ -16,7 +16,7 @@ import { technicianName } from "../../display-names";
 import type { Page } from "../../types/domain";
 import { WorkOrderChecklist } from "../../routes/ModelPolicyPanels";
 import { WorkOrderPartRequests } from "../inventory/PartRequests";
-import { RecommendedParts } from '../inventory/RecommendedParts';
+import { RecommendedParts, type RecommendedRequestLine } from '../inventory/RecommendedParts';
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { Badge, DataState, EmptyState, RelatedName } from "./WorkspaceUI";
 import {
@@ -515,6 +515,7 @@ export default function ServiceManagerWorkOrder() {
   const { id = "" } = useParams();
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
+  const [requestPrefill, setRequestPrefill] = useState<{ key: number; lines: RecommendedRequestLine[] }>();
   const refresh = () => setRevision((v) => v + 1);
   const order = useWorkspaceData<Row>(
     "workorders",
@@ -610,8 +611,8 @@ export default function ServiceManagerWorkOrder() {
               revision={revision}
             />
             {profile?.roles.includes("SERVICE_MANAGER") && (
-              <><RecommendedParts workOrderId={id} />
-              <WorkOrderPartRequests key={`${id}:${getSessionGeneration()}`} workOrderId={id} workOrderNo={value(row.workOrderNo, "Lệnh đang mở")} status={row.status} /></>
+              <><RecommendedParts workOrderId={id} onUseForRequest={(lines) => setRequestPrefill((current) => ({ key: (current?.key ?? 0) + 1, lines }))} />
+              <WorkOrderPartRequests key={`${id}:${getSessionGeneration()}`} workOrderId={id} workOrderNo={value(row.workOrderNo, "Lệnh đang mở")} status={row.status} prefill={requestPrefill} /></>
             )}
             <ServiceNotice title={next[0]}>
               <p>{next[1]}</p>

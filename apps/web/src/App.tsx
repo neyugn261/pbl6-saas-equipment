@@ -981,6 +981,7 @@ function RequestDetailPage() {
         ? recordLabel(equipmentLabel.value.assetCode, equipmentLabel.value.displayName, "Thiết bị chưa xác định")
         : undefined}
       requestId={current.id}
+      equipmentModelId={equipmentLabel.value?.modelId || equipmentLabel.value?.model?.id}
       allowedActions={current.allowedActions ?? []}
       openDraft={draftStart?.id === current.id && draftStart.generation === sessionGeneration ? draftStart.sequence : 0}
       onChange={() => void refreshRequest()}

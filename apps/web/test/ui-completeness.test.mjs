@@ -205,6 +205,13 @@ function estimatesFixture({ lose = false, readFails = false } = {}) {
       __esModule: true,
       default: "estimate-review",
     },
+    "../features/inventory/EstimatePartPicker": {
+      __esModule: true,
+      default: "estimate-part-picker",
+    },
+    "../features/inventory/estimate-part-lines": tab.load(
+      "features/inventory/estimate-part-lines.ts",
+    ),
   }).default;
   const props = {
     requestId: "sr1",

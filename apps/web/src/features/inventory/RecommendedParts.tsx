@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { getSessionGeneration } from "../../auth/session";
+import {
+  recommendedRequestLines,
+  type RecommendedRequestLine,
+} from "./estimate-part-lines";
 import { priceText } from "./prices";
+
+export type { RecommendedRequestLine };
 
 type Recommendation = {
   state: string;
@@ -25,10 +31,26 @@ type Recommendation = {
     description: string;
     quantity: string;
     unitPrice: string;
-    part: { name: string; sku: string; unit: string; status: string } | null;
+    partId: string;
+    part: {
+      id: string;
+      name: string;
+      sku: string;
+      unit: string;
+      status: string;
+      allowFractional: boolean;
+    } | null;
   }[];
 };
-export function RecommendedParts({ workOrderId }: { workOrderId: string }) {
+
+export function RecommendedParts({
+  workOrderId,
+  onUseForRequest,
+}: {
+  workOrderId: string;
+  /** Prefills the part-request form; the user still reviews and submits it. */
+  onUseForRequest?: (lines: RecommendedRequestLine[]) => void;
+}) {
   const generation = getSessionGeneration();
   const [revision, setRevision] = useState(0),
     [state, setState] = useState<{
@@ -61,6 +83,7 @@ export function RecommendedParts({ workOrderId }: { workOrderId: string }) {
     };
   }, [workOrderId, key]);
   const data = state.key === key ? state.data : undefined;
+  const requestLines = data ? recommendedRequestLines(data) : [];
   return (
     <section className="m1-card m1-section-card">
       <div className="m1-section-body">
@@ -118,6 +141,15 @@ export function RecommendedParts({ workOrderId }: { workOrderId: string }) {
               Đối chiếu các phiếu xin hiện có ở bên dưới trước khi tạo phiếu mới
               để tránh xin trùng.
             </p>
+            {onUseForRequest && (
+              requestLines.length ? (
+                <button type="button" onClick={() => onUseForRequest(requestLines)}>
+                  Dùng cho phiếu xin cấp ({requestLines.length} phụ tùng)
+                </button>
+              ) : (
+                <p>Các phụ tùng đã duyệt đều đã có phiếu hoặc đã xuất cho lệnh này.</p>
+              )
+            )}
           </>
         )}
             {data?.state === "APPROVED" && !!data.partTotals?.length && (
