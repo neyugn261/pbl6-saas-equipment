@@ -176,6 +176,51 @@ describe('Part pricing and approved estimates — real HTTP/DB, WO reference fix
       .expect(200);
     expect(JSON.stringify(result.body)).not.toContain('costPrice');
   });
+  it('lets estimate pricing look up a known selection and filter by compatible model', async () => {
+    const modelId = randomUUID();
+    const compatible = await db.part.create({
+      data: {
+        tenantId,
+        sku: randomUUID(),
+        name: 'Compatible part',
+        unit: 'cái',
+        standardPrice: '42000.00',
+        compatibleModels: [modelId],
+      },
+    });
+    const byIds = await request(app.getHttpServer())
+      .get(`/parts?ids=${partId},${compatible.id},${randomUUID()}&pageSize=50`)
+      .set(headers(manager))
+      .expect(200);
+    expect(byIds.body.items.map((p: { id: string }) => p.id).sort()).toEqual(
+      [partId, compatible.id].sort(),
+    );
+    expect(JSON.stringify(byIds.body)).not.toContain('costPrice');
+    expect(byIds.body.items.find((p: { id: string }) => p.id === compatible.id)).toMatchObject({
+      standardPrice: '42000.00',
+      pricingVersion: 1,
+      allowFractional: false,
+    });
+    const foreignIds = await request(app.getHttpServer())
+      .get(`/parts?ids=${partId}`)
+      .set(headers(foreign))
+      .expect(200);
+    expect(foreignIds.body.items).toEqual([]);
+    const byModel = await request(app.getHttpServer())
+      .get(`/parts?compatibleModelId=${modelId}`)
+      .set(headers(manager))
+      .expect(200);
+    expect(byModel.body.items.map((p: { id: string }) => p.id)).toEqual([compatible.id]);
+    for (const query of [
+      'ids=not-a-uuid',
+      `ids=${Array.from({ length: 51 }, () => randomUUID()).join(',')}`,
+      'compatibleModelId=nope',
+    ])
+      await request(app.getHttpServer())
+        .get(`/parts?${query}`)
+        .set(headers(manager))
+        .expect(400);
+  });
   it('returns an honest NO_SNAPSHOT and rejects a foreign WO', async () => {
     const result = await request(app.getHttpServer())
       .get(`/work-orders/${workOrderId}/recommended-parts`)

@@ -105,6 +105,10 @@ export class InventoryRepository {
     const where: Prisma.PartWhereInput = {
       tenantId,
       status: q.status,
+      ...(q.ids ? { id: { in: q.ids } } : {}),
+      ...(q.compatibleModelId
+        ? { compatibleModels: { has: q.compatibleModelId } }
+        : {}),
       ...(q.q
         ? {
             OR: [
