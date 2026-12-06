@@ -25,6 +25,7 @@ const cases = [
     handoverNo: 'BG-test', assetCode: 'P-test', version: 2, status: 'PENDING_CUSTOMER_CONFIRMATION',
     },
   ],
+  [Events.CustomerRepresentativeRequested, { customerId: id, assetCode: 'MAU-TS-0001' }],
   [
     Events.ServiceRequestCreated,
     { ...request, requesterId: id, type: 'REPAIR', priority: 'NORMAL' },
@@ -96,6 +97,7 @@ describe('Notification source contract readiness', () => {
       ),
     ).toEqual([
       'EquipmentHandoverChanged.v1',
+      'CustomerRepresentativeRequested.v1',
       'ServiceRequestCreated.v1',
       'ServiceRequestBranchAssigned.v1',
       'ServiceRequestStatusChanged.v1',
