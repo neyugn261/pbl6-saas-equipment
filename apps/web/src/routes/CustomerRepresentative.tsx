@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { StatusBadge } from '../components/Badges'
-import { ServiceCard } from '../features/workspace/ServiceDetailUI'
+import { ServiceCard, ServiceFacts } from '../features/workspace/ServiceDetailUI'
 import { AccountIdentity, Feedback, Field, Screen, State } from './administration-ui'
 import { useMutation, values } from './administration-form'
 import { useDirectory } from './registration-data'
@@ -14,23 +14,37 @@ export type RepresentativeReadiness = {
   customer: { id: string; code: string; name: string; status: string }
   representatives: TenantAdmin[]
 }
+export type ImportedCustomerAccounts = {
+  accountTasks: { customerId: string; count: number; customerAdmin?: { name: string; email: string } }[]
+}
 
 export default function CustomerRepresentative() {
   const { id } = useParams()
   const [search] = useSearchParams()
-  return <RepresentativeForm key={id} customerId={id!} contactId={search.get('contactId')} />
+  return <RepresentativeForm key={id} customerId={id!} contactId={search.get('contactId')} fromImport={search.get('source') === 'import'} />
 }
 
-function RepresentativeForm({ customerId, contactId }: { customerId: string; contactId: string | null }) {
+function RepresentativeForm({ customerId, contactId, fromImport }: {
+  customerId: string
+  contactId: string | null
+  fromImport: boolean
+}) {
   const action = useMutation()
   const [revision, refresh] = useState(0)
   const [chosen, choose] = useState<string | null>(null)
   const [invite, setInvite] = useState<AccountInvitation | null>(null)
   const base = `/customers/${customerId}`
   const readiness = useDirectory<RepresentativeReadiness>('organization', `${base}/representatives`, revision)
-  const contacts = useDirectory<Contact[]>('organization', `${base}/contacts`)
+  const canInvite = readiness.value?.customer.status === 'ACTIVE' && !readiness.value.ready
+  const accountCandidates = useDirectory<ImportedCustomerAccounts>('assetM2',
+    canInvite ? `/seller-intake?state=ACCOUNT_CANDIDATES&customerId=${customerId}&pageSize=1` : null, revision)
+  const imported = accountCandidates.value?.accountTasks.find(task => task.customerId === customerId)
+  const contacts = useDirectory<Contact[]>('organization', canInvite ? `${base}/contacts` : null, revision)
+  const importedAdmin = imported?.customerAdmin
+  const importedPhone = importedAdmin && contacts.value?.find(row =>
+    row.email?.trim().toLowerCase() === importedAdmin.email.trim().toLowerCase(),
+  )?.phone
   const selected = contacts.value?.find(row => row.id === (chosen ?? contactId))
-  const name = selected?.fullName ?? selected?.name
   const customer = readiness.value?.customer
   const reload = () => refresh(value => value + 1)
 
@@ -39,7 +53,7 @@ function RepresentativeForm({ customerId, contactId }: { customerId: string; con
       await api.organization(`${base}/representatives`, { method: 'POST', body: { userId: account.user.id } })
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'USER_LINKED_TO_OTHER_CUSTOMER')
-        throw new Error('Email này thuộc tài khoản của khách khác. Hãy chọn đúng người đại diện.', { cause })
+        throw new Error('Email này đã gắn với khách hàng khác. Hãy kiểm tra lại thông tin người đại diện.', { cause })
       throw new Error('Đã xác định tài khoản nhưng chưa xác nhận liên kết. Hãy gắn lại tài khoản.', { cause })
     }
     reload()
@@ -48,7 +62,16 @@ function RepresentativeForm({ customerId, contactId }: { customerId: string; con
 
   const representatives = readiness.value?.representatives ?? []
   const ready = readiness.value?.ready
-  const canInvite = customer?.status === 'ACTIVE' && !ready
+  const waiting = representatives.some(account => account.status === 'INVITED')
+
+  async function sendInvitation(fullName: string, email: string, phone?: string) {
+    setInvite(null)
+    const result = await api.identity<AccountInvitation>('/users/customer-representative', {
+      method: 'POST', body: { fullName, email, ...(phone ? { phone } : {}) },
+    })
+    setInvite(result)
+    await link(result)
+  }
 
   return (
     <Screen title="Tài khoản đại diện khách hàng" back={{ to: '/app/dashboard?queue=customers', label: 'Về danh sách khách cần tài khoản' }}>
@@ -58,13 +81,16 @@ function RepresentativeForm({ customerId, contactId }: { customerId: string; con
         {customer && (
           <>
             <ServiceCard title={customer.name} description={customer.code} actions={
-              <StatusBadge status={ready ? 'ACTIVE' : 'NEW'} label={ready ? 'Có thể xác nhận bàn giao' : 'Chưa sẵn sàng bàn giao'} />
+              <StatusBadge status={ready ? 'ACTIVE' : waiting ? 'INVITED' : 'NEW'}
+                label={ready ? 'Đại diện đã kích hoạt' : waiting ? 'Chờ kích hoạt' : 'Cần tài khoản đại diện'} />
             }>
               {representatives.length ? (
                 <ul className="admin-work-list admin-account-list">
                   {representatives.map(account => (
                     <li key={account.id}>
-                      <AccountIdentity name={account.fullName} email={account.email} />
+                      <AccountIdentity name={account.fullName} email={account.email}>
+                        {account.phone && <small>{account.phone}</small>}
+                      </AccountIdentity>
                       <div className="admin-account-status"><StatusBadge status={account.status} /></div>
                       <div className="ws-actions admin-account-actions">
                         {account.status === 'INVITED' && canInvite && (
@@ -88,20 +114,31 @@ function RepresentativeForm({ customerId, contactId }: { customerId: string; con
                       onClick={() => void action.run(() => link(invite))}>Gắn lại tài khoản {invite.user.email}</button>}
               </div>}
             </ServiceCard>
-            {canInvite && (
+            {canInvite && <State {...accountCandidates} retry={reload} />}
+            {canInvite && accountCandidates.value && (fromImport || imported) && !waiting && (
+              <ServiceCard title="Người đại diện từ file nhập">
+                {importedAdmin ? <>
+                  <ServiceFacts items={[
+                    { label: 'Họ tên', value: importedAdmin.name },
+                    { label: 'Email nhận lời mời', value: importedAdmin.email },
+                    { label: 'Điện thoại', value: importedPhone || 'Chưa ghi nhận' },
+                  ]} />
+                  <div className="ws-form-actions admin-form-actions">
+                    <button type="button" className="ws-button" disabled={action.busy || contacts.loading}
+                      onClick={() => void action.run(() => sendInvitation(importedAdmin.name, importedAdmin.email, importedPhone))}>
+                      {action.busy ? 'Đang gửi…' : 'Mời và gắn tài khoản'}
+                    </button>
+                  </div>
+                </> : <p className="admin-row-meta">Hồ sơ nhập chưa có họ tên và email người đại diện. Kiểm tra lại thông tin với bên bán trước khi gửi lời mời.</p>}
+              </ServiceCard>
+            )}
+            {canInvite && accountCandidates.value && !fromImport && !imported && (
               <ServiceCard title="Thêm tài khoản đại diện">
-                <State {...contacts} />
+                <State {...contacts} retry={reload} />
                 <form key={selected?.id ?? 'manual'} className="live-form admin-form" onSubmit={event => {
                   event.preventDefault()
                   const { fullName, email, phone } = values(event)
-                  void action.run(async () => {
-                    setInvite(null)
-                    const result = await api.identity<AccountInvitation>('/users/customer-representative', {
-                      method: 'POST', body: { fullName, email, ...(phone ? { phone } : {}) },
-                    })
-                    setInvite(result)
-                    await link(result)
-                  })
+                  void action.run(() => sendInvitation(fullName, email, phone))
                 }}>
                   <fieldset disabled={action.busy} className="ws-form-grid">
                     <label className="ws-full">
@@ -113,7 +150,7 @@ function RepresentativeForm({ customerId, contactId }: { customerId: string; con
                         </option>)}
                       </select>
                     </label>
-                    <Field name="fullName" label="Họ tên người có quyền nhận bàn giao" value={name} max={150} required />
+                    <Field name="fullName" label="Họ tên người có quyền nhận bàn giao" value={selected?.fullName ?? selected?.name} max={150} required />
                     <Field name="email" label="Email nhận lời mời" value={selected?.email} type="email" max={255} required />
                     <Field name="phone" label="Điện thoại" value={selected?.phone} type="tel" max={30} />
                   </fieldset>

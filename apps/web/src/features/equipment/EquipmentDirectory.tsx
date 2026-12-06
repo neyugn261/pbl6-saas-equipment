@@ -9,7 +9,7 @@ import type { CustomerRecord, EquipmentListSummary, EquipmentRecord, Page } from
 import EquipmentBatchUpdatePanel from "./EquipmentBatchUpdatePanel";
 import EquipmentAdvancedFilters from "./EquipmentAdvancedFilters";
 import EquipmentGridRow from "./EquipmentGridRow";
-import { emptyEquipmentFilters, equipmentColumns, equipmentExportColumns, equipmentFilters, equipmentViewParams, operationalLabels, registrationLabels, scopeEquipmentFilters, type EquipmentFilters } from "./list-view";
+import { deliveryMethodLabels, emptyEquipmentFilters, equipmentColumns, equipmentExportColumns, equipmentFilters, equipmentViewParams, operationalLabels, registrationLabels, scopeEquipmentFilters, sellerHandoverLabels, type EquipmentFilters } from "./list-view";
 import { downloadBlob, makeCsv, makeXlsx } from "./spreadsheet";
 
 export default function EquipmentDirectory({ customer, site, revision = 0 }: {
@@ -60,7 +60,7 @@ export default function EquipmentDirectory({ customer, site, revision = 0 }: {
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
   if (search) params.set("q", search);
   Object.entries(filters).forEach(([key, value]) => {
-    if (value && (key !== "registrationStatus" || canManage)) params.set(key, value);
+    if (value && (canManage || !["registrationStatus", "deliveryMethod", "sellerHandoverStatus"].includes(key))) params.set(key, value);
   });
   if (filters.customerId) params.set("customerId", filters.customerId);
   if (filters.siteId) params.set("siteId", filters.siteId);
@@ -86,13 +86,15 @@ export default function EquipmentDirectory({ customer, site, revision = 0 }: {
     OUT_OF_WARRANTY: "Đã hết hạn",
     NO_WARRANTY: "Không có hiệu lực hôm nay",
   };
-  const activeFilterKeys = [['q'], ['status'], ['operationalStatus'], ['warranty'], ['registrationStatus'], ['customerId'], ['siteId'], ['locationId'], ['installationDateMissing'], ['handoverFrom', 'handoverTo'], ['purchaseFrom', 'purchaseTo'], ['installationFrom', 'installationTo']];
+  const activeFilterKeys = [['q'], ['status'], ['operationalStatus'], ['warranty'], ['registrationStatus'], ['deliveryMethod'], ['sellerHandoverStatus'], ['customerId'], ['siteId'], ['locationId'], ['installationDateMissing'], ['handoverFrom', 'handoverTo'], ['purchaseFrom', 'purchaseTo'], ['installationFrom', 'installationTo']];
   const activeFilterItems = [
     search ? `Tìm: ${search}` : "",
     filters.status ? `Trạng thái: ${statusLabels[filters.status]}` : "",
     filters.operationalStatus ? `Vận hành: ${operationalLabels[filters.operationalStatus]}` : "",
     filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
     filters.registrationStatus && canManage ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}` : "",
+    filters.deliveryMethod && canManage ? `Hình thức giao: ${deliveryMethodLabels[filters.deliveryMethod]}` : "",
+    filters.sellerHandoverStatus && canManage ? sellerHandoverLabels[filters.sellerHandoverStatus] : "",
     canFilterOrganization && filters.customerId ? `Khách: ${appliedCustomer.value?.name ?? "đã chọn"}` : "",
     !site && filters.siteId ? `Cơ sở: ${(sites.value ?? []).find(row => row.id === filters.siteId)?.name ?? "đã chọn"}` : "",
     filters.locationId ? `Vị trí: ${(appliedLocations.value ?? []).find(row => row.id === filters.locationId)?.name ?? "đã chọn"}` : "",
@@ -286,7 +288,7 @@ export default function EquipmentDirectory({ customer, site, revision = 0 }: {
           </div>
           <div className="equipment-export-actions">
             <label>Nội dung xuất<select value={exportPreset} onChange={event => setExportPreset(event.target.value)}><option value="view">Các cột đang hiển thị</option>{canBulkUpdate && <option value="update">Mẫu cập nhật thiết bị</option>}</select></label>
-            {canBulkUpdate && <button type="button" className="ws-button ws-button--secondary" onClick={() => setShowBulkUpdate(value => !value)}>{showBulkUpdate ? "Đóng nhập lô" : "Nhập / cập nhật lô"}</button>}
+            {canBulkUpdate && <button type="button" className="ws-button ws-button--secondary" onClick={() => setShowBulkUpdate(value => !value)}>{showBulkUpdate ? "Đóng cập nhật lô" : "Cập nhật lô"}</button>}
             <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !data.value?.total} onClick={() => void exportRows(false, "csv")}>{exporting ? "Đang xuất " + exportProgress + "…" : "Xuất tất cả đã lọc · CSV"}</button>
             <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !data.value?.total} onClick={() => void exportRows(false, "xlsx")}>{exporting ? "Đang xuất " + exportProgress + "…" : "XLSX"}</button>
             <button type="button" className="ws-button ws-button--secondary" disabled={exporting || !Object.keys(selected).length} onClick={() => void exportRows(true, "csv")}>Xuất {Object.keys(selected).length} dòng đã chọn</button>

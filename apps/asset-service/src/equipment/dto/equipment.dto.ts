@@ -135,6 +135,8 @@ export class ListEquipmentQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['NOT_RECORDED', 'DRAFT', 'PENDING_MAINTENANCE', 'PENDING_CUSTOMER_CONFIRMATION', 'COMPLETED'])
   registrationStatus?: string;
+  @IsOptional() @IsIn(['STORE', 'CUSTOMER_SITE']) deliveryMethod?: 'STORE' | 'CUSTOMER_SITE';
+  @IsOptional() @IsIn(['DELIVERED', 'PENDING']) sellerHandoverStatus?: 'DELIVERED' | 'PENDING';
   @IsOptional()
   @IsIn(['UNKNOWN', 'OPERATIONAL', 'DEGRADED', 'NOT_OPERATIONAL'])
   operationalStatus?: string;

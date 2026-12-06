@@ -15,7 +15,7 @@ Giới hạn 5 MB/file, 2.000 dòng thiết bị. JSON HTTP được giới hạ
 | customerName | Bắt buộc; nhất quán cho cùng customerCode | Công ty An Phát |
 | taxCode | Tùy chọn, Text | 0310000001 |
 | customerAddress | Tùy chọn | Quận 1 |
-| siteCode | Bắt buộc; khóa cùng customerCode | CS-0001 |
+| siteCode | Bắt buộc, duy nhất trong doanh nghiệp bán thiết bị. Dùng cùng customerCode đã khai báo cho cơ sở. | KH-0001-CS-01 |
 | siteName | Bắt buộc | Nhà máy Bình Dương |
 | siteAddress | Bắt buộc | KCN Sóng Thần |
 | contactCode | Bắt buộc khi khai báo liên hệ; duy nhất theo Customer | LH-0001 |
@@ -105,15 +105,20 @@ Text trước khi nhập chúng vào Excel để giữ số 0 đầu.
 
 | Nhóm | Cột CSV |
 |---|---|
-| Khách và cơ sở | `customerCode`, `customerName`, `siteCode`, `siteName`, `siteAddress` bắt buộc. Có thể bổ sung `taxCode`, `customerAddress`. |
+| Khách và cơ sở | `customerCode`, `customerName`, `siteCode`, `siteName`, `siteAddress` bắt buộc. Có thể bổ sung `taxCode`, `customerAddress`. Mỗi mã cơ sở chỉ thuộc một khách trong doanh nghiệp. |
+| Quản trị viên khách hàng | `customerAdminName`, `customerAdminEmail` tùy chọn theo `customerCode`. Khi khai báo phải đủ cả hai cột và thống nhất giữa các cơ sở. Servio lưu trong hồ sơ tiếp nhận để Tenant Admin đối chiếu và mời tài khoản đại diện. Việc nhập thông tin chưa cấp quyền hoặc gửi email. |
 | Liên hệ và vị trí | `contactCode`, `contactName`, `contactPosition`, `contactPhone`, `contactEmail`, `handoverContact`, `locationCode`, `locationName`. Điền mã liên hệ khi khai báo người liên hệ. Điền tên vị trí khi có mã vị trí. |
+| Cây vị trí lắp đặt | `locationPath` tùy chọn. Mỗi cấp có dạng `TYPE\|CODE\|NAME`, phân cách các cấp bằng `>` từ cha đến con. Ví dụ `AREA\|KT\|Khu kỹ thuật>ROOM\|P01\|Phòng 01`. Loại hợp lệ gồm `BUILDING`, `FLOOR`, `ROOM`, `AREA`. Mã cấp cuối phải trùng `locationCode`, tên phải khớp `locationName` nếu có. |
 | Thiết bị | `manufacturerCode`, `categoryCode`, `modelCode`, `assetCode`, `serialNumber` bắt buộc. Điền `manufacturerName`, `categoryName`, `modelName` khi cần tạo danh mục tương ứng. `displayName` là tên của máy. |
 | Chứng từ và ngày | `deliveryMethod` bắt buộc. `purchaseDate`, `actualHandoverDate`, `documentNo`, `documentDate`, `deliveryEvidence` theo hồ sơ thực tế. Dùng `installationDate`, `commissionedDate` khi bàn giao tại cơ sở. Biên bản ký sẵn cần đủ số, ngày và căn cứ để nhân viên đối chiếu khi hoàn tất. |
+| Trạng thái bên bán ghi nhận | `sellerHandoverStatus` bắt buộc trong mẫu CSV mới. Dùng `DELIVERED` hoặc `PENDING`. Với `PENDING`, để trống ngày giao thực tế. Với `DELIVERED`, cần có ngày giao thực tế để hoàn tất. Riêng `CUSTOMER_SITE` cần xác minh biên bản đủ căn cứ trước khi ghi nhận hoàn tất. Mẫu cũ chưa có cột này vẫn nhập theo luồng cũ. |
 | Tham chiếu điều khoản | `warrantyStatus` bắt buộc cho định dạng CSV hiện tại. `maintenanceStatus` mặc định `UNKNOWN` nếu để trống. Với `YES`, điền `policyCode` và `policyVersion` của điều khoản trong file. |
 | Bảo hành đã ghi trên chứng từ | `warrantyProvider`, `warrantyDurationMonths`, `warrantyEffectiveDate`, `warrantyEndDate`, `warrantyScope`, `warrantyCoveredCauses`, `warrantyExclusions`, `warrantyCustomerTerms`, `warrantyAppendix`. Với `YES`, cần ngày bắt đầu và thời hạn hoặc ngày kết thúc hợp lệ. |
 | Bảo trì đã cam kết | `maintenanceProvider`, `maintenanceDurationMonths`, `maintenanceEffectiveDate`, `maintenanceEndDate`, `maintenanceScope`, `maintenanceCoveredCauses`, `maintenanceExclusions`, `maintenanceCustomerTerms`, `maintenanceCount`, `maintenanceFrequencyValue`, `maintenanceFrequencyUnit`, `maintenanceFixedDates`, `maintenanceAppendix`. |
 
-Các nút tải mẫu điền sẵn tạo cùng 50 máy giả lập, 10 máy cho mỗi công ty.
+Mẫu CSV và XLSX đều có 50 máy giả lập, 10 máy cho mỗi công ty.
+CSV có 62 cột, 25 máy bàn giao tại nơi bán, 25 máy bàn giao tại cơ sở khách hàng. Trong đó có 5 hồ sơ chờ giao và 5 máy ghi rõ không kèm bảo hành lẫn bảo trì.
+Khi nhập lại, ngày mua hoặc ngày bàn giao thực tế khác với hồ sơ đã lưu được báo xung đột theo dòng. Mẫu cập nhật giữ mã tài sản và sê-ri của mẫu cũ để hệ thống đối chiếu đúng máy.
 Mẫu tải trong Web dùng danh mục hiện tại của doanh nghiệp khi đủ dữ liệu. Nếu chưa có
 model đủ điều kiện, mẫu dùng hai model demo `US-100` và `PUMP-200` với đủ mã và tên.
 

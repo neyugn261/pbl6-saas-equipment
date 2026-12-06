@@ -150,7 +150,13 @@ export default function EquipmentGridRow({
         ))}
       {canManage && (
         <td data-label="Hồ sơ dịch vụ">
-          {item.registrationId || canStartRegistration ? <Link
+          {item.sellerImport ? <div className="equipment-status-cell">
+            {item.sellerImport.handoverStatus === "DELIVERED" ? "Đã giao theo bên bán"
+              : item.sellerImport.handoverStatus === "PENDING" ? "Chờ bên bán giao" : "Đã nhập dữ liệu"}
+            {item.sellerImport.deliveryMethod && <small>
+              {item.sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : "Tại cơ sở khách hàng"}
+            </small>}
+          </div> : item.registrationId || canStartRegistration ? <Link
             className={draft ? "row-icon-action" : undefined}
             title={draft ? "Tiếp tục hồ sơ" : undefined}
             aria-label={draft ? `Tiếp tục hồ sơ thiết bị ${item.assetCode}` : undefined}

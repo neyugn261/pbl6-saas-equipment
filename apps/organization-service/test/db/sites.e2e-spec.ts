@@ -45,6 +45,13 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
   });
 
   describe('sites', () => {
+    it('forbids reusing a site code for a different customer within the same tenant', async () => {
+      const duplicate = await manager().post(`/customers/${other}/sites`, { code: 'S1', name: 'Other plant', address: 'x' }).expect(409);
+      expect(duplicate.body.code).toBe('UNIQUE_VIOLATION');
+      const distinct = await manager().post(`/customers/${other}/sites`, { code: 'C2-S1', name: 'Other plant', address: 'x' }).expect(201);
+      expect(distinct.body.customerId).toBe(other);
+      expect((await manager().get(`/sites/${site}`).expect(200)).body.customerId).toBe(own);
+    });
     it('batch labels respect customer scope, include inactive sites and hide deleted sites', async () => {
       const otherSite = await manager().post(`/customers/${other}/sites`, { code: 'S2', name: 'Other plant', address: 'x' }).expect(201);
       await manager().patch(`/sites/${site}`, { status: 'INACTIVE' }).expect(200);

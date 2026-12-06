@@ -42,7 +42,7 @@ type Section<T> = { status: Availability; data: T | null; fetchedAt?: string };
 const replacementConsumerReady =
   import.meta.env.VITE_M2_REPLACEMENT_ENABLED !== "false";
 type Dossier = {
-  equipment: Row;
+  equipment: Row & { sellerImport?: import('../types/domain').SellerImportSummary };
   warranties: Row[];
   calendarCoverage: Row | null;
   operationalCondition: Row;
@@ -100,6 +100,7 @@ const historyEventLabel: Record<string, string> = {
   REGISTRATION_STAFF_COMPLETED: "Nhân viên hoàn tất bàn giao tại cửa hàng",
   MODEL_POLICIES_APPLIED: "Áp dụng chính sách model",
   SERVICE_SETUP_COMPLETED: "Hoàn tất thiết lập dịch vụ",
+  SELLER_DELIVERY_IMPORTED: "Ghi nhận đã giao từ file bên bán",
   QR_CREATED: "Tạo mã QR",
   QR_REPRINTED: "Cấp lại mã QR",
   QR_REVOKED: "Thu hồi mã QR",
@@ -764,6 +765,7 @@ export function DossierPage() {
     api.assetM2(`/equipment/${id}/dossier`),
   );
   const dossier = state.value;
+  const sellerImport = dossier?.equipment.sellerImport;
   const base = profile?.userType === "CUSTOMER" ? "/portal" : "/app";
   const canManageEquipment =
     profile?.userType === "TENANT_STAFF" &&
@@ -786,7 +788,7 @@ export function DossierPage() {
         statusLabel={equipmentLifecycleLabel(dossier?.equipment.status)}
       />
       {notice && <p role="status">{notice}</p>}
-      {canManageEquipment && dossier && (
+      {canManageEquipment && dossier && !sellerImport && (
         <ServiceNotice
           title={
             dossier.profileCompleteness.missingFields.length
@@ -900,6 +902,16 @@ export function DossierPage() {
                           </ServiceNotice>
                         )}
                       </ServiceCard>
+                      {sellerImport && <ServiceCard title="Dữ liệu bàn giao từ bên bán">
+                        <ServiceFacts items={[
+                          { label: "Hình thức giao", value: sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : sellerImport.deliveryMethod === "CUSTOMER_SITE" ? "Tại cơ sở khách hàng" : "Chưa ghi nhận" },
+                          { label: "Trạng thái theo file", value: sellerImport.handoverStatus === "DELIVERED" ? "Đã giao" : sellerImport.handoverStatus === "PENDING" ? "Chờ giao" : "Chưa ghi nhận" },
+                          { label: "Chứng từ", value: asText(sellerImport.documentNo), hint: sellerImport.documentDate },
+                          { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
+                          { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
+                          ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
+                        ]} />
+                      </ServiceCard>}
                       {canManageEquipment &&
                         dossier.equipment.status !== "RETIRED" && (
                           <details className="sd-edit-disclosure">

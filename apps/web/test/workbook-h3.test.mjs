@@ -8,7 +8,7 @@ const fixture = () => ({
   [termSheet]: [],
 });
 const activeModel = { id: 'model', manufacturer: 'Test', name: 'Test model', category: 'Test type', manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', status: 'ACTIVE' };
-function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel] } = {}) {
+function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel], capabilities, existingAssets = [], waitForAssetResponse } = {}) {
   const h = hooks(), tab = webTab(async () => { throw Error('Unexpected fetch'); });
   const refs = { customers: [], sites: [], contacts: [], locations: [] }, calls = [], batches = new Map(), downloads = [];
   let currentWorkbook = workbook, lostContact = false, lostAsset = false;
@@ -18,12 +18,14 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
       const body = options.body;
       if (path === '/lookups/batch') {
         assert.ok(Object.values(body).every(items => items.length > 0));
-        return { ...refs };
+        return { ...refs, sites: refs.sites.filter(site => body.sites?.some(ref => ref.code === site.code && ref.customerCode === site.customerCode)) };
       }
       const id = `org-${calls.length}`;
       if (path === '/customers') { const row = { id, ...body, status: 'ACTIVE' }; refs.customers.push(row); return row; }
       if (path.endsWith('/sites')) {
         const customerId = path.split('/')[2], customerCode = refs.customers.find(row => row.id === customerId).code;
+        if (refs.sites.some(site => site.code === body.code))
+          throw new tab.client.ApiError(409, 'UNIQUE_VIOLATION', 'A record with the same unique value already exists');
         const row = { id, ...body, customerId, customerCode, status: 'ACTIVE' }; refs.sites.push(row); return row;
       }
       if (path.endsWith('/locations')) {
@@ -43,7 +45,7 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
       if (path === '/seller-intake/resolve-codes') return { rows: options.body.rows.map(row => row.data), errors: [] };
       if (path.startsWith('/equipment-models')) return { total: models.length, items: models };
       if (path === '/bulk-handovers/catalog-preview') {
-        return { rows: options.body.rows.map(({ sourceRow, modelCatalog }) => {
+        return { capabilities, rows: options.body.rows.map(({ sourceRow, modelCatalog }) => {
           const exact = models.find(model => ['manufacturerCode', 'categoryCode', 'modelCode'].every(code => model[code] === modelCatalog[code]));
           const candidate = models.find(model => model.manufacturer === modelCatalog.manufacturerName && model.modelCode === modelCatalog.modelCode);
           if (candidate && !exact) {
@@ -58,10 +60,13 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
         rows: options.body.rows.map((row, index) => ({ row: row.sourceRow, sheet: equipmentSheet, valid: !conflict || index === 0, classification: conflict && index ? 'CONFLICT' : 'NEW', column: 'assetCode', message: 'Check owner', suggestion: 'Correct assetCode' })) };
       if (failAssetBeforeCommit && !lostAsset) { lostAsset = true; throw Error('Asset unavailable before commit'); }
       const key = options.headers['Idempotency-Key'];
-      if (!batches.has(key)) batches.set(key, { id: key, status: conflict ? 'PARTIAL' : 'DRAFTS_CREATED',
-        registrations: options.body.rows.filter((_, index) => !conflict || index === 0).map((row, index) => ({ id: `r-${index}`, equipmentId: row.assetCode, status: 'DRAFT' })),
-        rows: options.body.rows.map((row, index) => ({ row: row.sourceRow, sheet: equipmentSheet, valid: !conflict || index === 0, classification: conflict && index ? 'CONFLICT' : 'NEW' })) });
+      if (!batches.has(key)) batches.set(key, { id: key, status: conflict ? 'PARTIAL' : 'IMPORTED',
+        registrations: options.body.rows.filter((_, index) => !conflict || index === 0).map(row => ({ id: `r-${row.sourceRow}`, equipmentId: row.assetCode, status: 'DRAFT' })),
+        rows: options.body.rows.map((row, index) => conflict && index
+          ? { row: row.sourceRow, sheet: equipmentSheet, valid: false, classification: 'CONFLICT' }
+          : { row: row.sourceRow, sheet: equipmentSheet, valid: true, classification: existingAssets.includes(row.assetCode) ? 'EXISTING' : 'NEW', registrationId: `r-${row.sourceRow}` }) });
       if (loseAsset && !lostAsset) { lostAsset = true; throw Error('Response lost after Asset commit'); }
+      await waitForAssetResponse;
       return batches.get(key);
     },
   };
@@ -98,13 +103,19 @@ test('downloaded CSV imports 50 machines evenly across five companies', async ()
   assert.equal(file.name, 'mau-ban-giao-50-thiet-bi.csv');
   const rows = await app.spreadsheet.parseCsvFile(file.blob);
   assert.equal(rows.length, 50);
-  assert.equal(Object.keys(rows[0]).length, 58);
+  assert.equal(Object.keys(rows[0]).length, 62);
   assert.equal(rows[0].serialNumber, '000000000001');
   assert.equal(rows[0].contactPhone, '0900000051');
   assert.equal(rows[0].warrantyDurationMonths, '24');
   assert.equal(rows[1].maintenanceCount, '2');
+  assert.equal(rows[0].sellerHandoverStatus, 'DELIVERED');
+  assert.equal(rows[4].sellerHandoverStatus, 'PENDING');
+  assert.equal(rows[4].actualHandoverDate, '');
+  assert.equal(rows[9].warrantyStatus, 'NO');
+  assert.equal(rows[9].maintenanceStatus, 'NO');
   const customers = Map.groupBy(rows, row => row.customerCode);
   assert.deepEqual([...customers.values()].map(group => group.length), [10, 10, 10, 10, 10]);
+  assert.deepEqual([...new Set(rows.map(row => row.siteCode))], ['CS-01', 'MAU-KH-02-CS-01', 'MAU-KH-03-CS-01', 'MAU-KH-04-CS-01', 'MAU-KH-05-CS-01']);
   await app.inspect({ name: file.name, size: file.blob.size, text: () => file.blob.text() });
   const [pagination] = nodes(app.render(), n => n.type === 'page-controls');
   assert.equal(pagination.props.total, 50);
@@ -113,7 +124,106 @@ test('downloaded CSV imports 50 machines evenly across five companies', async ()
   assert.equal(nodes(app.render(), n => n.type === 'page-controls')[0].props.page, 2);
   await app.click('Xác nhận 50 dòng hợp lệ');
   assert.equal(app.refs.customers.length, 5);
-  assert.equal(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows.length, 50);
+  assert.equal(app.refs.sites.length, 5);
+  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
+  assert.equal(imported.length, 50);
+  assert.equal(imported.filter(row => row.deliveryMethod === 'STORE').length, 25);
+  assert.equal(imported[0].serviceCommitment.customerAdmin.email, 'demo-company-1@example.test');
+  assert.equal(imported[4].serviceCommitment.sellerHandoverStatus, 'PENDING');
+  const room = app.refs.locations.find(location => location.id === imported[0].locationId);
+  assert.equal(room.type, 'ROOM');
+  assert.equal(app.refs.locations.find(location => location.id === room.parentId).type, 'AREA');
+  assert.equal(app.refs.locations.length, 20);
+  assert.match(JSON.stringify(app.render()), /50 thiết bị mới/);
+  assert.match(JSON.stringify(app.render()), /5 khách hàng mới/);
+});
+
+test('import result counts new equipment, existing equipment, repeated lines and only newly created customers', async () => {
+  const book = fixture();
+  book[equipmentSheet].push({ ...book[equipmentSheet][0] });
+  const app = setup(book, { existingAssets: ['A0'] });
+  app.refs.customers.push({ id: 'existing-customer', code: 'c1', name: 'Customer 0', status: 'ACTIVE' });
+  await app.inspect();
+  await app.click('Xác nhận');
+  const tree = app.render();
+  const output = JSON.stringify(tree);
+  assert.match(output, /1 thiết bị mới/);
+  assert.match(output, /2 dòng thiết bị trùng/);
+  assert.match(output, /1 khách hàng mới/);
+  assert.match(output, /Đã có trong hệ thống/);
+  assert.match(output, /Lặp trong tệp/);
+  assert.deepEqual(nodes(tree, node => node.type === 'a').map(node => node.props.to), [
+    '/app/equipment/A1', '/app/equipment/A0', `/app/customers/${app.refs.customers[1].id}`,
+  ]);
+});
+
+test('an in-flight upload shows progress until the result is ready', async () => {
+  let finishUpload;
+  const waitForAssetResponse = new Promise(resolve => { finishUpload = resolve; });
+  const app = setup(fixture(), { waitForAssetResponse });
+  await app.inspect();
+  await app.click('Xác nhận');
+  assert.equal(app.batches.size, 1);
+  const loading = JSON.stringify(app.render());
+  assert.match(loading, /Đang nhập lô thiết bị/);
+  assert.doesNotMatch(loading, /Kiểm tra lô đã tạo|Gửi lại đúng lô đã lưu|Kết quả nhập lô/);
+  finishUpload();
+  await settle();
+  const done = JSON.stringify(app.render());
+  assert.match(done, /Kết quả nhập lô/);
+  assert.doesNotMatch(done, /Đang nhập lô thiết bị|Kiểm tra lô đã tạo|Gửi lại đúng lô đã lưu/);
+});
+
+test('site codes are unique across customers and a successful first site can be reused', async () => {
+  const book = fixture(), app = setup(book);
+  book[customerSheet][1].siteCode = 's0';
+  book[equipmentSheet][1].siteCode = 's0';
+  await app.inspect();
+  assert.match(JSON.stringify(app.render()), /Mã s0 được dùng cho nhiều khách hàng/);
+  assert.match(JSON.stringify(app.render()), /0," hợp lệ"/);
+  assert.equal(app.refs.customers.length, 0);
+
+  app.refs.customers.push({ id: 'existing-customer', code: 'c1', name: 'Customer 0', status: 'ACTIVE' });
+  app.refs.sites.push({ id: 'existing-site', customerId: 'existing-customer', customerCode: 'c1', code: 's0', status: 'ACTIVE' });
+  await app.inspect();
+  await app.click('Xác nhận 1 dòng hợp lệ');
+  assert.equal(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows[0].customerSiteId, 'existing-site');
+  assert.equal(app.refs.sites.length, 1);
+});
+
+test('reports the siteCode when a different customer in the database already owns it', async () => {
+  const app = setup(fixture());
+  app.refs.sites.push({ id: 'occupied-site', customerCode: 'other-customer', code: 's1', status: 'ACTIVE' });
+  await app.inspect();
+  await app.click('Xác nhận 2 dòng hợp lệ');
+  const [issue] = nodes(app.render(), node => node.type === 'li' && node.props.children?.[0] === 'CONFLICT');
+  const message = issue.props.children.join('');
+  assert.match(message, /Mã cơ sở s1 đã được sử dụng trong doanh nghiệp/);
+  assert.match(message, /dòng 3 · cột siteCode/);
+  assert.equal(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows.length, 1);
+});
+
+test('reports missing maintenance permission before confirming any rows', async () => {
+  const app = setup(fixture(), { capabilities: { recordWarranty: true, recordMaintenance: false } });
+  await app.inspect();
+  assert.match(JSON.stringify(app.render()), /cần tài khoản Quản lý dịch vụ để ghi nhận quyết định bảo trì/);
+  assert.equal(nodes(app.render(), node => node.type === 'button' && String(node.props.children).startsWith('Xác nhận')).length, 0);
+  assert.equal(app.refs.customers.length, 0);
+});
+
+test('CSV rejects inconsistent administrators and invalid location hierarchies during preview', async () => {
+  const book = fixture(), app = setup(book);
+  const [customer] = book[customerSheet], [equipment] = book[equipmentSheet];
+  const first = { ...customer, ...equipment, sellerHandoverStatus: 'DELIVERED', customerAdminName: 'Admin', customerAdminEmail: 'admin@example.test',
+    locationCode: 'P1', locationPath: 'AREA|A|Khu A>ROOM|P1|Phòng 1' };
+  const conflicting = { ...first, assetCode: 'A2', serialNumber: '0002', siteCode: 's2', siteName: 'Site 2',
+    sellerHandoverStatus: '', customerAdminEmail: 'other@example.test', locationPath: 'AREA|A|Khu A>ROOM|A|Phòng 1', contactCode: '', contactName: '' };
+  const csv = app.spreadsheet.makeCsv(Object.keys(first), [first, conflicting]);
+  await app.inspect({ name: 'invalid.csv', size: csv.length, text: async () => csv });
+  assert.match(JSON.stringify(app.render()), /cùng mã khách phải dùng một quản trị viên/);
+  assert.match(JSON.stringify(app.render()), /vị trí cuối phải khớp locationCode/);
+  assert.match(JSON.stringify(app.render()), /sellerHandoverStatus phải là DELIVERED hoặc PENDING/);
+  assert.equal(app.refs.customers.length, 0);
 });
 
 test('workbook groups mismatched model codes and shows the current catalog codes without importing', async () => {
@@ -208,6 +318,7 @@ test('H3 retries an uncertain Asset command with its original key and reuses com
   assert.equal(posts.length, 2);
   assert.equal(posts[0].options.headers['Idempotency-Key'], posts[1].options.headers['Idempotency-Key']);
   assert.equal(app.batches.size, 1);
+  assert.match(JSON.stringify(app.render()), /2 khách hàng mới/);
   await app.click('Nhập lô tiếp theo'); await app.inspect(); await app.click('Xác nhận');
   assert.equal(app.refs.customers.length, 2);
   assert.equal(app.refs.sites.length, 2);

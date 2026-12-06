@@ -1,4 +1,4 @@
-import { sellerTerms, maintenanceCommitment } from './seller-terms';
+import { sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import {
   BadGatewayException,
@@ -78,7 +78,7 @@ const permitted = (
 export function checkedServiceCommitment(raw: Record<string, unknown>) {
   const allowed = new Set([
     'source', 'documentNo', 'documentDate', 'deliveryEvidence', 'policyCode',
-    'policyVersion', 'warranty', 'maintenance',
+    'policyVersion', 'warranty', 'maintenance', 'sellerHandoverStatus', 'customerAdmin',
   ]);
   if (Object.keys(raw).some((key) => !allowed.has(key)) || raw.source !== 'SELLER_WORKBOOK')
     invalidInput('Invalid imported service commitment');
@@ -220,6 +220,7 @@ export class RegistrationService {
       : {};
     const baseWhere: Prisma.EquipmentRegistrationWhereInput = {
       tenantId,
+      ...(q.deliveryMethod ? { deliveryMethod: q.deliveryMethod } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       ...(q.createKey
@@ -447,6 +448,52 @@ export class RegistrationService {
     };
     const row = transaction ? await write(transaction) : await this.db.$transaction(write);
     return this.view(row, p);
+  }
+  async recordSellerDelivery(tx: Tx, p: Principal, registrationId: string, equipmentId: string, actualDate: string) {
+    const equipment = await this.lockEquipment(p, equipmentId, tx);
+    const row = await tx.equipmentRegistration.findUniqueOrThrow({
+      where: { tenantId_equipmentId: { tenantId: equipment.tenantId, equipmentId } },
+    });
+    if (row.id !== registrationId || row.status !== 'DRAFT' || row.version !== 1 ||
+        row.handoverId || row.sellerWorkflow || row.policyPreview || equipment.currentHandoverId ||
+        equipment.status !== 'OUT_OF_SERVICE' || !row.deliveryMethod || !equipment.handoverDate ||
+        !row.importedCommitment) return this.view(row, p);
+
+    const terms = sellerTerms(row.importedCommitment);
+    if (terms.sellerHandoverStatus === 'PENDING') return this.view(row, p);
+    if (dateString(equipment.handoverDate) !== actualDate)
+      throw conflict('HANDOVER_DATE_CHANGED', 'Ngày bàn giao đã thay đổi. Kiểm tra lại dữ liệu trước khi nhập.');
+    maintenanceCommitment(terms, actualDate);
+    const warranty = this.storedWarranty(row);
+    if (warranty.mode !== 'UNCONFIRMED') permitted(p, 'warranty:manage');
+    if (warranty.mode === 'KEEP' ||
+        (terms.warranty.status === 'YES' && warranty.mode !== 'CREATE') ||
+        (terms.warranty.status === 'NO' && warranty.mode !== 'NONE') ||
+        (terms.warranty.status === 'UNKNOWN' && warranty.mode !== 'UNCONFIRMED'))
+      invalidInput('Bảo hành đã lưu không khớp điều khoản trong file bên bán.');
+    if (await tx.warranty.count({ where: { tenantId: equipment.tenantId, equipmentId, status: 'ACTIVE' } }))
+      throw conflict('EXISTING_WARRANTY', 'Thiết bị đã có bảo hành. Kiểm tra hồ sơ trước khi nhập lại.');
+
+    const warrantyId = warranty.mode === 'CREATE' ? (await tx.warranty.create({
+      data: {
+        tenantId: equipment.tenantId, equipmentId,
+        startDate: dbDate(warranty.startDate), endDate: dbDate(warranty.endDate),
+        warrantyType: warranty.warrantyType, terms: warranty.terms,
+        policySnapshot: json(sellerWarrantySnapshot(terms, row.id, warranty.startDate, warranty.endDate)),
+      },
+    })).id : null;
+    const now = new Date();
+    const saved = await tx.equipmentRegistration.update({ where: { id: row.id }, data: {
+      status: 'COMPLETED', warrantyId, submittedAt: now, submittedBy: p.userId,
+      importedCommitment: json({ ...terms, sellerHandoverStatus: 'DELIVERED' }),
+      completedAt: now, completedBy: p.userId, updatedBy: p.userId, version: { increment: 1 },
+    } });
+    await tx.equipment.update({ where: { id: equipmentId }, data: { status: 'ACTIVE', handoverRequired: false } });
+    await this.audit(tx, equipment, p, 'SELLER_DELIVERY_IMPORTED', row.id, {
+      handoverDate: dateString(equipment.handoverDate), deliveryMethod: row.deliveryMethod,
+      documentNo: terms.documentNo ?? null, warrantyId,
+    });
+    return this.view(saved, p);
   }
   private async lockEquipment(p: Principal, id: string, tx: Tx) {
     const scope = dataScope(p);

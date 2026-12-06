@@ -1,20 +1,15 @@
-import { SellerAccountTasks, SellerIntakePanel } from './SellerIntakePanel'
-import { BulkHandoverPage } from './MinhAssetUx'
 import { HandoverPolicyPanel, ModelPolicySummary, type ModelPolicySnapshot } from './ModelPolicyPanels'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { getSessionGeneration, useSession } from '../auth/session'
 import type { Page } from '../types/domain'
-import { equipmentStatusLabels, handoverStatusLabels, locationOptions } from '../display-names'
-import { StatusBadge } from '../components/Badges'
-import { EquipmentIdentity } from '../features/workspace/WorkspaceUI'
+import { locationOptions } from '../display-names'
 import { ServiceCard, ServiceFacts, ServiceNotice } from '../features/workspace/ServiceDetailUI'
 import { formatDate } from '../features/workspace/workspace-data'
 import {
   CustomerYouTubePicker,
   ModelYouTubePicker,
-  DirectoryPagination,
   LoadState,
   QuickForm,
   type QuickKind,
@@ -55,7 +50,7 @@ type Registration = {
   handoverDetails: ConfirmationDetails | null
   handoverId: string | null
   maintenanceProvisioning: 'PENDING' | 'READY' | null
-  importedCommitment?: unknown
+  importedCommitment?: { sellerHandoverStatus?: 'DELIVERED' | 'PENDING' } | null
   sellerWorkflow?: { phase: string; frozen: unknown } | null
   policyPreview?: ModelPolicySnapshot | null
   maintenancePlanIds?: string[]
@@ -204,171 +199,6 @@ function formConfirmation(row: Registration) {
 }
 function resultStep(row: Registration) {
   return row.deliveryMethod === 'CUSTOMER_SITE' ? 5 : 4
-}
-
-type RegistrationListItem = Registration & {
-  equipment?: {
-    status: string
-    displayName: string | null
-    assetCode: string
-    serialNumber: string
-    model: { name: string }
-  }
-  handover?: { id: string; status: string } | null
-}
-
-type RegistrationList = Page<RegistrationListItem> & {
-  summary: { total: number; byEquipmentStatus: Record<string, number> }
-}
-
-const registrationFilters = [
-  {
-    key: 'status',
-    label: 'Trạng thái hồ sơ',
-    options: Object.fromEntries(Object.entries(statusNames).filter(([key]) => key !== 'NOT_RECORDED')),
-  },
-  { key: 'equipmentStatus', label: 'Trạng thái thiết bị', options: equipmentStatusLabels },
-  { key: 'handoverStatus', label: 'Trạng thái bàn giao', options: handoverStatusLabels },
-] as const
-
-export function RegistrationListPage() {
-  const [params, setParams] = useSearchParams()
-  const [revision, setRevision] = useState(0)
-  const [showAfterSales, setShowAfterSales] = useState(false)
-  const showImport = params.get('import') === '1'
-  const rawPage = Number(params.get('page'))
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
-  const wasHandoverTab = params.get('tab') === 'handovers'
-  const query = new URLSearchParams({ page: String(page), pageSize: '20' })
-  for (const { key, options } of registrationFilters) {
-    const value = wasHandoverTab && key === 'status' ? null
-      : params.get(key) ?? (wasHandoverTab && key === 'handoverStatus' ? params.get('status') : null)
-    if (value && Object.hasOwn(options, value)) query.set(key, value)
-  }
-  const state = useDirectory<RegistrationList>('assetM2', `/equipment-registrations?${query}`, revision)
-  const summary = state.value?.summary
-  const counts = [
-    { label: 'Tổng thiết bị trong hồ sơ', count: summary?.total },
-    ...Object.entries(equipmentStatusLabels).map(([status, label]) => ({
-      label, count: summary?.byEquipmentStatus[status],
-    })),
-  ]
-
-  function updateView(key: string, value: string) {
-    const next = new URLSearchParams(query)
-    next.delete('pageSize')
-    if (key !== 'page') next.delete('page')
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next)
-  }
-
-  function toggleImport(open: boolean) {
-    const next = new URLSearchParams(params)
-    if (open) next.set('import', '1')
-    else next.delete('import')
-    setParams(next, { replace: true })
-  }
-
-  return (
-    <div className="registration-page registration-page--directory">
-      <header className="registration-header page-title-header">
-        <h1>Hồ sơ đăng ký thiết bị</h1>
-        <div className="registration-actions page-title-actions">
-          <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => toggleImport(true)}>
-            Nhập lô CSV / XLSX
-          </button>
-          <Link className="m1-button" to="/app/equipment-registrations/new">
-            + Đăng ký thiết bị
-          </Link>
-        </div>
-      </header>
-      {showImport && <BulkHandoverPage close={() => toggleImport(false)} onImported={() => setRevision(value => value + 1)} />}
-
-      <details className="registration-after-sales" onToggle={event => setShowAfterSales(event.currentTarget.open)}>
-        <summary>Hàng chờ hậu mãi và xuất phiếu</summary>
-        {showAfterSales && <SellerAccountTasks />}
-      </details>
-
-      <div className="equipment-summary registration-summary-cards" aria-label="Số thiết bị theo trạng thái" aria-busy={state.loading}>
-        {counts.map(({ label, count }) => (
-          <div className="equipment-summary__card" key={label}>
-            <span>{label}</span>
-            <strong>{typeof count === 'number' ? count.toLocaleString('vi-VN') : '—'}</strong>
-          </div>
-        ))}
-      </div>
-
-      <section className="m1-card registration-directory" aria-label="Danh sách hồ sơ đăng ký">
-        <div className="registration-directory__toolbar">
-          {registrationFilters.map(({ key, label, options }) => (
-            <label className="registration-directory__filter" key={key}>
-              {label}
-              <select value={query.get(key) ?? ''} onChange={(e) => updateView(key, e.target.value)}>
-                <option value="">Tất cả</option>
-                {Object.entries(options).map(([status, name]) => (
-                  <option key={status} value={status}>{name}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-        <LoadState {...state} />
-        {state.value && (
-          <>
-            <div className="registration-directory__table registration-directory__table--tracked" tabIndex={0} role="region" aria-label="Bảng hồ sơ đăng ký thiết bị">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Hồ sơ</th>
-                    <th scope="col">Trạng thái thiết bị</th>
-                    <th scope="col">Trạng thái hồ sơ</th>
-                    <th scope="col">Bàn giao</th>
-                    <th scope="col">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.value.items.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link className="registration-directory__name" to={`/app/equipment-registrations/${row.id}`}>
-                          <EquipmentIdentity equipmentId={row.equipmentId} equipment={row.equipment} />
-                        </Link>
-                      </td>
-                      <td>
-                        {row.equipment ? <StatusBadge status={row.equipment.status} label={equipmentStatusLabels[row.equipment.status]} /> : '—'}
-                      </td>
-                      <td>
-                        <span className={`registration-directory__status registration-directory__status--${row.status.toLowerCase()}`}>
-                          {statusNames[row.status]}
-                        </span>
-                        {row.lastErrorCode && <small>Cần kiểm tra bước bảo trì</small>}
-                      </td>
-                      <td>
-                        {row.handover ? (
-                          <Link className="ws-text-link" to={`/app/equipment-handovers/${row.handover.id}`}>
-                            {handoverStatusLabels[row.handover.status] ?? row.handover.status}
-                          </Link>
-                        ) : row.deliveryMethod === 'STORE' ? 'Tại cửa hàng' : '—'}
-                      </td>
-                      <td><Link className="ws-text-link" to={`/app/equipment/${row.equipmentId}`}>Xem thiết bị</Link></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!state.value.items.length && <p className="registration-directory__empty">Chưa có hồ sơ phù hợp.</p>}
-            <DirectoryPagination
-              page={page}
-              total={state.value.total}
-              label="hồ sơ"
-              onChange={(next) => updateView('page', next === 1 ? '' : String(next))}
-            />
-          </>
-        )}
-      </section>
-    </div>
-  )
 }
 
 export function EquipmentRegistrationPage() {
@@ -992,11 +822,12 @@ export function EquipmentRegistrationPage() {
     setQuick(null)
     setRevision((v) => v + 1)
   }
+  if (record?.importedCommitment) return <Navigate to={`/app/equipment/${record.equipmentId}`} replace />
   return (
     <SetupPage
       title="Đăng ký thiết bị và chuẩn bị bàn giao"
       description="Lưu hồ sơ nháp → kiểm tra thông tin và chính sách → hoàn tất tại cửa hàng hoặc gửi khách xác nhận tại cơ sở. Ngày bàn giao thực tế chỉ ghi khi đã diễn ra."
-      back={{ to: '/app/equipment-registrations', label: 'Về danh sách hồ sơ đăng ký', disabled: busy }}
+      back={{ to: '/app/equipment', label: 'Về danh sách thiết bị', disabled: busy }}
     >
       <LoadState loading={loading} error={error} />
       {needsReload && (
@@ -1010,8 +841,7 @@ export function EquipmentRegistrationPage() {
           </button>
         </section>
       )}
-      {record && Boolean(record.importedCommitment) && <SellerIntakePanel record={record} actualDate={storedEquipment?.handoverDate ?? null} equipment={storedEquipment ?? undefined} onSaved={() => void reloadStored()} />}
-      {!loading && !record?.importedCommitment && (
+      {!loading && (
         <>
           {uncertain && (
             <section className="registration-notice">

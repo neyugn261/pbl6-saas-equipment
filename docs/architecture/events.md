@@ -176,6 +176,7 @@ STORE and legacy registrations retain synchronous setup. See [ADR 0021](../decis
 | Event (routing key) | Producer | Aggregate | Payload | Consumers |
 |---|---|---|---|---|
 | `SellerEquipmentHandoverCompleted.v1` | asset-service | EquipmentRegistration | `registrationId, equipmentId, assetCode, customerId, customerSiteId, effectiveDate, commitmentVersion, handoverStatus=COMPLETED, snapshot` (`seller-intake.v1`) | Maintenance owner integration pending; no production consumer is claimed |
+| `CustomerRepresentativeRequested.v1` | asset-service | Customer | `customerId, assetCode` from an accepted workbook row | notification-service.business-events |
 
 Asset enqueues this additive event in the same transaction as seller receipt
 completion and Warranty activation. The immutable snapshot contains original serial,

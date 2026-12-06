@@ -39,6 +39,7 @@ interface SellerIntakeItem {
   id: string;
   status: string;
   equipmentId: string;
+  warrantyPayload?: { endDate?: string } | null;
   importedCommitment?: {
     source?: string;
     documentNo?: string;
@@ -81,6 +82,8 @@ interface EntitlementsResponse {
   equipmentId: string;
   registrationId?: string | null;
   status?: string | null;
+  handoverDate?: string | null;
+  warrantyEndDate?: string | null;
   workflow?: SellerIntakeItem['sellerWorkflow'];
   commitment?: SellerIntakeItem['importedCommitment'];
 }
@@ -338,7 +341,7 @@ export class PlanningService {
         handoverCompleted,
         effectiveDate,
         endDate: maintSnap.endDate ?? null,
-        warrantyEndDate: frozen?.warranty?.endDate ?? null,
+        warrantyEndDate: frozen?.warranty?.endDate ?? item.warrantyPayload?.endDate ?? null,
         maintenanceStatus: maintStatus,
         maintenanceCount: Number.isFinite(count) ? count : null,
         fixedDates: [...new Set(fixedRaw)].sort(),
@@ -634,11 +637,11 @@ export class PlanningService {
         effectiveDate:
           (commitment?.handoverDate ? dateText(commitment.handoverDate) : null) ??
           maintSnap.effectiveDate ??
-          entitlements?.workflow?.frozen?.handoverDate ??
+          entitlements?.workflow?.frozen?.handoverDate ?? entitlements?.handoverDate ??
           null,
         endDate: maintSnap.endDate ?? null,
         warrantyEndDate:
-          entitlements?.workflow?.frozen?.warranty?.endDate ?? null,
+          entitlements?.workflow?.frozen?.warranty?.endDate ?? entitlements?.warrantyEndDate ?? null,
         scope: maintSnap.scope ?? null,
         customerTerms: maintSnap.customerTerms ?? null,
         appendix: maintSnap.appendix ?? null,
@@ -741,6 +744,7 @@ export class PlanningService {
         (eq.handoverDate ? eq.handoverDate.slice(0, 10) : null);
       const warrantyEndDate =
         ent?.workflow?.frozen?.warranty?.endDate ??
+        ent?.warrantyEndDate ??
         maintSnap.warrantyEndDate ??
         null;
       const commitmentEndDate = maintSnap.endDate ?? null;

@@ -70,6 +70,12 @@
   gap: 8px 12px;
 }
 .bulk-import__results-header h3, .bulk-import__notice h4 { margin: 0; }
+.bulk-import__report-group {
+  padding: 10px 14px;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius);
+}
+.bulk-import__report-group summary { cursor: pointer; font-weight: 600; }
 .bulk-import__counts span {
   padding: 4px 9px;
   border-radius: var(--shop-radius);

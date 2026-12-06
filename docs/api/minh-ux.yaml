@@ -63,7 +63,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BulkInput' }
       responses:
-        '201': { description: 'id, status=DRAFTS_CREATED/PARTIAL, registrations (created or linked existing registration response), rows (per-source-row diagnostics with registrationId on success), nextStep. EXISTING registrations may already be completed.' }
+        '201': { description: 'id, status=IMPORTED/PARTIAL, registrations (created or linked existing registration response), rows (per-source-row diagnostics with registrationId on success), nextStep=VIEW_EQUIPMENT. Older idempotent replays may return DRAFTS_CREATED.' }
         '409': { description: Key reused or duplicate database identifier; inspect original result before retry }
         '422': { description: 'BULK_VALIDATION_FAILED with row validation details; no batch writes' }
   /bulk-handovers/update/preview:

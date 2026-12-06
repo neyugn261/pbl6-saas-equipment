@@ -18,7 +18,7 @@ import { useSession } from "../auth/session";
 import { StatusBadge } from "../components/Badges";
 import type { Page } from "../types/domain";
 import { DirectoryPagination, LoadState, QuickForm, SetupPage } from "./registration-shared";
-import type { RepresentativeReadiness } from "./CustomerRepresentative";
+import type { ImportedCustomerAccounts, RepresentativeReadiness } from "./CustomerRepresentative";
 import {
   type DirectoryRow,
   errorText,
@@ -261,6 +261,9 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
   const [retry, setRetry] = useState(0);
   const accounts = useDirectory<RepresentativeReadiness>("organization", `/customers/${customerId}/representatives`, retry);
   const administrators = accounts.value?.representatives ?? [];
+  const candidates = useDirectory<ImportedCustomerAccounts>("assetM2",
+    accounts.value && !administrators.length ? `/seller-intake?state=ACCOUNT_CANDIDATES&customerId=${customerId}&pageSize=1` : null, retry);
+  const suggested = candidates.value?.accountTasks[0]?.customerAdmin;
   return (
     <ServiceCard title="Quản trị viên khách hàng">
       <DataState {...accounts} retry={() => setRetry(value => value + 1)}>
@@ -274,7 +277,11 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
               <StatusBadge status={account.status} />
             </li>)}
           </ul>
-        ) : <p>Chưa có quản trị viên được gắn với khách hàng.</p>}
+        ) : suggested ? <div>
+          <strong>{suggested.name}</strong>
+          <p>{suggested.email}</p>
+          <small>Đại diện theo file nhập · Chưa có tài khoản được gắn</small>
+        </div> : <p>Chưa có quản trị viên được gắn với khách hàng.</p>}
       </DataState>
       {canManage && <Link className="ws-text-link customer-dossier__representative" to={`/app/organization/customers/${customerId}/representative`}>
         Quản lý tài khoản đại diện <ArrowRight size={14} aria-hidden="true" />

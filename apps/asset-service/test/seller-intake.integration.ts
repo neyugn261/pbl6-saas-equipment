@@ -199,10 +199,11 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     w = 'YES',
     m = 'UNKNOWN',
     handoverDate: string | null = '2026-11-01',
+    sourceDetails: Record<string, unknown> = {},
   ) {
     const payload = {
       deliveryMethod: method,
-      serviceCommitment: terms(w, m),
+      serviceCommitment: { ...terms(w, m), ...sourceDetails },
       warranty:
         w === 'YES'
           ? {
@@ -262,6 +263,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     expect(await db.equipmentManufacturer.count({ where: { tenantId, code: modelCatalog.manufacturerCode } })).toBe(0);
     const rows = [2, 3].map(sourceRow => ({
       sourceRow, modelCatalog, assetCode: `${code}-${sourceRow}`, serialNumber: `00${sourceRow}`,
+      serviceCommitment: { ...terms('NO', 'NO'), customerAdmin: { name: 'Đại diện mẫu', email: 'representative@example.test' } },
     }));
     const resolved = await request(app.getHttpServer()).post('/seller-intake/resolve-codes').set(header())
       .send({ rows: rows.map(row => ({ sourceRow: row.sourceRow, customerCode: 'BUYER', siteCode: 'SITE', data: row })) }).expect(201);
@@ -273,6 +275,11 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       .set('Idempotency-Key', importKey).send(batch).expect(201);
     expect(imported.body.registrations).toHaveLength(2);
     expect(imported.body.registrations).toMatchObject([{ status: 'DRAFT' }, { status: 'DRAFT' }]);
+    const queue = await request(app.getHttpServer()).get('/seller-intake')
+      .query({ state: 'ACCOUNT_CANDIDATES', customerId, pageSize: 1 }).set(header()).expect(200);
+    expect(queue.body.accountTasks).toEqual([expect.objectContaining({
+      customerId, count: 2, customerAdmin: { name: 'Đại diện mẫu', email: 'representative@example.test' },
+    })]);
     const models = await db.equipmentModel.findMany({ where: { tenantId, modelCode: modelCatalog.modelCode },
       include: { manufacturerRef: true, categoryRef: true, equipments: true, auditHistory: true } });
     expect(models).toHaveLength(1);
@@ -287,9 +294,71 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     const rerun = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
       .set('Idempotency-Key', randomUUID()).send(batch).expect(201);
     expect(rerun.body.rows).toEqual(rows.map(row => expect.objectContaining({ row: row.sourceRow, classification: 'EXISTING' })));
+    const alerts = await db.outboxEvent.findMany({ where: {
+      eventType: 'CustomerRepresentativeRequested', tenantId, aggregateId: customerId,
+    } });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].payload).toMatchObject({ data: { customerId, assetCode: rows[0].assetCode } });
+    expect((alerts[0].payload as { data: object }).data).not.toHaveProperty('customerAdmin');
     const otherTenant = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(header(foreign))
       .send({ rows: [{ sourceRow: 2, modelCatalog }] }).expect(201);
     expect(otherTenant.body.rows[0]).toMatchObject({ valid: true, createManufacturer: true, createCategory: true, createModel: true });
+  });
+
+  it('records delivered devices in both delivery modes, with warranty but without generating a handover', async () => {
+    const code = randomUUID().slice(0, 8);
+    const warranty = { mode: 'CREATE', startDate: '2026-11-01', endDate: '2027-11-01', warrantyType: 'SELLER_COMMITMENT', terms: 'Scope from seller' };
+    const delivered = {
+      modelId, handoverDate: '2026-11-01', warranty,
+      serviceCommitment: { ...terms('YES', 'YES'), sellerHandoverStatus: 'DELIVERED' },
+    };
+    const pending = { modelId, assetCode: `${code}-pending`, serialNumber: `${code}-three`, serviceCommitment: { ...terms('UNKNOWN', 'UNKNOWN'), sellerHandoverStatus: 'PENDING' } };
+    const rows = [
+      { ...delivered, assetCode: `${code}-store`, serialNumber: `${code}-one`, deliveryMethod: 'STORE' },
+      { ...delivered, assetCode: `${code}-site`, serialNumber: `${code}-two`, deliveryMethod: 'CUSTOMER_SITE' },
+      pending,
+    ];
+    const batch = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows, allowPartial: true };
+    const upload = () => request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send(batch).expect(201);
+    const response = await upload();
+    expect(response.body.rows.filter((row: { valid: boolean }) => !row.valid)).toEqual([]);
+    expect(response.body).toMatchObject({ status: 'IMPORTED', registrations: [{status:'COMPLETED'}, {status:'COMPLETED'}, {status:'DRAFT'}] });
+    const equipmentIds = response.body.registrations.map((row: { equipmentId: string }) => row.equipmentId);
+    const records = await db.equipment.findMany({ where: { id: { in: equipmentIds } }, include: { warranties: true, registration: true } });
+    for (const eq of records) {
+      if (eq.assetCode === pending.assetCode) {
+        expect(eq).toMatchObject({ status: 'OUT_OF_SERVICE', handoverDate: null, warranties: [] });
+      } else {
+        expect(eq).toMatchObject({ status: 'ACTIVE', handoverRequired: false, currentHandoverId: null,
+          warranties: [{ policySnapshot: { schema: 'seller-warranty.v1', startDate: warranty.startDate } }],
+          registration: { handoverId: null, sellerWorkflow: null, maintenancePlanId: null } });
+      }
+    }
+    const detail = await request(app.getHttpServer()).get(`/equipment/${equipmentIds[1]}`).set(header()).expect(200);
+    expect(detail.body.sellerImport).toMatchObject({ handoverStatus: 'DELIVERED', deliveryMethod: 'CUSTOMER_SITE', warrantyStatus: 'YES', maintenanceStatus: 'YES' });
+    const listing = await request(app.getHttpServer()).get('/equipment').query({ q: code, deliveryMethod: 'CUSTOMER_SITE', sellerHandoverStatus: 'DELIVERED' }).set(header()).expect(200);
+    expect(listing.body.items.map((eq: { id: string }) => eq.id)).toEqual([equipmentIds[1]]);
+    const entitlements = await request(app.getHttpServer()).get(`/equipment/${equipmentIds[1]}/service-entitlements`).set(header()).expect(200);
+    expect(entitlements.body).toMatchObject({ handoverDate: '2026-11-01', warrantyEndDate: '2027-11-01', status: 'COMPLETED' });
+    const repeat = await upload();
+    expect(repeat.body.registrations.map((row: { equipmentId: string }) => row.equipmentId)).toEqual(equipmentIds);
+    expect(await db.warranty.count({ where: { equipmentId: { in: equipmentIds } } })).toBe(2);
+    expect(await db.equipmentHandover.count({ where: { equipmentId: { in: equipmentIds } } })).toBe(0);
+  });
+
+  it('upgrades a pristine prior import when the identical legacy file is uploaded again', async () => {
+    const draft = await fixture();
+    const equipment = await db.equipment.findUniqueOrThrow({ where: { id: draft.equipmentId } });
+    const response = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send({ customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: [{
+        modelId, assetCode: equipment.assetCode, serialNumber: equipment.serialNumber, handoverDate: '2026-11-01',
+        serviceCommitment: draft.importedCommitment, warranty: draft.warranty, maintenance: draft.maintenance,
+      }] }).expect(201);
+    expect(response.body).toMatchObject({ status: 'IMPORTED', rows: [{ valid: true, classification: 'EXISTING' }], registrations: [{
+      id: draft.id, equipmentId: equipment.id, status: 'COMPLETED', importedCommitment: { sellerHandoverStatus: 'DELIVERED' },
+    }] });
+    expect(await db.warranty.count({ where: { equipmentId: equipment.id } })).toBe(1);
   });
 
   it('rolls back newly created catalog entries if equipment registration fails for that row', async () => {
@@ -386,7 +455,18 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     expect(queue.body.total).toBeGreaterThan(0);
   });
   it('verifies signed CUSTOMER_SITE evidence and keeps a verifier audit instead of requiring a Model template', async () => {
-    const row = await fixture('CUSTOMER_SITE');
+    const customerAdmin = { name: 'Nguyễn An', email: 'admin@example.test' };
+    const row = await fixture('CUSTOMER_SITE', 'YES', 'UNKNOWN', '2026-11-01', { sellerHandoverStatus: 'DELIVERED', customerAdmin });
+    expect(row.importedCommitment).toMatchObject({ sellerHandoverStatus: 'DELIVERED', customerAdmin });
+    const atCustomer = await request(app.getHttpServer()).get('/equipment-registrations?deliveryMethod=CUSTOMER_SITE')
+      .set(header()).expect(200);
+    expect(atCustomer.body.items).toContainEqual(expect.objectContaining({ id: row.id, deliveryMethod: 'CUSTOMER_SITE', status: 'DRAFT' }));
+    const atStore = await request(app.getHttpServer()).get('/equipment-registrations?deliveryMethod=STORE')
+      .set(header()).expect(200);
+    expect(atStore.body.items).not.toContainEqual(expect.objectContaining({ id: row.id }));
+    const refused = await submit(row.id).expect(400);
+    expect(refused.body.message).toContain('biên bản ký sẵn');
+    expect(await db.equipmentHandover.count({ where: { equipmentId: row.equipmentId } })).toBe(0);
     await db.equipment.update({
       where: { id: row.equipmentId },
       data: {
@@ -416,7 +496,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     ).toBe('ACTIVE');
   });
   it('keeps expected delivery inactive and allows reasoned reopening before actual delivery', async () => {
-    const row = await fixture('STORE', 'YES', 'UNKNOWN', null);
+    const row = await fixture('STORE', 'YES', 'UNKNOWN', null, { sellerHandoverStatus: 'PENDING' });
     const saved = await submit(row.id, 1, {
       plannedDeliveryDate: '2026-12-01',
     }).expect(201);

@@ -15,7 +15,7 @@ type Notification = {
   eventType: string
   title: string
   body: string
-  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | null
+  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | null
   resourceId: string | null
   link?: { to: string; label: string; category: string }
   createdAt: string
@@ -72,6 +72,7 @@ function resourcePath(item: Notification, customer: boolean): string | null {
   if (item.link) return item.link.to
   if (!item.resourceId) return null
   if (item.resourceType === 'EQUIPMENT_HANDOVER') return `${customer ? '/portal' : '/app'}/equipment-handovers/${item.resourceId}`
+  if (item.resourceType === 'CUSTOMER_ACCOUNT') return customer ? null : `/app/organization/customers/${item.resourceId}/representative?source=import`
   if (item.resourceType === 'SERVICE_REQUEST') return `${customer ? '/portal/requests' : '/app/service-requests'}/${item.resourceId}`
   if (item.resourceType === 'WORK_ORDER') return customer ? null : `/app/work-orders/${item.resourceId}`
   if (item.resourceType === 'EQUIPMENT') return `${customer ? '/portal/equipment' : '/app/equipment'}/${item.resourceId}`
@@ -80,6 +81,7 @@ function resourcePath(item: Notification, customer: boolean): string | null {
 }
 
 const resourceLabel: Record<NonNullable<Notification['resourceType']>, string> = {
+  CUSTOMER_ACCOUNT: 'Tài khoản đại diện',
   SERVICE_REQUEST: 'Yêu cầu dịch vụ',
   WORK_ORDER: 'Lệnh công việc',
   EQUIPMENT: 'Thiết bị',

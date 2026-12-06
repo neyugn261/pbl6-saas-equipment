@@ -76,6 +76,7 @@ export class PatchRegistrationDto extends VersionDto {
 export class EmptyRegistrationDto {}
 export class RegistrationQuery extends PaginationQueryDto {
   @ValidateIf(present) @IsIn(REGISTRATION_STATUSES) status?: string;
+  @ValidateIf(present) @IsIn(['STORE', 'CUSTOMER_SITE']) deliveryMethod?: DeliveryMethod;
   @ValidateIf(present) @IsIn(EQUIPMENT_STATUSES) equipmentStatus?: string;
   @ValidateIf(present) @IsIn(HANDOVER_STATUSES) handoverStatus?: string;
   @ValidateIf(present) @IsUUID() equipmentId?: string;

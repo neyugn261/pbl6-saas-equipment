@@ -24,7 +24,7 @@ import { useWorkspaceData } from "./features/workspace/workspace-data";
 import { recordLabel } from "./display-names";
 import { PartRequestDetail, PartRequestQueue } from "./features/inventory/PartRequests";
 import { WarrantyAssessmentPanel } from "./routes/ModelPolicyPanels";
-import { PublicQrInquiriesPage, PublicQrLandingPage, PublicQrSettingsPage } from './routes/MinhAssetUx';
+import { BulkHandoverPage, PublicQrInquiriesPage, PublicQrLandingPage, PublicQrSettingsPage } from './routes/MinhAssetUx';
 
 import {
   useEffect,
@@ -43,6 +43,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import { Boxes, Building2, ChevronRight, Search } from "lucide-react";
 import { api, ApiError } from "./api/client";
@@ -225,23 +226,18 @@ const EquipmentRegistrationPage = lazy(() =>
     default: module.EquipmentRegistrationPage,
   })),
 );
-const RegistrationListPage = lazy(() =>
-  import("./routes/EquipmentRegistration").then((module) => ({
-    default: module.RegistrationListPage,
-  })),
-);
 const WorkspaceRequestsPage = lazy(() =>
   import("./features/workspace/OperationsPages").then((module) => ({
     default: module.WorkspaceRequestsPage,
   })),
 );
-function HandoverRedirect() {
-  const location = useLocation();
-  const status = new URLSearchParams(location.search).get("status");
-  return <Navigate to={{
-    pathname: "/app/equipment-registrations",
-    search: status ? new URLSearchParams({ handoverStatus: status }).toString() : "",
-  }} replace />;
+function EquipmentListRedirect() {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams();
+  if (params.get("import") === "1") next.set("import", "1");
+  const status = params.get("handoverStatus") ?? params.get("status");
+  if (status === "PENDING_CUSTOMER_CONFIRMATION") next.set("registrationStatus", status);
+  return <Navigate to={{ pathname: "/app/equipment", search: next.toString() }} replace />;
 }
 
 const HandoverListPage = lazy(() =>
@@ -603,19 +599,25 @@ function CustomersPage() {
 
 function EquipmentPage() {
   const { profile } = useSession();
+  const [params, setParams] = useSearchParams();
+  const [revision, refresh] = useState(0);
   const canManage = profile?.roles.some(role => ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role));
+  const setImport = (open: boolean) => {
+    const next = new URLSearchParams(params);
+    if (open) next.set("import", "1");
+    else next.delete("import");
+    setParams(next, { replace: true });
+  };
   return (
     <Frame
       title="Thiết bị"
       description="Tra cứu theo khách hàng, cơ sở, vị trí lắp đặt, ngày mua, ngày bàn giao, tình trạng và bảo hành trong phạm vi bạn được phép xem."
       action={canManage && (
-        <div className="equipment-header-actions">
-          <Link className="ws-button ws-button--secondary" to="/app/equipment-registrations?import=1">Nhập lô CSV / XLSX</Link>
-          <Link className="m1-button" to="/app/equipment-registrations/new">+ Ghi nhận bàn giao</Link>
-        </div>
+        <button type="button" className="ws-button" onClick={() => setImport(true)}>Nhập lô CSV / XLSX</button>
       )}
     >
-      <EquipmentDirectory />
+      <EquipmentDirectory revision={revision} />
+      {canManage && params.get("import") === "1" && <BulkHandoverPage close={() => setImport(false)} onImported={() => refresh(value => value + 1)} />}
     </Frame>
   );
 }
@@ -1460,15 +1462,15 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/app/equipment-registrations",
-      element: <RegistrationListPage />,
+      element: <EquipmentListRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
-    { path: '/app/bulk-handovers', element: <Navigate to="/app/equipment-registrations?import=1" replace />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
+    { path: '/app/bulk-handovers', element: <Navigate to="/app/equipment?import=1" replace />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
     { path: '/app/public-qr-inquiries', element: <PublicQrInquiriesPage />, roles: ['SERVICE_MANAGER'] },
     { path: '/app/equipment/:id/public-qr', element: <PublicQrSettingsPage />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
     {
       path: "/app/equipment-handovers",
-      element: <HandoverRedirect />,
+      element: <EquipmentListRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
     {

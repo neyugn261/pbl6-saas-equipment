@@ -1,11 +1,20 @@
-import { isISO8601 } from 'class-validator';
+import { isEmail, isISO8601 } from 'class-validator';
 import { invalidInput } from './registration.dto';
+
+export function sellerWarrantySnapshot(terms: SellerTerms, registrationId: string, startDate: string, endDate: string) {
+  return {
+    schema: 'seller-warranty.v1', registrationId, status: 'YES', terms: terms.warranty.snapshot ?? {},
+    documentNo: terms.documentNo ?? null, documentDate: terms.documentDate ?? null, startDate, endDate,
+  };
+}
 export type ServiceStatus = 'YES' | 'NO' | 'UNKNOWN';
 export interface SellerTerms {
   source: 'SELLER_WORKBOOK';
   documentNo?: string;
   documentDate?: string;
   deliveryEvidence?: string;
+  sellerHandoverStatus?: 'DELIVERED' | 'PENDING';
+  customerAdmin?: { name: string; email: string };
   policyCode?: string;
   policyVersion?: string;
   warranty: { status: ServiceStatus; snapshot?: Record<string, string> };
@@ -49,6 +58,15 @@ export function sellerTerms(raw: unknown): SellerTerms {
   }
   if (value.documentDate && !dateOnly(value.documentDate))
     invalidInput('documentDate must be YYYY-MM-DD');
+  if (value.sellerHandoverStatus !== undefined && !['DELIVERED', 'PENDING'].includes(value.sellerHandoverStatus))
+    invalidInput('sellerHandoverStatus must be DELIVERED or PENDING');
+  if (value.customerAdmin !== undefined) {
+    const admin = value.customerAdmin;
+    if (!admin || typeof admin !== 'object' || Object.keys(admin).some(key => key !== 'name' && key !== 'email') ||
+        typeof admin.name !== 'string' || !admin.name.trim() || admin.name.length > 150 ||
+        typeof admin.email !== 'string' || admin.email.length > 255 || !isEmail(admin.email))
+      invalidInput('Invalid customerAdmin name or email');
+  }
   return value;
 }
 export function maintenanceCommitment(

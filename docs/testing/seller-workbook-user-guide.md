@@ -3,47 +3,40 @@
 Owner: Huy (Asset/Web); tham chiếu ADR 0025, seller-workbook.yaml và
 seller-workbook-columns.md. Các nhánh Legacy Model không đổi.
 
+## Demo CSV 50 thiết bị
+
+1. Bật hạ tầng và chạy backend/web. Ứng dụng cần RabbitMQ để thông báo qua chuông đến Tenant Admin. Nếu chưa có tài khoản mẫu, chạy `pnpm demo:seed` trước khi mở backend. [Cách chạy và tài khoản demo](../user-guide/demo-data.md)
+2. Đăng nhập **Quản lý dịch vụ** (`service.manager@demo.local`), mã doanh nghiệp demo `MP`. Vai trò này có quyền ghi nhận cả bảo hành và quyết định bảo trì. Trong **Khách hàng & thiết bị → Thiết bị → Nhập lô CSV / XLSX**, chọn [CSV 50 thiết bị](../../outputs/servio-nhap-lo-50-thiet-bi-20261201/SERVIO-50-thiet-bi-mau.csv). Bấm **Kiểm tra danh sách** rồi **Xác nhận 50 dòng hợp lệ**. Nếu đã có hồ sơ, kiểm tra phân loại **Đã có** khi nhập lại cùng dữ liệu.
+3. Mở **Khách hàng**, tìm `MAU-KH-01`. Tab **Tổng quan** hiển thị thông tin Công ty Thiết bị An Phát (mẫu) và đại diện theo CSV. Tab **Địa điểm & thiết bị** hiển thị cơ sở **Văn phòng Đà Nẵng**. Mở **Xem vị trí lắp đặt** để xem cây **Tòa nhà A → Tầng 1 → Khu kỹ thuật → Phòng thiết bị**. Lọc danh sách thiết bị trong hồ sơ khách hoặc mở **Thiết bị** và tìm `MAU-TS-0001` để xem máy riêng.
+4. Trong **Kết quả nhập lô**, xem số lượng và mở danh sách thiết bị mới, dòng trùng và khách hàng mới. Dòng trùng ghi rõ thiết bị đã có trong hệ thống hay lặp trong tệp. Bấm **Về danh sách thiết bị** và chọn mã máy để xem trạng thái giao, chứng từ và cam kết dịch vụ. Mẫu có 50 máy thuộc 5 khách hàng, 5 cơ sở và 20 vị trí. 45 máy đã giao, 5 máy chờ giao.
+5. Đăng nhập bằng **Quản trị doanh nghiệp**. Kiểm tra chuông thông báo **Khách hàng mới cần mời quản trị viên** hoặc mở **Bàn làm việc → Khách cần tài khoản**. Mỗi khách chưa có đại diện hiện một đầu việc, dù có nhiều máy trong file. Mở đầu việc để xem **Người đại diện từ file nhập**. Kiểm tra họ tên, email và điện thoại rồi bấm **Mời và gắn tài khoản**.
+6. Muốn kiểm thử nhận thư thật, thay `customerAdminEmail` của một khách bằng hộp thư thử nghiệm do bạn kiểm soát trước khi nhập. Dùng cùng email trên cả 10 dòng của khách đó và kiểm tra SMTP đã cấu hình. Địa chỉ `@example.test` trong mẫu dành cho kiểm thử dữ liệu. Khi Tenant Admin bấm **Mời và gắn tài khoản**, hồ sơ hiện **Chờ kích hoạt**. Sau khi người nhận kích hoạt, kiểm tra lại khách có quản trị viên **Hoạt động** và được gỡ khỏi hàng chờ.
+
+Nếu đã nhập file trước khi cập nhật tính năng này, hàng chờ đọc các hồ sơ đã lưu. Nhập lại cùng dữ liệu để phát sinh thông báo cho khách cần tài khoản. Nhập lại lần nữa giữ một thông báo cho mỗi khách và mỗi Tenant Admin.
+
 ## Nhân viên tiếp nhận / Service Manager
 
-1. Mở **Hồ sơ đăng ký thiết bị**, bấm **Nhập lô CSV / XLSX** rồi tải mẫu CSV hoặc XLSX. Khai báo
+1. Mở **Thiết bị**, bấm **Nhập lô CSV / XLSX** rồi tải mẫu CSV hoặc XLSX. Khai báo
    đủ mã Hãng → Loại → Model → Thiết bị và tên của các mục danh mục cần tạo.
 2. Giữ mã và số sê-ri dưới dạng Text. Chọn file, bấm **Kiểm tra danh sách**,
    xem danh mục sẽ bổ sung và chẩn đoán theo dòng. Khi xác nhận, hệ thống tạo danh
-   mục cần thiết cho các dòng hợp lệ và lưu hồ sơ thiết bị nháp.
+   mục cần thiết cho các dòng hợp lệ và lưu thiết bị theo dữ liệu bên bán.
 3. Nếu mất phản hồi, dùng **Gửi lại đúng lô đã lưu**. Nếu Organization đã ghi nhưng
    Asset chưa ghi thì lookup nối dữ liệu đã tồn tại trước khi tiếp tục. Không tự
    tạo Customer/Equipment khác để né xung đột chủ sở hữu.
-4. Mở từng hồ sơ nhập. Bảng **Tiếp nhận theo chứng từ bên bán** trình bày cam kết
-   riêng theo serial; không cần tạo Model template. Sửa bản DRAFT bằng mục đối chiếu,
-   ghi lý do; JSON dùng đúng cấu trúc được nêu trong API contract. Kiểm tra ngày thực
-   tế, quyết định bảo hành và điều khoản gốc trước khi đóng băng.
-5. Chưa giao thực tế: nhập ngày dự kiến, trạng thái **Dự kiến giao**, không kích hoạt.
-   Khi đã giao, mở lại có lý do, ghi ngày thực tế rồi xác nhận căn cứ mới.
-6. STORE hoàn tất khi nhân viên xác minh bàn giao thực tế. CUSTOMER_SITE mặc định
-   chờ Customer Admin; chỉ chọn **biên bản ký sẵn** khi có số/ngày/căn cứ gốc và lý do
-   đối chiếu. Hệ thống ghi danh tính người xác minh, không giả danh khách đã bấm ký.
-7. Không rõ bảo trì vẫn có thể hoàn tất bảo hành đã xác minh. Không rõ bảo hành nằm
-   trong hàng chờ đối chiếu. Không có dịch vụ vẫn nhận thiết bị. Cam kết bảo trì hữu
-   hạn/ngày cố định chờ Khương lập lịch qua contract, không có Plan tự sinh ở Asset.
+4. Với `DELIVERED` và ngày giao hợp lệ, xác nhận lô một lần để ghi nhận giao theo file và lưu bảo hành đã khai. Hệ thống giữ cách giao tại nơi bán hoặc tại cơ sở. Tệp cũ thiếu cột trạng thái được ghi nhận đã giao khi có ngày giao thực tế.
+5. Với `PENDING`, để trống ngày giao thực tế. Máy xuất hiện trên bảng Thiết bị với trạng thái **Chờ bên bán giao**. Cam kết bảo trì được lưu để bộ phận bảo trì lập kế hoạch riêng. Quản trị doanh nghiệp xử lý lời mời tài khoản theo từng khách.
+6. Với dữ liệu mẫu đã nhập từ trước, nhập lại đúng tệp để cập nhật các hồ sơ nhập còn nguyên bản và đã có ngày giao. Thiết bị đã thay đổi dữ liệu hoặc đã qua quy trình bàn giao riêng cần kiểm tra thông tin hiện có.
 
 ## Tenant Admin / chuẩn bị tài khoản qua N4
 
-Tại trang nhập, hàng chờ **Khách cần người nhận** gom một đầu việc theo Customer và
-hiển thị số hồ sơ. Mở Customer và liên kết **Mở luồng N4 mời người dùng**. N4 sở hữu
-mời/kích hoạt; Organization sở hữu membership. Asset không viết thay các cơ chế đó.
+Tại Bàn làm việc, hàng chờ **Khách cần tài khoản** gom một đầu việc theo khách và
+hiển thị số hồ sơ đã tiếp nhận. Dòng CSV hợp lệ tạo việc ngay sau khi nhập.
+Notification gửi thông báo trong ứng dụng cho Tenant Admin khi khách chưa có
+đại diện đã mời hoặc đã kích hoạt. Bấm thông báo để xem người đại diện đã ghi trong file. Identity sở hữu
+mời và kích hoạt tài khoản. Organization sở hữu liên kết tài khoản với khách.
 Các nhãn: thiếu người nhận, đã mời/chờ kích hoạt, tài khoản thiếu membership, sẵn sàng.
-Sau khi tài khoản hoạt động và membership ACTIVE đúng khách, mở hồ sơ và bấm
-**Kiểm tra người nhận và gửi bàn giao**. Kích hoạt trước hoặc sau khi nộp đều được;
-không có deadline khi còn chờ tài khoản. Retry/stale version không sinh thêm bàn giao.
-Service Manager thiếu user:read phải chuyển Tenant Admin kiểm tra, không vượt quyền.
-
-Sau khi mời/kích hoạt, Tenant Admin có thể chọn **Customer Admin đã kích hoạt** ngay
-trong đầu việc, đối chiếu khách và tích xác nhận rồi bấm **Gắn người nhận qua
-Organization**. Thao tác gọi API membership hiện có; từ chối tài khoản được directory
-báo đang thuộc khách khác, không tự chuyển khách. Lỗi/mất phản hồi giữ đầu việc để
-kiểm tra lại; chưa coi một lời mời thành công là đã đủ quyền ký. Nếu Service Manager
-không có quyền quản lý tài khoản, chuyển Tenant Admin. Không có automatic
-activation-event dispatch trong thay đổi này; gửi bàn giao là thao tác xác nhận riêng.
+Lời mời và dữ liệu giao thiết bị là hai đầu việc độc lập. Nếu có lỗi khi gắn tài khoản, kiểm tra lại liên kết ở trang người đại diện của khách hàng.
 
 ## Customer Admin / Customer User
 
@@ -57,10 +50,9 @@ customer của mình. Service Manager kiểm tra và đánh giá bảo hành the
 chính serial. Điều khoản bên bán dạng văn bản yêu cầu người đánh giá ghi căn cứ;
 không đoán mã nguyên nhân của Model hoặc tự thay bằng mặc định Model mới.
 
-## Phiếu gửi khách
+## Phiếu gửi khách từ các hồ sơ bàn giao cũ
 
-Ở trang nhập chọn một Customer, có thể lọc thêm số chứng từ, **Xuất phiếu HTML** rồi
-in/lưu PDF qua trình duyệt. Mỗi lần chỉ xuất một khách, gồm bên giao/nhận, Site,
+API phiếu của luồng cũ cho phép lọc theo khách hàng và số chứng từ. Phiếu gồm bên giao/nhận, Site,
 ngày giao, mã/serial, bảo hành, bảo trì, lịch cố định, chứng từ và hướng dẫn portal.
 Nội dung người dùng được escape. File xuất không làm thay đổi trạng thái ký. Phiếu
 lịch sử giữ nhãn rejected/terminal tương ứng; không trình bày chúng là lần ký hiện tại.

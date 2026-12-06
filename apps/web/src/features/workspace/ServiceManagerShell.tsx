@@ -64,8 +64,7 @@ export default function ServiceManagerShell({
     (item) =>
       location.pathname === item.path ||
       location.pathname.startsWith(`${item.path}/`) ||
-      (item.path === "/app/equipment-registrations" &&
-        location.pathname.startsWith("/app/equipment-handovers")),
+      (item.path === "/app/equipment" && ["/app/equipment-handovers/", "/app/equipment-registrations/"].some(path => location.pathname.startsWith(path))),
   );
   const groups = [...new Set(navigation.map((item) => item.group))];
   const dashboard = [
