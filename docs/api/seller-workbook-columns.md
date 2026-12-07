@@ -53,7 +53,8 @@ lookup lại sau lỗi/mất phản hồi. Không tự ghi hoặc đọc databas
 | installationDate | Ngày lắp đặt thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-03 |
 | commissionedDate | Ngày đưa vào sử dụng thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-04 |
 | policyCode, policyVersion | Khóa tham chiếu điều khoản trong workbook, độc lập Model template | BH-12T, 2 |
-| warrantyStatus | Bắt buộc ghi rõ YES/NO/UNKNOWN. YES cần một dòng WARRANTY đúng khóa và đủ thời hạn. | YES |
+| warrantySource | Dùng FILE hoặc để trống để lấy điều khoản bảo hành từ workbook. Mẫu 50 thiết bị dùng FILE. | FILE |
+| warrantyStatus | Với hồ sơ khai báo điều khoản bên bán, điền YES/NO/UNKNOWN. YES cần một dòng WARRANTY đúng khóa và đủ thời hạn. | YES |
 | maintenanceStatus | YES/NO/UNKNOWN; YES cần dòng MAINTENANCE đúng khóa; UNKNOWN không chặn bảo hành | UNKNOWN |
 
 Bước kiểm tra dùng `/bulk-handovers/catalog-preview` để xác định hãng, loại và model
@@ -96,7 +97,7 @@ Mất phản hồi phải dùng nút gửi lại đúng lô đã lưu với cùn
 không sửa lô đang chưa rõ kết quả. Hồ sơ đã có quyền lợi không bị áp dụng lại.
 ## CSV một dòng cho mỗi máy
 
-Từ **Hồ sơ đăng ký thiết bị → Nhập lô CSV / XLSX**, chọn **Tải mẫu CSV**.
+Từ **Khách hàng & thiết bị → Thiết bị → Nhập lô CSV / XLSX**, chọn **Tải mẫu CSV**.
 CSV gộp thông tin theo từng máy và dùng chung quy trình đối chiếu với XLSX ba sheet.
 Lặp mã và thông tin khách, cơ sở, liên hệ theo từng máy thuộc cùng địa điểm.
 Nếu cần khai báo nhiều liên hệ cho một cơ sở, dùng XLSX để khai báo riêng từng liên hệ.
@@ -111,18 +112,18 @@ Text trước khi nhập chúng vào Excel để giữ số 0 đầu.
 | Cây vị trí lắp đặt | `locationPath` tùy chọn. Mỗi cấp có dạng `TYPE\|CODE\|NAME`, phân cách các cấp bằng `>` từ cha đến con. Ví dụ `AREA\|KT\|Khu kỹ thuật>ROOM\|P01\|Phòng 01`. Loại hợp lệ gồm `BUILDING`, `FLOOR`, `ROOM`, `AREA`. Mã cấp cuối phải trùng `locationCode`, tên phải khớp `locationName` nếu có. |
 | Thiết bị | `manufacturerCode`, `categoryCode`, `modelCode`, `assetCode`, `serialNumber` bắt buộc. Điền `manufacturerName`, `categoryName`, `modelName` khi cần tạo danh mục tương ứng. `displayName` là tên của máy. |
 | Chứng từ và ngày | `deliveryMethod` bắt buộc. `purchaseDate`, `actualHandoverDate`, `documentNo`, `documentDate`, `deliveryEvidence` theo hồ sơ thực tế. Dùng `installationDate`, `commissionedDate` khi bàn giao tại cơ sở. Biên bản ký sẵn cần đủ số, ngày và căn cứ để nhân viên đối chiếu khi hoàn tất. |
-| Trạng thái bên bán ghi nhận | `sellerHandoverStatus` bắt buộc trong mẫu CSV mới. Dùng `DELIVERED` hoặc `PENDING`. Với `PENDING`, để trống ngày giao thực tế. Với `DELIVERED`, cần có ngày giao thực tế để hoàn tất. Riêng `CUSTOMER_SITE` cần xác minh biên bản đủ căn cứ trước khi ghi nhận hoàn tất. Mẫu cũ chưa có cột này vẫn nhập theo luồng cũ. |
-| Tham chiếu điều khoản | `warrantyStatus` bắt buộc cho định dạng CSV hiện tại. `maintenanceStatus` mặc định `UNKNOWN` nếu để trống. Với `YES`, điền `policyCode` và `policyVersion` của điều khoản trong file. |
-| Bảo hành đã ghi trên chứng từ | `warrantyProvider`, `warrantyDurationMonths`, `warrantyEffectiveDate`, `warrantyEndDate`, `warrantyScope`, `warrantyCoveredCauses`, `warrantyExclusions`, `warrantyCustomerTerms`, `warrantyAppendix`. Với `YES`, cần ngày bắt đầu và thời hạn hoặc ngày kết thúc hợp lệ. |
+| Trạng thái bên bán ghi nhận | Dùng `DELIVERED` hoặc `PENDING`. Với `PENDING`, để trống ngày giao thực tế. Với `DELIVERED`, cần ngày giao thực tế để hoàn tất khi nhập lô. Các mẫu cũ chưa có cột này vẫn đọc được. |
+| Tham chiếu điều khoản | Dùng `warrantySource=FILE` hoặc để trống để đọc điều khoản ở các cột `warranty*`. Điền `warrantyStatus` là `YES`, `NO` hoặc `UNKNOWN`. `maintenanceStatus` mặc định `UNKNOWN`. Với dịch vụ khai báo `YES`, điền `policyCode` và `policyVersion` của điều khoản tương ứng. |
+| Bảo hành đã ghi trên chứng từ | `warrantyProvider`, `warrantyDurationMonths`, `warrantyEffectiveDate`, `warrantyEndDate`, `warrantyScope`, `warrantyCoveredCauses`, `warrantyExclusions`, `warrantyCustomerTerms`, `warrantyAppendix`. Với `YES`, điền thời hạn hoặc ngày kết thúc hợp lệ. Nếu bỏ trống `warrantyEffectiveDate`, hệ thống dùng `actualHandoverDate`. Cùng mã và phiên bản vẫn có thể có ngày bảo hành khác nhau theo từng máy. |
 | Bảo trì đã cam kết | `maintenanceProvider`, `maintenanceDurationMonths`, `maintenanceEffectiveDate`, `maintenanceEndDate`, `maintenanceScope`, `maintenanceCoveredCauses`, `maintenanceExclusions`, `maintenanceCustomerTerms`, `maintenanceCount`, `maintenanceFrequencyValue`, `maintenanceFrequencyUnit`, `maintenanceFixedDates`, `maintenanceAppendix`. |
 
-Mẫu CSV và XLSX đều có 50 máy giả lập, 10 máy cho mỗi công ty.
-CSV có 62 cột, 25 máy bàn giao tại nơi bán, 25 máy bàn giao tại cơ sở khách hàng. Trong đó có 5 hồ sơ chờ giao và 5 máy ghi rõ không kèm bảo hành lẫn bảo trì.
-Khi nhập lại, ngày mua hoặc ngày bàn giao thực tế khác với hồ sơ đã lưu được báo xung đột theo dòng. Mẫu cập nhật giữ mã tài sản và sê-ri của mẫu cũ để hệ thống đối chiếu đúng máy.
-Mẫu tải trong Web dùng danh mục hiện tại của doanh nghiệp khi đủ dữ liệu. Nếu chưa có
-model đủ điều kiện, mẫu dùng hai model demo `US-100` và `PUMP-200` với đủ mã và tên.
+Hai mẫu dùng chung 50 máy giả lập, 10 máy cho mỗi công ty và 2 máy cho mỗi phòng. Mỗi máy có hãng, loại, model và sê-ri riêng theo định danh thiết bị vật lý. Mỗi công ty có họ tên và email đại diện mẫu. XLSX khai báo hai trường đại diện trong sheet **Khách hàng và cơ sở**, còn `locationPath` nằm trong sheet **Thiết bị bàn giao**.
 
-### CSV bán mới theo mapping model
+Mẫu dùng bốn model thuộc ba nhóm Tivi, Máy lạnh và Tủ lạnh. Khi xác nhận nhập, Servio tự tạo hãng, loại và model chưa có nếu tệp khai báo đủ mã và tên. Quyền lợi bảo hành được lưu theo từng máy từ điều khoản 12 hoặc 24 tháng trong tệp. Mẫu dùng ngày giao thực tế làm mốc tính. Mã `DMX-*` tách lô mẫu này khỏi các lô `MAU-*` đã nhập. Khi nhập lại cùng lô `DMX-*`, ngày mua hay ngày giao khác hồ sơ đã lưu sẽ được báo xung đột theo dòng.
+
+### Tùy chọn dùng chính sách model đã công bố
+
+Tệp đã chủ động khai báo `warrantySource=MODEL` dùng phiên bản mặc định đã công bố của model ở lúc đối chiếu. Điền `purchaseDate` và để trống `warrantyStatus` cùng điều khoản bảo hành riêng. Tùy chọn này cần model đã được cấu hình. Các mẫu mới lấy bảo hành từ tệp theo `FILE`.
 
 Định dạng đích theo handoff v2 dùng các nhóm khách, cơ sở, liên hệ, thiết bị,
 chứng từ và ngày ở trên. Điền `purchaseDate` để backend chọn mapping và phiên bản

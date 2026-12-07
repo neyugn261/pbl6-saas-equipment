@@ -8,7 +8,7 @@ import { useMutation, values } from './administration-form'
 import { useDirectory } from './registration-data'
 import { ActivationLink, type AccountInvitation, type TenantAdmin } from './TenantProvisioning'
 
-type Contact = { id: string; fullName?: string; name?: string; phone?: string; email?: string }
+type Contact = { id: string; fullName?: string; name?: string; phone?: string; email?: string; isPrimary?: boolean }
 export type RepresentativeReadiness = {
   ready: boolean
   customer: { id: string; code: string; name: string; status: string }
@@ -17,6 +17,7 @@ export type RepresentativeReadiness = {
 export type ImportedCustomerAccounts = {
   accountTasks: { customerId: string; count: number; customerAdmin?: { name: string; email: string } }[]
 }
+export type ImportedRepresentative = { imported: boolean; customerAdmin: { name: string; email: string } | null }
 
 export default function CustomerRepresentative() {
   const { id } = useParams()
@@ -36,14 +37,16 @@ function RepresentativeForm({ customerId, contactId, fromImport }: {
   const base = `/customers/${customerId}`
   const readiness = useDirectory<RepresentativeReadiness>('organization', `${base}/representatives`, revision)
   const canInvite = readiness.value?.customer.status === 'ACTIVE' && !readiness.value.ready
-  const accountCandidates = useDirectory<ImportedCustomerAccounts>('assetM2',
-    canInvite ? `/seller-intake?state=ACCOUNT_CANDIDATES&customerId=${customerId}&pageSize=1` : null, revision)
-  const imported = accountCandidates.value?.accountTasks.find(task => task.customerId === customerId)
+  const accountCandidates = useDirectory<ImportedRepresentative>('assetM2',
+    canInvite ? `/seller-intake/customers/${customerId}/representative` : null, revision)
+  const imported = accountCandidates.value?.imported
   const contacts = useDirectory<Contact[]>('organization', canInvite ? `${base}/contacts` : null, revision)
-  const importedAdmin = imported?.customerAdmin
+  const primaryContact = imported ? contacts.value?.find(row => row.isPrimary && row.name && row.email) : undefined
+  const declaredAdmin = accountCandidates.value?.customerAdmin
+  const importedAdmin = declaredAdmin ?? (primaryContact?.name && primaryContact.email ? { name: primaryContact.name, email: primaryContact.email } : null)
   const importedPhone = importedAdmin && contacts.value?.find(row =>
     row.email?.trim().toLowerCase() === importedAdmin.email.trim().toLowerCase(),
-  )?.phone
+  )?.phone || undefined
   const selected = contacts.value?.find(row => row.id === (chosen ?? contactId))
   const customer = readiness.value?.customer
   const reload = () => refresh(value => value + 1)
@@ -116,7 +119,7 @@ function RepresentativeForm({ customerId, contactId, fromImport }: {
             </ServiceCard>
             {canInvite && <State {...accountCandidates} retry={reload} />}
             {canInvite && accountCandidates.value && (fromImport || imported) && !waiting && (
-              <ServiceCard title="Người đại diện từ file nhập">
+              <ServiceCard title={declaredAdmin ? 'Người đại diện từ file nhập' : 'Liên hệ bàn giao từ hồ sơ nhập'}>
                 {importedAdmin ? <>
                   <ServiceFacts items={[
                     { label: 'Họ tên', value: importedAdmin.name },

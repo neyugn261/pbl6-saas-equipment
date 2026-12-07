@@ -10,7 +10,7 @@ import {
 } from "../features/workspace/ServiceDetailUI";
 import { DataState, EmptyState } from "../features/workspace/WorkspaceUI";
 import CustomerServicePanel from "../features/workspace/CustomerServicePanel";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowRight, Ban, CircleCheck, Eye, MapPin, Pencil, Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -18,7 +18,8 @@ import { useSession } from "../auth/session";
 import { StatusBadge } from "../components/Badges";
 import type { Page } from "../types/domain";
 import { DirectoryPagination, LoadState, QuickForm, SetupPage } from "./registration-shared";
-import type { ImportedCustomerAccounts, RepresentativeReadiness } from "./CustomerRepresentative";
+import { AdminDialog } from "./administration-ui";
+import type { ImportedRepresentative, RepresentativeReadiness } from "./CustomerRepresentative";
 import {
   type DirectoryRow,
   errorText,
@@ -261,9 +262,12 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
   const [retry, setRetry] = useState(0);
   const accounts = useDirectory<RepresentativeReadiness>("organization", `/customers/${customerId}/representatives`, retry);
   const administrators = accounts.value?.representatives ?? [];
-  const candidates = useDirectory<ImportedCustomerAccounts>("assetM2",
-    accounts.value && !administrators.length ? `/seller-intake?state=ACCOUNT_CANDIDATES&customerId=${customerId}&pageSize=1` : null, retry);
-  const suggested = candidates.value?.accountTasks[0]?.customerAdmin;
+  const candidates = useDirectory<ImportedRepresentative>("assetM2",
+    accounts.value && !administrators.length ? `/seller-intake/customers/${customerId}/representative` : null, retry);
+  const contacts = useDirectory<(DirectoryRow & { isPrimary: boolean })[]>("organization",
+    candidates.value?.imported && !candidates.value.customerAdmin ? `/customers/${customerId}/contacts` : null, retry);
+  const declared = candidates.value?.customerAdmin;
+  const suggested = declared ?? contacts.value?.find(row => row.isPrimary && row.email);
   return (
     <ServiceCard title="Quản trị viên khách hàng">
       <DataState {...accounts} retry={() => setRetry(value => value + 1)}>
@@ -277,11 +281,15 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
               <StatusBadge status={account.status} />
             </li>)}
           </ul>
-        ) : suggested ? <div>
-          <strong>{suggested.name}</strong>
-          <p>{suggested.email}</p>
-          <small>Đại diện theo file nhập · Chưa có tài khoản được gắn</small>
-        </div> : <p>Chưa có quản trị viên được gắn với khách hàng.</p>}
+        ) : (
+          <DataState loading={candidates.loading || contacts.loading} error={candidates.error || contacts.error} retry={() => setRetry(value => value + 1)}>
+            {suggested ? <div>
+              <strong>{suggested.name}</strong>
+              <p><a className="ws-text-link" href={`mailto:${suggested.email}`}>{suggested.email}</a></p>
+              <small>{declared ? 'Đại diện theo file nhập' : 'Liên hệ bàn giao theo file nhập'} · Chưa có tài khoản được gắn</small>
+            </div> : <p>Chưa có quản trị viên được gắn với khách hàng.</p>}
+          </DataState>
+        )}
       </DataState>
       {canManage && <Link className="ws-text-link customer-dossier__representative" to={`/app/organization/customers/${customerId}/representative`}>
         Quản lý tài khoản đại diện <ArrowRight size={14} aria-hidden="true" />
@@ -289,17 +297,120 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
     </ServiceCard>
   );
 }
+const catalogTabs = [
+  { key: "manufacturers", label: "Hãng sản xuất", add: "Thêm hãng" },
+  { key: "categories", label: "Loại thiết bị", add: "Thêm loại" },
+  { key: "models", label: "Model thiết bị", add: "Thêm model" },
+] as const;
+
+function CatalogNavigation({ active }: { active: (typeof catalogTabs)[number]['key'] }) {
+  return <nav className="registration-catalog-nav" aria-label="Danh mục thiết bị">
+    {catalogTabs.map(tab => <Link key={tab.key} to={`/app/equipment-models?view=${tab.key}`} aria-current={active === tab.key ? "page" : undefined}>{tab.label}</Link>)}
+  </nav>;
+}
+
 export function EquipmentModelsPage() {
+  const [params] = useSearchParams();
+  const view = catalogTabs.find(tab => tab.key === params.get("view")) ?? catalogTabs[2];
+  return view.key === "models"
+    ? <EquipmentModelDirectory key={`${params.get('manufacturerId')}:${params.get('categoryId')}`} params={params} />
+    : <EquipmentTaxonomyDirectory key={`${view.key}:${params.get('q')}`} kind={view.key} label={view.label} add={view.add} initialQuery={params.get('q') ?? ''} />;
+}
+
+function EquipmentTaxonomyDirectory({ kind, label, add, initialQuery }: { kind: "manufacturers" | "categories"; label: string; add: string; initialQuery: string }) {
+  const [q, setQ] = useState(initialQuery);
+  const [page, setPage] = useState(1);
+  const [revision, refresh] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const path = `/equipment-catalog/${kind}`;
+  const state = useDirectory<(DirectoryRow & { reviewRequired?: boolean })[]>("assetM2", `${path}?q=${encodeURIComponent(q)}`, revision);
+  const entries = state.value ?? [];
+  const shown = entries.slice((page - 1) * 20, page * 20);
+  const filterKey = kind === "manufacturers" ? "manufacturerId" : "categoryId";
+  return (
+    <SetupPage title="Danh mục hãng, loại và model thiết bị" actions={
+      <button type="button" className="ws-button registration-primary" onClick={() => setCreating(true)}>
+        <Plus size={16} aria-hidden="true" />{add}
+      </button>
+    }>
+      <CatalogNavigation active={kind} />
+      {creating && <CreateCatalogItem path={path} title={add} close={() => setCreating(false)} onSaved={() => {
+        setCreating(false); setQ(""); setPage(1); refresh(value => value + 1);
+      }} />}
+      <section className="m1-card registration-directory" aria-label={label}>
+        <TableToolbar query={q} onQuery={value => { setPage(1); setQ(value); }} placeholder={`Tìm tên hoặc mã ${label.toLowerCase()}…`} />
+        {(state.loading || state.error) && <div className="ws-card-body"><LoadState {...state} /></div>}
+        {state.value && (shown.length ? <>
+          <div className="registration-directory__table" role="region" aria-label={`Bảng ${label.toLowerCase()}`} tabIndex={0}>
+            <table>
+              <thead><tr><th scope="col">{label}</th><th scope="col">Mã</th><th scope="col">Trạng thái</th><th scope="col">Model</th></tr></thead>
+              <tbody>{shown.map(row => <tr key={row.id}>
+                <td>{row.name}</td><td>{row.code}</td>
+                <td><StatusBadge status={row.status ?? "INACTIVE"} label={row.reviewRequired ? "Cần đối chiếu" : row.status === "ACTIVE" ? "Đang dùng" : "Ngừng dùng"} /></td>
+                <td><Link className="registration-catalog-link" to={`/app/equipment-models?${new URLSearchParams({ view: 'models', [filterKey]: row.id, filterName: row.name })}`}>Xem model <ArrowRight size={14} aria-hidden="true" /></Link></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <DirectoryPagination page={page} total={entries.length} label={label.toLowerCase()} onChange={setPage} />
+        </> : <p className="registration-directory__empty">{q ? "Không tìm thấy kết quả phù hợp." : "Danh mục chưa có dữ liệu."}</p>)}
+      </section>
+    </SetupPage>
+  );
+}
+
+function CreateCatalogItem({ path, title, close, onSaved }: { path: string; title: string; close: () => void; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    const code = String(data.get("code") ?? "").trim();
+    const name = String(data.get("name") ?? "").trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/.test(code) || !name) {
+      setError("Nhập tên và mã hợp lệ. Mã bắt đầu bằng chữ hoặc số và có thể chứa dấu chấm, gạch dưới hoặc gạch ngang.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.assetM2(path, { method: "POST", body: { code, name } });
+      onSaved();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <AdminDialog title={title} close={close} busy={busy}>
+      <form className="live-form" onSubmit={event => void submit(event)}>
+        <label>Mã <input name="code" required maxLength={50} /></label>
+        <label>Tên <input name="name" required maxLength={150} /></label>
+        {error && <p className="m1-error" role="alert">{error}</p>}
+        <div className="ws-form-actions">
+          <button type="button" className="ws-button ws-button--secondary" onClick={close} disabled={busy}>Hủy</button>
+          <button className="ws-button" disabled={busy}>{busy ? "Đang lưu…" : "Lưu"}</button>
+        </div>
+      </form>
+    </AdminDialog>
+  );
+}
+
+function EquipmentModelDirectory({ params }: { params: URLSearchParams }) {
   const [q, setQ] = useState(""),
     [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
   const [creating, setCreating] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const state = useDirectory<Page<DirectoryRow>>(
-    "assetM2",
-    `/equipment-models?page=${page}&pageSize=20&q=${encodeURIComponent(q)}`,
-    revision,
+  const query = new URLSearchParams({ page: String(page), pageSize: "20", q });
+  for (const key of ['manufacturerId', 'categoryId']) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  const state = useDirectory<Page<DirectoryRow & { manufacturerName?: string; category?: string; categoryName?: string }>>(
+    "assetM2", `/equipment-models?${query}`, revision,
   );
   async function toggle(row: DirectoryRow) {
     const active = row.status === "ACTIVE";
@@ -323,7 +434,7 @@ export function EquipmentModelsPage() {
   }
   return (
     <SetupPage
-      title="Danh mục model thiết bị"
+      title="Danh mục hãng, loại và model thiết bị"
       actions={
         <button
           type="button"
@@ -335,6 +446,7 @@ export function EquipmentModelsPage() {
         </button>
       }
     >
+      <CatalogNavigation active="models" />
       {creating && (
         <QuickForm
           kind="model"
@@ -347,13 +459,17 @@ export function EquipmentModelsPage() {
         />
       )}
       <section className="m1-card registration-directory" aria-label="Danh mục model thiết bị">
+        {(query.has('manufacturerId') || query.has('categoryId')) && <div className="registration-catalog-filter">
+          <span>{query.has('manufacturerId') ? 'Hãng' : 'Loại'} · {params.get('filterName') || 'Đang lọc'}</span>
+          <Link to="/app/equipment-models?view=models">Bỏ lọc</Link>
+        </div>}
         <TableToolbar
           query={q}
           onQuery={(value) => {
             setPage(1);
             setQ(value);
           }}
-          placeholder="Tìm tên, mã model hoặc hãng sản xuất…"
+          placeholder="Tìm tên, mã model, hãng hoặc loại…"
         />
         {(state.loading || state.error || error) && (
           <div className="ws-card-body">
@@ -371,6 +487,7 @@ export function EquipmentModelsPage() {
                       <th scope="col">Tên model</th>
                       <th scope="col">Mã model</th>
                       <th scope="col">Hãng sản xuất</th>
+                      <th scope="col">Loại thiết bị</th>
                       <th scope="col">Số thiết bị</th>
                       <th scope="col">Trạng thái</th>
                       <th scope="col">Thao tác</th>
@@ -385,7 +502,8 @@ export function EquipmentModelsPage() {
                         <tr key={row.id}>
                           <td><Link to={modelPath}>{row.name}</Link></td>
                           <td>{row.modelCode || "—"}</td>
-                          <td>{row.manufacturer || "—"}</td>
+                          <td>{row.manufacturerName || row.manufacturer || "—"}</td>
+                          <td>{row.categoryName || row.category || "—"}</td>
                           <td>{row.equipmentCount ?? "—"}</td>
                           <td>
                             <StatusBadge status={active ? "ACTIVE" : "INACTIVE"} label={active ? "Đang dùng" : "Ngừng dùng"} />

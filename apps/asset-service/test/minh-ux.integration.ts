@@ -298,6 +298,103 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     const responses = await Promise.all([postBatch(input).expect(201), postBatch(input).expect(201)]);
     expect(responses[0].body.registrations[0].id).toBe(responses[1].body.registrations[0].id);
   });
+  it('creates the workbook catalog and stores warranty dates from the file without a model policy', async () => {
+    const modelCatalog = {
+      manufacturerCode: 'MFG-FILE', manufacturerName: 'File Brand', categoryCode: 'CAT-FILE',
+      categoryName: 'File Type', modelCode: 'MODEL-FILE', modelName: 'File Model',
+    };
+    const machines = ['2026-11-03', '2026-11-10'].map((startDate, index) => {
+      const endDate = startDate.replace('2026', '2027');
+      return {
+        sourceRow: index + 2, assetCode: randomUUID(), serialNumber: randomUUID(), modelCatalog, handoverDate: startDate,
+        warranty: { mode: 'CREATE', startDate, endDate, warrantyType: 'SELLER_COMMITMENT', terms: 'Seller terms' },
+        serviceCommitment: { source: 'SELLER_WORKBOOK', sellerHandoverStatus: 'DELIVERED', policyCode: 'FILE-BH', policyVersion: '1',
+          warranty: { status: 'YES', snapshot: { scope: 'Seller terms', effectiveDate: startDate, endDate } }, maintenance: { status: 'NO' } },
+      };
+    });
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: machines };
+    const catalogPreview = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(headers())
+      .send({ rows: machines.map(({ sourceRow, modelCatalog }) => ({ sourceRow, modelCatalog })) }).expect(201);
+    expect(catalogPreview.body.rows[0]).toMatchObject({ valid: true, createManufacturer: true, createCategory: true, createModel: true });
+    expect(await db.equipmentModel.count({ where: { tenantId, modelCode: modelCatalog.modelCode } })).toBe(0);
+
+    const first = await postBatch(input).expect(201);
+    expect(first.body.rows.map((entry: { classification: string }) => entry.classification)).toEqual(['NEW', 'NEW']);
+    expect(first.body.catalogChanges).toEqual({
+      manufacturers: [expect.objectContaining({ code: 'MFG-FILE', name: 'File Brand' })],
+      categories: [expect.objectContaining({ code: 'CAT-FILE', name: 'File Type' })],
+      models: [expect.objectContaining({ code: 'MODEL-FILE', name: 'File Model' })], linkedModels: [],
+    });
+    expect(first.body.createdWarranties).toMatchObject(machines.map(machine => ({
+      serialNumber: machine.serialNumber, startDate: machine.handoverDate, endDate: machine.warranty.endDate,
+    })));
+    const models = await db.equipmentModel.findMany({ where: { tenantId, modelCode: modelCatalog.modelCode }, include: { manufacturerRef: true, categoryRef: true } });
+    expect(models).toMatchObject([{ manufacturerRef: { code: 'MFG-FILE' }, categoryRef: { code: 'CAT-FILE' } }]);
+    expect(await db.modelWarrantyRevision.count({ where: { tenantId, modelId: models[0].id } })).toBe(0);
+    const catalogPath = `/equipment-models?manufacturerId=${models[0].manufacturerId}&categoryId=${models[0].categoryId}`;
+    const filtered = await request(app.getHttpServer()).get(catalogPath).set(headers()).expect(200);
+    expect(filtered.body.items).toMatchObject([{ id: models[0].id }]);
+    const filteredForeign = await request(app.getHttpServer()).get(catalogPath).set(headers(foreign)).expect(200);
+    expect(filteredForeign.body.items).toEqual([]);
+    const equipmentIds = first.body.registrations.map((entry: { equipmentId: string }) => entry.equipmentId);
+    const replay = await postBatch(input).expect(201);
+    expect(replay.body.rows.map((entry: { classification: string }) => entry.classification)).toEqual(['EXISTING', 'EXISTING']);
+    expect(replay.body.catalogChanges).toEqual({ manufacturers: [], categories: [], models: [], linkedModels: [] });
+    expect(replay.body.createdWarranties).toEqual([]);
+    const warranties = await db.warranty.findMany({ where: { equipmentId: { in: equipmentIds } }, orderBy: { startDate: 'asc' } });
+    expect(warranties).toMatchObject(machines.map(machine => ({
+      policyVersionId: null, endDate: new Date(machine.warranty.endDate),
+      policySnapshot: { terms: { scope: 'Seller terms', effectiveDate: machine.handoverDate } },
+    })));
+  });
+  it('excludes catalog additions from a row rolled back during a partial import', async () => {
+    const create = app.get(RegistrationService);
+    const spy = jest.spyOn(create, 'create').mockRejectedValueOnce(new Error('Failed registration'));
+    const { modelId: _modelId, ...machine } = row();
+    try {
+      const result = await postBatch({ customerId, customerSiteId: siteId, deliveryMethod: 'STORE', allowPartial: true, rows: [{
+        ...machine, modelCatalog: { manufacturerCode: 'ROLLBACK-BRAND', manufacturerName: 'Rollback Brand',
+          categoryCode: 'ROLLBACK-TYPE', categoryName: 'Rollback Type', modelCode: 'ROLLBACK-MODEL', modelName: 'Rollback Model' },
+      }] }).expect(201);
+      expect(result.body.status).toBe('PARTIAL');
+      expect(result.body.catalogChanges).toEqual({ manufacturers: [], categories: [], models: [], linkedModels: [] });
+      expect(await db.equipmentManufacturer.count({ where: { tenantId, code: 'ROLLBACK-BRAND' } })).toBe(0);
+      expect(await db.equipmentModel.count({ where: { tenantId, modelCode: 'ROLLBACK-MODEL' } })).toBe(0);
+    } finally { spy.mockRestore(); }
+  });
+  it('imports the previewed model warranty once, preserves its revision on replay and rejects a stale preview', async () => {
+    const body = { mode: 'APPLY', name: 'Servio Demo', terms: 'Defects only', reason: '', durationMonths: 12,
+      coveredCauses: ['MANUFACTURING_DEFECT'], exclusions: [] };
+    const policy = (await request(app.getHttpServer()).post(`/equipment-models/${modelId}/warranty-policies`)
+      .set(headers()).send({ activate: true, body }).expect(201)).body;
+    const customerAdmin = { name: 'Nguyễn An', email: 'nguyen.an@example.test' };
+    const machine = { ...row(), modelWarrantyRevisionId: policy.id, purchaseDate: '2026-11-01', handoverDate: '2026-11-10',
+      serviceCommitment: { source: 'SELLER_WORKBOOK', sellerHandoverStatus: 'DELIVERED', customerAdmin,
+        warranty: { status: 'UNKNOWN' }, maintenance: { status: 'NO' } } };
+    const input = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', allowPartial: true, rows: [machine] };
+    const first = await postBatch(input).expect(201);
+    expect(first.body.rows[0]).toMatchObject({ classification: 'NEW', valid: true });
+    const { equipmentId, status } = first.body.registrations[0];
+    expect(status).toBe('COMPLETED');
+    expect(await db.warranty.findFirst({ where: { equipmentId } })).toMatchObject({ policyVersionId: policy.id,
+      policySnapshot: body, startDate: new Date('2026-11-10'), endDate: new Date('2027-11-09') });
+    const path = `/seller-intake/customers/${customerId}/representative`;
+    await request(app.getHttpServer()).get(path).set(headers()).expect(200, { imported: true, customerAdmin });
+    await request(app.getHttpServer()).get(path).set(headers(foreign)).expect(404);
+
+    await db.modelWarrantyRevision.update({ where: { id: policy.id }, data: { isDefault: false } });
+    const updated = await db.modelWarrantyRevision.create({ data: { tenantId, modelId, revision: 2,
+      createdBy: actorId, status: 'PUBLISHED', isDefault: true, body: { ...body, durationMonths: 24 } } });
+    const fresh = { ...machine, ...row() };
+    const stale = await postBatch({ ...input, rows: [fresh] }).expect(201);
+    expect(stale.body.rows[0]).toMatchObject({ valid: false, column: 'warranty' });
+    const replay = await postBatch({ ...input, rows: [{ ...machine, modelWarrantyRevisionId: updated.id }] }).expect(201);
+    expect(replay.body.rows[0]).toMatchObject({ classification: 'EXISTING', valid: true });
+    expect(await db.warranty.findMany({ where: { equipmentId } })).toEqual([expect.objectContaining({ policyVersionId: policy.id })]);
+    const next = await postBatch({ ...input, rows: [{ ...fresh, modelWarrantyRevisionId: updated.id }] }).expect(201);
+    expect(await db.warranty.findFirst({ where: { equipmentId: next.body.registrations[0].equipmentId } }))
+      .toMatchObject({ policyVersionId: updated.id, endDate: new Date('2028-11-09') });
+  });
   it('keeps existing codes private until authorized staff enable the public projection', async () => {
     await request(app.getHttpServer())
       .get(`/public/equipment-by-qr/${token}`)

@@ -68,6 +68,17 @@ export class SellerIntakeController {
     return this.service.unfreeze(p, id, body.expectedVersion, body.reason);
   }
 }
+@Controller('seller-intake/customers')
+@AllowUserTypes('TENANT_STAFF')
+@RequirePermissions('customer:read')
+export class ImportedCustomerRepresentativeController {
+  constructor(private readonly service: SellerIntakeService) {}
+
+  @Get(':id/representative')
+  representative(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.importedRepresentative(p, id);
+  }
+}
 @Controller('seller-receipts')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 @RequirePermissions('equipment:read')

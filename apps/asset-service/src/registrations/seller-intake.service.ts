@@ -775,6 +775,16 @@ export class SellerIntakeService {
         p.userType === 'CUSTOMER' ? null : (row?.importedCommitment ?? null),
     };
   }
+  async importedRepresentative(p: Principal, customerId: string) {
+    if (!(await this.organization.getCustomer(customerId, p))) throw new NotFoundException();
+    const rows = await this.db.equipmentRegistration.findMany({
+      where: { tenantId: dataScope(p).tenantId, equipment: { customerId }, importedCommitment: { not: Prisma.DbNull } },
+      select: { importedCommitment: true },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    });
+    const latest = rows.find(row => (row.importedCommitment as unknown as SellerTerms).customerAdmin);
+    return { imported: rows.length > 0, customerAdmin: (latest?.importedCommitment as unknown as SellerTerms | undefined)?.customerAdmin ?? null };
+  }
   async queue(p: Principal, q: SellerQueueQuery) {
     const rows = await this.db.equipmentRegistration.findMany({
       where: {

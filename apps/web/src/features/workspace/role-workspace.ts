@@ -143,7 +143,7 @@ const links: NavigationItem[] = [
   },
   {
     path: "/app/equipment-models",
-    label: "Model & chính sách",
+    label: "Hãng, loại & model thiết bị",
     group: "Khách hàng & thiết bị",
     icon: "Boxes",
     roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],

@@ -79,6 +79,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/ModelQ'
+        - { name: manufacturerId, in: query, schema: { type: string, format: uuid }, description: Filter by manufacturer within the tenant. }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid }, description: Filter by equipment category within the tenant. }
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/EquipmentModelStatus' }

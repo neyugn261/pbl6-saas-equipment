@@ -2,6 +2,8 @@
 
 Cập nhật ngày 01/12/2026. Nhánh đã rà soát `feature/nguyen-web-task-completion`.
 
+**Cập nhật mẫu `DMX-*`.** Hai file mẫu gồm 50 máy ở 25 phòng của 5 công ty. Mỗi khách có họ tên và email đại diện. Khi xác nhận, Servio tạo hãng, loại và model còn thiếu từ mã và tên trong tệp. Mẫu dùng `warrantySource=FILE` để lưu bảo hành theo điều khoản bên bán từ tệp, tính từ ngày bàn giao thực tế. Xem [Từ điển cột](../api/seller-workbook-columns.md). Nội dung các mục bên dưới ghi nhận kết quả rà soát của những lần bàn giao trước.
+
 Ngày 02/12/2026, mẫu CSV đã tăng lên 62 cột và triển khai đọc trạng thái bàn giao bên bán, thông tin quản trị viên và cây vị trí. Đã tách cột hình thức khỏi trạng thái bàn giao và thêm đối chiếu ngày khi nhập lại. Phần tự chọn phiên bản bảo hành theo model tại ngày mua vẫn chờ triển khai. Xem quy tắc hiện tại tại [Từ điển cột](../api/seller-workbook-columns.md).
 
 ## 1. Nghiệp vụ đã chốt

@@ -35,8 +35,9 @@ paths:
                     properties:
                       sourceRow: { type: integer, minimum: 2, maximum: 1000000 }
                       modelCatalog: { $ref: '#/components/schemas/WorkbookModel' }
+                      useModelWarranty: { type: boolean, description: Require an active model with a published default APPLY warranty revision. }
       responses:
-        '201': { description: 'Per-row catalog decision. Valid rows return codes, optional modelId, createManufacturer, createCategory, createModel and linkModel. Invalid rows return diagnostics.' }
+        '201': { description: 'Per-row catalog decision. A valid useModelWarranty row returns modelWarranty with id, name, durationMonths and revision. Pass its id as modelWarrantyRevisionId on submit.' }
         '403': { description: Permission denied }
   /bulk-handovers/preview:
     post:
@@ -63,7 +64,12 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BulkInput' }
       responses:
-        '201': { description: 'id, status=IMPORTED/PARTIAL, registrations (created or linked existing registration response), rows (per-source-row diagnostics with registrationId on success), nextStep=VIEW_EQUIPMENT. Older idempotent replays may return DRAFTS_CREATED.' }
+        '201':
+          description: 'id, status=IMPORTED/PARTIAL, registrations, per-source-row diagnostics, nextStep=VIEW_EQUIPMENT, and committed changes. Older idempotent replays may omit change lists.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkImportResult'
         '409': { description: Key reused or duplicate database identifier; inspect original result before retry }
         '422': { description: 'BULK_VALIDATION_FAILED with row validation details; no batch writes' }
   /bulk-handovers/update/preview:
@@ -98,7 +104,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
-        '200': { description: Original result snapshot for this tenant and creating actor. GET individual registrations for current lifecycle. }
+        '200':
+          description: Original result snapshot for this tenant and creating actor. GET individual registrations for current lifecycle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkImportResult'
         '404': { description: Result unavailable in caller scope }
   /equipment/{id}/qr-codes/public:
     parameters:
@@ -244,6 +255,40 @@ components:
     QrToken: { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
     IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
   schemas:
+    BulkImportCatalogEntry:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+    BulkImportResult:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        nextStep: { type: string }
+        registrations: { type: array, items: { type: object } }
+        rows: { type: array, items: { type: object } }
+        catalogChanges:
+          type: object
+          description: Catalog changes committed by this batch. Failed rows and reused records do not count as new.
+          properties:
+            manufacturers: { type: array, items: { $ref: '#/components/schemas/BulkImportCatalogEntry' } }
+            categories: { type: array, items: { $ref: '#/components/schemas/BulkImportCatalogEntry' } }
+            models: { type: array, items: { $ref: '#/components/schemas/BulkImportCatalogEntry' } }
+            linkedModels: { type: array, items: { $ref: '#/components/schemas/BulkImportCatalogEntry' } }
+        createdWarranties:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              equipmentId: { type: string, format: uuid }
+              assetCode: { type: string }
+              serialNumber: { type: string }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
     Price: { type: [string, 'null'], pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$' }
     WorkbookModel:
       type: object
@@ -286,6 +331,7 @@ components:
               deliveryMethod: { type: string, enum: [STORE, CUSTOMER_SITE] }
               handoverDetails: { type: object, description: Existing registration draft handover-details contract; only for CUSTOMER_SITE. }
               warranty: { type: object, description: Existing registration WarrantyChoice; requires warranty:manage for decisions. }
+              modelWarrantyRevisionId: { type: string, format: uuid, description: 'Previewed published default revision for this model. Requires warranty:manage and purchaseDate. The server derives the snapshot and start/end from actual handover. Omit seller warranty overrides.' }
               maintenance: { type: object, description: Existing registration MaintenanceChoice; requires maintenance:manage for decisions. }
               serviceCommitment: { type: object, description: Per-serial seller workbook snapshot from equipment-registration contract. Does not itself provision benefits. }
               modelId: { type: string, format: uuid }

@@ -29,10 +29,13 @@ export class EquipmentModelRepository {
     const where: Prisma.EquipmentModelWhereInput = {
       tenantId,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.manufacturerId ? { manufacturerId: query.manufacturerId } : {}),
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(search
         ? {
             OR: [
               { manufacturer: { contains: search, mode: 'insensitive' } },
+              { category: { contains: search, mode: 'insensitive' } },
               { modelCode: { contains: search, mode: 'insensitive' } },
               { name: { contains: search, mode: 'insensitive' } },
             ],
