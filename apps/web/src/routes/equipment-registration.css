@@ -1136,3 +1136,39 @@
   font-weight: 700;
   color: var(--shop-ink, #242e2d);
 }
+.registration-catalog-nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--shop-line);
+}
+
+.registration-catalog-nav a {
+  padding: 12px 16px;
+  border-bottom: 2px solid transparent;
+  color: var(--shop-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.registration-catalog-nav a[aria-current="page"] {
+  border-color: var(--shop-accent);
+  color: var(--shop-accent);
+}
+
+.registration-catalog-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px 0;
+}
+
+.registration-catalog-filter a { color: var(--shop-accent); }
+
+.registration-catalog-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

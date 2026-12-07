@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import demoCatalog from '../../../scripts/demo/seller-catalog.json' with { type: 'json' };
 import { hooks, nodes, webTab } from "./helpers/web-tab.mjs";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -153,7 +154,7 @@ test("an interrupted bulk import survives navigation and retries the original co
       },
       "./minh-asset-ux.css": {},
       '../features/equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
-      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts'),
+      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/seller-catalog.json': demoCatalog }),
       '../display-names': tab.load('display-names.ts'),
     });
     const root = h.render(BulkHandoverPage);

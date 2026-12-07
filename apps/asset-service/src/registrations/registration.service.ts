@@ -1,4 +1,5 @@
 import { sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
+import type { WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import {
   BadGatewayException,
@@ -449,7 +450,8 @@ export class RegistrationService {
     const row = transaction ? await write(transaction) : await this.db.$transaction(write);
     return this.view(row, p);
   }
-  async recordSellerDelivery(tx: Tx, p: Principal, registrationId: string, equipmentId: string, actualDate: string) {
+  async recordSellerDelivery(tx: Tx, p: Principal, registrationId: string, equipmentId: string, actualDate: string,
+    modelPolicy?: { id: string; body: WarrantyPolicyBody }) {
     const equipment = await this.lockEquipment(p, equipmentId, tx);
     const row = await tx.equipmentRegistration.findUniqueOrThrow({
       where: { tenantId_equipmentId: { tenantId: equipment.tenantId, equipmentId } },
@@ -479,7 +481,8 @@ export class RegistrationService {
         tenantId: equipment.tenantId, equipmentId,
         startDate: dbDate(warranty.startDate), endDate: dbDate(warranty.endDate),
         warrantyType: warranty.warrantyType, terms: warranty.terms,
-        policySnapshot: json(sellerWarrantySnapshot(terms, row.id, warranty.startDate, warranty.endDate)),
+        ...(modelPolicy ? { policyVersionId: modelPolicy.id, policySnapshot: json(modelPolicy.body) }
+          : { policySnapshot: json(sellerWarrantySnapshot(terms, row.id, warranty.startDate, warranty.endDate)) }),
       },
     })).id : null;
     const now = new Date();

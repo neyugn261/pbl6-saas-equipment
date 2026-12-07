@@ -2,25 +2,25 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs'
 
-function setup({ fromImport = true, admin, imported = true, representatives = [] } = {}) {
+function setup({ fromImport = true, admin, imported = true, primary = false, representatives = [] } = {}) {
   const h = hooks()
   const tab = webTab(() => { throw new Error('Unexpected fetch') })
   const calls = []
   const api = {
     identity: async (path, options) => {
       calls.push({ path, options })
-      return { user: { id: 'invited-user', email: admin.email } }
+      return { user: { id: 'invited-user', email: options.body.email } }
     },
     organization: async (path, options) => { calls.push({ path, options }) },
   }
   const directory = {
     '/customers/customer-a/representatives': { ready: false, customer: { name: 'Khách A', status: 'ACTIVE' }, representatives },
-    '/seller-intake?state=ACCOUNT_CANDIDATES&customerId=customer-a&pageSize=1': {
-      accountTasks: imported ? [{ customerId: 'customer-a', count: 10, customerAdmin: admin }] : [],
+    '/seller-intake/customers/customer-a/representative': {
+      imported, customerAdmin: admin ?? null,
     },
     '/customers/customer-a/contacts': [
       { id: 'another-contact', name: 'Người khác', email: 'other@example.test', phone: '0900000001' },
-      { id: 'same-contact', name: 'Võ Giang', email: 'DEMO@EXAMPLE.TEST', phone: '0900000055' },
+      { id: 'same-contact', name: 'Võ Giang', email: 'DEMO@EXAMPLE.TEST', phone: '0900000055', isPrimary: primary },
     ],
   }
   const { default: CustomerRepresentative } = tab.load('routes/CustomerRepresentative.tsx', {
@@ -72,3 +72,9 @@ test('an imported customer with a pending invitation only offers to resend', () 
   const buttons = nodes(app.render(), node => node.type === 'button')
   assert.deepEqual(buttons.map(button => button.props.children), ['Gửi lại lời mời'])
 })
+
+test('an older imported workbook shows its primary handover contact with a distinct label', () => {
+  const tree = setup({ primary: true }).render();
+  assert.match(JSON.stringify(tree), /Liên hệ bàn giao từ hồ sơ nhập/);
+  assert.equal(nodes(tree, node => node.type === 'service-facts')[0].props.items[0].value, 'Võ Giang');
+});

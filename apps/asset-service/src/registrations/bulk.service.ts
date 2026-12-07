@@ -5,7 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { dataScope, type Principal } from '@pbl6/auth';
-import { enqueueEvent, Events } from '@pbl6/event-contracts';
+import { enqueueEvent, Events, validWarrantyPolicy, warrantyEnd, type WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { isUUID, validateSync } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'node:crypto';
@@ -16,16 +16,22 @@ import { dateString, todayInVietnam } from '../equipment/equipment.repository';
 import { RegistrationService, checkedServiceCommitment, inputHash } from './registration.service';
 import { BulkEquipmentUpdateInput, BulkInput, BulkRow, parseEquipmentCsv, type WorkbookCatalogRow } from './bulk.dto';
 import { invalidInput, maintenanceChoice, warrantyChoice } from './registration.dto';
-import { maintenanceCommitment, sellerTerms } from './seller-terms';
-import { planWorkbookCatalog, saveWorkbookModel, workbookModelKey } from './workbook-catalog';
+import { dateOnly, maintenanceCommitment, sellerTerms } from './seller-terms';
+import { planWorkbookCatalog, saveWorkbookModel, workbookModelKey, type CatalogEntry } from './workbook-catalog';
 
-function commitmentHash(value: unknown, actualDate?: string | null) {
+type ModelWarranty = { id: string; revision: number; body: WarrantyPolicyBody };
+
+function commitmentHash(value: unknown, actualDate?: string | null, useModelWarranty = false) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return inputHash(value);
   const commitment = { ...value } as Record<string, unknown>;
   if (commitment.source === 'SELLER_WORKBOOK' && !commitment.sellerHandoverStatus && actualDate)
     commitment.sellerHandoverStatus = 'DELIVERED';
   for (const service of ['warranty', 'maintenance']) {
     const entry = commitment[service] as { snapshot?: Record<string, unknown> } | undefined;
+    if (service === 'warranty' && useModelWarranty && entry?.snapshot?.modelWarrantyRevisionId) {
+      commitment.warranty = { source: 'MODEL' };
+      continue;
+    }
     if (!entry?.snapshot || typeof entry.snapshot !== 'object' || Array.isArray(entry.snapshot)) continue;
     const snapshot = Object.fromEntries(Object.entries(entry.snapshot).filter(([, field]) => field !== ''));
     commitment[service] = { ...entry, snapshot };
@@ -41,6 +47,41 @@ export class BulkHandoverService {
     private readonly equipment: EquipmentService,
     private readonly modelRepository: EquipmentModelRepository,
   ) {}
+
+  private async modelWarrantyPolicies(db: Pick<PrismaService, 'modelWarrantyRevision'>, tenantId: string, modelIds: (string | null | undefined)[]) {
+    const ids = [...new Set(modelIds.filter((id): id is string => !!id).map(id => id.toLowerCase()))];
+    const policies = ids.length ? await db.modelWarrantyRevision.findMany({
+      where: { tenantId, modelId: { in: ids }, status: 'PUBLISHED', isDefault: true },
+    }) : [];
+    return new Map<string, ModelWarranty>(policies.flatMap(({ modelId, id, revision, body }) =>
+      validWarrantyPolicy(body) && body.mode === 'APPLY' ? [[modelId, { id, revision, body }] as const] : []));
+  }
+
+  private resolveModelWarranty(row: BulkRow, policy: ModelWarranty | undefined) {
+    if (!policy || policy.id !== row.modelWarrantyRevisionId?.toLowerCase())
+      invalidInput('Chính sách bảo hành của model đã thay đổi hoặc chưa được công bố. Hãy kiểm tra lại tệp.');
+    if (!dateOnly(row.purchaseDate)) invalidInput('Bảo hành theo model cần ngày mua hợp lệ.');
+    const startDate = row.handoverDate;
+    const commitment = checkedServiceCommitment(row.serviceCommitment ?? {});
+    const terms = sellerTerms(commitment);
+    if (terms.warranty.status !== 'UNKNOWN' || terms.warranty.snapshot || warrantyChoice(row.warranty).mode !== 'UNCONFIRMED')
+      invalidInput('Dòng dùng bảo hành theo model không được khai báo điều khoản bảo hành riêng.');
+    return {
+      policy,
+      warranty: startDate ? {
+        mode: 'CREATE', startDate, endDate: warrantyEnd(startDate, policy.body.durationMonths),
+        warrantyType: 'MODEL_POLICY', terms: policy.body.terms,
+      } : { mode: 'UNCONFIRMED' },
+      serviceCommitment: {
+        ...commitment,
+        warranty: { status: startDate ? 'YES' : 'UNKNOWN', snapshot: {
+          modelWarrantyRevisionId: policy.id, policyVersion: String(policy.revision),
+          scope: policy.body.name, durationMonths: String(policy.body.durationMonths),
+          customerTerms: policy.body.terms,
+        } },
+      },
+    };
+  }
 
   rows(input: BulkInput) {
     if ((input.csv === undefined) === (input.rows === undefined))
@@ -103,11 +144,14 @@ export class BulkHandoverService {
       (!row.handoverDate || dateString(eq.handoverDate) === row.handoverDate) &&
       (!row.installationDate || eq.installationDate?.toISOString().slice(0, 10) === row.installationDate) &&
       (!row.commissionedDate || eq.commissionedDate?.toISOString().slice(0, 10) === row.commissionedDate) &&
-      (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment, dateString(eq.handoverDate)) === commitmentHash(row.serviceCommitment, row.handoverDate));
+      (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment, dateString(eq.handoverDate), !!row.modelWarrantyRevisionId) === commitmentHash(row.serviceCommitment, row.handoverDate, !!row.modelWarrantyRevisionId));
     return { eq, same };
   }
   async previewCatalog(p: Principal, rows: WorkbookCatalogRow[]) {
-    const decisions = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
+    const tenantId = dataScope(p).tenantId;
+    const decisions = await planWorkbookCatalog(this.db, tenantId, rows);
+    const policies = await this.modelWarrantyPolicies(this.db, tenantId, decisions.map((decision, index) =>
+      rows[index].useModelWarranty && decision && 'plan' in decision ? decision.plan.modelId : undefined));
     return { capabilities: {
       recordWarranty: p.permissions.has('warranty:manage'),
       recordMaintenance: p.permissions.has('maintenance:manage'),
@@ -119,11 +163,15 @@ export class BulkHandoverService {
         return this.issue(row, index, column, message, classification);
       }
       const { plan } = decision;
+      const policy = plan.modelId && policies.get(plan.modelId);
+      if (row.useModelWarranty && !policy)
+        return this.issue(row, index, 'modelCode,warrantySource', 'Cần model đang dùng có chính sách bảo hành mặc định đã công bố.');
       return {
         row: row.sourceRow, valid: true, modelId: plan.modelId,
         manufacturerCode: plan.input.manufacturerCode, categoryCode: plan.input.categoryCode,
         modelCode: plan.input.modelCode, createManufacturer: plan.createManufacturer,
         createCategory: plan.createCategory, createModel: !plan.modelId, linkModel: plan.linkModel,
+        ...(row.useModelWarranty && policy ? { modelWarranty: { id: policy.id, name: policy.body.name, durationMonths: policy.body.durationMonths, revision: policy.revision } } : {}),
       };
     }) };
   }
@@ -132,6 +180,7 @@ export class BulkHandoverService {
     const catalog = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
     const plans = catalog.map(decision => decision && 'plan' in decision ? decision.plan : null);
     const modelIds = rows.map((row, index) => plans[index]?.modelId ?? row.modelId);
+    const policies = await this.modelWarrantyPolicies(this.db, dataScope(p).tenantId, modelIds.filter((_, index) => rows[index].modelWarrantyRevisionId));
     const modelKeys = rows.map((_, index) => {
       const plan = plans[index];
       return modelIds[index]?.toLowerCase() ?? (plan ? workbookModelKey(plan.input) : undefined);
@@ -195,13 +244,15 @@ export class BulkHandoverService {
           }
         }
         column = 'warranty';
-        const warranty = warrantyChoice(row.warranty);
-        if (warranty.mode !== 'UNCONFIRMED' && !p.permissions.has('warranty:manage')) throw new Error('Thiếu quyền quản lý bảo hành.');
+        const modelId = modelIds[index];
+        const mapped = row.modelWarrantyRevisionId ? this.resolveModelWarranty(row, modelId ? policies.get(modelId.toLowerCase()) : undefined) : null;
+        const warranty = warrantyChoice(mapped?.warranty ?? row.warranty);
+        if ((mapped || warranty.mode !== 'UNCONFIRMED') && !p.permissions.has('warranty:manage')) throw new Error('Thiếu quyền quản lý bảo hành.');
         column = 'maintenance';
         const maintenance = maintenanceChoice(row.maintenance);
         if (maintenance.mode !== 'UNCONFIRMED' && !p.permissions.has('maintenance:manage')) throw new Error('Thiếu quyền quản lý bảo trì.');
         if (row.serviceCommitment && row.handoverDate) {
-          const terms = sellerTerms(row.serviceCommitment);
+          const terms = sellerTerms(mapped?.serviceCommitment ?? row.serviceCommitment);
           if (warranty.mode !== ({ YES: 'CREATE', NO: 'NONE', UNKNOWN: 'UNCONFIRMED' })[terms.warranty.status]) {
             column = 'warranty';
             invalidInput('Lựa chọn và thời hạn bảo hành phải khớp cam kết bên bán.');
@@ -222,14 +273,13 @@ export class BulkHandoverService {
         column = 'modelId,customerId,customerSiteId,locationId,purchaseDate';
         // Always validate backend tenant/customer/site scope, including EXISTING rows.
         const details = this.equipmentDetails(input, row);
-        const modelId = modelIds[index];
         const validationKey = inputHash({ ...details, modelId, assetCode: undefined, serialNumber: undefined });
         if (!validatedInputs.has(validationKey)) {
           if (modelId) await this.equipment.validateCreate(p, { ...details, modelId });
           else await this.equipment.validateCreateDetails(p, details);
           validatedInputs.add(validationKey);
         }
-        const match = await this.existing(p, input, { ...row, modelId });
+        const match = await this.existing(p, input, { ...row, modelId, serviceCommitment: mapped?.serviceCommitment ?? row.serviceCommitment });
         if (match && !match.same) {
           const dateColumns = (['purchaseDate', 'handoverDate'] as const).filter(field => row[field] && dateString(match.eq[field]) !== row[field]);
           results.push(this.issue(row, index, dateColumns.join(',') || 'assetCode,modelId,serialNumber,customerId,customerSiteId',
@@ -262,9 +312,21 @@ export class BulkHandoverService {
       const replay = await tx.bulkHandover.findFirst({ where: { id: key, tenantId, actorId: p.userId } });
       if (replay) return this.replay(replay, hash);
       const catalog = await planWorkbookCatalog(tx, tenantId, rows.map((row, index) => check.rows[index].valid ? row : {}));
+      const mappedModels = rows.flatMap((row, index) => {
+        const decision = catalog[index];
+        const modelId = row.modelId ?? (decision && 'plan' in decision ? decision.plan.modelId : undefined);
+        return check.rows[index].valid && row.modelWarrantyRevisionId && modelId ? [modelId.toLowerCase()] : [];
+      });
+      for (const modelId of [...new Set(mappedModels)].sort()) {
+        const policyLock = `policy:${tenantId.toLowerCase()}:${modelId}`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${policyLock},0))::text`;
+      }
+      const policies = await this.modelWarrantyPolicies(tx, tenantId, mappedModels);
       const resolvedModels = new Map<string, string>();
       const representativeRequests = new Map<string, string>();
       const registrations = [], outcomes = [];
+      const catalogChanges = { manufacturers: [] as CatalogEntry[], categories: [] as CatalogEntry[], models: [] as CatalogEntry[], linkedModels: [] as CatalogEntry[] };
+      const createdWarranties: { id: string; equipmentId: string; assetCode: string; serialNumber: string; startDate: string; endDate: string }[] = [];
       for (const [index, row] of rows.entries()) {
         const validation = check.rows[index];
         if (!validation.valid) { outcomes.push(validation); continue; }
@@ -280,25 +342,36 @@ export class BulkHandoverService {
           }
           const plan = decision?.plan;
           const modelKey = plan ? workbookModelKey(plan.input) : '';
-          const modelId = row.modelId ?? (plan && (resolvedModels.get(modelKey) ??
-            await saveWorkbookModel(tx, this.modelRepository, p, tenantId, plan)));
+          const savedModel = plan && !resolvedModels.has(modelKey)
+            ? await saveWorkbookModel(tx, this.modelRepository, p, tenantId, plan) : undefined;
+          const modelId = row.modelId ?? savedModel?.modelId ?? resolvedModels.get(modelKey);
           if (!modelId) throw new Error('Thiếu model đã đối chiếu.');
-          const match = await this.existing(p, input, { ...row, modelId }, tx);
+          const mapped = row.modelWarrantyRevisionId ? this.resolveModelWarranty(row, policies.get(modelId.toLowerCase())) : null;
+          const match = await this.existing(p, input, { ...row, modelId, serviceCommitment: mapped?.serviceCommitment ?? row.serviceCommitment }, tx);
           if (match && !match.same) throw new Error('Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.');
           let registration = match?.eq.registration
             ? this.registrations.view(match.eq.registration, p)
             : await this.registrations.create(p, {
               deliveryMethod: row.deliveryMethod ?? input.deliveryMethod,
               ...(row.handoverDetails ? { handoverDetails: row.handoverDetails } : {}),
-              ...(row.warranty ? { warranty: row.warranty } : {}),
+              ...(mapped || row.warranty ? { warranty: mapped?.warranty ?? row.warranty } : {}),
               ...(row.maintenance ? { maintenance: row.maintenance } : {}),
-              ...(row.serviceCommitment ? { serviceCommitment: row.serviceCommitment } : {}),
+              ...(mapped || row.serviceCommitment ? { serviceCommitment: mapped?.serviceCommitment ?? row.serviceCommitment } : {}),
               equipment: match ? { mode: 'EXISTING', id: match.eq.id } : { mode: 'NEW', data: { ...this.equipmentDetails(input, row), modelId } },
             }, randomUUID(), tx);
+          const priorWarrantyId = registration.warrantyId;
           if (row.serviceCommitment && row.handoverDate) {
-            registration = await this.registrations.recordSellerDelivery(tx, p, registration.id, registration.equipmentId, row.handoverDate);
+            registration = await this.registrations.recordSellerDelivery(tx, p, registration.id, registration.equipmentId, row.handoverDate, mapped?.policy);
           }
           await tx.$executeRawUnsafe('RELEASE SAVEPOINT import_row');
+          if (savedModel?.manufacturer) catalogChanges.manufacturers.push(savedModel.manufacturer);
+          if (savedModel?.category) catalogChanges.categories.push(savedModel.category);
+          if (savedModel?.model) catalogChanges.models.push(savedModel.model);
+          if (savedModel?.linkedModel) catalogChanges.linkedModels.push(savedModel.linkedModel);
+          if (registration.warrantyId && registration.warrantyId !== priorWarrantyId && registration.warranty.mode === 'CREATE') {
+            createdWarranties.push({ id: registration.warrantyId, equipmentId: registration.equipmentId,
+              assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), startDate: registration.warranty.startDate, endDate: registration.warranty.endDate });
+          }
           registrations.push({ ...registration, equipmentSummary: { assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), displayName: row.displayName?.trim() ?? null } });
           outcomes.push({ ...validation, classification: match ? 'EXISTING' : 'NEW', registrationId: registration.id });
           const customerId = row.customerId ?? input.customerId;
@@ -313,7 +386,7 @@ export class BulkHandoverService {
         }
       }
       const result = JSON.parse(JSON.stringify({ id: key, status: outcomes.every(row => row.valid) ? 'IMPORTED' : 'PARTIAL',
-        registrations, rows: outcomes, nextStep: check.nextStep }));
+        registrations, rows: outcomes, catalogChanges, createdWarranties, nextStep: check.nextStep }));
       if (representativeRequests.size) {
         const definition = Events.CustomerRepresentativeRequested;
         const alreadyQueued = await tx.outboxEvent.findMany({

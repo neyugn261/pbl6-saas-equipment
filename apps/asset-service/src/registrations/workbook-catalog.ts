@@ -18,6 +18,14 @@ type CatalogPlan = {
   createCategory: boolean;
 };
 type CatalogDecision = { plan: CatalogPlan } | { error: CatalogError } | null;
+export type CatalogEntry = { id: string; code: string; name: string };
+type CatalogSave = {
+  modelId: string;
+  manufacturer?: CatalogEntry;
+  category?: CatalogEntry;
+  model?: CatalogEntry;
+  linkedModel?: CatalogEntry;
+};
 
 const relevantColumns = ['manufacturerCode', 'manufacturerName', 'categoryCode', 'categoryName', 'modelCode', 'modelName'] as const;
 const normalized = (value?: string | null) => value?.trim().normalize('NFC').toLowerCase();
@@ -175,39 +183,43 @@ export async function saveWorkbookModel(
   principal: Principal,
   tenantId: string,
   plan: CatalogPlan,
-) {
+): Promise<CatalogSave> {
   const { input, modelId, linkModel } = plan;
   const brandKey = { tenantId_code: { tenantId, code: input.manufacturerCode } };
   const typeKey = { tenantId_code: { tenantId, code: input.categoryCode } };
-  const manufacturer = input.manufacturerName ? await tx.equipmentManufacturer.upsert({
-    where: brandKey,
-    create: { tenantId, code: input.manufacturerCode, name: input.manufacturerName },
-    update: {},
-  }) : await tx.equipmentManufacturer.findUnique({ where: brandKey });
-  const category = input.categoryName ? await tx.equipmentCategory.upsert({
-    where: typeKey,
-    create: { tenantId, code: input.categoryCode, name: input.categoryName },
-    update: {},
-  }) : await tx.equipmentCategory.findUnique({ where: typeKey });
+  const manufacturerCreated = plan.createManufacturer && input.manufacturerName && (await tx.equipmentManufacturer.createMany({
+    data: { tenantId, code: input.manufacturerCode, name: input.manufacturerName }, skipDuplicates: true,
+  })).count > 0;
+  const categoryCreated = plan.createCategory && input.categoryName && (await tx.equipmentCategory.createMany({
+    data: { tenantId, code: input.categoryCode, name: input.categoryName }, skipDuplicates: true,
+  })).count > 0;
+  const manufacturer = await tx.equipmentManufacturer.findUnique({ where: brandKey });
+  const category = await tx.equipmentCategory.findUnique({ where: typeKey });
   const itemError = inspectItem(manufacturer ?? undefined, input.manufacturerCode, input.manufacturerName, 'manufacturer', 'hãng')
     ?? inspectItem(category ?? undefined, input.categoryCode, input.categoryName, 'category', 'loại thiết bị');
   if (itemError) throw new Error(itemError.error.message);
   if (!manufacturer || !category) throw new Error('Không tìm thấy hãng hoặc loại thiết bị.');
+  const additions = {
+    ...(manufacturerCreated ? { manufacturer: { id: manufacturer.id, code: manufacturer.code, name: manufacturer.name } } : {}),
+    ...(categoryCreated ? { category: { id: category.id, code: category.code, name: category.name } } : {}),
+  };
   if (modelId) {
-    if (!linkModel) return modelId;
+    if (!linkModel) return { modelId, ...additions };
     const model = await tx.equipmentModel.findUniqueOrThrow({ where: { id: modelId, tenantId } });
     const before = { manufacturerId: model.manufacturerId, categoryId: model.categoryId, category: model.category };
     const after = { manufacturerId: manufacturer.id, categoryId: category.id, category: category.name };
+    if (before.manufacturerId === after.manufacturerId && before.categoryId === after.categoryId && before.category === after.category)
+      return { modelId, ...additions };
     await tx.equipmentModel.update({ where: { id: modelId, tenantId }, data: after });
     await tx.equipmentModelHistory.create({ data: {
       tenantId, modelId, eventType: 'MODEL_UPDATED', actorId: principal.userId, actorRoles: [...principal.roles],
       changes: changedFields(before, after),
     } });
-    return modelId;
+    return { modelId, ...additions, linkedModel: { id: model.id, code: model.modelCode, name: model.name } };
   }
   if (!input.modelName) throw new Error('Thiếu tên model.');
   const model = await repository.create(tenantId, {
     manufacturer: manufacturer.name, category: category.name, modelCode: input.modelCode, name: input.modelName,
   }, { manufacturerId: manufacturer.id, categoryId: category.id }, principal.userId, principal.roles, tx);
-  return model.id;
+  return { modelId: model.id, ...additions, model: { id: model.id, code: model.modelCode, name: model.name } };
 }

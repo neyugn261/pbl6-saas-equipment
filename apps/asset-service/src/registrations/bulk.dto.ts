@@ -33,6 +33,7 @@ export class WorkbookModelInput {
 export class WorkbookCatalogRow {
   @IsInt() @Min(2) @Max(1000000) sourceRow: number;
   @IsObject() modelCatalog: Record<string, unknown>;
+  @ValidateIf(present) @IsBoolean() useModelWarranty?: boolean;
 }
 export class WorkbookCatalogPreview {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000)
@@ -59,6 +60,7 @@ export class BulkRow {
   deliveryMethod?: 'STORE' | 'CUSTOMER_SITE';
   @ValidateIf(present) @IsObject() handoverDetails?: Record<string, unknown>;
   @ValidateIf(present) @IsObject() warranty?: Record<string, unknown>;
+  @ValidateIf(present) @IsUUID() modelWarrantyRevisionId?: string;
   @ValidateIf(present) @IsObject() maintenance?: Record<string, unknown>;
   @ValidateIf(present) @IsObject() serviceCommitment?: Record<string, unknown>;
   @ValidateIf(present)

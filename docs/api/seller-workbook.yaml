@@ -104,6 +104,29 @@ paths:
         "200":
           description: total, page, pageSize, items and accountTasks (customerId,count,registrationIds,href,optional customerAdmin). ACCOUNT_CANDIDATES groups accepted workbook rows by customer from draft onwards. The administration dashboard checks representative readiness before showing work. Counts refer to all matching records, items are paginated. WAITING_PLANNING is evidence awaiting the Maintenance owner.
         default: { $ref: "#/components/responses/Error" }
+  /seller-intake/customers/{id}/representative:
+    get:
+      summary: Read the representative declared in a seller workbook
+      description: Tenant staff with customer:read. Returns workbook data only, independent of whether a representative account has been linked.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Whether the customer has imported records and the latest available declared representative.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported, customerAdmin]
+                properties:
+                  imported: { type: boolean }
+                  customerAdmin:
+                    type: [object, 'null']
+                    required: [name, email]
+                    properties:
+                      name: { type: string }
+                      email: { type: string, format: email }
+        '404': { description: Customer outside current scope or does not exist. }
   /seller-intake/customers/{id}/readiness:
     get:
       operationId: readSellerCustomerReadiness

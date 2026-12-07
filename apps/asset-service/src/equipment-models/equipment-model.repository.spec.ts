@@ -20,6 +20,8 @@ describe('EquipmentModelRepository tenant queries', () => {
       page: 3,
       pageSize: 5,
       q: ' Pump ',
+      manufacturerId: 'manufacturer-1',
+      categoryId: 'category-1',
       status: 'INACTIVE' as const,
       sort: '-createdAt' as const,
     });
@@ -29,8 +31,11 @@ describe('EquipmentModelRepository tenant queries', () => {
       where: {
         tenantId: 'tenant-a',
         status: 'INACTIVE',
+        manufacturerId: 'manufacturer-1',
+        categoryId: 'category-1',
         OR: [
           { manufacturer: { contains: 'Pump', mode: 'insensitive' } },
+          { category: { contains: 'Pump', mode: 'insensitive' } },
           { modelCode: { contains: 'Pump', mode: 'insensitive' } },
           { name: { contains: 'Pump', mode: 'insensitive' } },
         ],
