@@ -131,7 +131,7 @@ async function refreshOwnedLabels(db, service) {
         data: { description: "Ghi nhận bàn giao thiết bị cho khách hàng." },
       });
     // Published policy bodies, applied snapshots and audit payloads stay immutable.
-    // The seed publishes a new default revision with the updated policy name.
+    // New service commitments are imported by business batch; old revisions remain read-only.
   }
   if (service === "service-request") {
     for (const old of legacy.cases) {

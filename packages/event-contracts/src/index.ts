@@ -9,6 +9,7 @@ export * from './retry';
 export * from './sql';
 
 export * from './model-policies';
+export * from './maintenance-package';
 
 export * from './equipment-registration';
 export * from './estimate-parts';

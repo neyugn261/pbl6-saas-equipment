@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: Batch service commitments — additive Asset and Maintenance contract
+  version: 1.0.0
+  description: |
+    ADR 0026. Existing EquipmentRegistration and Maintenance APIs remain in their
+    owning documents. Asset routes use /api/assets; Maintenance routes use
+    /api/maintenance at Gateway. All routes require tenant staff permissions;
+    tenant and branch scope come from the authenticated principal.
+security:
+  - bearer: []
+paths:
+  /bulk-handovers/models/{modelId}/service-policies:
+    get:
+      description: Asset; equipment:manage. Groups imported snapshots by customer, business batch, model and terms. Legacy rows have null batchCode and remain isolated.
+      parameters:
+        - {
+            name: modelId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Imported source terms and serial membership; no automatic model default.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        batchCode: { type: [string, "null"] }
+                        customerId: { type: string, format: uuid }
+                        modelId: { type: string, format: uuid }
+                        warranty: { $ref: "#/components/schemas/ImportedTerm" }
+                        maintenance:
+                          { $ref: "#/components/schemas/ImportedTerm" }
+                        equipment:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string, format: uuid }
+                              assetCode: { type: string }
+                              serialNumber: { type: string }
+  /planning-queue:
+    get:
+      description: Maintenance; maintenance:read. Existing serial items/counts plus paginated groups. Groups include all matching serials, not only the current serial page. Group membership respects tenant/customer/site/branch and source terms.
+      parameters:
+        - {
+            name: batchCode,
+            in: query,
+            schema: { type: string, maxLength: 100 },
+          }
+        - {
+            name: batchGroupKey,
+            in: query,
+            schema: { type: string, maxLength: 64 },
+          }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
+      responses:
+        "200":
+          {
+            description: "Existing items and counts; additive groups[{key,batchCode,modelId,modelName,customerId,count,items}] and groupTotal.",
+          }
+  /planning/preview:
+    post:
+      description: Maintenance; maintenance:manage. Imported batches resolve schedules on the server. Source count, dates and frequency override submitted alternatives. Only missing operational scheduling fields can be supplemented.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchSchedule" }
+      responses:
+        "200":
+          {
+            description: "valid and per-serial occurrences, effective dates and errors; no writes.",
+          }
+        "400":
+          {
+            description: "BATCH_GROUP_MISMATCH, REGISTRATION_MISMATCH, BATCH_COMMITMENT_INCOMPLETE, or existing validation error.",
+          }
+  /planning/commit:
+    post:
+      description: Maintenance; maintenance:manage. Revalidates source evidence and atomically creates one schedule per serial. Identical replay reuses plans; changed input with an existing active plan is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchSchedule" }
+      responses:
+        "201": { description: "committed count and plans." }
+        "400": { description: Source or schedule validation failed. }
+        "409":
+          {
+            description: Existing active/prepared plan conflicts with this input.,
+          }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    ImportedTerm:
+      type: object
+      required: [status]
+      properties:
+        status: { enum: ["YES", "NO", "UNKNOWN"] }
+        snapshot:
+          type: object
+          additionalProperties: { type: string }
+          description: "Source evidence: durationMonths, startBasis, effectiveDate, endDate, scope, coveredCauses, exclusions, customerTerms, maintenanceCount, countBasis, frequencyUnit, frequencyValue, firstDueDate, fixedDates and appendix."
+    BatchCommitment:
+      type: object
+      required: [source, batchCode, warranty, maintenance]
+      properties:
+        source: { const: SELLER_WORKBOOK }
+        batchCode: { type: string, minLength: 1, maxLength: 100 }
+        documentNo: { type: string }
+        documentDate: { type: string, format: date }
+        policyCode: { type: string }
+        policyVersion: { type: string }
+        warranty: { $ref: "#/components/schemas/ImportedTerm" }
+        maintenance: { $ref: "#/components/schemas/ImportedTerm" }
+      description: New workbook rows carry this under serviceCommitment. Batch identity is tenant/customer/batchCode, independent of upload Idempotency-Key. Warranty is derived server-side. modelWarrantyRevisionId is rejected on new imports.
+    BatchSchedule:
+      type: object
+      required: [items, branchId, sourceMode, scheduleMode, name, checklist]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: object
+            required: [equipmentId]
+            properties:
+              equipmentId: { type: string, format: uuid }
+              registrationId: { type: string, format: uuid }
+        branchId: { type: string, format: uuid }
+        batchGroupKey: { type: string, maxLength: 64 }
+        useImportedSchedule: { type: boolean }
+        sourceMode: { enum: [CUSTOM_COMMITMENT, MODEL_POLICY] }
+        scheduleMode: { enum: [RECURRING, FIXED_DATES] }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        frequencyUnit: { enum: [DAY, WEEK, MONTH, YEAR] }
+        frequencyValue: { type: integer, minimum: 1, maximum: 10000 }
+        firstDueDate: { type: string, format: date }
+        maxOccurrences: { type: integer, minimum: 1, maximum: 2000 }
+        fixedDates: { type: array, items: { type: string, format: date } }
+        checklist: { type: array, items: { type: object } }

@@ -843,7 +843,7 @@ export function MaintenancePolicyDetails({
         <>
           <p>
             Thời hạn:{" "}
-            {maintenanceTermLabel(
+            {record.termMode === 'COMMITMENT' ? 'Theo thời hạn gói đã chọn' : maintenanceTermLabel(
               record.termMode === "YEARS"
                 ? { mode: "YEARS", years: Number(record.termYears) }
                 : { mode: record.termMode as "UNLIMITED" | "WARRANTY_END" },

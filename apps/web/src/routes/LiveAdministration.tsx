@@ -18,6 +18,7 @@ import StaffInvitations from './StaffInvitations'
 import TenantContracts from './TenantContracts'
 import UserManagement, { type ManagedUser } from './UserManagement'
 import { PlatformTenantAdmins } from './TenantProvisioning'
+import { PlatformTenantCustomers, PlatformTenantUsers } from './PlatformTenantDirectory'
 import type { EquipmentRecord, Page } from '../types/domain'
 import { roleNames as workspaceRoleNames, staffCreationRoles, type WorkspaceRole,
 } from '../features/workspace/role-workspace'
@@ -291,6 +292,8 @@ export function TenantDetailPage() {
         { key: 'profile', label: 'Thông tin', content: <TenantProfile tenant={tenant} saved={setSavedTenant} /> },
         { key: 'contracts', label: 'Hợp đồng', content: <TenantContracts tenantId={tenant.id} plan={tenant.plan} /> },
         { key: 'admins', label: 'Quản trị viên', content: <PlatformTenantAdmins tenantId={tenant.id} enabled={tenant.status === 'ACTIVE'} /> },
+        { key: 'users', label: 'Thành viên trong doanh nghiệp', content: <PlatformTenantUsers tenantId={tenant.id} /> },
+        { key: 'customers', label: 'Khách hàng', content: <PlatformTenantCustomers tenantId={tenant.id} /> },
       ]} />}
     </Screen>
   )

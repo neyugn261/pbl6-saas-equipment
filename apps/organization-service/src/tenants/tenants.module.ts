@@ -4,9 +4,12 @@ import { TenantsRepository } from './tenants.repository';
 import { TenantsService } from './tenants.service';
 import { TenantContractsController } from './tenant-contracts.controller';
 import { TenantContractsService } from './tenant-contracts.service';
+import { CustomersModule } from '../customers/customers.module';
+import { TenantCustomersController } from './tenant-customers.controller';
 
 @Module({
-  controllers: [TenantsController, TenantContractsController],
+  imports: [CustomersModule],
+  controllers: [TenantsController, TenantContractsController, TenantCustomersController],
   providers: [TenantsService, TenantsRepository, TenantContractsService],
 })
 export class TenantsModule {}

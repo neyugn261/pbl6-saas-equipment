@@ -389,14 +389,22 @@ export class DossierService {
               ? rows.find((item) => same(item.id, core.locationId!))
               : undefined;
             if (!row) throw new NotFoundException();
-            return keys(row, [
+            const byId = new Map(rows.map(item => [String(item.id), item]));
+            const names: string[] = [], seen = new Set<string>();
+            let current: Row | undefined = row;
+            while (current && !seen.has(String(current.id)) && (!current.customerSiteId || same(current.customerSiteId, core.customerSiteId))) {
+              seen.add(String(current.id));
+              if (typeof current.name === 'string' && current.name.trim()) names.unshift(current.name.trim());
+              current = typeof current.parentId === 'string' ? byId.get(current.parentId) : undefined;
+            }
+            return { ...keys(row, [
               'id',
               'customerSiteId',
               'code',
               'name',
               'description',
               'status',
-            ]);
+            ]), name: names.join(' › ') };
           })
         : Promise.resolve({
             status: 'AVAILABLE' as const,

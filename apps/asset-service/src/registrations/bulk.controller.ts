@@ -15,12 +15,19 @@ import {
 } from '@pbl6/auth';
 import { BulkEquipmentUpdateInput, BulkInput, WorkbookCatalogPreview } from './bulk.dto';
 import { BulkHandoverService } from './bulk.service';
+import { CatalogueService } from '../catalogue/catalogue.service';
 
 @Controller('bulk-handovers')
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
 export class BulkHandoverController {
-  constructor(private readonly bulk: BulkHandoverService) {}
+  constructor(private readonly bulk: BulkHandoverService, private readonly catalogue: CatalogueService) {}
+  @Get('models/:modelId/service-policies') batchPolicies(
+    @CurrentUser() p: Principal,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+  ) {
+    return this.bulk.batchPolicies(p, modelId);
+  }
   @Post('catalog-preview') previewCatalog(
     @CurrentUser() p: Principal,
     @Body() input: WorkbookCatalogPreview,
@@ -33,12 +40,13 @@ export class BulkHandoverController {
   ) {
     return this.bulk.preview(p, input);
   }
-  @Post() create(
+  @Post() async create(
     @CurrentUser() p: Principal,
     @Body() input: BulkInput,
     @Headers('idempotency-key') key: string,
   ) {
-    return this.bulk.create(p, input, key);
+    const result = await this.bulk.create(p, input, key);
+    return { ...result, autoPlanning: await this.catalogue.provision(p, result.registrations ?? []) };
   }
   @Post('update/preview') previewUpdate(
     @CurrentUser() p: Principal,

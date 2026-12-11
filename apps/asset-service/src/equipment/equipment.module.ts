@@ -1,4 +1,6 @@
 import { SellerIntakeService } from '../registrations/seller-intake.service';
+import { CatalogueService } from '../catalogue/catalogue.service';
+import { CatalogueController } from '../catalogue/catalogue.controller';
 import { ImportedCustomerRepresentativeController, SellerIntakeController, SellerReceiptController, SellerEntitlementController } from '../registrations/seller-intake.controller';
 import { RegistrationHandoverService } from '../registrations/registration-handover.service';
 import { BulkHandoverController } from '../registrations/bulk.controller';
@@ -45,6 +47,7 @@ import { DossierService } from '../dossier/dossier.service';
 @Module({
   imports: [EquipmentModelModule, OrganizationModule],
   controllers: [
+    CatalogueController,
     SellerIntakeController, SellerReceiptController, SellerEntitlementController, ImportedCustomerRepresentativeController,
     BulkHandoverController,
     PublicQrController, PublicQrManagementController,
@@ -62,6 +65,7 @@ import { DossierService } from '../dossier/dossier.service';
     DossierController,
   ],
   providers: [
+    CatalogueService,
     SellerIntakeService,
     BulkHandoverService,
     PublicQrService,

@@ -1,3 +1,4 @@
+import { importedWarranty } from './seller-terms';
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
@@ -358,17 +359,19 @@ export class SellerIntakeService {
       );
     if (dto.signedDocument && terms.documentDate! > todayInVietnam())
       invalidInput('Signed document cannot be dated in the future');
-    const warranty = warrantyChoice(
+    const warranty = terms.batchCode ? importedWarranty(terms, {
+      handoverDate: actual ?? undefined, purchaseDate: dateString(eq.purchaseDate) ?? undefined,
+    }) : warrantyChoice(
       source.warrantyPayload ??
         (source.warrantyDecision === 'NONE'
           ? { mode: 'NONE', reason: source.warrantyReason }
           : { mode: 'UNCONFIRMED' }),
     );
     if (
-      (terms.warranty.status === 'YES') !==
+      !(terms.batchCode && !actual && terms.warranty.status === 'YES' && warranty.mode === 'UNCONFIRMED') && ((terms.warranty.status === 'YES') !==
         ['CREATE', 'KEEP'].includes(warranty.mode) ||
       (terms.warranty.status === 'NO' && warranty.mode !== 'NONE') ||
-      (terms.warranty.status === 'UNKNOWN' && warranty.mode !== 'UNCONFIRMED')
+      (terms.warranty.status === 'UNKNOWN' && warranty.mode !== 'UNCONFIRMED'))
     )
       invalidInput('Reconcile warranty decision with seller terms first');
     if (

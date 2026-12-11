@@ -39,7 +39,8 @@
     "demo:build": "pnpm build:packages && pnpm --filter api-gateway --filter identity-service --filter organization-service --filter asset-service --filter service-request-service --filter workorder-service --filter maintenance-service --filter inventory-service --filter notification-service build",
     "demo:seed": "pnpm demo:build && node scripts/demo/seed.cjs",
     "demo:reset": "pnpm demo:build && node scripts/demo/seed.cjs --reset --strict",
-    "test:demo-seed": "pnpm demo:build && node --test scripts/demo/guards.test.cjs && node scripts/demo/test.cjs"
+    "test:demo-seed": "pnpm demo:build && node --test scripts/demo/guards.test.cjs scripts/demo/batch-commitments.test.cjs && node scripts/demo/test.cjs",
+    "test:service-catalogue": "pnpm build:packages && pnpm --filter asset-service --filter maintenance-service prisma:generate && node scripts/test-service-catalogue.cjs"
   },
   "packageManager": "pnpm@11.26.0",
   "engines": {

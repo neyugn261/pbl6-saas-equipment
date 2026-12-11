@@ -1,3 +1,5 @@
+import { UseGuards } from '@nestjs/common';
+import { ImportedPolicyGuard } from './imported-policy.guard';
 import {
   Body,
   Controller,
@@ -32,6 +34,7 @@ class PolicyRevisionDto extends PolicyEditDto {
   @IsBoolean() publish: boolean;
 }
 @Controller('equipment-models/:modelId/warranty-policies')
+@UseGuards(ImportedPolicyGuard)
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
 export class ModelPoliciesController {

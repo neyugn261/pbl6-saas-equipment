@@ -124,8 +124,8 @@ export class SitesRepository {
     });
   }
 
-  displayLocationNames(scope: { tenantId: string; customerId: string | null }, ids: string[]) {
-    return this.prisma.location.findMany({
+  async displayLocationNames(scope: { tenantId: string; customerId: string | null }, ids: string[]) {
+    const requested = await this.prisma.location.findMany({
       where: {
         tenantId: scope.tenantId,
         id: { in: [...new Set(ids)] },
@@ -138,7 +138,27 @@ export class SitesRepository {
           },
         },
       },
-      select: { id: true, tenantId: true, name: true, code: true },
+      select: { id: true, tenantId: true, name: true, code: true, parentId: true, customerSiteId: true },
+    });
+    const byId = new Map<string, { id: string; name: string; code: string | null; parentId: string | null; customerSiteId: string }>(requested.map(row => [row.id, row]));
+    const sites = [...new Set(requested.map(row => row.customerSiteId))];
+    let parents = requested.map(row => row.parentId).filter((id): id is string => !!id);
+    while (parents.length) {
+      const missing = [...new Set(parents.filter(id => !byId.has(id)))];
+      if (!missing.length) break;
+      const rows = await this.locationPathRows(scope.tenantId, sites, missing);
+      rows.forEach(row => byId.set(row.id, row));
+      parents = rows.map(row => row.parentId).filter((id): id is string => !!id);
+    }
+    return requested.map(row => {
+      const names: string[] = [], seen = new Set<string>();
+      let current = byId.get(row.id);
+      while (current && current.customerSiteId === row.customerSiteId && !seen.has(current.id)) {
+        seen.add(current.id);
+        if (current.name?.trim()) names.unshift(current.name.trim());
+        current = current.parentId ? byId.get(current.parentId) : undefined;
+      }
+      return { id: row.id, tenantId: row.tenantId, code: row.code, name: names.join(' › ') };
     });
   }
 

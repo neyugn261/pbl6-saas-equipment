@@ -56,6 +56,6 @@ export function locationOptions(
       path.unshift(parent.name);
       parent = byId.get(parent.parentId ?? '');
     }
-    return { id: row.id, label: path.join(' › ') };
-  }).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    return { id: row.id, label: path.map(name => typeof name === 'string' ? name.trim() : '').filter(Boolean).join(' › ') };
+  }).filter(row => row.label).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
 }

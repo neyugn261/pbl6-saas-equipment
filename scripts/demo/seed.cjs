@@ -1,3 +1,5 @@
+const { seedBatchCommitments } = require('./batch-commitments.cjs');
+const { seedApplianceCatalogue } = require('./appliance-packages.cjs');
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
@@ -101,7 +103,7 @@ async function seed(options = {}) {
       r.state.markers[staffInvitationsKey] = true;
       r.save();
     }
-    console.log("2/6 Equipment, QR and model policies");
+    console.log("2/6 Equipment, QR and imported batch commitments");
     await ownerSeed("asset", "exec", "prisma", "db", "seed");
     for (const eq of catalog.equipment) {
       const mark = "qr:" + eq.id;
@@ -119,81 +121,8 @@ async function seed(options = {}) {
         r.save();
       }
     }
-    for (const model of catalog.models) {
-      const wp = `${A}/equipment-models/${model.id}/warranty-policies`;
-      const mp = `${M}/equipment-models/${model.id}/maintenance-profiles`;
-      for (const [route, body] of [
-        [
-          wp,
-          {
-            mode: "APPLY",
-            name: `Bảo hành ${model.modelCode}`,
-            terms: "Bảo hành lỗi kỹ thuật do nhà sản xuất.",
-            reason: "",
-            durationMonths: 12,
-            coveredCauses: ["MANUFACTURING_DEFECT"],
-            exclusions: [
-              { code: "MISUSE", text: "Không bao gồm hư hỏng do sử dụng sai." },
-            ],
-          },
-        ],
-        [
-          mp,
-          {
-            mode: "APPLY",
-            name: `Bảo trì ${model.modelCode}`,
-            terms: "Kiểm tra định kỳ mỗi ba tháng.",
-            reason: "",
-            rules: [
-              {
-                id: catalog.id(model.modelCode === "US-100" ? 6001 : 6002),
-                name: "Kiểm tra và vệ sinh",
-                frequencyUnit: "MONTH",
-                frequencyValue: 3,
-                firstOccurrence: 1,
-                checklist: [
-                  "Kiểm tra nguồn điện và an toàn",
-                  "Vệ sinh và kiểm tra bộ lọc",
-                  "Chạy thử và ghi nhận kết quả",
-                ].map((title, i) => ({
-                  id: catalog.id(
-                    (model.modelCode === "US-100" ? 6101 : 6201) + i,
-                  ),
-                  title,
-                  action: "INSPECT",
-                  instructions: title,
-                  required: true,
-                  allowNotApplicable: false,
-                })),
-              },
-            ],
-          },
-        ],
-      ]) {
-        const policyMarker = "policy-labels-v2:" + route;
-        if (r.state.markers[policyMarker]) continue;
-        const rows = await api("GET", route, manager("HCM"));
-        const existing = (Array.isArray(rows) ? rows : rows.items).find(
-          (p) => p.body?.name === body.name,
-        );
-        if (existing && existing.status !== "DRAFT") {
-          r.state.markers[policyMarker] = true;
-          r.save();
-          continue;
-        }
-        const draft =
-          existing || (await api("POST", route, manager("HCM"), { body }, 201));
-        await api(
-          "POST",
-          `${route}/${draft.id}/publish`,
-          manager("HCM"),
-          { expectedVersion: draft.version },
-          201,
-        );
-        r.state.markers[policyMarker] = true;
-        r.save();
-      }
-    }
+    await seedBatchCommitments(r, manager);
+    await seedApplianceCatalogue(r, manager);
     console.log("3/6 Technicians, skills, warehouses and initial stock");
     await ownerSeed("workorder", "exec", "node", "scripts/seed-dev.cjs");
     await ownerSeed("inventory", "exec", "node", "dist/demo/seed-dev.js");
@@ -342,9 +271,8 @@ async function seed(options = {}) {
                 },
                 {
                   itemType: "PART",
-                  description: "Cầu chì thay thế",
+                  partId: catalog.parts[1].id,
                   quantity: "1",
-                  unitPrice: "25000",
                 },
                 {
                   itemType: "TRAVEL",
@@ -720,14 +648,14 @@ async function verify(r, sessions, strict = false) {
   const expected = {
     branches: 2,
     customers: 3,
-    equipment: 8,
+    equipment: 12,
     requests: 7,
     workOrders: 5,
     technicians: 4,
     parts: 3,
     warehouses: 2,
     stocks: 6,
-    maintenancePlans: 2,
+    maintenancePlans: 8,
     maintenanceTasks: 2,
   };
   for (const [key, value] of Object.entries(expected)) {

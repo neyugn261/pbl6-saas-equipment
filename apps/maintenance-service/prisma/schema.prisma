@@ -15,9 +15,27 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Immutable package versions; modelId is an Asset logical reference.
+model MaintenancePackage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  modelId String @map("model_id") @db.Uuid
+  code String @db.VarChar(100)
+  revision Int
+  status String @default("ACTIVE") @db.VarChar(20)
+  body Json
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([tenantId, modelId, code, revision])
+  @@unique([tenantId, id])
+  @@index([tenantId, modelId, status], map: "maintenance_packages_model_status")
+  @@map("maintenance_packages")
+}
+
 /// frequency_unit: DAY | WEEK | MONTH | YEAR (frequency_value > 0).
 /// status: ACTIVE | PAUSED | INACTIVE.
 model MaintenancePlan {
+  planningInputHash String? @map("planning_input_hash") @db.Char(64)
   setupGroup      MaintenanceSetupGroup? @relation(fields: [tenantId, setupGroupId], references: [tenantId, registrationId], onDelete: Restrict, onUpdate: NoAction)
   commitment      MaintenanceCommitment? @relation(fields: [tenantId, commitmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   branchId        String?                @map("branch_id") @db.Uuid

@@ -156,6 +156,11 @@ const TenantCreatePage = lazy(() =>
     default: module.TenantCreatePage,
   })),
 );
+const PlatformCustomerDetailPage = lazy(() =>
+  import("./routes/PlatformTenantDirectory").then((module) => ({
+    default: module.PlatformCustomerDetailPage,
+  })),
+);
 const TenantDetailPage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.TenantDetailPage,
@@ -221,6 +226,7 @@ const ModelPolicyPage = lazy(() =>
     default: module.ModelPolicyPage,
   })),
 );
+const ServiceCataloguePage = lazy(() => import('./routes/ServiceCataloguePage').then(module => ({ default: module.ServiceCataloguePage })));
 const EquipmentRegistrationPage = lazy(() =>
   import("./routes/EquipmentRegistration").then((module) => ({
     default: module.EquipmentRegistrationPage,
@@ -1456,6 +1462,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <ModelPolicyPage />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
+    { path: '/app/service-catalogue', element: <ServiceCataloguePage />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
     {
       path: "/app/equipment-models",
       element: <EquipmentModelsPage />,
@@ -1486,7 +1493,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/app/equipment-registrations/new",
-      element: <EquipmentRegistrationPage />,
+      element: <Navigate to="/app/equipment?import=1" replace />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
     {
@@ -1704,6 +1711,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/admin/tenants/:id",
       element: <TenantDetailPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/tenants/:tenantId/customers/:customerId",
+      element: <PlatformCustomerDetailPage />,
       roles: ["PLATFORM_ADMIN"],
     },
     {

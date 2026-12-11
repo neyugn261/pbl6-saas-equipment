@@ -69,4 +69,24 @@ describe('Inventory demo seed (dedicated test DB; API reference fixture)', () =>
       seedInventory(repo, { branch: async () => null }, p, 'test'),
     ).rejects.toThrow('Branch');
   });
+  it('supplies the demo fuse price, resumes older data and preserves an operator price', async () => {
+    const seeded = await seedInventory(repo, refs, p, 'test');
+    const partId = seeded.partIds[1];
+    const read = () => db.part.findUniqueOrThrow({ where: { id: partId } });
+    expect((await read()).standardPrice?.toFixed(2)).toBe('25000.00');
+
+    await db.part.update({ where: { id: partId }, data: { standardPrice: null, pricingVersion: 1 } });
+    await seedInventory(repo, refs, p, 'test');
+    const resumed = await read();
+    expect(resumed.standardPrice?.toFixed(2)).toBe('25000.00');
+    expect(resumed.pricingVersion).toBe(2);
+
+    const changed = await repo.pricing(INVENTORY_DEMO.tenantId, partId, {
+      standardPrice: '27000.00', expectedVersion: resumed.pricingVersion,
+    }, p.userId);
+    await seedInventory(repo, refs, p, 'test');
+    const preserved = await read();
+    expect(preserved.standardPrice?.toFixed(2)).toBe('27000.00');
+    expect(preserved.pricingVersion).toBe(changed.pricingVersion);
+  });
 });

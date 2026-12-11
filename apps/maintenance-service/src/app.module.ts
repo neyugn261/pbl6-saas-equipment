@@ -1,5 +1,6 @@
 import { ModelPoliciesModule } from './model-policies/model-policies.module';
 import { PlanningModule } from './planning/planning.module';
+import { PackagesModule } from './packages/packages.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthModule, jwtOptionsFromConfig } from '@pbl6/auth';
@@ -27,6 +28,7 @@ import { EventsService } from './events/events.service';
     ModelPoliciesModule,
     PlansModule,
     PlanningModule,
+    PackagesModule,
     AuthModule.forRootAsync({
       inject: [ConfigService],
       branchServiceUrl: (config: ConfigService) =>

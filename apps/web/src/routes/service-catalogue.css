@@ -1,0 +1,82 @@
+.service-catalogue-card {
+  margin-block: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #dbe3ec);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.service-catalogue-card h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+.service-catalogue-card label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+.service-catalogue-card input,
+.service-catalogue-card select,
+.service-catalogue-card textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 7px;
+  color: inherit;
+  background: var(--surface, #fff);
+  font: inherit;
+}
+.service-package-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.service-package-list article {
+  padding: 1rem;
+  border: 1px solid var(--border, #dbe3ec);
+  border-radius: 10px;
+}
+.service-package-list h3 {
+  font-size: 1rem;
+  margin-top: 0;
+}
+.service-package-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+}
+.service-package-form fieldset {
+  min-width: 0;
+  border: 1px solid var(--border, #dbe3ec);
+  border-radius: 10px;
+  padding: 1rem;
+  margin-block: 1rem;
+}
+.service-package-checklist {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.service-catalogue-table {
+  overflow-x: auto;
+  margin-block: 1rem;
+}
+.service-catalogue-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.service-catalogue-table th,
+.service-catalogue-table td {
+  padding: 0.8rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border, #dbe3ec);
+  vertical-align: top;
+}
+@media (max-width: 640px) {
+  .service-package-checklist {
+    grid-template-columns: 1fr;
+  }
+}

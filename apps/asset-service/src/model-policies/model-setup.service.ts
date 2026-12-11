@@ -84,6 +84,8 @@ export class ModelSetupService {
     this.assertEnabled();
     const row = await this.registration(p, id),
       tenantId = row.tenantId;
+    if ((row.importedCommitment as { batchCode?: string } | null)?.batchCode)
+      throw bad('POLICY_IMPORT_REQUIRED', 'Hồ sơ theo lô dùng điều khoản đầu vào; không áp chính sách model.');
     if (row.status !== 'DRAFT' || row.version !== input.expectedVersion)
       throw bad('REGISTRATION_VERSION_CONFLICT', 'Reload the draft');
     const eq = await this.db.equipment.findFirstOrThrow({

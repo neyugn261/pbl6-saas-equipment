@@ -346,3 +346,35 @@ test("MaintenancePlanningDeskQueue renders waiting items on Bàn làm việc and
     );
   }
 });
+
+
+test('batch planning opens all serials from one lot/model and sends its group key', async () => {
+  const base = { registrationId: 'reg-1', equipmentId: 'eq-1', batchCode: 'LO-01', batchGroupKey: 'group-1',
+    assetCode: 'A1', serialNumber: 'S1', modelId: 'model', modelName: 'Model A', customerId: 'customer', branchId: 'branch-1',
+    handoverCompleted: true, effectiveDate: '2026-01-01', maintenanceStatus: 'YES', maintenanceCount: 2,
+    fixedDates: ['2026-07-01', '2027-01-01'], frequencyUnit: 'MONTH', frequencyValue: 6, planningState: 'WAITING_PLANNING', plans: [] };
+  const first = [base, { ...base, equipmentId: 'eq-2', registrationId: 'reg-2', serialNumber: 'S2' }];
+  const second = [{ ...base, batchCode: 'LO-02', batchGroupKey: 'group-2', equipmentId: 'eq-3', registrationId: 'reg-3', maintenanceCount: 4 }];
+  const data = { items: [...first, ...second], total: 3, groupTotal: 2, groups: [
+    { key: 'group-1', batchCode: 'LO-01', modelName: 'Model A', customerId: 'customer', count: 2, items: first },
+    { key: 'group-2', batchCode: 'LO-02', modelName: 'Model A', customerId: 'customer', count: 1, items: second },
+  ] };
+  const env = loadPlanning(data);
+  let tree = env.h.render(env.mod.MaintenancePlanningPanel);
+  const groupNode = nodes(tree, n => typeof n.type === 'function' && n.type.name === 'BatchPlanningGroups')[0];
+  const table = groupNode.type(groupNode.props);
+  const buttons = nodes(table, n => n.type === 'button');
+  assert.equal(buttons.length, 2);
+  buttons[0].props.onClick(); tree = env.h.render(env.mod.MaintenancePlanningPanel);
+  const modal = nodes(tree, n => n.type === env.mod.MaintenancePlanBuilderModal)[0];
+  assert.deepEqual(Array.from(modal.props.targets, row => row.equipmentId), ['eq-1', 'eq-2']);
+  const builder = loadPlanning(data);
+  const props = { targets: first, onClose() {}, onCommitted() {} };
+  const form = builder.h.render(builder.mod.MaintenancePlanBuilderModal, props);
+  nodes(form, n => n.type === 'button' && text(n).includes('Xem trước từng serial'))[0].props.onClick();
+  await settle(); await settle();
+  const request = builder.calls.find(call => call.url.includes('/planning/preview'));
+  assert.ok(request); const payload = JSON.parse(request.body);
+  assert.equal(payload.useImportedSchedule, true); assert.equal(payload.batchGroupKey, 'group-1');
+  assert.equal(payload.items.length, 2);
+});

@@ -1,3 +1,4 @@
+import { BatchPolicyPanel } from './BatchPolicyPanel';
 import { serviceLabels } from "../features/workspace/service-detail-data";
 import {
   ServiceCard,
@@ -7,7 +8,7 @@ import {
   ServiceSections,
 } from "../features/workspace/ServiceDetailUI";
 import { useId, useRef, useState } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useSession } from "../auth/session";
 import { StatusBadge } from "../components/Badges";
@@ -100,7 +101,6 @@ export function ModelPolicyPage() {
     id ? `/equipment-models/${id}` : null,
   );
   const details = model.value;
-  const inactive = details?.status === "INACTIVE";
   return (
     <div className="ws-page model-policy-page model-page">
       <ServiceHeader
@@ -110,6 +110,7 @@ export function ModelPolicyPage() {
         title={details?.name ?? "Thông tin và chính sách model"}
       />
       <LoadState {...model} />
+      <p><Link to="/app/service-catalogue">Quản lý bảo hành và gói bảo trì theo model</Link></p>
       {details && id && (
         <ServiceSections
           key={id}
@@ -122,12 +123,12 @@ export function ModelPolicyPage() {
             {
               key: "warranty",
               label: "Bảo hành",
-              content: <PolicyEditor modelId={id} maintenance={false} inactive={inactive} />,
+              content: <><BatchPolicyPanel modelId={id} /><details><summary>Chính sách model trước đây (chỉ xem)</summary><PolicyEditor modelId={id} maintenance={false} inactive={details.status === "INACTIVE"} readOnly /></details></>,
             },
             {
               key: "maintenance",
               label: "Bảo trì",
-              content: <PolicyEditor modelId={id} maintenance inactive={inactive} />,
+              content: <><BatchPolicyPanel modelId={id} maintenance /><details><summary>Mẫu bảo trì model trước đây (chỉ xem)</summary><PolicyEditor modelId={id} maintenance inactive={details.status === "INACTIVE"} readOnly /></details></>,
             },
           ]}
         />
@@ -162,10 +163,12 @@ function PolicyEditor({
   modelId,
   maintenance,
   inactive,
+  readOnly = false,
 }: {
   modelId: string;
   maintenance: boolean;
   inactive: boolean;
+  readOnly?: boolean;
 }) {
   const { profile } = useSession(),
     [revision, refresh] = useState(0),
@@ -189,7 +192,7 @@ function PolicyEditor({
       : profile?.roles.some((r) =>
           ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(r),
         );
-  const canManage = hasManagePermission && !inactive;
+  const canManage = hasManagePermission && !inactive && !readOnly;
   const service = maintenance ? "bảo trì" : "bảo hành";
   function change(patch: Partial<Body>) {
     setBody({ ...body, ...patch });
@@ -288,7 +291,7 @@ function PolicyEditor({
                 setMessage("");
               }}
             >
-              <option value="">Tạo chính sách mới</option>
+              <option value="">{readOnly ? "Chọn phiên bản để xem" : "Tạo chính sách mới"}</option>
               {revisions.map((r) => (
                 <option key={r.id} value={r.id}>
                   Phiên bản {r.revision}
@@ -386,7 +389,7 @@ function PolicyEditor({
           Kích hoạt model trong danh mục để chỉnh sửa hoặc sử dụng chính sách.
         </ServiceNotice>
       )}
-      {!inactive && !canManage && (
+      {!inactive && !canManage && !readOnly && (
         <ServiceNotice title="Quyền xem cấu hình">
           Service Manager quản lý chương trình bảo trì.
         </ServiceNotice>
@@ -468,14 +471,14 @@ function PolicyEditor({
             <section className="model-policy-schedules">
               <div className="model-policy-section-heading">
                 <h3>Lịch bảo trì ({body.rules?.length ?? 0})</h3>
-                <button
+                {canManage && <button
                   type="button"
                   className="ws-button ws-button--secondary"
                   disabled={(body.rules?.length ?? 0) >= 8}
                   onClick={addRule}
                 >
                   Thêm lịch bảo trì
-                </button>
+                </button>}
               </div>
               {body.rules?.map((rule, index) => (
                 <details

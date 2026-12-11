@@ -64,7 +64,7 @@ const administration = {
   },
   handoverAssetCode: "MB-BM-01",
   unallocatedAssetCode: "MB-HL-04",
-  unallocatedTitle: "Bơm tại xưởng Hòa Long cần kiểm tra độ rung",
+  unallocatedTitle: "Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung",
   contracts: [
     { number: "TD-001", starts: -365, ends: -15, renewalEnds: 21 },
     { number: "TD-002", starts: 15, ends: 380 },
@@ -247,26 +247,11 @@ const contacts = [
     isPrimary: false,
   },
 ];
-const models = [
-  {
-    id: id(1001),
-    manufacturer: "Mediviet",
-    manufacturerCode: "MFG-MEDIVIET",
-    category: "Máy siêu âm",
-    categoryCode: "CAT-MAY-SIEU-AM",
-    modelCode: "US-100",
-    name: "Máy siêu âm US-100",
-  },
-  {
-    id: id(1002),
-    manufacturer: "VinaPump",
-    manufacturerCode: "MFG-VINAPUMP",
-    category: "Máy bơm",
-    categoryCode: "CAT-MAY-BOM",
-    modelCode: "PUMP-200",
-    name: "Máy bơm PUMP-200",
-  },
-];
+const applianceModels = require('./appliance-catalogue.json');
+const models = [applianceModels[4], applianceModels[2]].map((model, index) => ({
+  id: id(1001 + index), manufacturer: model.manufacturerName, manufacturerCode: model.manufacturerCode,
+  category: model.categoryName, categoryCode: model.categoryCode, modelCode: model.modelCode, name: model.modelName,
+}));
 const equipment = [
   [1101, 1001, 101, 401, 502, "US-100-001", "CURRENT"],
   [1102, 1001, 101, 402, 504, "US-100-002", "EXPIRED"],
@@ -311,6 +296,7 @@ const parts = [
     name: "Cầu chì 5A",
     unit: "cái",
     minimum: "5.00",
+    standardPrice: "25000.00",
   },
   {
     id: id(5003),
@@ -342,13 +328,13 @@ const plans = [
   {
     id: id(3001),
     equipmentId: id(1105),
-    name: "Bảo trì máy siêu âm SA-003",
+    name: "Bảo trì điều hòa SA-003",
     branch: "HCM",
   },
   {
     id: id(3002),
     equipmentId: id(1103),
-    name: "Bảo trì máy bơm MB-001",
+    name: "Bảo trì tủ lạnh MB-001",
     branch: "DN",
   },
 ];
@@ -377,7 +363,7 @@ const cases = [
     equipmentId: id(1105),
     branch: "HCM",
     target: "CLOSED",
-    title: "Máy siêu âm không lên nguồn",
+    title: "Điều hòa không lên nguồn",
     description:
       "Máy không khởi động khi bật công tắc. Đèn báo nguồn chập chờn trước khi ngừng hoạt động.",
   },
@@ -386,7 +372,7 @@ const cases = [
     equipmentId: id(1106),
     branch: "DN",
     target: "NEW",
-    title: "Máy bơm phát tiếng ồn",
+    title: "Tủ lạnh phát tiếng ồn",
     description:
       "Máy phát tiếng ồn và rung khi chạy tải, cần kiểm tra ổ bi và cụm truyền động.",
   },
@@ -395,7 +381,7 @@ const cases = [
     equipmentId: id(1102),
     branch: "DN",
     target: "ESTIMATE",
-    title: "Máy siêu âm khởi động chậm",
+    title: "Điều hòa khởi động chậm",
     description:
       "Máy mất nhiều thời gian khởi động và tự khởi động lại khi chuyển chế độ đo.",
   },
@@ -404,9 +390,9 @@ const cases = [
     equipmentId: id(1103),
     branch: "DN",
     target: "CLOSED",
-    title: "Máy bơm mất nguồn",
+    title: "Tủ lạnh mất nguồn",
     description:
-      "Máy bơm ngừng hoạt động, tủ điện vẫn có nguồn nhưng đèn báo thiết bị không sáng.",
+      "Tủ lạnh ngừng hoạt động, tủ điện vẫn có nguồn nhưng đèn báo thiết bị không sáng.",
   },
 ];
 function dateOffset(base, days) {

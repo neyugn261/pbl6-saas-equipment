@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { locationOptions } from "../../display-names";
 import { useState } from "react";
 import { useSession } from "../../auth/session";
 import { DataState } from "./WorkspaceUI";
@@ -189,22 +190,27 @@ export function WorkOrderLocation({ order }: { order: Row }) {
     "organization",
     siteId && order.locationId ? `/sites/${siteId}/locations` : null,
   );
-  const location = locations.data?.find((item) => item.id === order.locationId);
+  const location = locationOptions((locations.data ?? []).flatMap(item =>
+    typeof item.id === 'string' && typeof item.name === 'string' ? [{
+      id: item.id, name: item.name,
+      parentId: typeof item.parentId === 'string' ? item.parentId : null,
+      customerSiteId: typeof item.customerSiteId === 'string' ? item.customerSiteId : undefined,
+    }] : []), siteId ?? '').find(item => item.id === order.locationId);
   return (
     <>
-      <p>
+      {Boolean(site.error || site.loading || (typeof site.data?.address === 'string' && site.data.address.trim())) && <p>
         <strong>Địa chỉ phục vụ theo địa điểm của lệnh</strong>
         <br />
         {site.error
           ? "Chưa tải được địa chỉ"
           : value(site.data?.address, "Chưa có địa chỉ được ghi nhận")}
-      </p>
-      <p>
+      </p>}
+      {Boolean(order.locationId && (locations.error || locations.loading || location?.label)) && <p>
         Vị trí cụ thể:{" "}
         {locations.error
           ? "Chưa tải được vị trí"
-          : value(location?.name, "Chưa có tên vị trí của lệnh")}
-      </p>
+          : value(location?.label, "Đang tải vị trí")}
+      </p>}
       <p className="sd-muted">
         Tên và địa chỉ được tra cứu hiện tại theo địa điểm đã lưu trong lệnh; hồ
         sơ này không tự chứng minh địa chỉ tại thời điểm lịch sử.
