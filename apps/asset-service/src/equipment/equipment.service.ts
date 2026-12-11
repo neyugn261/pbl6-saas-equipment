@@ -15,6 +15,7 @@ import type {
   Warranty,
 } from '../generated/prisma/client.js';
 import { historyResponse } from '../history/history.service';
+import { CatalogueService } from '../catalogue/catalogue.service';
 import { EquipmentModelRepository } from '../equipment-models/equipment-model.repository';
 import {
   ORGANIZATION_CLIENT,
@@ -65,7 +66,7 @@ export type EquipmentDisplayReference = Pick<DisplayName, 'name'> & {
 };
 
 function displayReference(row: DisplayName | undefined): EquipmentDisplayReference | null {
-  if (!row) return null;
+  if (!row || !row.name.trim()) return null;
   return {
     name: row.name,
     ...(row.code ? { code: row.code } : {}),
@@ -189,6 +190,7 @@ export class EquipmentService {
     @Inject(ORGANIZATION_CLIENT)
     private readonly organization: OrganizationClient,
     @Optional() private readonly names?: DisplayNameLookup,
+    @Optional() private readonly catalogue?: CatalogueService,
   ) {}
 
   async list(
@@ -259,6 +261,7 @@ export class EquipmentService {
     input: CreateEquipmentDto,
   ): Promise<EquipmentResponse> {
     await this.validateCreate(principal, input);
+    if (this.catalogue) return equipmentResponse(await this.catalogue.createEquipment(principal, input, this.repository));
     const { tenantId } = dataScope(principal);
     return equipmentResponse(
       await this.repository.createWithHistory(
@@ -278,6 +281,7 @@ export class EquipmentService {
     const model = await this.models.findScoped(tenantId, input.modelId);
     if (!model) invalidReference('MODEL_NOT_FOUND');
     if (model.status !== 'ACTIVE') invalidReference('MODEL_INACTIVE');
+    if (this.catalogue) await this.catalogue.assertRegistered(principal, input.modelId, input.serialNumber);
     await this.validateCreateDetails(principal, input);
   }
 

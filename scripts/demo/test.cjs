@@ -50,12 +50,22 @@ async function snapshot(urls) {
             "SELECT warehouse_id, part_id, quantity::text, min_quantity::text FROM stocks ORDER BY warehouse_id, part_id",
           )
         ).rows;
-      if (name === "service-request")
+      if (name === "service-request") {
         result[name].cases = (
           await db.query(
             "SELECT id, status, active_work_order_id FROM service_requests ORDER BY id",
           )
         ).rows;
+        result[name].estimateParts = (
+          await db.query(
+            `SELECT r.title, e.status, i.part_id, i.part_sku, i.unit_price::text
+             FROM cost_estimate_items i
+             JOIN cost_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id
+             JOIN service_requests r ON r.id = e.request_id AND r.tenant_id = e.tenant_id
+             WHERE i.item_type = 'PART' ORDER BY r.title, e.revision_no, i.id`,
+          )
+        ).rows;
+      }
       if (name === "workorder")
         result[name].orders = (
           await db.query("SELECT id, status FROM work_orders ORDER BY id")
@@ -91,6 +101,17 @@ async function main() {
   assert.equal(before.workorder.service_reports, 2);
   assert.equal(before.workorder.report_attachments, 2);
   assert.equal(before.workorder.work_order_attachments, 1);
+  const fuse = catalog.parts[1];
+  assert.deepEqual(
+    before["service-request"].estimateParts.filter((item) => item.status === "SENT"),
+    [{
+      title: catalog.cases.find((fixture) => fixture.target === "ESTIMATE").title,
+      status: "SENT",
+      part_id: fuse.id,
+      part_sku: fuse.sku,
+      unit_price: fuse.standardPrice,
+    }],
+  );
   await seed(["--strict"]);
   assert.deepEqual(
     await snapshot(r.urls),

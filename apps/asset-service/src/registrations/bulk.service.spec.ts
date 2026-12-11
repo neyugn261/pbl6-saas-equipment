@@ -7,8 +7,8 @@ import type { EquipmentModelRepository } from '../equipment-models/equipment-mod
 import type { RegistrationService } from './registration.service';
 
 function setup() {
-  const p = { tenantId: randomUUID(), userType: 'TENANT_STAFF', customerId: null, permissions: new Set(['equipment:manage']) } as unknown as Principal;
-  const db = { equipment: { findMany: jest.fn().mockResolvedValue([]) } };
+  const p = { tenantId: randomUUID(), userType: 'TENANT_STAFF', customerId: null, permissions: new Set(['equipment:manage', 'warranty:manage']) } as unknown as Principal;
+  const db = { equipment: { findMany: jest.fn().mockResolvedValue([]) }, modelWarrantyRevision: { findMany: jest.fn().mockResolvedValue([]) } };
   const equipment = { validateCreate: jest.fn().mockResolvedValue(undefined) };
   const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, equipment as unknown as EquipmentService, {} as EquipmentModelRepository);
   const row = { modelId: randomUUID(), assetCode: 'A', serialNumber: '001' };
@@ -16,6 +16,31 @@ function setup() {
   return { p, db, equipment, service, row, input };
 }
 describe('H3 row reconciliation', () => {
+  it('projects imported terms by business lot and customer without merging identical model policies', async () => {
+    const { p, input, row } = setup();
+    const terms = { source: 'SELLER_WORKBOOK', warranty: { status: 'YES', snapshot: { durationMonths: '12' } }, maintenance: { status: 'NO' } };
+    const db = { equipmentRegistration: { findMany: jest.fn().mockResolvedValue([
+      { id: 'reg-1', importedCommitment: { ...terms, batchCode: 'LO-01' }, equipment: { id: 'eq-1', customerId: input.customerId, assetCode: 'A1', serialNumber: 'S1' } },
+      { id: 'reg-2', importedCommitment: { ...terms, batchCode: 'LO-01' }, equipment: { id: 'eq-2', customerId: input.customerId, assetCode: 'A2', serialNumber: 'S2' } },
+      { id: 'reg-3', importedCommitment: { ...terms, batchCode: 'LO-02' }, equipment: { id: 'eq-3', customerId: input.customerId, assetCode: 'A3', serialNumber: 'S3' } },
+    ]) } };
+    const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, {} as EquipmentService, {} as EquipmentModelRepository);
+    const result = await service.batchPolicies(p, row.modelId);
+    expect(result.items.map(group => [group.batchCode, group.equipment.length])).toEqual([['LO-01', 2], ['LO-02', 1]]);
+    expect(db.equipmentRegistration.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId: p.tenantId, equipment: { modelId: row.modelId } }) }));
+  });
+  it('requires batch evidence, derives rights without a manually created model policy and isolates reimports by lot', async () => {
+    const { p, input, row, service, db } = setup();
+    const serviceCommitment = { source: 'SELLER_WORKBOOK', batchCode: 'LO-01',
+      warranty: { status: 'YES', snapshot: { durationMonths: '12' } }, maintenance: { status: 'NO' } };
+    const rows = [{ ...row, serviceCommitment, handoverDate: '2026-01-01' }];
+    expect((await service.preview(p, { ...input, rows })).rows[0]).toMatchObject({ valid: true });
+    db.equipment.findMany.mockResolvedValue([{ ...row, customerId: input.customerId, customerSiteId: input.customerSiteId,
+      locationId: null, handoverDate: new Date('2026-01-01'), registration: { importedCommitment: { ...serviceCommitment, batchCode: 'LO-02' } } }]);
+    expect((await service.preview(p, { ...input, rows })).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
+    expect((await service.preview(p, { ...input, rows: [{ ...rows[0], serviceCommitment: { ...serviceCommitment, batchCode: undefined } }] })).valid).toBe(false);
+    expect((await service.preview(p, { ...input, rows: [{ ...rows[0], modelWarrantyRevisionId: randomUUID() }] })).valid).toBe(false);
+  });
   it('reports new catalog entries and data conflicts by source line without writes', async () => {
     const { p } = setup();
     const db = {
@@ -123,7 +148,7 @@ describe('H3 row reconciliation', () => {
   it('matches old XLSX snapshots with optional blank cells against the equivalent CSV terms', async () => {
     const { p, input, row, service, db } = setup();
     const serviceCommitment = {
-      source: 'SELLER_WORKBOOK', warranty: { status: 'UNKNOWN' },
+      source: 'SELLER_WORKBOOK', batchCode: 'LO-01', warranty: { status: 'UNKNOWN' },
       maintenance: { status: 'YES', snapshot: { maintenanceCount: '2' } },
     };
     db.equipment.findMany.mockResolvedValueOnce([{ ...row, customerId: input.customerId,

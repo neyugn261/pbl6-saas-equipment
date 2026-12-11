@@ -307,7 +307,7 @@ export function BusinessValues({ data, field }: { data: unknown; field?: string 
       ([key, entry]) =>
         !isInternalField(key) &&
         !(key === "termYears" && entry == null &&
-          ["UNLIMITED", "WARRANTY_END"].includes(String(record.termMode))) &&
+          ["UNLIMITED", "WARRANTY_END", "COMMITMENT"].includes(String(record.termMode))) &&
         !(key === "endDate" && entry == null && record.termMode === "UNLIMITED"),
     );
     const comparisonKeys = ["before", "oldValue", "after", "newValue"];

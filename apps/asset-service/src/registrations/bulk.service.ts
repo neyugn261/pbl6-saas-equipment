@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -10,14 +11,16 @@ import { isUUID, validateSync } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../generated/prisma/client.js';
 import { EquipmentService } from '../equipment/equipment.service';
 import { EquipmentModelRepository } from '../equipment-models/equipment-model.repository';
 import { dateString, todayInVietnam } from '../equipment/equipment.repository';
 import { RegistrationService, checkedServiceCommitment, inputHash } from './registration.service';
 import { BulkEquipmentUpdateInput, BulkInput, BulkRow, parseEquipmentCsv, type WorkbookCatalogRow } from './bulk.dto';
 import { invalidInput, maintenanceChoice, warrantyChoice } from './registration.dto';
-import { dateOnly, maintenanceCommitment, sellerTerms } from './seller-terms';
+import { dateOnly, importedWarranty, maintenanceCommitment, sellerTerms } from './seller-terms';
 import { planWorkbookCatalog, saveWorkbookModel, workbookModelKey, type CatalogEntry } from './workbook-catalog';
+import { CatalogueService, type PackageResolutionCache } from '../catalogue/catalogue.service';
 
 type ModelWarranty = { id: string; revision: number; body: WarrantyPolicyBody };
 
@@ -46,7 +49,50 @@ export class BulkHandoverService {
     private readonly registrations: RegistrationService,
     private readonly equipment: EquipmentService,
     private readonly modelRepository: EquipmentModelRepository,
+    @Optional() private readonly catalogue?: CatalogueService,
   ) {}
+
+  private async importedRow(p: Principal, row: BulkRow, packages?: PackageResolutionCache): Promise<BulkRow> {
+    if (row.modelWarrantyRevisionId)
+      invalidInput('Nhập điều khoản bảo hành của lô trong file; không áp chính sách mặc định theo model.');
+    if (!row.serviceCommitment) return row; // legacy non-workbook endpoint
+    if (this.catalogue) {
+      if (!row.modelId && row.modelCatalog) {
+        const decisions = await planWorkbookCatalog(this.db, dataScope(p).tenantId, [row]);
+        const decision = decisions[0];
+        if (!decision || !('plan' in decision) || !decision.plan.modelId) invalidInput('Nhập model và serial vào danh mục trước khi tiếp nhận khách hàng.');
+        row = { ...row, modelId: decision.plan.modelId, modelCatalog: undefined };
+      }
+      row = await this.catalogue.resolveRow(p, row, packages);
+    }
+    const terms = sellerTerms(checkedServiceCommitment(row.serviceCommitment!));
+    if (!terms.batchCode) invalidInput('batchCode: bổ sung mã lô bàn giao trong dữ liệu đầu vào.');
+    return { ...row, serviceCommitment: { ...terms, batchCode: terms.batchCode.trim().normalize('NFC').toUpperCase() },
+      warranty: { ...importedWarranty(terms, row) } };
+  }
+
+  async batchPolicies(p: Principal, modelId: string) {
+    const rows = await this.db.equipmentRegistration.findMany({
+      where: { tenantId: dataScope(p).tenantId, importedCommitment: { not: Prisma.DbNull }, equipment: { modelId } },
+      include: { equipment: { select: { id: true, customerId: true, assetCode: true, serialNumber: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const groups = new Map<string, { id: string; batchCode: string | null; customerId: string; modelId: string;
+      documentNo: string | null; policyCode: string | null; policyVersion: string | null;
+      warranty: unknown; maintenance: unknown; equipment: { id: string; assetCode: string; serialNumber: string }[] }>();
+    for (const row of rows) {
+      const terms = sellerTerms(row.importedCommitment);
+      const batchCode = terms.batchCode ?? null;
+      const id = inputHash({ customerId: row.equipment.customerId, batchCode: batchCode ?? row.id, modelId,
+        warranty: terms.warranty, maintenance: terms.maintenance, policyCode: terms.policyCode, policyVersion: terms.policyVersion });
+      const group = groups.get(id) ?? { id, batchCode, modelId, customerId: row.equipment.customerId,
+        documentNo: terms.documentNo ?? null, policyCode: terms.policyCode ?? null, policyVersion: terms.policyVersion ?? null,
+        warranty: terms.warranty, maintenance: terms.maintenance, equipment: [] };
+      group.equipment.push({ id: row.equipment.id, assetCode: row.equipment.assetCode, serialNumber: row.equipment.serialNumber });
+      groups.set(id, group);
+    }
+    return { items: [...groups.values()] };
+  }
 
   private async modelWarrantyPolicies(db: Pick<PrismaService, 'modelWarrantyRevision'>, tenantId: string, modelIds: (string | null | undefined)[]) {
     const ids = [...new Set(modelIds.filter((id): id is string => !!id).map(id => id.toLowerCase()))];
@@ -176,6 +222,7 @@ export class BulkHandoverService {
     }) };
   }
   async preview(p: Principal, input: BulkInput) {
+    const packages: PackageResolutionCache = new Map();
     const rows = this.rows(input);
     const catalog = await planWorkbookCatalog(this.db, dataScope(p).tenantId, rows);
     const plans = catalog.map(decision => decision && 'plan' in decision ? decision.plan : null);
@@ -203,9 +250,11 @@ export class BulkHandoverService {
     // Tenant/principal is fixed for this invocation; never share scope validation between requests.
     const validatedInputs = new Set<string>();
     const seenCodes = new Set<string>(), seenSerials = new Set<string>();
-    for (const [index, row] of rows.entries()) {
-      let column = 'modelId';
+    for (const [index, rawRow] of rows.entries()) {
+      let row = rawRow;
+      let column = 'serviceCommitment';
       try {
+        row = await this.importedRow(p, row, packages);
         const errors = validateSync(plainToInstance(BulkRow, row), { whitelist: true, forbidNonWhitelisted: true });
         if (errors.length) {
           const issues = errors.map(error => this.issue(row, index, error.property, Object.values(error.constraints ?? {}).join('; ')));
@@ -306,6 +355,8 @@ export class BulkHandoverService {
     if (!check.valid && !input.allowPartial) {
       throw new UnprocessableEntityException({ code: 'BULK_VALIDATION_FAILED', message: 'Correct invalid rows or confirm valid rows with allowPartial', details: check });
     }
+    const packages: PackageResolutionCache = new Map();
+    const resolvedRows = await Promise.all(rows.map((row, index) => check.rows[index].valid ? this.importedRow(p, row, packages) : row));
     return this.db.$transaction(async tx => {
       // Serialize overlapping imports, even with different batch keys/actors.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bulk-import:${tenantId}`},0))::text`;
@@ -327,7 +378,7 @@ export class BulkHandoverService {
       const registrations = [], outcomes = [];
       const catalogChanges = { manufacturers: [] as CatalogEntry[], categories: [] as CatalogEntry[], models: [] as CatalogEntry[], linkedModels: [] as CatalogEntry[] };
       const createdWarranties: { id: string; equipmentId: string; assetCode: string; serialNumber: string; startDate: string; endDate: string }[] = [];
-      for (const [index, row] of rows.entries()) {
+      for (const [index, row] of resolvedRows.entries()) {
         const validation = check.rows[index];
         if (!validation.valid) { outcomes.push(validation); continue; }
         await tx.$executeRawUnsafe('SAVEPOINT import_row');
@@ -358,7 +409,7 @@ export class BulkHandoverService {
               ...(row.maintenance ? { maintenance: row.maintenance } : {}),
               ...(mapped || row.serviceCommitment ? { serviceCommitment: mapped?.serviceCommitment ?? row.serviceCommitment } : {}),
               equipment: match ? { mode: 'EXISTING', id: match.eq.id } : { mode: 'NEW', data: { ...this.equipmentDetails(input, row), modelId } },
-            }, randomUUID(), tx);
+            }, randomUUID(), tx, true);
           const priorWarrantyId = registration.warrantyId;
           if (row.serviceCommitment && row.handoverDate) {
             registration = await this.registrations.recordSellerDelivery(tx, p, registration.id, registration.equipmentId, row.handoverDate, mapped?.policy);

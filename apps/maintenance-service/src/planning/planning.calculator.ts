@@ -11,7 +11,7 @@ import {
 import type { PlanningScheduleDto } from './planning.dto';
 
 export interface ScheduleCalculationInput {
-  dto: PlanningScheduleDto;
+  dto: PlanningScheduleDto & { importedAnchorDate?: string };
   handoverCompleted: boolean;
   effectiveDate: string | null;
   commitmentEndDate: string | null;
@@ -184,6 +184,7 @@ export function calculateSchedulePreview(
       anchorDate: uniqueSorted[0],
       firstDueDate: uniqueSorted[0],
       ...termInfo,
+      endDate: [termInfo.endDate, commitmentEndDate].filter((d): d is string => !!d).sort()[0] ?? null,
       fixedDates: uniqueSorted,
       maxOccurrences: uniqueSorted.length,
       occurrences: uniqueSorted,
@@ -197,6 +198,8 @@ export function calculateSchedulePreview(
   const firstDue = dto.firstDueDate!;
   const unit = dto.frequencyUnit as FrequencyUnit;
   const value = dto.frequencyValue!;
+  const occurrenceAnchor = calendarDate(dto.importedAnchorDate ?? firstDue);
+  const firstIndex = dto.importedAnchorDate ? 1 : 0;
   const termAnchor = effectiveDate ?? firstDue;
 
   let termInfo: {
@@ -224,7 +227,19 @@ export function calculateSchedulePreview(
   }
 
   // Respect workbook commitmentEndDate if tighter, when using YEARS or UNLIMITED? Keep termInfo.endDate explicit, and warn/reject if firstDue > endDate
-  const effectiveEndDate = termInfo.endDate;
+  const effectiveEndDate = [termInfo.endDate, commitmentEndDate].filter((d): d is string => !!d).sort()[0] ?? null;
+  termInfo.endDate = effectiveEndDate;
+  if (effectiveDate && firstDue < effectiveDate) {
+    return { anchorDate: firstDue, firstDueDate: firstDue, ...termInfo, fixedDates: null,
+      maxOccurrences: dto.maxOccurrences ?? null, occurrences: [], expectedPlanStatus,
+      errorCode: 'DATE_BEFORE_EFFECTIVE', error: 'Kỳ đầu không được trước ngày hiệu lực cam kết.' };
+  }
+  if (dto.maxOccurrences && effectiveEndDate &&
+      dateText(occurrence(occurrenceAnchor, unit, value, dto.maxOccurrences - 1 + firstIndex)) > effectiveEndDate) {
+    return { anchorDate: firstDue, firstDueDate: firstDue, ...termInfo, fixedDates: null,
+      maxOccurrences: dto.maxOccurrences, occurrences: [], expectedPlanStatus,
+      errorCode: 'COMMITMENT_COUNT_OUTSIDE_TERM', error: 'Không đủ thời hạn để thực hiện số lần bảo trì đã cam kết. Đối chiếu lại lịch.' };
+  }
   if (effectiveEndDate && firstDue > effectiveEndDate) {
     return {
       anchorDate: firstDue,
@@ -241,9 +256,9 @@ export function calculateSchedulePreview(
 
   const maxPreview = dto.maxOccurrences ? Math.min(dto.maxOccurrences, 50) : 12;
   const occurrences: string[] = [];
-  const anchorCal = calendarDate(firstDue);
+  const anchorCal = occurrenceAnchor;
   for (let i = 0; i < maxPreview; i++) {
-    const nextDate = dateText(occurrence(anchorCal, unit, value, i));
+    const nextDate = dateText(occurrence(anchorCal, unit, value, i + firstIndex));
     if (effectiveEndDate && nextDate > effectiveEndDate) break;
     occurrences.push(nextDate);
   }
@@ -263,7 +278,7 @@ export function calculateSchedulePreview(
   }
 
   return {
-    anchorDate: firstDue,
+    anchorDate: dto.importedAnchorDate ?? firstDue,
     firstDueDate: firstDue,
     ...termInfo,
     fixedDates: null,

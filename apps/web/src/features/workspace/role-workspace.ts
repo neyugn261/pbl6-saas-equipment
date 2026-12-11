@@ -148,6 +148,7 @@ const links: NavigationItem[] = [
     icon: "Boxes",
     roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
   },
+  { path: '/app/service-catalogue', label: 'Chính sách & gói dịch vụ', group: 'Khách hàng & thiết bị', icon: 'Boxes', roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
   {
     path: "/app/equipment-history",
     label: "Lịch sử thiết bị",

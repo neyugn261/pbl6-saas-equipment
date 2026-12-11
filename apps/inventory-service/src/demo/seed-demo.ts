@@ -58,9 +58,24 @@ export async function seedInventory(
         sku: fixturePart.sku,
         name: fixturePart.name,
         unit: fixturePart.unit,
+        ...(fixturePart.standardPrice ? { standardPrice: fixturePart.standardPrice } : {}),
       },
       update: {},
     });
+    // Resume older seeds that created the fixture before standard prices were required.
+    if (
+      fixturePart.standardPrice &&
+      part.id === fixturePart.id &&
+      part.status === 'ACTIVE' &&
+      part.currency === 'VND' &&
+      part.standardPrice === null &&
+      part.pricingVersion === 1
+    ) {
+      await repo.pricing(p.tenantId, part.id, {
+        standardPrice: fixturePart.standardPrice,
+        expectedVersion: part.pricingVersion,
+      }, p.userId);
+    }
     partIds.push(part.id);
     await repo.db.stock.upsert({
       where: {

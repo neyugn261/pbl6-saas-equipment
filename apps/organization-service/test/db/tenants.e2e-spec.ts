@@ -26,6 +26,31 @@ describe('Tenants and outbox (e2e, organization_test_db)', () => {
   const outbox = () =>
     prisma.outboxEvent.findMany({ orderBy: { occurredAt: 'asc' } });
 
+  it('lets only Platform Admin browse customers under their owning tenant', async () => {
+    const tenant = await createTenant(prisma, 'DIRECTORY-A');
+    const otherTenant = await createTenant(prisma, 'DIRECTORY-B');
+    const customer = await prisma.customer.create({ data: { tenantId: tenant, code: 'C-A', name: 'Customer Alpha' } });
+    const foreign = await prisma.customer.create({ data: { tenantId: otherTenant, code: 'C-B', name: 'Customer Beta' } });
+    await prisma.customer.create({ data: { tenantId: tenant, code: 'C-DELETED', name: 'Deleted', deletedAt: new Date() } });
+    await prisma.customer.create({ data: { tenantId: tenant, code: 'C-INACTIVE', name: 'Inactive', status: 'INACTIVE' } });
+    const path = `/tenants/${tenant}/customers`;
+    const all = await platform().get(path).expect(200);
+    expect(all.body.total).toBe(2);
+    expect(all.body.items.some((row: { id: string }) => row.id === foreign.id)).toBe(false);
+    const filtered = await platform().get(`${path}?q=Alpha&status=ACTIVE&pageSize=1`).expect(200);
+    expect(filtered.body.total).toBe(1);
+    expect(filtered.body.items[0].id).toBe(customer.id);
+    await platform().get(`${path}/${customer.id}`).expect(200);
+    await platform().get(`${path}/${foreign.id}`).expect(404);
+    await platform().get('/tenants/00000000-0000-4000-8000-000000000999/customers').expect(404);
+    await request(app.getHttpServer()).get(path).expect(401);
+    for (const role of ['TENANT_ADMIN', 'SERVICE_MANAGER', 'CUSTOMER_ADMIN', 'CUSTOMER_USER'] as const) {
+      const caller = api(app, bearer(role, tenant, role.startsWith('CUSTOMER') ? customer.id : undefined));
+      await caller.get(path).expect(403);
+      await caller.get(`${path}/${customer.id}`).expect(403);
+    }
+  });
+
   beforeAll(async () => {
     ({ app, prisma } = await createTestApp());
   });

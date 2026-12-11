@@ -32,6 +32,114 @@ describe('Identity Users & Internal API (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
 
+  it('lets Platform Admin browse tenant accounts with invitation metadata, filters and pagination', async () => {
+    const invited = await createUser(prisma, {
+      tenantId: tenantA, userType: 'TENANT_STAFF', email: 'pending.employee@tenant-a.com',
+      password: null, status: 'INVITED', roles: ['TECHNICIAN'],
+    });
+    await prisma.accountToken.create({ data: {
+      userId: invited, purpose: 'ACCOUNT_ACTIVATION', tokenHash: 'private-token-hash',
+      expiresAt: new Date(Date.now() + 3600_000),
+    } });
+    const list = (query = {}) => http().get(`/platform/tenants/${tenantA}/users`)
+      .query(query).set('Authorization', `Bearer ${platformAdminToken}`);
+    const result = await list().expect(200);
+    expect(result.body.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([adminUserIdA, invited]));
+    expect(result.body.items.every((user: { tenantId: string }) => user.tenantId === tenantA)).toBe(true);
+    expect(result.body.items.some((user: { userType: string }) => user.userType === 'CUSTOMER')).toBe(true);
+    const pending = await list({ status: 'INVITED', userType: 'TENANT_STAFF', q: 'pending.employee', role: 'TECHNICIAN' }).expect(200);
+    expect(pending.body.total).toBe(1);
+    expect(pending.body.items[0]).toMatchObject({ id: invited, invitation: { usedAt: null }, activatedAt: null });
+    expect(JSON.stringify(result.body)).not.toMatch(/passwordHash|tokenHash|ciphertext|private-token-hash/);
+    const first = await list({ pageSize: 1 }).expect(200);
+    const second = await list({ pageSize: 1, page: 2 }).expect(200);
+    expect(first.body.items).toHaveLength(1);
+    expect(first.body.total).toBe(result.body.total);
+    expect(first.body.items[0].id).not.toBe(second.body.items[0].id);
+    await list({ customerId: 'invalid' }).expect(400);
+    await http().get('/platform/tenants/00000000-0000-4000-8000-000000000999/users')
+      .set('Authorization', `Bearer ${platformAdminToken}`).expect(404);
+    await http().get(`/platform/tenants/${tenantA}/users`).expect(401);
+    for (const token of [tenantAdminTokenA, tenantAdminTokenB, customerAdminTokenA, techTokenA]) {
+      await http().get(`/platform/tenants/${tenantA}/users`).set('Authorization', `Bearer ${token}`).expect(403);
+    }
+  });
+
+  it('includes customer invitations without membership but a current link overrides the inviter', async () => {
+    const admin = await prisma.user.findFirstOrThrow({ where: { email: 'customer.admin@tenant-a.com' } });
+    const pending = await createUser(prisma, {
+      tenantId: tenantA, userType: 'CUSTOMER', email: 'pending.customer@tenant-a.com',
+      password: null, status: 'INVITED', roles: ['CUSTOMER_USER'],
+    });
+    await prisma.accountToken.create({ data: {
+      userId: pending, purpose: 'ACCOUNT_ACTIVATION', tokenHash: 'pending-customer-token',
+      expiresAt: new Date(Date.now() + 3600_000),
+    } });
+    await prisma.userRole.updateMany({ where: { userId: pending }, data: { assignedBy: admin.id } });
+    const list = (customerId: string) => http().get(`/platform/tenants/${tenantA}/users`)
+      .query({ customerId }).set('Authorization', `Bearer ${platformAdminToken}`);
+    const before = await list(CUSTOMER_A).expect(200);
+    expect(before.body.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([admin.id, pending]));
+    expect(before.body.items.find((user: { id: string }) => user.id === pending)).toMatchObject({ customerId: CUSTOMER_A, membershipStatus: null });
+    await prisma.userCustomerLink.create({ data: {
+      tenantId: tenantA, userId: pending, customerId: CUSTOMER_OTHER,
+      membershipId: '00000000-0000-4000-8000-000000000299', status: 'INACTIVE', sourceChangedAt: new Date(),
+    } });
+    const after = await list(CUSTOMER_A).expect(200);
+    expect(after.body.items.some((user: { id: string }) => user.id === pending)).toBe(false);
+    const moved = await list(CUSTOMER_OTHER).expect(200);
+    expect(moved.body.items).toHaveLength(1);
+    expect(moved.body.items[0]).toMatchObject({ id: pending, customerId: CUSTOMER_OTHER, membershipStatus: 'INACTIVE' });
+  });
+
+  it.each(['TENANT_STAFF', 'CUSTOMER'] as const)(
+    'hides expired or invalid %s invitations before filtering, counting and pagination', async (userType) => {
+      const role = userType === 'TENANT_STAFF' ? 'TECHNICIAN' : 'CUSTOMER_USER';
+      const expected: string[] = [];
+      for (const scenario of ['valid', 'expired', 'used', 'missing', 'renewed', 'active']) {
+        const id = await createUser(prisma, {
+          tenantId: tenantA, userType, email: `directory-filter.${scenario}@tenant-a.com`,
+          password: scenario === 'active' ? PASSWORD : null,
+          status: scenario === 'active' ? 'ACTIVE' : 'INVITED', roles: [role],
+        });
+        if (userType === 'CUSTOMER') {
+          await prisma.userCustomerLink.create({ data: {
+            tenantId: tenantA, userId: id, customerId: CUSTOMER_A,
+            membershipId: id, status: 'ACTIVE', sourceChangedAt: new Date(),
+          } });
+        }
+        if (scenario !== 'missing') {
+          await prisma.accountToken.create({ data: {
+            userId: id, purpose: 'ACCOUNT_ACTIVATION', tokenHash: `directory-filter-${scenario}`,
+            expiresAt: new Date(Date.now() + (['expired', 'renewed', 'active'].includes(scenario) ? -3600_000 : 3600_000)),
+            usedAt: ['used', 'renewed', 'active'].includes(scenario) ? new Date() : null,
+          } });
+        }
+        if (scenario === 'renewed') {
+          await prisma.accountToken.create({ data: {
+            userId: id, purpose: 'ACCOUNT_ACTIVATION', tokenHash: 'directory-filter-renewed-current',
+            expiresAt: new Date(Date.now() + 3600_000),
+          } });
+        }
+        if (['valid', 'renewed', 'active'].includes(scenario)) expected.push(id);
+      }
+      const query = { q: 'directory-filter', role, userType,
+        ...(userType === 'CUSTOMER' ? { customerId: CUSTOMER_A } : {}) };
+      const list = (extra = {}) => http().get(`/platform/tenants/${tenantA}/users`)
+        .query({ ...query, ...extra }).set('Authorization', `Bearer ${platformAdminToken}`);
+      const all = await list().expect(200);
+      expect(all.body.total).toBe(3);
+      expect(all.body.items.map((user: { id: string }) => user.id).sort()).toEqual(expected.sort());
+      const first = await list({ status: 'INVITED', pageSize: 1 }).expect(200);
+      const second = await list({ status: 'INVITED', pageSize: 1, page: 2 }).expect(200);
+      expect(first.body.total).toBe(2);
+      expect(second.body.total).toBe(2);
+      expect(first.body.items).toHaveLength(1);
+      expect(second.body.items).toHaveLength(1);
+      expect(first.body.items[0].id).not.toBe(second.body.items[0].id);
+    },
+  );
+
   it('batch display names include inactive users, omit foreign tenants and preserve internal staff authorization', async () => {
     await prisma.user.update({ where: { id: adminUserIdA }, data: { status: 'DISABLED', fullName: 'Historical technician' },
     });

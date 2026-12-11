@@ -1,3 +1,4 @@
+import applianceModels from "../../../scripts/demo/appliance-catalogue.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import demoCatalog from '../../../scripts/demo/seller-catalog.json' with { type: 'json' };
@@ -154,7 +155,7 @@ test("an interrupted bulk import survives navigation and retries the original co
       },
       "./minh-asset-ux.css": {},
       '../features/equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
-      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/seller-catalog.json': demoCatalog }),
+      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/appliance-catalogue.json': applianceModels, '../../../../../scripts/demo/seller-catalog.json': demoCatalog }),
       '../display-names': tab.load('display-names.ts'),
     });
     const root = h.render(BulkHandoverPage);
@@ -164,7 +165,7 @@ test("an interrupted bulk import survives navigation and retries the original co
   let tree = first.render();
   await nodes(tree, n => n.type === "input" && n.props.type === "file")[0].props.onChange({
     target: { files: [{ name: "handover.csv", size: 100, text: async () =>
-      "customerCode,customerName,siteCode,siteName,siteAddress,manufacturerCode,categoryCode,modelCode,assetCode,serialNumber,deliveryMethod,warrantyStatus,maintenanceStatus\nC,Buyer,S,Site,Address,MFG,CAT,MODEL,A,00023,STORE,NO,NO" }] },
+      "batchCode,customerCode,customerName,siteCode,siteName,siteAddress,manufacturerCode,categoryCode,modelCode,assetCode,serialNumber,deliveryMethod,warrantyStatus,maintenanceStatus\nLO-01,C,Buyer,S,Site,Address,MFG,CAT,MODEL,A,00023,STORE,NO,NO" }] },
   });
   tree = first.render();
   await nodes(tree, (n) => n.type === "form")[0].props.onSubmit({

@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { AccountToken, User } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ListUsersDto } from './dto/list-users.dto';
+import type { ListPlatformUsersDto } from './dto/list-platform-users.dto';
 import type { Page } from '@pbl6/service-kit';
 import { toSkipTake, toPage } from '@pbl6/service-kit';
 import type {
@@ -48,6 +49,66 @@ function toCustomerId(user: UserWithRoles): string | null {
 @Injectable()
 export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listPlatformUsers(tenantId: string, query: ListPlatformUsersDto) {
+    const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
+    const now = new Date();
+    const where: Prisma.UserWhereInput = {
+      tenantId,
+      userType: query.customerId ? 'CUSTOMER' : query.userType ?? { in: ['TENANT_STAFF', 'CUSTOMER'] },
+      status: query.status,
+      // Apply before pagination/count; activated members keep their token history.
+      AND: [{ OR: [
+        { status: { not: 'INVITED' } },
+        { accountTokens: { some: {
+          purpose: 'ACCOUNT_ACTIVATION', usedAt: null, expiresAt: { gt: now },
+        } } },
+      ] }],
+      ...(query.role ? { roles: { some: { role: { code: query.role } } } } : {}),
+      ...(query.q ? { OR: [
+        { fullName: { contains: query.q, mode: 'insensitive' } },
+        { email: { contains: query.q, mode: 'insensitive' } },
+      ] } : {}),
+    };
+    if (query.customerId) {
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), { OR: [
+        { customerLink: { is: { tenantId, customerId: query.customerId } } },
+        // A current link always overrides invitation history, even when inactive.
+        { customerLink: { is: null }, roles: { some: {
+          role: { code: 'CUSTOMER_USER' },
+          assigner: { is: { tenantId, userType: 'CUSTOMER', customerLink: { is: {
+            tenantId, customerId: query.customerId, status: 'ACTIVE',
+          } } } },
+        } } },
+      ] }];
+    }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where, ...toSkipTake(page), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        include: {
+          ...userWithRoles.include,
+          roles: { include: { role: { select: { code: true } }, assigner: { select: {
+            tenantId: true, userType: true, customerLink: true,
+          } } } },
+          accountTokens: invitationDetails,
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ], { isolationLevel: 'RepeatableRead' });
+    return toPage(rows.map(row => {
+      const inviter = row.userType === 'CUSTOMER'
+        ? row.roles.find(role => role.role.code === 'CUSTOMER_USER')?.assigner : null;
+      const inferredCustomer = inviter?.tenantId === tenantId && inviter.userType === 'CUSTOMER' &&
+        inviter.customerLink?.status === 'ACTIVE' ? inviter.customerLink.customerId : null;
+      return {
+        ...this.toProfile(row),
+        customerId: row.customerLink?.customerId ?? inferredCustomer,
+        membershipStatus: row.customerLink?.status ?? null,
+        invitation: row.accountTokens[0] ?? null,
+        activatedAt: row.status !== 'INVITED' ? row.accountTokens[0]?.usedAt ?? null : null,
+      };
+    }), total, page);
+  }
 
   async listTenantAdmins(query: ListUsersDto, tenantId?: string) {
     return this.listInvitedAccounts(query, {

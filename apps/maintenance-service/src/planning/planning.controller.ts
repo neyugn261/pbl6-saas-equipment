@@ -16,12 +16,18 @@ import {
 } from '@pbl6/auth';
 import { PlanningQueueQueryDto, PlanningScheduleDto } from './planning.dto';
 import { PlanningService } from './planning.service';
+import { ImportedPackagePlanningDto } from './planning.dto';
 
 @BranchScoped()
 @Controller()
 @AllowUserTypes('TENANT_STAFF')
 export class PlanningController {
   constructor(private readonly planning: PlanningService) {}
+  @Post('planning/imported-packages')
+  @RequirePermissions('maintenance:manage')
+  importedPackages(@CurrentUser() p: Principal, @Body() dto: ImportedPackagePlanningDto) {
+    return this.planning.importedPackages(p, dto.equipmentIds, dto.branchId);
+  }
 
   @Get('planning-queue')
   @RequirePermissions('maintenance:read')

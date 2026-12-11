@@ -1,3 +1,5 @@
+import { UseGuards } from '@nestjs/common';
+import { ImportedPolicyGuard } from './imported-policy.guard';
 import { Type } from 'class-transformer';
 import {
   IsOptional,
@@ -57,6 +59,7 @@ class PolicyRevisionDto extends PolicyEditDto {
   @IsBoolean() publish: boolean;
 }
 @Controller('equipment-models/:modelId/maintenance-profiles')
+@UseGuards(ImportedPolicyGuard)
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
 export class ModelPoliciesController {

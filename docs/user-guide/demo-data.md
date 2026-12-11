@@ -60,11 +60,11 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 
 - 2 chi nhánh, mỗi chi nhánh có đội dịch vụ và kho mẫu. Có thêm 3 tài khoản để demo trạng thái lời mời nhân viên.
 - 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
-- 2 model US-100/PUMP-200. Sáu thiết bị của các ca dịch vụ có 5 bảo hành và 6 QR hoạt động. Hai máy bổ sung phục vụ demo bàn giao và phân bổ yêu cầu.
-- 2 chính sách bảo hành và 2 mẫu bảo trì đã publish. Mẫu bảo trì có 3 mục checklist để dùng khi đăng ký thiết bị mới.
+- Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Sáu thiết bị của các ca dịch vụ giữ nguyên. Hai máy phục vụ demo bàn giao/phân bổ và bốn máy theo lô nâng tổng số lên 12 thiết bị. Các ca lịch sử và tiến trình đã có được giữ nguyên khi chạy lại.
+- Danh mục model và bảo hành được nhập trước qua API catalogue, không nạp serial. Serial chỉ ghi nhận khi bàn giao. Hai gói BT-DD-AC-DAI-01-6T và BT-DD-AC-DAI-01-3T được tạo theo model, giá lần lượt 600.000 và 1.200.000 VND/thiết bị; mỗi gói có kế hoạch cơ bản ở kỳ lẻ và chuyên sâu ở kỳ chẵn. Khi nhập lô, backend đối chiếu danh mục và lấy gói đã chọn. Lô MP-LO-01 gồm 2 máy US-100 bảo hành 12 tháng, bảo trì 2 lần; MP-LO-02 có 1 máy US-100 bảo hành 24 tháng, bảo trì 4 lần; MP-LO-03 có 1 máy bơm không kèm bảo hành/bảo trì. Các phiên bản chính sách cũ được giữ để tra cứu lịch sử.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 2 kế hoạch và 2 kỳ bảo trì. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
-- 2 hồ sơ đăng ký hoàn tất sử dụng lại thiết bị và kế hoạch đã có; không sinh thêm thiết bị hoặc lịch bảo trì trùng.
+- 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Sáu kế hoạch công việc của gói có kỳ đầu trong tương lai; seed không tạo thêm Work Order ngay cho các kế hoạch này. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
+- 4 hồ sơ nhập theo lô và 2 hồ sơ đăng ký hoàn tất sử dụng lại thiết bị và kế hoạch đã có; không sinh thêm thiết bị hoặc lịch bảo trì trùng.
 - 3 PDF thật trên MinIO: ghi chú kỹ thuật nội bộ của ca đang sửa, hai biên bản được công khai cho khách hàng trong báo cáo hoàn tất.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
 - Hồ sơ doanh nghiệp Thành Đạt có đủ dữ liệu pháp lý. Bốn hợp đồng minh họa sắp hết hạn, chưa hiệu lực, hết hạn và chấm dứt. Hợp đồng `TD-001` có lịch sử gia hạn và một bản PDF để tải thử. [Kịch bản quản trị doanh nghiệp](vendor-administration.md)
@@ -116,4 +116,23 @@ Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành đ�
 
 Doanh nghiệp Minh Phát có mã đăng nhập `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
 
-Nếu đã có bộ seed cũ, chạy `pnpm demo:seed` để đổi các nhãn mặc định cũ tại chỗ. Không cần reset DB: ID, trạng thái yêu cầu/WO, số tồn, ngày bảo hành và nội dung đã tự sửa được giữ. Chính sách đã publish và snapshot lịch sử không bị sửa; seed publish phiên bản mặc định mới với tên gọn. Khóa tình huống nội bộ giữ ổn định để không tạo trùng hồ sơ hoặc xuất phụ tùng lần nữa.
+Nếu đã có bộ seed cũ, chạy `pnpm demo:seed` để đổi các nhãn mặc định cũ tại chỗ. Không cần reset DB: ID, trạng thái yêu cầu/WO, số tồn, ngày bảo hành và nội dung đã tự sửa được giữ. Chính sách đã publish và snapshot lịch sử không bị sửa; seed mới không tạo hoặc phát hành chính sách model; điều khoản theo lô được nhập riêng. Khóa tình huống nội bộ giữ ổn định để không tạo trùng hồ sơ hoặc xuất phụ tùng lần nữa.
+
+
+## Địa chỉ thiết bị và cấp vị trí còn thiếu
+
+Địa chỉ đường/phố là `Customer Site.address`. Vị trí bên trong cơ sở lấy theo `locationId` và các `parentId` thực tế; không lấy địa chỉ công ty khách hàng để thay cho địa chỉ cơ sở.
+
+| Thiết bị theo lô | Cấp hiển thị |
+| --- | --- |
+| SA-LO-001 | Tòa nhà A → Tầng 1 → Phòng 101 |
+| SA-LO-002 | Tòa nhà A → Tầng 1; không thêm phòng |
+| SA-LO-003 | Khu kỹ thuật; không thêm tòa nhà hoặc tầng |
+| MB-LO-001 | Chỉ địa chỉ cơ sở; không có vị trí bên trong |
+
+Dropdown vị trí, danh sách thiết bị, hồ sơ thiết bị và vị trí Work Order nối các tên có dữ liệu theo quan hệ cha–con. Tên cấp rỗng được bỏ qua. Thông báo không tải được dữ liệu vẫn được giữ để phân biệt lỗi truy vấn với một cấp thực sự không có dữ liệu. Địa chỉ Work Order luôn theo site/location đã lưu trên lệnh, kể cả khi thiết bị đã chuyển sang nơi khác.
+
+
+Bộ seed mới dùng [danh mục và gói dịch vụ theo model](model-service-catalogue.md). Chạy lại seed thông thường giữ lịch sử và các lô đã hoàn tất của bộ cũ; các số đếm 8 kế hoạch mô tả bộ mới tạo đầy đủ. Không tự chuyển các cam kết lịch sử sang gói mới.
+
+Mẫu mới dùng hai file riêng tại `outputs/servio-hai-file-dien-gia-dung-20261211/`. Demo seed bổ sung 14 model và các gói bảo trì 3T/6T qua API cấu hình; file 01 Excel chỉ nhập bảo hành. File 02 chứa 50 máy gia dụng đã bàn giao, tham chiếu gói theo model, không chép lại điều khoản. Xem `model-service-catalogue.md` để thực hiện đúng thứ tự.

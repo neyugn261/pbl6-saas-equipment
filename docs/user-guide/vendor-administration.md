@@ -2,6 +2,15 @@
 
 ## Platform Admin
 
+Trong hồ sơ từng doanh nghiệp:
+
+- **Thành viên trong doanh nghiệp** chỉ liệt kê tài khoản nội bộ, gồm quản trị viên và nhân viên đã tham gia hoặc đang có lời mời còn hiệu lực. Có tìm theo họ tên/email, lọc vai trò kết hợp trạng thái và phân trang. **Xóa bộ lọc** đặt lại tất cả điều kiện.
+- **Khách hàng** liệt kê khách hàng thuộc doanh nghiệp. Bấm tên khách hàng để xem thông tin và danh sách thành viên của khách hàng đó, gồm quản trị viên, nhân viên và lời mời chờ kích hoạt.
+- Tài khoản đang mời hiển thị tình trạng gửi email và hạn kích hoạt. Lời mời hết hạn, đã bị vô hiệu hóa hoặc không có liên kết kích hoạt hợp lệ không được liệt kê trong danh sách thành viên doanh nghiệp và khách hàng. Tài khoản đã tham gia vẫn được liệt kê dù liên kết kích hoạt cũ đã hết hạn; ngày kích hoạt hiển thị nếu có. Tài khoản tạm khóa/vô hiệu hóa vẫn có thể tra cứu theo trạng thái.
+- Liên kết khách hàng cập nhật sau khi Identity nhận sự kiện membership. Tài khoản Customer User chưa có liên kết được nhận diện theo người mời; nếu đã có liên kết thì dùng liên kết hiện tại.
+
+Các danh sách này chỉ phục vụ tra cứu của Platform Admin. Quy trình mời và quản lý quản trị viên doanh nghiệp giữ trong tab **Quản trị viên**.
+
 1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Điền mã đăng nhập, tên hiển thị, họ tên và email của quản trị viên đầu tiên. Bấm **Tạo và gửi lời mời** để tạo doanh nghiệp và xếp email kích hoạt vào hàng gửi.
 2. Mở tab **Hợp đồng** trong hồ sơ doanh nghiệp. Nút **Tải hợp đồng mẫu** nằm cạnh **Thêm hợp đồng**. Khi thêm, nhập thông tin hai bên, ngày ký, thời hạn và phạm vi. Có thể đính kèm PDF tối đa 2 MiB. Bấm số hợp đồng để mở trang chi tiết, tải PDF, gia hạn hoặc chấm dứt và xem **Lịch sử phiên bản**.
 3. Mở **Quản trị viên doanh nghiệp** và mời Tenant Admin bằng email của người được giao quản trị. Nếu danh mục tài khoản đang đồng bộ, làm mới trang và thao tác trên doanh nghiệp đã lưu. Theo dõi gửi email, hạn kích hoạt và gửi lại khi cần.

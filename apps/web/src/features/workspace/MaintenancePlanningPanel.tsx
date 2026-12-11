@@ -28,6 +28,10 @@ export type ChecklistDraftItem = {
 };
 
 export type PlanningQueueItem = {
+  packageCode?: string | null;
+  packageRevision?: string | null;
+  batchCode?: string | null;
+  batchGroupKey?: string;
   registrationId: string;
   equipmentId: string;
   assetCode: string | null;
@@ -71,6 +75,8 @@ export type PlanningQueueResponse = {
   total: number;
   page: number;
   pageSize: number;
+  groupTotal?: number;
+  groups?: { key: string; batchCode: string | null; modelName: string | null; customerId: string; count: number; items: PlanningQueueItem[] }[];
   counts?: {
     waitingPlanning: number;
     prepared: number;
@@ -80,6 +86,8 @@ export type PlanningQueueResponse = {
 };
 
 type PreviewItem = {
+  planName?: string;
+  checklist?: ChecklistDraftItem[];
   equipmentId: string;
   assetCode: string | null;
   serialNumber: string | null;
@@ -152,6 +160,7 @@ export function MaintenancePlanBuilderModal({
   const branches = branchesState.data?.items ?? [];
 
   const first = targets[0];
+  const frozenPackage = !!first?.packageCode;
   const sharedModelId =
     targets.every((t) => t.modelId && t.modelId === first?.modelId)
       ? first?.modelId
@@ -159,7 +168,7 @@ export function MaintenancePlanBuilderModal({
 
   const modelRevisionsState = useWorkspaceData<Page<Row>>(
     "maintenance",
-    sharedModelId
+    sharedModelId && !first?.batchCode
       ? `/equipment-models/${sharedModelId}/maintenance-profiles?page=1&pageSize=50`
       : null,
     0,
@@ -196,7 +205,7 @@ export function MaintenancePlanBuilderModal({
     first?.frequencyValue && first.frequencyValue > 0 ? first.frequencyValue : 6,
   );
   const [firstDueDate, setFirstDueDate] = useState(
-    defaultFirstDue(first?.effectiveDate ?? null),
+    first?.batchCode ? "" : defaultFirstDue(first?.effectiveDate ?? null),
   );
   const [termMode, setTermMode] = useState<
     "UNLIMITED" | "YEARS" | "WARRANTY_END"
@@ -280,6 +289,7 @@ export function MaintenancePlanBuilderModal({
         registrationId: t.registrationId,
       })),
       branchId: effectiveBranchId,
+      ...(first?.batchCode ? { useImportedSchedule: true, batchGroupKey: first.batchGroupKey } : {}),
       sourceMode,
       ...(sourceMode === "MODEL_POLICY" && selectedRevisionId
         ? { modelPolicyRevisionId: selectedRevisionId }
@@ -301,7 +311,7 @@ export function MaintenancePlanBuilderModal({
             termMode,
             ...(termMode === "YEARS" ? { termYears: Number(termYears) } : {}),
           }),
-      checklist: checklist.map((c) => ({
+      checklist: frozenPackage ? [] : checklist.map((c) => ({
         id: c.id,
         title: c.title.trim() || "Hạng mục kiểm tra",
         action: c.action,
@@ -400,10 +410,10 @@ export function MaintenancePlanBuilderModal({
           <div className="ws-help">
             <Info size={16} />
             <span>
-              <strong>Cam kết tham khảo:</strong>{" "}
+              <strong>{first.batchCode ? `Cam kết lô ${first.batchCode}:` : "Cam kết tham khảo:"}</strong>{" "}
               {first.maintenanceCount
                 ? `${first.maintenanceCount} lần`
-                : "Không giới hạn số lần"}
+                : "Chưa xác định số lần"}
               {first.fixedDates.length > 0
                 ? ` · Ngày cố định: ${first.fixedDates.join(", ")}`
                 : ""}
@@ -412,6 +422,7 @@ export function MaintenancePlanBuilderModal({
           </div>
         )}
 
+        {first?.batchCode && <p className="ws-help">Số lần tính cho mỗi thiết bị. Lịch được ánh xạ từ cam kết của lô; chỉ bổ sung thông tin còn thiếu cho cả nhóm. Hệ thống tính theo ngày hiệu lực của từng serial.</p>}
         <div className="ws-form-grid">
           <label>
             Chi nhánh phụ trách *
@@ -432,7 +443,7 @@ export function MaintenancePlanBuilderModal({
             </select>
           </label>
 
-          <label>
+          {!frozenPackage && <label>
             Nguồn cấu hình
             <select
               value={sourceMode}
@@ -453,7 +464,7 @@ export function MaintenancePlanBuilderModal({
                 </option>
               )}
             </select>
-          </label>
+          </label>}
 
           {sourceMode === "MODEL_POLICY" && publishedRevisions.length > 0 && (
             <label>
@@ -477,7 +488,7 @@ export function MaintenancePlanBuilderModal({
             </label>
           )}
 
-          <label>
+          {!frozenPackage && <label>
             Tên kế hoạch *
             <input
               required
@@ -489,9 +500,9 @@ export function MaintenancePlanBuilderModal({
               }}
               disabled={busy}
             />
-          </label>
+          </label>}
 
-          <label>
+          {!frozenPackage && <label>
             Hình thức lịch
             <select
               value={scheduleMode}
@@ -504,10 +515,10 @@ export function MaintenancePlanBuilderModal({
               <option value="RECURRING">Định kỳ theo chu kỳ</option>
               <option value="FIXED_DATES">Theo danh sách ngày cố định</option>
             </select>
-          </label>
+          </label>}
         </div>
 
-        {scheduleMode === "RECURRING" ? (
+        {frozenPackage ? <p className="ws-help">Gói {first.packageCode} · phiên bản {first.packageRevision}. Chu kỳ, giá và công việc từng kỳ được lấy từ gói đã chốt. Chọn chi nhánh rồi xem trước để hoàn tất cho cả nhóm.</p> : scheduleMode === "RECURRING" ? (
           <div className="ws-form-grid">
             <label>
               Ngày đến hạn đầu tiên *
@@ -619,7 +630,7 @@ export function MaintenancePlanBuilderModal({
           </label>
         )}
 
-        <div className="ws-stack">
+        {!frozenPackage && <div className="ws-stack">
           <div className="ws-toolbar">
             <strong>Checklist công việc ({checklist.length})</strong>
             <button
@@ -710,6 +721,7 @@ export function MaintenancePlanBuilderModal({
           ))}
         </div>
 
+        }
         {error && (
           <p className="m1-error" role="alert">
             {error}
@@ -731,10 +743,12 @@ export function MaintenancePlanBuilderModal({
                 </thead>
                 <tbody>
                   {preview.items.map((row) => (
-                    <tr key={row.equipmentId}>
+                    <tr key={`${row.equipmentId}:${row.planName ?? ''}`}>
                       <td>
                         <strong>{row.assetCode ?? "—"}</strong>
                         <small>{row.serialNumber ?? row.equipmentId}</small>
+                        {row.planName && <small>{row.planName}</small>}
+                        {row.checklist && <ul>{row.checklist.map(item => <li key={item.id}>{item.title}</li>)}</ul>}
                       </td>
                       <td>
                         {row.handoverCompleted ? "Đã hoàn tất" : "Đang chờ bàn giao"}
@@ -939,7 +953,7 @@ export function MaintenancePlanningPanel({
             ))}
           </select>
         )}
-        {canManage && selectedIds.length > 0 && (
+        {canManage && !queueState.data?.groups && selectedIds.length > 0 && (
           <button
             type="button"
             className="ws-button"
@@ -956,7 +970,7 @@ export function MaintenancePlanningPanel({
       </div>
 
       <DataState {...queueState} retry={() => setRevision((v) => v + 1)}>
-        <div className="ws-table-wrap">
+        {queueState.data?.groups ? <BatchPlanningGroups groups={queueState.data.groups} canManage={canManage} open={setBuilderTargets} /> : <div className="ws-table-wrap">
           <table className="ws-table">
             <thead>
               <tr>
@@ -1061,7 +1075,7 @@ export function MaintenancePlanningPanel({
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}
         {!items.length && (
           <EmptyState
             title="Không có thiết bị phù hợp trong hàng đợi lập kế hoạch."
@@ -1070,7 +1084,7 @@ export function MaintenancePlanningPanel({
         )}
         <div className="ws-pagination">
           <span>
-            Trang {page} · Tổng {queueState.data?.total ?? 0}
+            Trang {page} · Tổng {queueState.data?.groupTotal ?? queueState.data?.total ?? 0} nhóm lô/model
           </span>
           <div>
             <button
@@ -1080,7 +1094,7 @@ export function MaintenancePlanningPanel({
               Trước
             </button>
             <button
-              disabled={page * 20 >= (queueState.data?.total ?? 0)}
+              disabled={page * 20 >= (queueState.data?.groupTotal ?? queueState.data?.total ?? 0)}
               onClick={() => setPage((p) => p + 1)}
             >
               Sau
@@ -1130,6 +1144,11 @@ export function EquipmentPlanningContextCard({
       branchId: string | null;
       branchName: string | null;
       commitment: {
+        batchCode?: string | null;
+        packageCode?: string | null;
+        packageRevision?: string | null;
+        price?: string | null;
+        currency?: string | null;
         maintenanceStatus: string | null;
         maintenanceCount: number | null;
         fixedDates: string[];
@@ -1154,6 +1173,8 @@ export function EquipmentPlanningContextCard({
 
   const ctx = contextState.data;
   const builderItem: PlanningQueueItem = {
+    packageCode: ctx.commitment.packageCode,
+    packageRevision: ctx.commitment.packageRevision,
     registrationId: ctx.registrationId ?? equipmentId,
     equipmentId,
     assetCode: null,
@@ -1192,12 +1213,14 @@ export function EquipmentPlanningContextCard({
       style={{ marginTop: 12, padding: 12 }}
       aria-label="Cam kết và trạng thái lập lịch bảo trì"
     >
+      {ctx.commitment.packageCode && <p>Gói {ctx.commitment.packageCode} · Phiên bản {ctx.commitment.packageRevision} · Giá đã chốt {Number(ctx.commitment.price).toLocaleString('vi-VN')} {ctx.commitment.currency}/thiết bị</p>}
       <div className="ws-toolbar">
         <div>
           <strong>Cam kết bảo trì (Workbook): </strong>
           <Badge status={ctx.planningState} />
         </div>
-        {canManage && ctx.planningState === "WAITING_PLANNING" && (
+        {canManage && ctx.planningState === "WAITING_PLANNING" && ctx.commitment.batchCode && <Link className="ws-button" to={`/app/maintenance?tab=planning&q=${encodeURIComponent(ctx.commitment.batchCode)}`}>Lập lịch theo lô/model</Link>}
+        {canManage && ctx.planningState === "WAITING_PLANNING" && !ctx.commitment.batchCode && (
           <button
             type="button"
             className="ws-button ws-button--secondary"
@@ -1240,4 +1263,29 @@ export function EquipmentPlanningContextCard({
       )}
     </div>
   );
+}
+
+function BatchPlanningGroups({ groups, canManage, open }: {
+  groups: NonNullable<PlanningQueueResponse['groups']>;
+  canManage: boolean;
+  open: (items: PlanningQueueItem[]) => void;
+}) {
+  return <div className="ws-table-wrap"><table className="ws-table">
+    <thead><tr><th>LÔ / MODEL</th><th>THIẾT BỊ</th><th>CAM KẾT / THIẾT BỊ</th><th>THAO TÁC</th></tr></thead>
+    <tbody>{groups.map(group => {
+      const first = group.items[0];
+      const waiting = group.items.filter(item => item.planningState === 'WAITING_PLANNING');
+      return <tr key={group.key}>
+        <td><strong>{group.batchCode ?? 'Hồ sơ cũ — chưa có mã lô'}</strong><small>{group.modelName ?? first?.modelId ?? 'Chưa rõ model'}</small><small>{first?.customerName ?? group.customerId} · {first?.customerSiteName ?? ''}</small><small>{first?.documentNo ?? ''}</small></td>
+        <td>{group.count} thiết bị · {waiting.length} chờ lập lịch
+          <details><summary>Xem serial</summary>{group.items.map(item => <div key={item.equipmentId}><Link className="ws-text-link" to={`/app/equipment/${item.equipmentId}`}>{item.assetCode} · {item.serialNumber}</Link> <Badge status={item.planningState} /></div>)}</details>
+        </td>
+        <td>{first?.maintenanceCount ? `${first.maintenanceCount} lần / thiết bị` : 'Chưa xác định số lần'}
+          {first?.fixedDates.length ? <small>Ngày cố định: {first.fixedDates.join(', ')}</small> : first?.frequencyValue ? <small>Chu kỳ: {first.frequencyValue} {first.frequencyUnit}</small> : <small>Cần bổ sung chu kỳ hoặc ngày thực hiện</small>}
+          {first?.scope && <small>{first.scope}</small>}
+        </td>
+        <td>{canManage && waiting.length > 0 ? <button className="ws-button" type="button" onClick={() => open(waiting)}>Lập lịch cả nhóm ({waiting.length} máy)</button> : 'Đã lập lịch hoặc cần đối chiếu cam kết'}</td>
+      </tr>;
+    })}</tbody>
+  </table></div>;
 }

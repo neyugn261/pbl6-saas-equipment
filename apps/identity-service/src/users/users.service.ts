@@ -21,6 +21,7 @@ import type { AssignRolesDto } from './dto/assign-roles.dto';
 import type { UpdateStatusDto } from './dto/update-status.dto';
 import type { ActivateAccountDto } from './dto/activate-account.dto';
 import type { ListUsersDto } from './dto/list-users.dto';
+import type { ListPlatformUsersDto } from './dto/list-platform-users.dto';
 import type { InviteTenantAdminDto } from './dto/invite-tenant-admin.dto';
 import type { Page } from '@pbl6/service-kit';
 import type { UserProfile, UserSummary } from './users.types';
@@ -212,6 +213,14 @@ export class UsersService {
       throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Tenant not found' });
     }
     return this.usersRepo.listTenantAdmins(query, tenantId);
+  }
+
+  async listPlatformTenantUsers(principal: Principal, tenantId: string, query: ListPlatformUsersDto) {
+    this.assertPlatformAdmin(principal);
+    if (!(await this.authRepo.findTenantById(tenantId))) {
+      throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Tenant not found' });
+    }
+    return this.usersRepo.listPlatformUsers(tenantId, query);
   }
 
   tenantsAwaitingActivation(principal: Principal, query: ListUsersDto) {

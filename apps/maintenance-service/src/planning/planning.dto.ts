@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -42,21 +43,29 @@ export class PlanningQueueQueryDto extends PaginationQueryDto {
   @IsIn(['EXPECTED', 'WAITING_RECIPIENT', 'WAITING_HANDOVER', 'COMPLETED'])
   handoverPhase?: string;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @IsString() @MaxLength(100) batchCode?: string;
+  @IsOptional() @IsString() @MaxLength(64) batchGroupKey?: string;
 }
 
 export class PlanningTargetItemDto {
   @IsUUID() equipmentId: string;
   @IsOptional() @IsUUID() registrationId?: string;
 }
+export class ImportedPackagePlanningDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000) @IsUUID(undefined, { each: true }) equipmentIds: string[];
+  @IsOptional() @IsUUID() branchId?: string;
+}
 
-const isRecurring = (o: PlanningScheduleDto) => o.scheduleMode === 'RECURRING';
+const isRecurring = (o: PlanningScheduleDto) => !o.useImportedSchedule && o.scheduleMode === 'RECURRING';
 const isFixedDates = (o: PlanningScheduleDto) =>
-  o.scheduleMode === 'FIXED_DATES';
+  !o.useImportedSchedule && o.scheduleMode === 'FIXED_DATES';
 
 export class PlanningScheduleDto {
+  @IsOptional() @IsBoolean() useImportedSchedule?: boolean;
+  @IsOptional() @IsString() @MaxLength(64) batchGroupKey?: string;
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(200)
+  @ArrayMaxSize(2000)
   @ValidateNested({ each: true })
   @Type(() => PlanningTargetItemDto)
   items: PlanningTargetItemDto[];

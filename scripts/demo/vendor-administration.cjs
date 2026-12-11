@@ -21,7 +21,7 @@ async function seedStaffInvitationBranches(runtime, admin) {
 
 async function seedAdministrationCases(runtime, admin, customer) {
   const api = (...args) => runtime.api(...args);
-  const model = models.find((row) => row.modelCode === "PUMP-200");
+  const model = models.find((row) => row.modelCode === models[1].modelCode);
   async function equipment(assetCode, site, handoverRequired) {
     const matches = await api("GET", `${A}/equipment?q=${assetCode}`, admin);
     const existing = matches.items.find((row) => row.assetCode === assetCode);
@@ -29,10 +29,20 @@ async function seedAdministrationCases(runtime, admin, customer) {
       assert.equal(existing.customerSiteId, site.id, `${assetCode} belongs to another site`);
       return existing;
     }
+      const catalogueModel = models.find(row => row.modelCode === models[1].modelCode);
+      await api('POST', `${A}/service-catalogue/import`, admin, { rows: [{
+        manufacturerCode: catalogueModel.manufacturerCode, manufacturerName: catalogueModel.manufacturer,
+        categoryCode: catalogueModel.categoryCode, categoryName: catalogueModel.category,
+        modelCode: catalogueModel.modelCode, modelName: catalogueModel.name,
+        policyCode: `BH-${models[1].modelCode}`, policyVersion: '1', warranty: (() => {
+          const source = require('./appliance-catalogue.json').find(item => item.modelCode === models[1].modelCode);
+          return Object.fromEntries(['startBasis','durationMonths','scope','coveredCauses','exclusions','customerTerms'].map(key=>[key,source[key]]).concat([['status',source.warrantyStatus]]));
+        })(),
+      }] }, 201);
     return api("POST", `${A}/equipment`, admin, {
       assetCode,
       serialNumber: `SN-${assetCode}`,
-      displayName: `Máy bơm ${assetCode}`,
+      displayName: `Tủ lạnh ${assetCode}`,
       modelId: model.id,
       customerId: site.customerId,
       customerSiteId: site.id,

@@ -1,4 +1,4 @@
-import { sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
+import { importedWarranty, sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
 import type { WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import {
@@ -7,6 +7,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -52,6 +53,7 @@ import {
 type Tx = Prisma.TransactionClient;
 export { canonical, inputHash } from '../model-policies/policy-hash';
 import { canonical, inputHash } from '../model-policies/policy-hash';
+import { CatalogueService } from '../catalogue/catalogue.service';
 const conflict = (code: string, message: string) =>
   new ConflictException({ code, message });
 const missing = () =>
@@ -79,7 +81,7 @@ const permitted = (
 export function checkedServiceCommitment(raw: Record<string, unknown>) {
   const allowed = new Set([
     'source', 'documentNo', 'documentDate', 'deliveryEvidence', 'policyCode',
-    'policyVersion', 'warranty', 'maintenance', 'sellerHandoverStatus', 'customerAdmin',
+    'policyVersion', 'warranty', 'maintenance', 'sellerHandoverStatus', 'customerAdmin', 'batchCode', 'catalogueDeviceId', 'catalogueWarrantyId',
   ]);
   if (Object.keys(raw).some((key) => !allowed.has(key)) || raw.source !== 'SELLER_WORKBOOK')
     invalidInput('Invalid imported service commitment');
@@ -112,6 +114,7 @@ export class RegistrationService {
     private readonly config: ConfigService,
     @Inject(ORGANIZATION_CLIENT)
     private readonly organization: OrganizationClient,
+    @Optional() private readonly catalogue?: CatalogueService,
   ) {}
 
   private client() {
@@ -302,9 +305,29 @@ export class RegistrationService {
     )
       invalidInput('Actual equipment dates cannot be in the future');
   }
-  async create(p: Principal, raw: CreateRegistrationDto, key: string, transaction?: Tx) {
+  async create(p: Principal, raw: CreateRegistrationDto, key: string, transaction?: Tx, catalogueVerified = false) {
     if (!isUUID(key)) invalidInput('Idempotency-Key must be a UUID');
-    const normalized = canonical(raw) as CreateRegistrationDto;
+    let normalized = canonical(raw) as CreateRegistrationDto;
+    const requestedSource = equipmentSource(normalized.equipment);
+    if (this.catalogue && requestedSource.mode === 'NEW' && !catalogueVerified) {
+      if (!normalized.serviceCommitment) invalidInput('Tiếp nhận thiết bị từ danh mục bằng Excel và mã gói đã chọn.');
+      const mapped = await this.catalogue.resolveRow(p, { ...requestedSource.data,
+        commissionedDate: requestedSource.data.commissionedDate ?? undefined,
+        installationDate: requestedSource.data.installationDate ?? undefined,
+        serviceCommitment: normalized.serviceCommitment });
+      normalized = { ...normalized, warranty: mapped.warranty, serviceCommitment: mapped.serviceCommitment };
+    }
+    if (this.catalogue && requestedSource.mode === 'EXISTING' && !catalogueVerified) {
+      const registered = await this.db.catalogueDevice.findFirst({ where: { tenantId: dataScope(p).tenantId, equipmentId: requestedSource.id } });
+      if (registered) {
+        if (!normalized.serviceCommitment) invalidInput('Thiết bị thuộc danh mục; tiếp nhận bằng Excel và gói đã chọn.');
+        const equipment = await this.db.equipment.findFirst({ where: { ...scopeWhere(dataScope(p)), id: requestedSource.id } });
+        if (!equipment) throw referenceError('EQUIPMENT_NOT_FOUND');
+        const mapped = await this.catalogue.resolveRow(p, { modelId: equipment.modelId, assetCode: equipment.assetCode, serialNumber: equipment.serialNumber,
+          purchaseDate: dateString(equipment.purchaseDate) ?? undefined, handoverDate: dateString(equipment.handoverDate) ?? undefined, serviceCommitment: normalized.serviceCommitment });
+        normalized = { ...normalized, warranty: mapped.warranty, serviceCommitment: mapped.serviceCommitment };
+      }
+    }
     const source = equipmentSource(normalized.equipment);
     const { warranty, maintenance } = this.choices(
       p,
@@ -399,6 +422,15 @@ export class RegistrationService {
             )
           : await this.lockEquipment(p, source.id, tx);
       if (eq.status === 'RETIRED') throw referenceError('EQUIPMENT_RETIRED');
+      if (this.catalogue && source.mode === 'NEW') {
+        const policyId = importedCommitment?.catalogueWarrantyId;
+        const deviceId = importedCommitment?.catalogueDeviceId;
+        if (typeof policyId === 'string' && isUUID(policyId))
+          await this.catalogue.claimModelPolicy(tx, tenantId, eq.modelId, eq.serialNumber, policyId, eq.id);
+        else if (typeof deviceId === 'string' && isUUID(deviceId))
+          await this.catalogue.claim(tx, tenantId, deviceId, eq.id);
+        else invalidInput('Thiếu chính sách bảo hành của model.');
+      }
       const existing = await tx.equipmentRegistration.findUnique({
         where: { tenantId_equipmentId: { tenantId, equipmentId: eq.id } },
       });
@@ -429,6 +461,10 @@ export class RegistrationService {
           },
         });
       }
+      const sourceTerms = importedCommitment ? sellerTerms(importedCommitment) : null;
+      const batchChoices = sourceTerms?.batchCode ? this.choices(p,
+        importedWarranty(sourceTerms, { handoverDate: dateString(eq.handoverDate) ?? undefined, purchaseDate: dateString(eq.purchaseDate) ?? undefined }),
+        sourceTerms.maintenance.status === 'NO' ? { mode: 'NONE', reason: 'Hồ sơ đầu vào không kèm bảo trì.' } : { mode: 'UNCONFIRMED' }) : null;
       const created = await tx.equipmentRegistration.create({
         data: {
           tenantId,
@@ -441,7 +477,7 @@ export class RegistrationService {
           createKey: key,
           createRequestHash: hash,
           updatedBy: p.userId,
-          ...this.choiceData(warranty, maintenance),
+          ...this.choiceData(batchChoices?.warranty ?? warranty, batchChoices?.maintenance ?? maintenance),
         },
       });
       await this.audit(tx, eq, p, 'SERVICE_SETUP_DRAFT_CREATED', created.id);
@@ -535,6 +571,9 @@ export class RegistrationService {
     if ([deliveryMethod, handoverDetails, warranty, maintenance, serviceCommitment, ...Object.values(fields)].every((value) => value === undefined))
       invalidInput('Provide at least one draft field');
     const priorForReason = await this.load(p, id);
+    if (((priorForReason.importedCommitment as Record<string, unknown> | null)?.catalogueDeviceId || (priorForReason.importedCommitment as Record<string, unknown> | null)?.catalogueWarrantyId) &&
+      (serviceCommitment !== undefined || warranty !== undefined || maintenance !== undefined || fields.serialNumber !== undefined))
+      invalidInput('Chính sách và gói đã chốt từ danh mục không được sửa trực tiếp trên thiết bị.');
     if (priorForReason.importedCommitment && !serviceCommitmentReason?.trim()) invalidInput('A reason is required for every correction to an imported registration');
     if (serviceCommitment !== undefined && !serviceCommitmentReason?.trim())
       invalidInput('A reason is required when changing imported service terms');
@@ -609,6 +648,15 @@ export class RegistrationService {
         value === undefined ? undefined : value === null ? null : dbDate(value);
       const handoverChanged = fields.handoverDate !== undefined && fields.handoverDate !== dateString(eq.handoverDate);
       const validated = this.choices(p, warranty, maintenance);
+      const nextCommitment = checkedCommitment ?? row.importedCommitment;
+      const batchTerms = nextCommitment ? sellerTerms(nextCommitment) : null;
+      if ((row.importedCommitment as { batchCode?: string } | null)?.batchCode && !batchTerms?.batchCode)
+        invalidInput('Không được xóa mã lô khỏi hồ sơ nhập.');
+      const batchChoices = batchTerms?.batchCode ? this.choices(p,
+        importedWarranty(batchTerms, {
+          handoverDate: (fields.handoverDate === undefined ? dateString(eq.handoverDate) : fields.handoverDate) ?? undefined,
+          purchaseDate: (fields.purchaseDate === undefined ? dateString(eq.purchaseDate) : fields.purchaseDate) ?? undefined,
+        }), batchTerms.maintenance.status === 'NO' ? { mode: 'NONE', reason: 'Hồ sơ đầu vào không kèm bảo trì.' } : { mode: 'UNCONFIRMED' }) : null;
       const commitmentChanges = checkedCommitment === undefined
         ? undefined
         : changedFields(
@@ -630,6 +678,7 @@ export class RegistrationService {
           }),
           ...(handoverDetails !== undefined || deliveryChanged
             ? { handoverDetails: details ? json(details) : Prisma.DbNull } : {}),
+          ...(batchChoices ? this.choiceData(batchChoices.warranty, batchChoices.maintenance) : {}),
           ...(modelChanged || handoverChanged || warranty !== undefined || maintenance !== undefined || checkedCommitment !== undefined
             ? { policyPreview: Prisma.DbNull } : {}),
           version: { increment: 1 },

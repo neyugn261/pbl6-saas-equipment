@@ -31,8 +31,46 @@ model BulkHandover {
   @@map("bulk_handovers")
 }
 
+/// Imported manufacturer warranty, immutable for a model/code/version.
+model CatalogueWarranty {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  modelId String @map("model_id") @db.Uuid
+  code String @db.VarChar(100)
+  revision String @db.VarChar(50)
+  body Json
+  isCurrent Boolean @default(false) @map("is_current")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  devices CatalogueDevice[]
+  model EquipmentModel @relation(fields: [tenantId, modelId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId, modelId, code, revision])
+  @@unique([tenantId, id])
+  @@map("catalogue_warranties")
+}
+
+/// Delivered serial association; populated when receiving customer equipment.
+model CatalogueDevice {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  modelId String @map("model_id") @db.Uuid
+  serialNumber String @map("serial_number") @db.VarChar(150)
+  warrantyId String @map("warranty_id") @db.Uuid
+  equipmentId String? @map("equipment_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  warranty CatalogueWarranty @relation(fields: [tenantId, warrantyId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  model EquipmentModel @relation(fields: [tenantId, modelId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  equipment Equipment? @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId, modelId, serialNumber])
+  @@unique([tenantId, equipmentId])
+  @@index([tenantId, modelId, createdAt], map: "catalogue_devices_model_created")
+  @@map("catalogue_devices")
+}
+
 /// status: ACTIVE | INACTIVE.
 model EquipmentModel {
+  catalogueWarranties CatalogueWarranty[]
+  catalogueDevices CatalogueDevice[]
   id               String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Logical reference to organization_db.tenants.id
   tenantId         String                  @map("tenant_id") @db.Uuid
@@ -102,6 +140,7 @@ model EquipmentCategory {
 /// Retired through status, never hard-deleted (referenced by other services).
 /// status: ACTIVE | IN_SERVICE | OUT_OF_SERVICE | RETIRED.
 model Equipment {
+  catalogueDevice CatalogueDevice?
   id                         String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId                   String                 @map("tenant_id") @db.Uuid
   modelId                    String                 @map("model_id") @db.Uuid

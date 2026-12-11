@@ -984,8 +984,8 @@ export function DossierPage() {
                       <ServiceCard title="Khách hàng và vị trí">
                         <ServiceFacts items={[
                           { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
-                          { label: "Cơ sở", value: <Source section={dossier.site}>{row => asText(row.name)}</Source> },
-                          { label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> },
+                          { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
+                          ...(dossier.location.status === "AVAILABLE" && (!dossier.location.data || !dossier.location.data.name) ? [] : [{ label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> }]),
                         ]} />
                         <section className="equipment-dossier-contacts">
                         <h3>Người liên hệ</h3>

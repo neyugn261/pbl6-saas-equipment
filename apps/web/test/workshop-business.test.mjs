@@ -20,6 +20,7 @@ function fixture(
     "../../auth/session": session,
   });
   const component = tab.load(`features/workspace/${file}.tsx`, {
+    "../../display-names": tab.load("display-names.ts"),
     react: h.react,
     "react/jsx-runtime": h.jsx,
     "react-router-dom": { Link: "a" },
@@ -420,4 +421,17 @@ test("customer dashboard switches focus to named equipment records and uses the 
     nodes(tree, (n) => n.type === "Badge")[0].props.label,
     "Đã đưa vào dịch vụ",
   );
+});
+
+
+test('work order addresses preserve parent order and omit absent levels or an absent location', () => {
+  const s = fixture('WorkOrderReadiness', path => ready(!path ? null : path.endsWith('/locations') ? [
+    { id: 'building', name: 'Tòa A' }, { id: 'floor', name: '', parentId: 'building' },
+    { id: 'room', name: 'Phòng 101', parentId: 'floor' },
+  ] : { address: '123 Đường A' }));
+  const tree = s.h.render(s.WorkOrderLocation, { order: { customerSiteId: 'site', locationId: 'room' } });
+  assert.match(JSON.stringify(tree), /Tòa A › Phòng 101/);
+  assert.equal(JSON.stringify(tree).includes('Tầng chưa rõ'), false);
+  const noLocation = s.h.render(s.WorkOrderLocation, { order: { customerSiteId: 'site', locationId: null } });
+  assert.equal(JSON.stringify(noLocation).includes('Vị trí cụ thể'), false);
 });

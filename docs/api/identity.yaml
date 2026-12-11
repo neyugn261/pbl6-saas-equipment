@@ -43,6 +43,59 @@ tags:
       NOT exposed by the gateway.
 
 paths:
+  /platform/tenants/{tenantId}/users:
+    get:
+      tags: [Users]
+      summary: Platform Admin reads accounts of a selected tenant
+      description: |
+        Read-only directory including valid invitations and inactive accounts. INVITED
+        accounts without an unused, unexpired ACCOUNT_ACTIVATION token are excluded
+        before counting and pagination. Activated members remain visible regardless of
+        their historical activation token expiry. Both items
+        and total are scoped to tenantId, which must exist in tenant_directory.
+        No activation tokens, hashes or delivery ciphertext are returned.
+        customerId filters Identity's membership projection, including inactive links.
+        An unlinked CUSTOMER_USER is associated with its same-tenant customer inviter's
+        active link. A current link always overrides invitation history. Changes appear
+        after CustomerMembershipChanged is consumed. The tenant members tab requests
+        userType=TENANT_STAFF; customer members are displayed under the customer's detail.
+      x-user-types: [PLATFORM_STAFF]
+      x-permissions: [tenant:read]
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Q'
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+        - { name: userType, in: query, schema: { $ref: '#/components/schemas/UserType' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/RoleCode' } }
+      responses:
+        '200':
+          description: Page of accounts with invitation and membership metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/AccountInvitationStatus'
+                            - type: object
+                              properties:
+                                customerId:
+                                  type: [string, 'null']
+                                  format: uuid
+                                  description: Explicit active/inactive membership, or inferred customer for an unlinked Customer User.
+                                membershipStatus: { type: [string, 'null'], enum: [ACTIVE, INACTIVE, null] }
+        '400': { description: Invalid UUID, filters or pagination }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /auth/change-password:
     post:
       tags: [Auth]

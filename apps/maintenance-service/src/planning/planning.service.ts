@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { batchCommitmentEnd, batchGroupKey, mapBatchSchedule, planningSignature } from './batch-schedule';
+import { packageSchedules } from '../packages/package-schedule';
+const savedSignature = (plan: { planningInputHash?: string | null; setupInputHash?: string | null }) => plan.planningInputHash ?? plan.setupInputHash ?? null;
 import {
   BadRequestException,
   ConflictException,
@@ -42,6 +44,7 @@ interface SellerIntakeItem {
   warrantyPayload?: { endDate?: string } | null;
   importedCommitment?: {
     source?: string;
+    batchCode?: string;
     documentNo?: string;
     documentDate?: string;
     policyCode?: string;
@@ -277,6 +280,8 @@ export class PlanningService {
       frequencyUnit: string | null;
       frequencyValue: number | null;
       scope: string | null;
+      batchCode: string | null;
+      maintenanceTerms: Record<string, string>;
       documentNo: string | null;
       appendix: string | null;
       commitmentBranchId: string | null;
@@ -321,8 +326,8 @@ export class PlanningService {
         ? 'COMPLETED'
         : (item.sellerWorkflow?.phase ?? 'EXPECTED');
       const effectiveDate =
-        (c?.handoverDate ? dateText(c.handoverDate) : null) ??
         maintSnap.effectiveDate ??
+        (c?.handoverDate ? dateText(c.handoverDate) : null) ??
         frozen?.handoverDate ??
         (eq.handoverDate ? eq.handoverDate.slice(0, 10) : null);
 
@@ -350,6 +355,8 @@ export class PlanningService {
           ? Number(maintSnap.frequencyValue)
           : null,
         scope: maintSnap.scope ?? null,
+        batchCode: item.importedCommitment?.batchCode ?? null,
+        maintenanceTerms: maintSnap,
         documentNo: item.importedCommitment?.documentNo ?? null,
         appendix: maintSnap.appendix ?? null,
         commitmentBranchId:
@@ -396,6 +403,8 @@ export class PlanningService {
           ? Number(maintSnap.frequencyValue)
           : null,
         scope: maintSnap.scope ?? null,
+        batchCode: (terms.batchCode as string) ?? null,
+        maintenanceTerms: maintSnap,
         documentNo: (terms.documentNo as string) ?? null,
         appendix: maintSnap.appendix ?? null,
         commitmentBranchId:
@@ -425,6 +434,7 @@ export class PlanningService {
       });
       return {
         ...entry,
+        batchGroupKey: batchGroupKey(entry.customerId, entry.modelId, entry.batchCode, entry.maintenanceTerms, entry.registrationId, entry.customerSiteId),
         branchId,
         planningState,
         planCount: entry.plans.length,
@@ -463,6 +473,8 @@ export class PlanningService {
         )
           return false;
       }
+      if (q.batchCode && row.batchCode?.toUpperCase() !== q.batchCode.trim().toUpperCase()) return false;
+      if (q.batchGroupKey && row.batchGroupKey !== q.batchGroupKey) return false;
       if (search) {
         const hay = [
           row.assetCode,
@@ -470,6 +482,7 @@ export class PlanningService {
           row.equipmentName,
           row.modelName,
           row.documentNo,
+          row.batchCode,
         ]
           .filter(Boolean)
           .join(' ')
@@ -518,6 +531,8 @@ export class PlanningService {
 
     const finalItems = paged.map((row) => ({
       ...row,
+      packageCode: row.maintenanceTerms.packageCode ?? null,
+      packageRevision: row.maintenanceTerms.packageRevision ?? null,
       customerName: customers?.get(row.customerId.toLowerCase())?.name ?? null,
       customerSiteName: row.customerSiteId
         ? (sites?.get(row.customerSiteId.toLowerCase())?.name ?? null)
@@ -527,7 +542,15 @@ export class PlanningService {
         : null,
     }));
 
+    const groups = new Map<string, typeof filtered>();
+    for (const row of filtered) groups.set(row.batchGroupKey, [...(groups.get(row.batchGroupKey) ?? []), row]);
+    const batchGroups = [...groups.entries()].map(([key, members]) => ({
+      key, batchCode: members[0].batchCode, modelId: members[0].modelId, modelName: members[0].modelName,
+      customerId: members[0].customerId, count: members.length, items: members.map(row => ({ ...row, packageCode: row.maintenanceTerms.packageCode ?? null, packageRevision: row.maintenanceTerms.packageRevision ?? null, customerName: customers?.get(row.customerId.toLowerCase())?.name ?? null, customerSiteName: row.customerSiteId ? sites?.get(row.customerSiteId.toLowerCase())?.name ?? null : null })),
+    }));
     return {
+      groups: batchGroups.slice((q.page - 1) * q.pageSize, q.page * q.pageSize),
+      groupTotal: batchGroups.length,
       ...toPage(finalItems, filtered.length, q),
       counts: {
         waitingPlanning: enriched.filter(
@@ -627,6 +650,9 @@ export class PlanningService {
         ? (branchMap?.get(branchId.toLowerCase())?.name ?? null)
         : null,
       commitment: {
+        batchCode: entitlements?.commitment?.batchCode ?? null,
+        packageCode: maintSnap.packageCode ?? null, packageRevision: maintSnap.packageRevision ?? null,
+        price: maintSnap.price ?? null, currency: maintSnap.currency ?? null,
         maintenanceStatus: maintStatus,
         maintenanceCount: Number.isFinite(count) ? count : null,
         fixedDates: [...new Set(fixedRaw)].sort(),
@@ -688,6 +714,8 @@ export class PlanningService {
       fixedDatesFromCommitment: string[];
       maintenanceCountFromCommitment: number | null;
       snapshot: unknown;
+      schedule: PlanningScheduleDto;
+      inputSignature: string;
       preview: ScheduleCalculationResult;
     }[] = [];
 
@@ -731,26 +759,40 @@ export class PlanningService {
         ent?.commitment?.maintenance?.status ??
         ent?.workflow?.frozen?.maintenance?.status ??
         null;
-      const maintSnap =
-        ent?.commitment?.maintenance?.snapshot ??
-        ent?.workflow?.frozen?.maintenance?.terms ??
-        {};
+      const sourceTerms = ent?.commitment ?? ((localCommitment?.sourceSnapshot as Record<string, unknown> | null)?.terms as SellerIntakeItem['importedCommitment']);
+      const maintSnap = sourceTerms?.maintenance?.snapshot ?? ent?.workflow?.frozen?.maintenance?.terms ?? {};
       const effectiveDate =
+        maintSnap.effectiveDate ??
         (localCommitment?.handoverDate
           ? dateText(localCommitment.handoverDate)
           : null) ??
-        maintSnap.effectiveDate ??
-        ent?.workflow?.frozen?.handoverDate ??
+        ent?.workflow?.frozen?.handoverDate ?? ent?.handoverDate ??
         (eq.handoverDate ? eq.handoverDate.slice(0, 10) : null);
       const warrantyEndDate =
         ent?.workflow?.frozen?.warranty?.endDate ??
         ent?.warrantyEndDate ??
         maintSnap.warrantyEndDate ??
         null;
-      const commitmentEndDate = maintSnap.endDate ?? null;
+      const commitmentEndDate = batchCommitmentEnd(maintSnap, effectiveDate);
 
+      if (target.registrationId && ent?.registrationId && target.registrationId.toLowerCase() !== ent.registrationId.toLowerCase())
+        throw new BadRequestException({ code: 'REGISTRATION_MISMATCH', message: 'Hồ sơ không thuộc thiết bị đã chọn.' });
+      const sourceMaintenance = sourceTerms?.maintenance?.snapshot ?? maintSnap;
+      const sourceBatchCode = sourceTerms?.batchCode;
+      const groupKey = batchGroupKey(eq.customerId, eq.modelId, sourceBatchCode, sourceMaintenance,
+        ent?.registrationId ?? localCommitment?.registrationId ?? eq.id, eq.customerSiteId);
+      if (dto.batchGroupKey && dto.batchGroupKey !== groupKey)
+        throw new BadRequestException({ code: 'BATCH_GROUP_MISMATCH', message: 'Thiết bị khác lô/model hoặc khác điều khoản. Tải lại nhóm trước khi lập lịch.' });
+      if ((sourceBatchCode || dto.useImportedSchedule) && maintStatus !== 'YES')
+        throw new BadRequestException({ code: 'MISSING_COMMITMENT', message: 'Chưa có cam kết bảo trì hợp lệ cho nhóm này.' });
+      const schedules = sourceMaintenance.packageBody
+        ? packageSchedules(dto, sourceMaintenance.packageBody, effectiveDate)
+        : [sourceBatchCode || dto.useImportedSchedule ? mapBatchSchedule(dto, sourceMaintenance, effectiveDate) : dto];
+      const signatures = new Set(schedules.map(planningSignature));
+      for (const schedule of schedules) {
+      const signature = planningSignature(schedule);
       let preview = calculateSchedulePreview({
-        dto,
+        dto: schedule,
         handoverCompleted,
         effectiveDate,
         commitmentEndDate,
@@ -769,7 +811,7 @@ export class PlanningService {
           errorCode: 'MISSING_COMMITMENT',
           error: 'Thiết bị đang thiếu dữ liệu cam kết bảo trì, cần đối chiếu trước khi lập lịch',
         };
-      } else if (existingPlans.length > 0) {
+      } else if (existingPlans.some(plan => !savedSignature(plan) || !signatures.has(savedSignature(plan)!))) {
         preview = {
           ...preview,
           errorCode: 'PLAN_ALREADY_EXISTS',
@@ -782,11 +824,11 @@ export class PlanningService {
           ? localCommitment!.fixedDates.map(String)
           : null) ??
         ent?.workflow?.frozen?.maintenance?.fixedDates ??
-        [];
+        (sourceMaintenance.fixedDates?.split(/[,;\n]/).map(s => s.trim()).filter(Boolean) ?? []);
       const count =
         localCommitment?.maintenanceCount ??
         ent?.workflow?.frozen?.maintenance?.count ??
-        null;
+        (sourceMaintenance.maintenanceCount ? Number(sourceMaintenance.maintenanceCount) : null);
 
       resolvedItems.push({
         equipmentId: eq.id,
@@ -803,12 +845,32 @@ export class PlanningService {
         commitmentEndDate,
         fixedDatesFromCommitment: fixedRaw,
         maintenanceCountFromCommitment: count,
-        snapshot: ent?.workflow?.frozen ?? localCommitment?.sourceSnapshot ?? null,
+        schedule,
+        inputSignature: signature,
+        snapshot: ent?.workflow?.frozen ?? localCommitment?.sourceSnapshot ?? (ent?.commitment ? { terms: ent.commitment } : null),
         preview,
       });
+      }
     }
 
     return resolvedItems;
+  }
+
+  async importedPackages(p: Principal, equipmentIds: string[], requestedBranch?: string) {
+    const branchId = requestedBranch ?? staffBranchId(p);
+    if (!branchId) return { status: 'WAITING_BRANCH', planned: 0, pending: equipmentIds.length, message: 'Chọn chi nhánh trong Bảo trì để hoàn tất lập lịch theo nhóm.' };
+    await this.assertValidBranch(p, branchId);
+    let planned = 0; const pending: { equipmentId: string; message: string }[] = [];
+    for (const equipmentId of new Set(equipmentIds)) {
+      try {
+        const ent = await this.asset.get<EntitlementsResponse>(`/equipment/${equipmentId}/service-entitlements`, { accessToken: p.accessToken });
+        if (!ent.commitment?.maintenance?.snapshot?.packageBody) continue;
+        const result = await this.commit(p, { branchId, items: [{ equipmentId, ...(ent.registrationId ? { registrationId: ent.registrationId } : {}) }],
+          name: 'Bảo trì theo gói đã chọn', sourceMode: 'CUSTOM_COMMITMENT', useImportedSchedule: true, scheduleMode: 'RECURRING', checklist: [] });
+        planned += result.committed;
+      } catch (error) { pending.push({ equipmentId, message: error instanceof Error ? error.message : 'Chưa lập được lịch.' }); }
+    }
+    return { status: pending.length ? 'PENDING' : 'READY', planned, pending };
   }
 
   async preview(p: Principal, dto: PlanningScheduleDto) {
@@ -816,7 +878,7 @@ export class PlanningService {
     const resolved = await this.resolveTargetData(p, tenantId, dto);
     return {
       branchId: dto.branchId,
-      scheduleMode: dto.scheduleMode,
+      scheduleMode: resolved[0]?.schedule.scheduleMode ?? dto.scheduleMode,
       valid: resolved.every((r) => !r.preview.error),
       items: resolved.map((r) => ({
         equipmentId: r.equipmentId,
@@ -830,6 +892,8 @@ export class PlanningService {
         occurrences: r.preview.occurrences,
         errorCode: r.preview.errorCode,
         error: r.preview.error,
+        planName: r.schedule.name,
+        checklist: r.schedule.checklist,
       })),
     };
   }
@@ -851,29 +915,16 @@ export class PlanningService {
       });
     }
 
-    const inputSignature = createHash('sha256')
-      .update(
-        JSON.stringify({
-          branchId: dto.branchId,
-          sourceMode: dto.sourceMode,
-          modelPolicyRevisionId: dto.modelPolicyRevisionId ?? null,
-          scheduleMode: dto.scheduleMode,
-          name: dto.name.trim(),
-          frequencyUnit: dto.frequencyUnit ?? null,
-          frequencyValue: dto.frequencyValue ?? null,
-          firstDueDate: dto.firstDueDate ?? null,
-          termMode: dto.termMode ?? 'UNLIMITED',
-          termYears: dto.termYears ?? null,
-          maxOccurrences: dto.maxOccurrences ?? null,
-          fixedDates: dto.fixedDates ?? null,
-          checklist: dto.checklist,
-        }),
-      )
-      .digest('hex');
-
     return this.db.$transaction(async (tx) => {
       const createdPlans = [];
+      const allowedHashes = new Map<string, Set<string>>();
       for (const item of resolved) {
+        const hashes = allowedHashes.get(item.equipmentId) ?? new Set<string>();
+        hashes.add(item.inputSignature); allowedHashes.set(item.equipmentId, hashes);
+      }
+      for (const item of [...resolved].sort((a, b) => a.equipmentId.localeCompare(b.equipmentId))) {
+        const schedule = item.schedule;
+        const inputSignature = item.inputSignature;
         await lockEquipment(tx, tenantId, item.equipmentId);
 
         // Ensure equipment_snapshot exists
@@ -931,7 +982,7 @@ export class PlanningService {
         if (commitment) {
           const matchingPlan = commitment.plans.find(
             (pl) =>
-              pl.setupInputHash === inputSignature &&
+              savedSignature(pl) === inputSignature &&
               ['ACTIVE', 'AWAITING_HANDOVER'].includes(pl.status),
           );
           if (matchingPlan) {
@@ -940,7 +991,8 @@ export class PlanningService {
           }
           if (
             commitment.plans.some((pl) =>
-              ['ACTIVE', 'AWAITING_HANDOVER', 'PAUSED'].includes(pl.status),
+              ['ACTIVE', 'AWAITING_HANDOVER', 'PAUSED'].includes(pl.status) &&
+              (!savedSignature(pl) || !allowedHashes.get(item.equipmentId)?.has(savedSignature(pl)!)),
             )
           ) {
             throw new ConflictException({
@@ -1003,27 +1055,27 @@ export class PlanningService {
             customerSiteId: item.equipment.customerSiteId,
             snapshotVersion: item.equipment.snapshotVersion,
             branchId: dto.branchId,
-            scheduleMode: dto.scheduleMode,
+            scheduleMode: schedule.scheduleMode,
             maxOccurrences: calc.maxOccurrences,
             fixedDates: calc.fixedDates
               ? (calc.fixedDates as unknown as Prisma.InputJsonValue)
               : Prisma.DbNull,
             commitmentId: commitment.id,
-            policyVersionId: dto.modelPolicyRevisionId ?? null,
-            checklist: dto.checklist as unknown as Prisma.InputJsonValue,
-            name: dto.name.trim(),
-            description: dto.description?.trim() ?? null,
+            policyVersionId: schedule.modelPolicyRevisionId ?? null,
+            checklist: schedule.checklist as unknown as Prisma.InputJsonValue,
+            name: schedule.name.trim(),
+            description: schedule.description?.trim() ?? null,
             frequencyUnit:
-              dto.scheduleMode === 'FIXED_DATES' ? 'DAY' : dto.frequencyUnit!,
+              schedule.scheduleMode === 'FIXED_DATES' ? 'DAY' : schedule.frequencyUnit!,
             frequencyValue:
-              dto.scheduleMode === 'FIXED_DATES' ? 1 : dto.frequencyValue!,
-            termMode: calc.termMode,
+              schedule.scheduleMode === 'FIXED_DATES' ? 1 : schedule.frequencyValue!,
+            termMode: calc.termMode === 'UNLIMITED' && calc.endDate ? 'COMMITMENT' : calc.termMode,
             termYears: calc.termYears,
             endDate: calc.endDate ? calendarDate(calc.endDate) : null,
             anchorDate: calendarDate(calc.anchorDate),
             nextDueDate: calendarDate(calc.firstDueDate),
             status: planStatus,
-            setupInputHash: inputSignature,
+            planningInputHash: inputSignature,
           },
         });
 
@@ -1054,6 +1106,6 @@ export class PlanningService {
         committed: createdPlans.length,
         plans: createdPlans,
       };
-    });
+    }, { timeout: 180000 });
   }
 }

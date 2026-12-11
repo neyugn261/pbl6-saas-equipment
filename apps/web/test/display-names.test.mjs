@@ -132,3 +132,19 @@ test('warehouse list uses scoped branch name and keeps branch ID as form value',
   assert.ok(nodes(tree, n => n.type === 'td' && n.props.children === 'Chi nhánh Hà Nội').length)
   assert.equal(nodes(tree, n => n.type === 'td' && n.props.children === 'branch-id').length, 0)
 })
+
+
+test('location selectors omit missing levels without inventing a building, floor or room', () => {
+  const rows = [
+    { id: 'building', customerSiteId: 'site', name: 'Tòa A' },
+    { id: 'empty-floor', customerSiteId: 'site', name: '  ', parentId: 'building' },
+    { id: 'room', customerSiteId: 'site', name: ' Phòng 101 ', parentId: 'empty-floor' },
+    { id: 'area', customerSiteId: 'site', name: 'Khu kỹ thuật', parentId: null },
+    { id: 'foreign', customerSiteId: 'other', name: 'Vị trí khách khác' },
+  ];
+  const paths = labels.locationOptions(rows, 'site');
+  assert.equal(paths.find(row => row.id === 'room').label, 'Tòa A › Phòng 101');
+  assert.equal(paths.find(row => row.id === 'area').label, 'Khu kỹ thuật');
+  assert.equal(paths.some(row => row.id === 'foreign'), false);
+  assert.equal(labels.locationOptions([{ id: 'blank', name: '' }], 'site').length, 0);
+});

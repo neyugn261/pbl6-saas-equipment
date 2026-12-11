@@ -118,6 +118,7 @@ export const serviceLabels: Record<string, string> = {
   UNLIMITED: "Không giới hạn thời gian (đến khi ngừng kế hoạch)",
   YEARS: "Theo số năm quy định",
   WARRANTY_END: "Đến khi hết bảo hành",
+  COMMITMENT: "Theo thời hạn gói đã chọn",
   frequencyUnit: "Đơn vị chu kỳ",
   frequencyValue: "Chu kỳ",
   scheduledStart: "Bắt đầu dự kiến",
