@@ -6,12 +6,25 @@ import {
   type Principal,
 } from '@pbl6/auth';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { CatalogueImportDto, CatalogueResolveDto } from './catalogue.dto';
 import { CatalogueService } from './catalogue.service';
 class CatalogueQuery {
   @IsOptional() @IsUUID() modelId?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+}
+class SetupQueueQuery {
+  @IsOptional() @IsString() @MaxLength(200) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
 }
 @Controller('service-catalogue')
 @AllowUserTypes('TENANT_STAFF')
@@ -20,6 +33,12 @@ export class CatalogueController {
   constructor(private readonly service: CatalogueService) {}
   @Get() list(@CurrentUser() p: Principal, @Query() q: CatalogueQuery) {
     return this.service.list(p, q.modelId, q.page);
+  }
+  @Get('setup-queue') setupQueue(
+    @CurrentUser() p: Principal,
+    @Query() q: SetupQueueQuery,
+  ) {
+    return this.service.setupQueue(p, q);
   }
   @Post('preview') @RequirePermissions('warranty:manage') preview(
     @CurrentUser() p: Principal,

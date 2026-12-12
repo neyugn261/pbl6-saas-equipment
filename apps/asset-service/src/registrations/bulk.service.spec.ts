@@ -9,13 +9,52 @@ import type { RegistrationService } from './registration.service';
 function setup() {
   const p = { tenantId: randomUUID(), userType: 'TENANT_STAFF', customerId: null, permissions: new Set(['equipment:manage', 'warranty:manage']) } as unknown as Principal;
   const db = { equipment: { findMany: jest.fn().mockResolvedValue([]) }, modelWarrantyRevision: { findMany: jest.fn().mockResolvedValue([]) } };
-  const equipment = { validateCreate: jest.fn().mockResolvedValue(undefined) };
+  const equipment = { validateCreate: jest.fn().mockResolvedValue(undefined), validateBulkPatch: jest.fn().mockResolvedValue(undefined) };
   const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, equipment as unknown as EquipmentService, {} as EquipmentModelRepository);
   const row = { modelId: randomUUID(), assetCode: 'A', serialNumber: '001' };
   const input = { customerId: randomUUID(), customerSiteId: randomUUID(), deliveryMethod: 'CUSTOMER_SITE' as const, rows: [row] };
   return { p, db, equipment, service, row, input };
 }
 describe('H3 row reconciliation', () => {
+  it('previews relocation only for the same identity, owner and frozen receipt, and validates source scope', async () => {
+    const { p, input, row, service, db, equipment } = setup();
+    const terms = { source: 'SELLER_WORKBOOK', batchCode: 'MOVE', warranty: { status: 'NO' }, maintenance: { status: 'NO' } };
+    const existing = { ...row, id: randomUUID(), updatedAt: new Date(), status: 'ACTIVE',
+      customerId: input.customerId, customerSiteId: input.customerSiteId, locationId: randomUUID(),
+      registration: { status: 'COMPLETED', importedCommitment: terms } };
+    db.equipment.findMany.mockResolvedValue([existing]);
+    const moved = { ...input, rows: [{ ...row, locationId: randomUUID(), serviceCommitment: terms }] };
+    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: true, classification: 'UPDATED' });
+    expect(equipment.validateBulkPatch).toHaveBeenCalledWith(p, existing.id, {
+      customerSiteId: input.customerSiteId, locationId: moved.rows[0].locationId,
+    }, existing.updatedAt.toISOString());
+    equipment.validateBulkPatch.mockRejectedValue(new Error('Equipment outside scope'));
+    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, column: 'customerSiteId,locationId' });
+    equipment.validateBulkPatch.mockClear();
+    db.equipment.findMany.mockResolvedValue([{ ...existing, customerId: randomUUID() }]);
+    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
+    expect(equipment.validateBulkPatch).not.toHaveBeenCalled();
+    db.equipment.findMany.mockResolvedValue([{ ...existing, registration: { ...existing.registration, status: 'PENDING_CUSTOMER_CONFIRMATION' } }]);
+    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, column: 'customerSiteId,locationId' });
+    db.equipment.findMany.mockResolvedValue([{ ...existing, registration: null }]);
+    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
+  });
+
+  it('rejects all rows sharing contradictory dates for one lot document, without blocking another lot', async () => {
+    const { service, p, input, row, equipment } = setup();
+    const terms = { source: 'SELLER_WORKBOOK', batchCode: 'LO-01', documentNo: 'BB-01', warranty: { status: 'NO' }, maintenance: { status: 'NO' } };
+    const preview = await service.preview(p, { ...input, rows: [
+      { ...row, assetCode: 'A1', serialNumber: '001', serviceCommitment: { ...terms, documentDate: '2026-01-01' } },
+      { ...row, assetCode: 'A2', serialNumber: '002', serviceCommitment: { ...terms, documentDate: '2026-01-02' } },
+      { ...row, assetCode: 'A3', serialNumber: '003', serviceCommitment: { ...terms, batchCode: 'LO-02', documentDate: '2026-01-03' } },
+    ] });
+    expect(preview.rows).toMatchObject([
+      { valid: false, column: 'batchCode,documentNo,documentDate', classification: 'CONFLICT' },
+      { valid: false, column: 'batchCode,documentNo,documentDate', classification: 'CONFLICT' },
+      { valid: true },
+    ]);
+    expect(equipment.validateCreate).toHaveBeenCalledTimes(1);
+  });
   it('projects imported terms by business lot and customer without merging identical model policies', async () => {
     const { p, input, row } = setup();
     const terms = { source: 'SELLER_WORKBOOK', warranty: { status: 'YES', snapshot: { durationMonths: '12' } }, maintenance: { status: 'NO' } };

@@ -15,7 +15,7 @@ type Notification = {
   eventType: string
   title: string
   body: string
-  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | null
+  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | 'MODEL_CATALOGUE' | null
   resourceId: string | null
   link?: { to: string; label: string; category: string }
   createdAt: string
@@ -71,6 +71,7 @@ function errorText(error: unknown) {
 function resourcePath(item: Notification, customer: boolean): string | null {
   if (item.link) return item.link.to
   if (!item.resourceId) return null
+  if (item.resourceType === 'MODEL_CATALOGUE') return customer ? null : '/dashboard?tab=model-setup'
   if (item.resourceType === 'EQUIPMENT_HANDOVER') return `${customer ? '/portal' : '/app'}/equipment-handovers/${item.resourceId}`
   if (item.resourceType === 'CUSTOMER_ACCOUNT') return customer ? null : `/app/organization/customers/${item.resourceId}/representative?source=import`
   if (item.resourceType === 'SERVICE_REQUEST') return `${customer ? '/portal/requests' : '/app/service-requests'}/${item.resourceId}`
@@ -81,6 +82,7 @@ function resourcePath(item: Notification, customer: boolean): string | null {
 }
 
 const resourceLabel: Record<NonNullable<Notification['resourceType']>, string> = {
+  MODEL_CATALOGUE: 'Model cần gói bảo trì',
   CUSTOMER_ACCOUNT: 'Tài khoản đại diện',
   SERVICE_REQUEST: 'Yêu cầu dịch vụ',
   WORK_ORDER: 'Lệnh công việc',

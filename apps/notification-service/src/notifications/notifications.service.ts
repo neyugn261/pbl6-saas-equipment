@@ -202,6 +202,7 @@ export class NotificationsService {
             OR: [
               { branchId: staffBranchId(principal) },
               { type: { startsWith: 'EquipmentHandoverChanged.' } },
+              { type: { startsWith: 'ModelCatalogueImported.' } },
             ],
           }
         : {}),

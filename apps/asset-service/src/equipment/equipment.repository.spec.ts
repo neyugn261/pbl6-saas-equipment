@@ -15,6 +15,28 @@ const base = () => ({ id: equipmentId, tenantId, modelId, customerId, customerSi
   installationDate: null, handoverDate: null, status: 'ACTIVE', snapshotVersion: 0, createdAt: now, updatedAt: now });
 
 describe('EquipmentRepository', () => {
+  it('combines lot, model and canonical manufacturer/category filters with customer scope for rows, counts and summaries', async () => {
+    const findMany = jest.fn().mockResolvedValue([]), count = jest.fn().mockResolvedValue(0);
+    const repo = new EquipmentRepository({ equipment: { findMany, count } } as unknown as PrismaService);
+    await repo.list({ tenantId, customerId }, { page: 2, pageSize: 5, sort: '-createdAt', modelId,
+      manufacturerId: actorId, categoryId: siteB, batchCode: 'LOT-01', customerId: siteB });
+    const where = findMany.mock.lastCall![0].where;
+    expect(where).toMatchObject({ tenantId, customerId, modelId });
+    expect(where.AND).toEqual(expect.arrayContaining([
+      { registration: { is: { importedCommitment: { path: ['batchCode'], equals: 'LOT-01' } } } },
+      { model: { is: { tenantId, manufacturerId: actorId, categoryId: siteB } } },
+    ]));
+    expect(count.mock.calls[0][0].where).toEqual(where);
+    expect(count.mock.calls.slice(1).every(([args]) => args.where.AND[0] === where)).toBe(true);
+  });
+
+  it('limits catalogue filter choices to models on equipment visible to the caller', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const repo = new EquipmentRepository({ equipmentModel: { findMany } } as unknown as PrismaService);
+    await repo.filterModels({ tenantId, customerId }, { customerId: siteB, siteId });
+    expect(findMany.mock.lastCall![0].where).toEqual({ tenantId, equipments: { some: { tenantId, customerId, customerSiteId: siteId } } });
+  });
+
   it('scopes list and translates all three real warranty states into database predicates', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const count = jest.fn().mockResolvedValue(0);

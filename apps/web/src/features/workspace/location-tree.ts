@@ -15,6 +15,7 @@ export type LocationNode = LocationRow & {
 export function buildLocationTree(
   rows: LocationRow[],
   counts?: Record<string, number>,
+  occupiedOnly = false,
 ) {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const nodes = new Map(
@@ -57,5 +58,11 @@ export function buildLocationTree(
     return sum;
   }
   roots.forEach(total);
-  return { roots, invalidAncestry };
+  function occupied(nodes: LocationNode[]): LocationNode[] {
+    return nodes.filter(node => {
+      node.children = occupied(node.children);
+      return node.equipmentCount !== 0;
+    });
+  }
+  return { roots: occupiedOnly && counts ? occupied(roots) : roots, invalidAncestry };
 }

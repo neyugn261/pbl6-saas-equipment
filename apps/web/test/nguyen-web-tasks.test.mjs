@@ -225,7 +225,7 @@ test('equipment rows use full-detail links without a quick-view action and retai
     const detail = nodes(tree, node => node.type === 'link' && node.props.children === 'SA-003')[0]
     assert.equal(detail.props.to, `${portal ? '/portal' : '/app'}/equipment/machine`)
     assert.equal(detail.props['aria-label'], 'Xem chi tiết thiết bị SA-003')
-    assert.equal(nodes(tree, node => node.type === 'link' && node.props.to === detail.props.to).length, 1)
+    assert.equal(nodes(tree, node => node.type === 'link' && node.props.to === detail.props.to).length, 2)
     assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'Xem nhanh').length, 0)
     assert.equal(nodes(tree, node => node.type === 'dialog').length, 0)
     assert.equal(nodes(tree, node => node.type === 'td' && node.props['data-label'] === 'Số sê-ri')[0].props.children, '000123')
@@ -251,10 +251,10 @@ test('equipment draft action opens the existing registration through a labelled 
   assert.equal(nodes(linked, node => node.type === 'link' && node.props.to.includes('/equipment-registrations/')).length, 0)
 
   const imported = Row({ item: { id: 'machine', assetCode: 'SA-003', registrationStatus: 'DRAFT', registrationId: 'draft',
-    sellerImport: { handoverStatus: 'PENDING', deliveryMethod: 'CUSTOMER_SITE' } }, canManage: true, columns: [], operationalLabels: {} })
+    sellerImport: { handoverStatus: 'PENDING', deliveryMethod: 'CUSTOMER_SITE' } }, canManage: true, columns: ['handover'], operationalLabels: {} })
   assert.equal(nodes(imported, node => node.type === 'link' && node.props.to.includes('/equipment-registrations/')).length, 0)
   assert.match(JSON.stringify(imported), /Chờ bên bán giao/)
-  assert.match(JSON.stringify(imported), /Tại cơ sở khách hàng/)
+  assert.equal(JSON.stringify(imported).includes('Hoàn thiện bàn giao'), false)
 })
 
 test('customer equipment list locks queries, filter reset and CSV export to the same customer', async () => {
@@ -276,18 +276,19 @@ test('customer equipment list locks queries, filter reset and CSV export to the 
     './EquipmentBatchUpdatePanel': { default: 'batch-panel' },
     './EquipmentGridRow': { default: 'equipment-row' },
     './list-view': tab.load('features/equipment/list-view.ts'),
+    './equipment-directory.css': {},
     './spreadsheet': { makeCsv: () => 'equipment', downloadBlob: (...args) => downloads.push(args) },
   })
   const render = () => h.render(Directory, { customer: { id: 'buyer', name: 'Buyer' } })
   let tree = render()
-  assert.equal(queries.find(entry => entry.area === 'assetM2').params.get('customerId'), 'buyer')
+  assert.equal(queries.find(entry => entry.path.startsWith('/equipment?')).params.get('customerId'), 'buyer')
   assert.equal(queries.some(entry => entry.path === '/customers/buyer/sites'), false)
   assert.equal(queries.some(entry => entry.path.startsWith('/customers?')), false)
   nodes(tree, node => node.type === 'input' && node.props['aria-label']?.includes('Tìm mã thiết bị'))[0].props.onChange({ target: { value: 'SA' } })
   tree = render()
   nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
   tree = render()
-  assert.equal(queries.filter(entry => entry.area === 'assetM2').at(-1).params.get('q'), 'SA')
+  assert.equal(queries.filter(entry => entry.path.startsWith('/equipment?')).at(-1).params.get('q'), 'SA')
   const [csv] = nodes(tree, node => node.type === 'button' && node.props.children === 'Xuất tất cả đã lọc · CSV')
   csv.props.onClick()
   await settle()
@@ -295,7 +296,7 @@ test('customer equipment list locks queries, filter reset and CSV export to the 
   assert.equal(downloads.length, 1)
   nodes(tree, node => node.type === 'button' && node.props.className === 'equipment-reset-button')[0].props.onClick()
   render()
-  const unfiltered = queries.filter(entry => entry.area === 'assetM2').at(-1).params
+  const unfiltered = queries.filter(entry => entry.path.startsWith('/equipment?')).at(-1).params
   assert.equal(unfiltered.get('customerId'), 'buyer')
   assert.equal(unfiltered.get('q'), null)
   tree = render()
@@ -306,7 +307,7 @@ test('customer equipment list locks queries, filter reset and CSV export to the 
   advanced.props.onApply({ ...advanced.props.initial, siteId: 'site-1', purchaseFrom: '2026-11-01' })
   tree = render()
   assert.equal(nodes(tree, node => node.type === 'advanced-filters').length, 0)
-  const filtered = queries.filter(entry => entry.area === 'assetM2').at(-1).params
+  const filtered = queries.filter(entry => entry.path.startsWith('/equipment?')).at(-1).params
   assert.equal(filtered.get('customerId'), 'buyer')
   assert.equal(filtered.get('siteId'), 'site-1')
   assert.equal(filtered.get('purchaseFrom'), '2026-11-01')

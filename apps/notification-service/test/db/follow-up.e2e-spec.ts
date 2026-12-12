@@ -48,6 +48,16 @@ describe('follow-up notification regression (PostgreSQL)', () => {
     await db.processedEvent.deleteMany({ where: { eventId: { in: ids } } });
     await db.$disconnect();
   });
+  it('persists a new-model reminder once for the manager and never sends it to customers', async () => {
+    const batchId = randomUUID();
+    const imported = envelope(Events.ModelCatalogueImported, batchId, { batchId, modelCount: 14 });
+    await service.handle(imported);
+    await service.handle(imported);
+    const notices = await db.notification.findMany({ where: { tenantId, sourceEventId: imported.eventId } });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ userId: managerId, customerId: null, branchId: null, title: 'Đã thêm lô model mới', payload: { resourceType: 'MODEL_CATALOGUE', resourceId: batchId } });
+    expect(notices[0].content).toContain('14 model');
+  });
   it('renders actionable Vietnamese without leaking reason; duplicate occurrences and replacements do not notify again', async () => {
     const wo = randomUUID();
     const payload = { workOrderId: wo, workOrderNo: 'WO-FOLLOW-UP', serviceRequestId: requestId,

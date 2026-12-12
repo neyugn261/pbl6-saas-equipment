@@ -25,6 +25,9 @@ describe('Model catalogue → selected package → actual service schedules (two
   const tenantId = randomUUID(),
     customerId = randomUUID(),
     siteId = randomUUID(),
+    secondSiteId = randomUUID(),
+    oldLocationId = randomUUID(),
+    newLocationId = randomUUID(),
     userId = randomUUID();
   let app: INestApplication,
     maintenance: INestApplication,
@@ -176,11 +179,12 @@ describe('Model catalogue → selected package → actual service schedules (two
         getSite: async (
           c: string,
           s: string,
-          _location: unknown,
+          location: string | undefined,
           p: { tenantId: string },
         ) =>
-          p.tenantId === tenantId && c === customerId && s === siteId
-            ? { customerId, siteId, siteStatus: 'ACTIVE', locationId: null }
+          p.tenantId === tenantId && c === customerId && [siteId, secondSiteId].includes(s) &&
+            (!location || (s === siteId ? location === oldLocationId : location === newLocationId))
+            ? { customerId, siteId: s, siteStatus: 'ACTIVE', locationId: location ?? null }
             : null,
       })
       .compile();
@@ -209,6 +213,21 @@ describe('Model catalogue → selected package → actual service schedules (two
       .send({ rows: [catalogueRow()] })
       .expect(201);
     expect(imported.body.imported).toBe(1);
+    expect(imported.body.newModelBatchId).toEqual(expect.any(String));
+    expect(
+      await db.outboxEvent.count({
+        where: { tenantId, eventType: 'ModelCatalogueImported' },
+      }),
+    ).toBe(1);
+    expect(imported.body.summary).toEqual({
+      manufacturersCreated: 1,
+      categoriesCreated: 1,
+      modelsCreated: 1,
+      modelsExisting: 0,
+      warrantiesCreated: 1,
+      warrantiesUpdated: 0,
+      warrantiesUnchanged: 0,
+    });
     modelId = (
       await db.equipmentModel.findFirstOrThrow({ where: { tenantId } })
     ).id;
@@ -256,6 +275,25 @@ describe('Model catalogue → selected package → actual service schedules (two
       .send({ rows: [catalogueRow('000001')] })
       .expect(201);
     expect(replay.body.existing).toBe(1);
+    expect(replay.body.newModelBatchId).toBeNull();
+    expect(
+      await db.outboxEvent.count({
+        where: { tenantId, eventType: 'ModelCatalogueImported' },
+      }),
+    ).toBe(1);
+    expect(replay.body.summary).toEqual({
+      manufacturersCreated: 0,
+      categoriesCreated: 0,
+      modelsCreated: 0,
+      modelsExisting: 1,
+      warrantiesCreated: 0,
+      warrantiesUpdated: 0,
+      warrantiesUnchanged: 1,
+    });
+    expect(replay.body.results[0]).toMatchObject({
+      modelStatus: 'EXISTING',
+      warrantyStatus: 'UNCHANGED',
+    });
     await request(app.getHttpServer())
       .post('/service-catalogue/import')
       .set(header())
@@ -444,6 +482,231 @@ describe('Model catalogue → selected package → actual service schedules (two
       .expect(201);
     expect(unknown.body.rows[0].valid).toBe(false);
   }, 30000);
+  it('filters received equipment by lot and canonical model taxonomy, preserves selected package revisions, and scopes filter options', async () => {
+    const model = await db.equipmentModel.findUniqueOrThrow({ where: { id: modelId } });
+    const query = { batchCode: ' test-batch ', modelId, manufacturerId: model.manufacturerId!, categoryId: model.categoryId!, page: 1, pageSize: 20 };
+    const listed = await request(app.getHttpServer()).get('/equipment').query(query).set(header()).expect(200);
+    expect(listed.body.total).toBe(2);
+    expect(listed.body.items.every((row: { batchCode: string; modelId: string }) => row.batchCode === 'TEST-BATCH' && row.modelId === modelId)).toBe(true);
+    expect(listed.body.items.map((row: { maintenanceChoice: { packageRevision: string } }) => row.maintenanceChoice.packageRevision).sort()).toEqual(['1', '2']);
+    expect(listed.body.items[0].maintenanceChoice).toMatchObject({ packageCode: 'BT-TEST', frequencyUnit: 'MONTH', frequencyValue: '3' });
+    expect(listed.body.items[0].maintenanceChoice).not.toHaveProperty('price');
+    for (const mismatch of [{ batchCode: 'OTHER-LOT' }, { manufacturerId: randomUUID() }, { categoryId: randomUUID() }, { modelId: randomUUID() }]) {
+      const empty = await request(app.getHttpServer()).get('/equipment').query({ ...query, ...mismatch }).set(header()).expect(200);
+      expect(empty.body.total).toBe(0);
+      expect(empty.body.summary.active).toBe(0);
+    }
+    const options = await request(app.getHttpServer()).get('/equipment/filter-options').set(header()).expect(200);
+    expect(options.body.models.map((row: { id: string }) => row.id)).toContain(modelId);
+    const customerView = await request(app.getHttpServer()).get('/equipment').query({ ...query, customerId: randomUUID() }).set(header('CUSTOMER_USER')).expect(200);
+    expect(customerView.body.total).toBe(2);
+    expect(customerView.body.items[0]).not.toHaveProperty('registrationId');
+    expect(customerView.body.items[0].maintenanceChoice.packageCode).toBe('BT-TEST');
+    const outsider = { authorization: `Bearer ${signTestAccessToken({ role: 'CUSTOMER_USER', tenantId, userId, customerId: randomUUID() })}` };
+    const hidden = await request(app.getHttpServer()).get('/equipment/filter-options').query({ customerId }).set(outsider).expect(200);
+    expect(hidden.body.models).toEqual([]);
+    const foreign = await request(app.getHttpServer()).get('/equipment/filter-options').set(header('SERVICE_MANAGER', randomUUID())).expect(200);
+    expect(foreign.body.models).toEqual([]);
+    await request(app.getHttpServer()).get('/equipment').query({ modelId: 'invalid' }).set(header()).expect(400);
+  });
+
+  it('reports actual directory additions once and distinguishes updated from unchanged warranties on existing models', async () => {
+    const base = {
+      ...catalogueRow(),
+      manufacturerCode: 'SUMMARY-A',
+      manufacturerName: 'Hãng A',
+      categoryCode: 'SUMMARY-TYPE-A',
+      categoryName: 'Loại A',
+      modelCode: 'SUMMARY-01',
+      modelName: 'Model 1',
+    };
+    const unchanged = {
+      ...base,
+      modelCode: 'SUMMARY-02',
+      modelName: 'Model 2',
+    };
+    const first = await request(app.getHttpServer())
+      .post('/service-catalogue/import')
+      .set(header())
+      .send({ rows: [base, unchanged] })
+      .expect(201);
+    expect(first.body.summary).toEqual({
+      manufacturersCreated: 1,
+      categoriesCreated: 1,
+      modelsCreated: 2,
+      modelsExisting: 0,
+      warrantiesCreated: 2,
+      warrantiesUpdated: 0,
+      warrantiesUnchanged: 0,
+    });
+    const rows = [
+      {
+        ...base,
+        policyVersion: '2',
+        warranty: { ...base.warranty, durationMonths: '36' },
+      },
+      unchanged,
+      { ...base, modelCode: 'SUMMARY-03', modelName: 'Model 3' },
+      {
+        ...base,
+        manufacturerCode: 'SUMMARY-B',
+        manufacturerName: 'Hãng B',
+        categoryCode: 'SUMMARY-TYPE-B',
+        categoryName: 'Loại B',
+        modelCode: 'SUMMARY-04',
+        modelName: 'Model 4',
+      },
+    ];
+    const mixed = await request(app.getHttpServer())
+      .post('/service-catalogue/import')
+      .set(header())
+      .send({ rows })
+      .expect(201);
+    expect(mixed.body.summary).toEqual({
+      manufacturersCreated: 1,
+      categoriesCreated: 1,
+      modelsCreated: 2,
+      modelsExisting: 2,
+      warrantiesCreated: 2,
+      warrantiesUpdated: 1,
+      warrantiesUnchanged: 1,
+    });
+    expect(mixed.body.results[0]).toMatchObject({
+      row: 2,
+      modelCode: 'SUMMARY-01',
+      modelStatus: 'EXISTING',
+      warrantyStatus: 'UPDATED',
+      policyVersion: '2',
+      previousPolicy: { code: base.policyCode, version: '1' },
+    });
+    expect(mixed.body.results[1]).toMatchObject({
+      modelStatus: 'EXISTING',
+      warrantyStatus: 'UNCHANGED',
+    });
+    const replay = await request(app.getHttpServer())
+      .post('/service-catalogue/import')
+      .set(header())
+      .send({ rows })
+      .expect(201);
+    expect(replay.body.summary).toEqual({
+      manufacturersCreated: 0,
+      categoriesCreated: 0,
+      modelsCreated: 0,
+      modelsExisting: 4,
+      warrantiesCreated: 0,
+      warrantiesUpdated: 0,
+      warrantiesUnchanged: 4,
+    });
+    const conflict = await request(app.getHttpServer())
+      .post('/service-catalogue/preview')
+      .set(header())
+      .send({
+        rows: [
+          { ...rows[0], warranty: { ...base.warranty, durationMonths: '48' } },
+        ],
+      })
+      .expect(201);
+    expect(conflict.body.valid).toBe(false);
+    expect(conflict.body.errors).toContainEqual({
+      row: 2,
+      message: expect.stringContaining('Tăng phiên bản bảo hành'),
+    });
+  });
+  it('keeps zero-device models in setup until an active package exists and counts newly received equipment', async () => {
+    const row = {
+      ...catalogueRow(),
+      modelCode: 'SETUP-PENDING',
+      modelName: 'Model cần cấu hình',
+    };
+    const input = { rows: [row] };
+    await request(app.getHttpServer())
+      .post('/service-catalogue/import')
+      .set(header())
+      .send(input)
+      .expect(201);
+    const pendingModel = await db.equipmentModel.findFirstOrThrow({
+      where: { tenantId, modelCode: row.modelCode },
+    });
+    const getQueue = () =>
+      request(app.getHttpServer())
+        .get(
+          '/service-catalogue/setup-queue?q=SETUP-PENDING&page=1&pageSize=20',
+        )
+        .set(header())
+        .expect(200);
+    expect((await getQueue()).body.items).toEqual([
+      expect.objectContaining({ id: pendingModel.id, equipmentCount: 0 }),
+    ]);
+    const delivered = reception('SETUP-SERIAL');
+    delivered.rows[0].modelId = pendingModel.id;
+    delivered.rows[0].serviceCommitment.maintenance = {
+      status: 'NO',
+      snapshot: { packageCode: '', packageRevision: '' },
+    };
+    await request(app.getHttpServer())
+      .post('/bulk-handovers')
+      .set(header())
+      .set('Idempotency-Key', randomUUID())
+      .send(delivered)
+      .expect(201);
+    expect((await getQueue()).body.items[0].equipmentCount).toBe(1);
+    const created = await request(maintenance.getHttpServer())
+      .post(`/maintenance-packages/models/${pendingModel.id}`)
+      .set(header())
+      .send({ code: 'BT-SETUP', expectedRevision: 0, body: packageBody() })
+      .expect(201);
+    expect((await getQueue()).body.total).toBe(0);
+    await request(maintenance.getHttpServer())
+      .post(`/maintenance-packages/${created.body.id}/retire`)
+      .set(header())
+      .expect(201);
+    expect((await getQueue()).body.total).toBe(1);
+  });
+  it('rejects invalid package mappings without creating equipment, warranties, registrations or schedules', async () => {
+    const count = async () => Promise.all([
+      db.equipment.count({ where: { tenantId } }), db.equipmentRegistration.count({ where: { tenantId } }),
+      db.warranty.count({ where: { tenantId } }), plans.maintenancePlan.count({ where: { tenantId } }),
+    ]);
+    const before = await count();
+    const invalid = reception('REJECT-PACKAGE');
+    invalid.rows[0].serviceCommitment.maintenance.snapshot.packageCode = 'WRONG';
+    const preview = await request(app.getHttpServer()).post('/bulk-handovers/preview').set(header()).send(invalid).expect(201);
+    expect(preview.body.rows[0]).toMatchObject({ valid: false, column: 'maintenancePackageCode,maintenancePackageRevision' });
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID()).send(invalid).expect(422);
+    expect(await count()).toEqual(before);
+    const good = reception('ACCEPT-GOOD');
+    good.rows[0].serviceCommitment.maintenance = { status: 'NO', snapshot: { packageCode: '', packageRevision: '' } };
+    const partial = await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID())
+      .send({ ...invalid, allowPartial: true, rows: [...invalid.rows, ...good.rows] }).expect(201);
+    expect(partial.body.status).toBe('PARTIAL');
+    expect(partial.body.registrations).toHaveLength(1);
+    expect(await db.equipment.findFirst({ where: { tenantId, assetCode: 'CAT-REJECT-PACKAGE' } })).toBeNull();
+    const after = await count();
+    expect(after).toEqual([before[0] + 1, before[1] + 1, before[2] + 1, before[3]]);
+
+    const conflictingDocuments = { ...good, rows: ['2026-12-01', '2026-12-02'].map((documentDate, index) => ({
+      ...good.rows[0], assetCode: `DOC-CONFLICT-${index}`, serialNumber: `DOC-CONFLICT-${index}`,
+      serviceCommitment: { ...good.rows[0].serviceCommitment, batchCode: 'DOC-CONFLICT', documentNo: 'BB-CONFLICT', documentDate },
+    })) };
+    const documentPreview = await request(app.getHttpServer()).post('/bulk-handovers/preview').set(header()).send(conflictingDocuments).expect(201);
+    expect(documentPreview.body.rows).toHaveLength(2);
+    expect(documentPreview.body.rows.every((row: { valid: boolean; column: string }) => !row.valid && row.column === 'batchCode,documentNo,documentDate')).toBe(true);
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID()).send(conflictingDocuments).expect(422);
+    expect(await count()).toEqual(after);
+
+    const { policyCode: _code, policyVersion: _version, warranty: _warranty, ...model } = catalogueRow();
+    const diagnostics = await request(app.getHttpServer()).post('/service-catalogue/resolve').set(header()).send({ rows: [
+      { ...model, sourceRow: 2, serialNumber: '000009', manufacturerName: 'Hãng sai', handoverDate: '2026-12-10', maintenancePackageCode: 'WRONG' },
+      { ...model, sourceRow: 3, serialNumber: '', handoverDate: '2026-02-31' },
+    ] }).expect(201);
+    expect(diagnostics.body.rows[0].issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ column: 'manufacturerName' }), expect.objectContaining({ column: 'maintenancePackageCode,maintenancePackageRevision' }),
+    ]));
+    expect(diagnostics.body.rows[1].issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ column: 'serialNumber' }), expect.objectContaining({ column: 'handoverDate' }),
+    ]));
+    expect(await count()).toEqual(after);
+  });
   it('isolates catalogue and packages by tenant and keeps customer accounts out of management', async () => {
     const other = header('SERVICE_MANAGER', randomUUID());
     const list = await request(app.getHttpServer())
@@ -461,4 +724,76 @@ describe('Model catalogue → selected package → actual service schedules (two
       .set(header('CUSTOMER_USER'))
       .expect(403);
   });
+  it('returns exact tenant catalogue totals and refreshes only actual additions after import', async () => {
+    const totals = async (headers = header()) => (await request(app.getHttpServer()).get('/equipment-catalog/summary').set(headers).expect(200)).body;
+    const before = await totals();
+    const row = { ...catalogueRow(), manufacturerCode: 'TOTAL-MFG', manufacturerName: 'Hãng thống kê',
+      categoryCode: 'TOTAL-TYPE', categoryName: 'Loại thống kê', modelCode: 'TOTAL-MODEL', modelName: 'Model thống kê' };
+    await request(app.getHttpServer()).post('/service-catalogue/import').set(header()).send({ rows: [row] }).expect(201);
+    const expected = { manufacturers: before.manufacturers + 1, categories: before.categories + 1, models: before.models + 1 };
+    expect(await totals()).toEqual(expected);
+    await request(app.getHttpServer()).post('/service-catalogue/import').set(header()).send({ rows: [row] }).expect(201);
+    expect(await totals()).toEqual(expected);
+    expect(await totals(header('SERVICE_MANAGER', randomUUID()))).toEqual({ manufacturers: 0, categories: 0, models: 0 });
+    await request(app.getHttpServer()).get('/equipment-catalog/summary').set(header('CUSTOMER_USER')).expect(403);
+  });
+  it('moves the same serial through Excel, audits once, preserves frozen rights and schedules, and rejects conflicting receipts', async () => {
+    const input = reception('MOVE-SERIAL');
+    input.rows[0].serviceCommitment.maintenance.snapshot.packageRevision = '2';
+    const original = { ...input, rows: [{ ...input.rows[0], locationId: oldLocationId }] };
+    const imported = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send(original).expect(201);
+    const equipmentId = imported.body.registrations[0].equipmentId;
+    const before = await db.equipment.findUniqueOrThrow({ where: { id: equipmentId } });
+    const registration = await db.equipmentRegistration.findFirstOrThrow({ where: { tenantId, equipmentId } });
+    const warranty = await db.warranty.findMany({ where: { tenantId, equipmentId } });
+    const schedules = await plans.maintenancePlan.findMany({ where: { tenantId, equipmentId }, orderBy: { id: 'asc' } });
+    const moved = { ...original, customerSiteId: secondSiteId, rows: [{ ...original.rows[0], locationId: newLocationId }] };
+    const preview = await request(app.getHttpServer()).post('/bulk-handovers/preview').set(header()).send(moved).expect(201);
+    expect(preview.body.rows[0]).toMatchObject({ valid: true, classification: 'UPDATED' });
+    // Preview never writes.
+    expect((await db.equipment.findUniqueOrThrow({ where: { id: equipmentId } })).locationId).toBe(oldLocationId);
+    const key = randomUUID();
+    const changed = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', key).send(moved).expect(201);
+    expect(changed.body.rows[0].classification).toBe('UPDATED');
+    expect(changed.body.registrations[0].equipmentId).toBe(equipmentId);
+    expect(await db.equipment.count({ where: { tenantId, modelId, serialNumber: 'MOVE-SERIAL' } })).toBe(1);
+    expect(await db.equipment.findUniqueOrThrow({ where: { id: equipmentId } })).toMatchObject({
+      customerSiteId: secondSiteId, locationId: newLocationId, snapshotVersion: before.snapshotVersion + 1,
+    });
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', key).send(moved).expect(201);
+    const repeat = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
+      .set('Idempotency-Key', randomUUID()).send(moved).expect(201);
+    expect(repeat.body.rows[0].classification).toBe('EXISTING');
+    const histories = await db.equipmentHistory.findMany({ where: { tenantId, equipmentId, eventType: 'MOVED' } });
+    expect(histories).toHaveLength(1);
+    expect(histories[0].metadata).toMatchObject({ fromSiteId: siteId, toSiteId: secondSiteId,
+      fromLocationId: oldLocationId, toLocationId: newLocationId });
+    expect(await db.outboxEvent.count({ where: { tenantId, aggregateId: equipmentId, eventType: 'EquipmentMoved' } })).toBe(1);
+    expect((await db.equipmentRegistration.findUniqueOrThrow({ where: { id: registration.id } })).importedCommitment).toEqual(registration.importedCommitment);
+    expect(await db.warranty.findMany({ where: { tenantId, equipmentId } })).toEqual(warranty);
+    const finalPlans = await plans.maintenancePlan.findMany({ where: { tenantId, equipmentId }, orderBy: { id: 'asc' } });
+    expect(finalPlans.map(({ id, fixedDates, checklist }) => ({ id, fixedDates, checklist }))).toEqual(
+      schedules.map(({ id, fixedDates, checklist }) => ({ id, fixedDates, checklist })));
+    // Clearing detailed location is explicit via an empty path; the site is retained.
+    const cleared = { ...moved, rows: [{ ...input.rows[0] }] };
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID()).send(cleared).expect(201);
+    expect((await db.equipment.findUniqueOrThrow({ where: { id: equipmentId } })).locationId).toBeNull();
+    for (const invalid of [
+      { ...moved, rows: [{ ...moved.rows[0], assetCode: 'ANOTHER-ASSET' }] },
+      { ...moved, customerId: randomUUID() },
+      { ...moved, rows: [{ ...moved.rows[0], locationId: oldLocationId }] },
+      { ...moved, rows: [{ ...moved.rows[0], handoverDate: '2026-12-09' }] },
+      { ...moved, rows: [{ ...moved.rows[0], serviceCommitment: { ...moved.rows[0].serviceCommitment, batchCode: 'OTHER-LOT' } }] },
+      { ...moved, rows: [{ ...moved.rows[0], serviceCommitment: { ...moved.rows[0].serviceCommitment,
+        maintenance: { status: 'YES', snapshot: { packageCode: 'WRONG' } } } }] },
+    ]) {
+      await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID()).send(invalid).expect(422);
+      expect((await db.equipment.findUniqueOrThrow({ where: { id: equipmentId } })).locationId).toBeNull();
+    }
+    await db.equipment.update({ where: { id: equipmentId }, data: { status: 'RETIRED' } });
+    await request(app.getHttpServer()).post('/bulk-handovers').set(header()).set('Idempotency-Key', randomUUID()).send(moved).expect(422);
+  }, 30000);
+
 });

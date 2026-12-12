@@ -1,0 +1,110 @@
+{
+  "newModels": [
+    {
+      "manufacturerCode": "MFG-SAMSUNG",
+      "manufacturerName": "Samsung",
+      "categoryCode": "CAT-TIVI",
+      "categoryName": "Tivi",
+      "modelCode": "DD-TV-SAM-02",
+      "modelName": "Tivi Samsung dòng 02",
+      "durationMonths": "24"
+    },
+    {
+      "manufacturerCode": "MFG-TOSHIBA",
+      "manufacturerName": "Toshiba",
+      "categoryCode": "CAT-TU-LANH",
+      "categoryName": "Tủ lạnh",
+      "modelCode": "DD-FR-TOS-01",
+      "modelName": "Tủ lạnh Toshiba dòng 01",
+      "durationMonths": "24"
+    },
+    {
+      "manufacturerCode": "MFG-ELECTROLUX",
+      "manufacturerName": "Electrolux",
+      "categoryCode": "CAT-MAY-GIAT",
+      "categoryName": "Máy giặt",
+      "modelCode": "DD-WM-ELE-01",
+      "modelName": "Máy giặt Electrolux dòng 01",
+      "durationMonths": "24"
+    }
+  ],
+  "customers": [
+    {
+      "customerCode": "BV-AP",
+      "customerName": "Bệnh viện Đa khoa An Phúc",
+      "taxCode": "0301234567",
+      "customerAddress": "201 Nguyễn Chí Thanh, TP. Hồ Chí Minh",
+      "siteCode": "AP-HCM",
+      "siteName": "An Phúc - HCM",
+      "siteAddress": "201 Nguyễn Chí Thanh, TP. Hồ Chí Minh",
+      "customerAdminName": "Nguyễn Văn An",
+      "customerAdminEmail": "customer.admin@demo.local"
+    },
+    {
+      "customerCode": "DEMO-KH-NEW-01",
+      "customerName": "Khách sạn Minh Châu",
+      "customerAddress": "64 Nguyễn Văn Cừ, TP. Hồ Chí Minh",
+      "siteCode": "MC-HCM",
+      "siteName": "Minh Châu - HCM",
+      "siteAddress": "64 Nguyễn Văn Cừ, TP. Hồ Chí Minh",
+      "contactCode": "MC-LH-01",
+      "contactName": "Nguyễn Minh Châu",
+      "contactPosition": "Phụ trách thiết bị",
+      "contactPhone": "0900000061",
+      "contactEmail": "customer.new@demo.local",
+      "handoverContact": "YES",
+      "customerAdminName": "Nguyễn Minh Châu",
+      "customerAdminEmail": "customer.new@demo.local"
+    }
+  ],
+  "devices": [
+    {
+      "modelCode": "DD-TV-SAM-01",
+      "customerCode": "BV-AP",
+      "batchCode": "DEMO26-AP-01",
+      "cycle": 3,
+      "withMaintenance": true,
+      "locationPath": ""
+    },
+    {
+      "modelCode": "DD-TV-SAM-02",
+      "customerCode": "BV-AP",
+      "batchCode": "DEMO26-AP-02",
+      "cycle": 3,
+      "withMaintenance": true,
+      "locationPath": "ROOM|DEMO-P101|Phòng 101"
+    },
+    {
+      "modelCode": "DD-TV-SAM-02",
+      "customerCode": "BV-AP",
+      "batchCode": "DEMO26-AP-02",
+      "cycle": 3,
+      "withMaintenance": true,
+      "locationPath": "BUILDING|DEMO-A|Tòa A>ROOM|DEMO-P102|Phòng 102"
+    },
+    {
+      "modelCode": "DD-FR-TOS-01",
+      "customerCode": "DEMO-KH-NEW-01",
+      "batchCode": "DEMO26-MC-01",
+      "cycle": 6,
+      "withMaintenance": true,
+      "locationPath": "AREA|DEMO-KT|Khu kỹ thuật"
+    },
+    {
+      "modelCode": "DD-WM-ELE-01",
+      "customerCode": "DEMO-KH-NEW-01",
+      "batchCode": "DEMO26-MC-02",
+      "cycle": 6,
+      "withMaintenance": true,
+      "locationPath": "FLOOR|DEMO-T2|Tầng 2>ROOM|DEMO-P201|Phòng 201"
+    },
+    {
+      "modelCode": "DD-FR-TOS-01",
+      "customerCode": "DEMO-KH-NEW-01",
+      "batchCode": "DEMO26-MC-01",
+      "cycle": 6,
+      "withMaintenance": false,
+      "locationPath": ""
+    }
+  ]
+}

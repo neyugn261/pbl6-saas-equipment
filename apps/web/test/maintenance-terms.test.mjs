@@ -58,20 +58,20 @@ test('model detail shows zero equipment in the read-only information tab', () =>
 test('detail header places a labeled back arrow immediately before the title', () => {
   const tab = webTab(() => {}), host = hooks()
   const { ServiceHeader } = detailUI(tab, host)
-  const tree = expand(host.render(ServiceHeader, { back: '/app/equipment-models', backLabel: 'Về danh sách model', title: 'Model' }))
+  const tree = expand(host.render(ServiceHeader, { back: '/app/service-catalogue?view=models', backLabel: 'Về danh sách model', title: 'Model' }))
   const [back, heading] = nodes(tree, node => node.props?.className === 'page-title-with-back')[0].props.children
-  assert.equal(back.props.to, '/app/equipment-models')
+  assert.equal(back.props.to, '/app/service-catalogue?view=models')
   assert.equal(back.props['aria-label'], 'Về danh sách model')
   assert.equal(heading.type, 'h1')
 })
 
 test('model detail links back to the originating registration or falls back to the catalog', () => {
-  assert.equal(editor().header.back, '/app/equipment-models')
+  assert.equal(editor().header.back, '/app/service-catalogue?view=models')
   const id = 'a05a034d-c9c0-4a76-9b4a-2e8ae2d6ed9c'
   const { header } = editor({}, [], true, 'ACTIVE', { search: `?registrationId=${id}` })
   assert.equal(header.back, `/app/equipment-registrations/${id}`)
   assert.equal(header.backState.registrationStep, 2)
-  assert.equal(editor({}, [], true, 'ACTIVE', { search: '?registrationId=invalid' }).header.back, '/app/equipment-models')
+  assert.equal(editor({}, [], true, 'ACTIVE', { search: '?registrationId=invalid' }).header.back, '/app/service-catalogue?view=models')
 })
 
 test('inactive models keep policy review available and disable editing', () => {

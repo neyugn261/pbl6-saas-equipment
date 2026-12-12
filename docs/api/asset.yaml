@@ -151,6 +151,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ModelNotFound' }
+  /equipment-catalog/summary:
+    get:
+      tags: [Models]
+      summary: Count all tenant manufacturers, categories and models
+      description: Exact tenant-wide counts including all statuses; independent of list search, scope filters and pagination.
+      x-permissions: [equipment:read]
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Counts from one consistent Asset database snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [manufacturers, categories, models]
+                properties:
+                  manufacturers: { type: integer, minimum: 0 }
+                  categories: { type: integer, minimum: 0 }
+                  models: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /equipment-catalog/manufacturers:
     get:
       tags: [Models]
@@ -211,6 +232,42 @@ paths:
         '201': { description: Created catalog item, content: { application/json: { schema: { $ref: '#/components/schemas/EquipmentCatalogItem' } } } }
         '409': { $ref: '#/components/responses/Conflict' }
         '400': { $ref: '#/components/responses/BadRequest' }
+  /equipment/filter-options:
+    get:
+      tags: [Equipment]
+      summary: Catalogue choices from equipment visible to the caller
+      description: Models are derived from equipment within the signed tenant/customer/site scope. CUSTOMER cannot enumerate another customer's catalogue. The UI derives manufacturer/category choices from these models and narrows models when either parent changes.
+      x-permissions: [equipment:read]
+      x-user-types: [TENANT_STAFF, CUSTOMER]
+      parameters:
+        - name: customerId
+          in: query
+          description: Ignored for CUSTOMER accounts.
+          schema: { type: string, format: uuid }
+        - name: siteId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Only models having equipment in the effective scope, including inactive models with historical equipment.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/EquipmentListModel'
+                        - type: object
+                          properties:
+                            manufacturerId: { type: [string, 'null'], format: uuid }
+                            categoryId: { type: [string, 'null'], format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /equipment:
     get:
       tags: [Equipment]
@@ -219,7 +276,8 @@ paths:
         CUSTOMER accounts only receive equipment of the customer_id in their
         token; their customerId query value is ignored. Staff may filter by a
         customer of their tenant. Search covers assetCode, serialNumber and
-        model name. Warranty is evaluated for today in Asia/Ho_Chi_Minh. Date
+        model name/code. Lot/model/manufacturer/category filters are combined
+        with the same scope for rows, total and summary. Warranty is evaluated for today in Asia/Ho_Chi_Minh. Date
         filters are inclusive. The response includes status/warranty/missing-
         installation counts over the complete filtered set, not just this page.
       x-permissions: [equipment:read]
@@ -228,6 +286,19 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/EquipmentQ'
+        - name: batchCode
+          in: query
+          description: Exact imported business lot code, trimmed, NFC-normalized and uppercased. Equipment without an imported lot does not match.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: manufacturerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: modelId
+          in: query
+          schema: { type: string, format: uuid }
         - name: customerId
           in: query
           description: Ignored for CUSTOMER accounts (always their own customer)
@@ -849,6 +920,17 @@ components:
       type: object
       required: [id, modelId, customerId, customerSiteId, locationId, assetCode, serialNumber, purchaseDate, installationDate, handoverDate, status, createdAt, updatedAt, displayName, description, commissionedDate, technicalSpecifications, operationalStatus, operationalStatusUpdatedAt, operationalStatusUpdatedBy]
       properties:
+        batchCode: { type: [string, 'null'], description: Imported lot code, never inferred from the model. }
+        maintenanceChoice:
+          type: object
+          description: Limited projection of the package snapshot selected at reception; does not expose price, checklist, customer admin email or internal registration progress. Omitted when no imported commitment exists.
+          properties:
+            status: { type: string, enum: [YES, NO, UNKNOWN] }
+            packageCode: { type: string }
+            packageRevision: { type: string }
+            name: { type: string }
+            frequencyValue: { type: string }
+            frequencyUnit: { type: string }
         registrationStatus: { type: string, enum: [NOT_RECORDED, DRAFT, PENDING_MAINTENANCE, PENDING_CUSTOMER_CONFIRMATION, COMPLETED], description: Staff list/detail only; initial setup progress is separate from equipment lifecycle }
         registrationId: { type: [string, 'null'], format: uuid, description: Staff list/detail only; omitted for CUSTOMER }
         sellerImport:

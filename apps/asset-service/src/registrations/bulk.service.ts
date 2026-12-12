@@ -1,10 +1,12 @@
 import {
   ConflictException,
+  HttpException,
   Injectable,
   Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { UpstreamError, UpstreamUnavailableError } from '@pbl6/service-kit';
 import { dataScope, type Principal } from '@pbl6/auth';
 import { enqueueEvent, Events, validWarrantyPolicy, warrantyEnd, type WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { isUUID, validateSync } from 'class-validator';
@@ -183,15 +185,16 @@ export class BulkHandoverService {
     const same = matches.length === 1 && eq.assetCode === row.assetCode.trim() &&
       eq.modelId.toLowerCase() === row.modelId?.toLowerCase() && eq.serialNumber === row.serialNumber.trim() &&
       eq.customerId.toLowerCase() === (row.customerId ?? input.customerId).toLowerCase() &&
-      eq.customerSiteId.toLowerCase() === (row.customerSiteId ?? input.customerSiteId).toLowerCase() &&
-      (eq.locationId ?? '').toLowerCase() === (row.locationId ?? input.defaultLocationId ?? '').toLowerCase() &&
       (!eq.registration?.deliveryMethod || eq.registration.deliveryMethod === (row.deliveryMethod ?? input.deliveryMethod)) &&
       (!row.purchaseDate || dateString(eq.purchaseDate) === row.purchaseDate) &&
       (!row.handoverDate || dateString(eq.handoverDate) === row.handoverDate) &&
       (!row.installationDate || eq.installationDate?.toISOString().slice(0, 10) === row.installationDate) &&
       (!row.commissionedDate || eq.commissionedDate?.toISOString().slice(0, 10) === row.commissionedDate) &&
       (!row.serviceCommitment || !eq.registration || commitmentHash(eq.registration.importedCommitment, dateString(eq.handoverDate), !!row.modelWarrantyRevisionId) === commitmentHash(row.serviceCommitment, row.handoverDate, !!row.modelWarrantyRevisionId));
-    return { eq, same };
+    const moved = eq.customerSiteId.toLowerCase() !== (row.customerSiteId ?? input.customerSiteId).toLowerCase() ||
+      (eq.locationId ?? '').toLowerCase() !== (row.locationId ?? input.defaultLocationId ?? '').toLowerCase();
+    // Relocation is a re-import of the same frozen receipt, never an ownership/terms update.
+    return { eq, same: same && (!moved || (!!row.serviceCommitment && !!eq.registration?.importedCommitment)), moved };
   }
   async previewCatalog(p: Principal, rows: WorkbookCatalogRow[]) {
     const tenantId = dataScope(p).tenantId;
@@ -233,6 +236,19 @@ export class BulkHandoverService {
       return modelIds[index]?.toLowerCase() ?? (plan ? workbookModelKey(plan.input) : undefined);
     });
     const results = [];
+    const documentDates = new Map<string, Set<string>>();
+    const documentKey = (row: BulkRow) => {
+      const terms = row.serviceCommitment as Record<string, unknown> | undefined;
+      return inputHash({ customerId: row.customerId ?? input.customerId,
+        batchCode: typeof terms?.batchCode === 'string' ? terms.batchCode.trim().normalize('NFC').toUpperCase() : '',
+        documentNo: typeof terms?.documentNo === 'string' ? terms.documentNo.trim().normalize('NFC').toUpperCase() : '' });
+    };
+    for (const row of rows) {
+      const terms = row.serviceCommitment as Record<string, unknown> | undefined;
+      if (typeof terms?.documentNo !== 'string' || !terms.documentNo.trim() || typeof terms.documentDate !== 'string' || !terms.documentDate.trim()) continue;
+      const key = documentKey(row), values = documentDates.get(key) ?? new Set<string>();
+      values.add(terms.documentDate.trim()); documentDates.set(key, values);
+    }
     const ownersByIdentity = new Map<string, Set<string>>();
     for (const [index, row] of rows.entries()) {
       const modelKey = modelKeys[index];
@@ -254,6 +270,10 @@ export class BulkHandoverService {
       let row = rawRow;
       let column = 'serviceCommitment';
       try {
+        if ((documentDates.get(documentKey(row))?.size ?? 0) > 1) {
+          results.push(this.issue(row, index, 'batchCode,documentNo,documentDate', 'Cùng chứng từ trong một lô của khách hàng có nhiều ngày khác nhau. Đối chiếu các dòng liên quan.', 'CONFLICT'));
+          continue;
+        }
         row = await this.importedRow(p, row, packages);
         const errors = validateSync(plainToInstance(BulkRow, row), { whitelist: true, forbidNonWhitelisted: true });
         if (errors.length) {
@@ -336,9 +356,23 @@ export class BulkHandoverService {
             'CONFLICT'));
           continue;
         }
+        if (match?.moved) {
+          column = 'customerSiteId,locationId';
+          if (match.eq.registration?.status === 'PENDING_CUSTOMER_CONFIRMATION')
+            throw new Error('Hồ sơ đang chờ khách hàng xác nhận; cần hủy bàn giao trước khi đổi vị trí.');
+          await this.equipment.validateBulkPatch(p, match.eq.id, {
+            customerSiteId: row.customerSiteId ?? input.customerSiteId,
+            locationId: row.locationId ?? input.defaultLocationId ?? null,
+          }, match.eq.updatedAt.toISOString());
+        }
         results.push({ row: row.sourceRow ?? index + 2, sheet: row.sheet ?? 'Thiết bị bàn giao', valid: true,
-          classification: match ? 'EXISTING' : 'NEW' });
+          classification: match ? match.moved ? 'UPDATED' : 'EXISTING' : 'NEW' });
       } catch (error) {
+        if (error instanceof UpstreamUnavailableError
+          || (error instanceof UpstreamError && ![400, 404, 409, 422].includes(error.status))
+          || (error instanceof HttpException && (error.getStatus() >= 500 || [401, 403].includes(error.getStatus())))) throw error;
+        const detail = error instanceof HttpException ? error.getResponse() : null;
+        if (detail && typeof detail === 'object' && 'column' in detail) column = String(detail.column);
         results.push(this.issue(row, index, column, error instanceof Error ? error.message : 'Invalid equipment'));
       }
     }
@@ -400,6 +434,11 @@ export class BulkHandoverService {
           const mapped = row.modelWarrantyRevisionId ? this.resolveModelWarranty(row, policies.get(modelId.toLowerCase())) : null;
           const match = await this.existing(p, input, { ...row, modelId, serviceCommitment: mapped?.serviceCommitment ?? row.serviceCommitment }, tx);
           if (match && !match.same) throw new Error('Mã tài sản hoặc model + serial đã thuộc hồ sơ khác.');
+          if (match?.moved) await this.equipment.patch(p, match.eq.id, {
+            customerSiteId: row.customerSiteId ?? input.customerSiteId,
+            locationId: row.locationId ?? input.defaultLocationId ?? null,
+            reason: 'Cập nhật vị trí từ file nhập thiết bị',
+          }, match.eq.updatedAt.toISOString(), key, tx);
           let registration = match?.eq.registration
             ? this.registrations.view(match.eq.registration, p)
             : await this.registrations.create(p, {
@@ -424,7 +463,7 @@ export class BulkHandoverService {
               assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), startDate: registration.warranty.startDate, endDate: registration.warranty.endDate });
           }
           registrations.push({ ...registration, equipmentSummary: { assetCode: row.assetCode.trim(), serialNumber: row.serialNumber.trim(), displayName: row.displayName?.trim() ?? null } });
-          outcomes.push({ ...validation, classification: match ? 'EXISTING' : 'NEW', registrationId: registration.id });
+          outcomes.push({ ...validation, classification: match ? match.moved ? 'UPDATED' : 'EXISTING' : 'NEW', registrationId: registration.id });
           const customerId = row.customerId ?? input.customerId;
           if (row.serviceCommitment && !representativeRequests.has(customerId))
             representativeRequests.set(customerId, row.assetCode.trim());

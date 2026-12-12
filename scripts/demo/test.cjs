@@ -93,11 +93,12 @@ async function main() {
   const r = new DemoRuntime({ test: true });
   await seed(["--reset", "--strict"]);
   const before = await snapshot(r.urls);
-  assert.equal(before.identity.users, 16 + catalog.administration.staffInvitations.length);
+  assert.equal(before.identity.users, catalog.users.length + 2 + catalog.administration.staffInvitations.length);
   assert.equal(before.organization.customer_sites, 6);
   assert.equal(before.organization.tenant_contracts, 7);
   assert.equal(before.organization.tenant_contract_attachments, 1);
-  assert.equal(before.asset.equipment_handovers, 1);
+  assert.equal(before.asset.equipment_handovers, 0);
+  assert.equal(before.asset.equipment_registrations, 12);
   assert.equal(before.workorder.service_reports, 2);
   assert.equal(before.workorder.report_attachments, 2);
   assert.equal(before.workorder.work_order_attachments, 1);
@@ -157,6 +158,7 @@ async function main() {
         warehouseId: catalog.warehouses[0].id,
         partId: catalog.parts[0].id,
         quantity: "1",
+        receivedOn: edit.state.date,
         note: "Operator added one part after initial seed",
       },
       201,
@@ -288,7 +290,7 @@ async function main() {
     }
   }
   console.log(
-    "PASS: clean reset, 16 logins, employee invitation history, vendor contracts and renewal, branch and customer queues, three seed runs and preserved operator changes",
+    "PASS: clean test reset, all role logins, 12 complete reception lots/devices, bounded selected packages, employee invitations, vendor contracts, branch/customer queues, three seed runs and preserved operator changes",
   );
 }
 main().catch((error) => {

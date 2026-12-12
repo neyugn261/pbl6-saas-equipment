@@ -26,6 +26,7 @@ export const NOTIFICATION_BUSINESS_CONSUMER =
   'notification-service.business-events';
 
 export const NOTIFICATION_BUSINESS_EVENTS = [
+  Events.ModelCatalogueImported,
   Events.EquipmentHandoverChanged,
   Events.CustomerRepresentativeRequested,
   Events.ServiceRequestCreated,
@@ -45,11 +46,34 @@ const RETRY_POLICY = {
 } as const;
 
 type PendingPayload = { branchId?: string | null } & (
-  | { kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED'; occurredAt: string; customerId: string; assetCode: string }
-  | { kind: 'EQUIPMENT_HANDOVER_CHANGED'; occurredAt: string; handoverId: string; equipmentId: string;
-      customerId: string; createdBy: string; handoverNo: string; assetCode: string; version: number;
+  | {
+      kind: 'MODEL_CATALOGUE_IMPORTED';
+      occurredAt: string;
+      batchId: string;
+      modelCount: number;
+    }
+  | {
+      kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED';
+      occurredAt: string;
+      customerId: string;
+      assetCode: string;
+    }
+  | {
+      kind: 'EQUIPMENT_HANDOVER_CHANGED';
+      occurredAt: string;
+      handoverId: string;
+      equipmentId: string;
+      customerId: string;
+      createdBy: string;
+      handoverNo: string;
+      assetCode: string;
+      version: number;
       status:
-        | 'PENDING_CUSTOMER_CONFIRMATION' | 'ACTIVATED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED';
+        | 'PENDING_CUSTOMER_CONFIRMATION'
+        | 'ACTIVATED'
+        | 'REJECTED'
+        | 'CANCELLED'
+        | 'EXPIRED';
     }
   | {
       kind: 'SERVICE_REQUEST_CREATED';
@@ -141,7 +165,11 @@ type ReconcileResult =
     }
   | { kind: 'WAIT'; reason: string }
   | { kind: 'STALE' }
-  | { kind: 'CONFLICT'; reason: string; expectedHash: string; observedHash: string;
+  | {
+      kind: 'CONFLICT';
+      reason: string;
+      expectedHash: string;
+      observedHash: string;
     };
 
 @Injectable()
@@ -224,8 +252,10 @@ export class NotificationEventsService {
         },
       });
 
-      if (isEvent(envelope, Events.ServiceRequestCreated) ||
-        isEvent(envelope, Events.ServiceRequestBranchAssigned)) {
+      if (
+        isEvent(envelope, Events.ServiceRequestCreated) ||
+        isEvent(envelope, Events.ServiceRequestBranchAssigned)
+      ) {
         await this.projectServiceRequestCreated(tx, envelope, payload);
       }
 
@@ -461,7 +491,10 @@ export class NotificationEventsService {
       return;
     }
 
-    if (payload.kind === 'WORK_ORDER_COMPLETED' || payload.kind === 'WORK_ORDER_CANCELLED') {
+    if (
+      payload.kind === 'WORK_ORDER_COMPLETED' ||
+      payload.kind === 'WORK_ORDER_CANCELLED'
+    ) {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`${row.tenantId}:${payload.workOrderId}`}, 0))`;
     }
     const terminalResult = await this.checkTerminalConflict(tx, row, payload);
@@ -481,7 +514,11 @@ export class NotificationEventsService {
       return;
     }
 
-    const result = await this.resolveRecipients(tx, row, payload, serviceRequest,
+    const result = await this.resolveRecipients(
+      tx,
+      row,
+      payload,
+      serviceRequest,
     );
     if (result.kind === 'WAIT') {
       await this.defer(tx, row, result.reason);
@@ -663,18 +700,54 @@ export class NotificationEventsService {
     let rendered: RenderedNotification;
 
     switch (payload.kind) {
+      case 'MODEL_CATALOGUE_IMPORTED': {
+        await this.addStaffByRoles(
+          tx,
+          row.tenantId,
+          ['SERVICE_MANAGER'],
+          recipients,
+        );
+        if (!recipients.size)
+          return {
+            kind: 'WAIT',
+            reason: 'WAITING_FOR_SERVICE_MANAGER_RECIPIENT',
+          };
+        rendered = {
+          title: 'Đã thêm lô model mới',
+          body: `Đã thêm ${payload.modelCount} model và bảo hành. Mở Bàn làm việc để bổ sung gói bảo trì cho các model chưa có gói.`,
+          resourceType: 'MODEL_CATALOGUE',
+          resourceId: payload.batchId,
+        };
+        break;
+      }
       case 'CUSTOMER_REPRESENTATIVE_REQUESTED': {
         const existing = await tx.recipientSnapshot.findMany({
           where: {
-            tenantId: row.tenantId, customerId: payload.customerId, userType: 'CUSTOMER',
-            membershipStatus: 'ACTIVE', accountStatus: { in: ['ACTIVE', 'INVITED'] },
+            tenantId: row.tenantId,
+            customerId: payload.customerId,
+            userType: 'CUSTOMER',
+            membershipStatus: 'ACTIVE',
+            accountStatus: { in: ['ACTIVE', 'INVITED'] },
           },
         });
-        if (existing.some(account => account.membershipId &&
-          permissionsOf(this.roles(account)).has('equipment_handover:respond')))
+        if (
+          existing.some(
+            (account) =>
+              account.membershipId &&
+              permissionsOf(this.roles(account)).has(
+                'equipment_handover:respond',
+              ),
+          )
+        )
           return { kind: 'STALE' };
-        await this.addStaffByRoles(tx, row.tenantId, ['TENANT_ADMIN'], recipients);
-        if (!recipients.size) return { kind: 'WAIT', reason: 'WAITING_FOR_TENANT_ADMIN_RECIPIENT' };
+        await this.addStaffByRoles(
+          tx,
+          row.tenantId,
+          ['TENANT_ADMIN'],
+          recipients,
+        );
+        if (!recipients.size)
+          return { kind: 'WAIT', reason: 'WAITING_FOR_TENANT_ADMIN_RECIPIENT' };
         rendered = {
           title: 'Khách hàng mới cần mời quản trị viên',
           body: `Đã nhập thiết bị ${payload.assetCode}. Mở hồ sơ khách để kiểm tra thông tin và gửi lời mời.`,
@@ -769,14 +842,17 @@ export class NotificationEventsService {
         await this.addStaffByRoles(
           tx,
           row.tenantId,
-          payload.branchId === null ? ['TENANT_ADMIN'] : ['SERVICE_MANAGER', 'DISPATCHER'],
+          payload.branchId === null
+            ? ['TENANT_ADMIN']
+            : ['SERVICE_MANAGER', 'DISPATCHER'],
           recipients,
         );
         rendered = {
           title: 'Yêu cầu dịch vụ mới',
-          body: payload.branchId === null
-            ? `${payload.requestNo} chưa được phân bổ chi nhánh. Quản trị viên cần phân bổ để bộ phận dịch vụ tiếp nhận.`
-            : `${payload.requestNo} đã được tạo. Bộ phận dịch vụ cần tiếp nhận và đánh giá.`,
+          body:
+            payload.branchId === null
+              ? `${payload.requestNo} chưa được phân bổ chi nhánh. Quản trị viên cần phân bổ để bộ phận dịch vụ tiếp nhận.`
+              : `${payload.requestNo} đã được tạo. Bộ phận dịch vụ cần tiếp nhận và đánh giá.`,
           resourceType: 'SERVICE_REQUEST',
           resourceId: payload.serviceRequestId,
         };
@@ -803,7 +879,11 @@ export class NotificationEventsService {
           recipients,
         );
         rendered = {
-          title: payload.fromStatus === 'RESOLVED' && ['REVIEWING', 'ACCEPTED'].includes(payload.toStatus) ? 'Yêu cầu được mở lại' : 'Cập nhật yêu cầu dịch vụ',
+          title:
+            payload.fromStatus === 'RESOLVED' &&
+            ['REVIEWING', 'ACCEPTED'].includes(payload.toStatus)
+              ? 'Yêu cầu được mở lại'
+              : 'Cập nhật yêu cầu dịch vụ',
           body: `${payload.requestNo}: ${statusText(payload.toStatus)}.`,
           resourceType: 'SERVICE_REQUEST',
           resourceId: payload.serviceRequestId,
@@ -895,7 +975,9 @@ export class NotificationEventsService {
             this.add(recipients, requester.recipient);
             if (requester.recipient.customerId) {
               customerRendered = {
-                title: inspection ? 'Đã có kết quả khảo sát' : resultText(payload.result),
+                title: inspection
+                  ? 'Đã có kết quả khảo sát'
+                  : resultText(payload.result),
                 body: `${serviceRequest.requestNo}: ${payload.customerSummary.slice(0, 1000)}. Mở yêu cầu để xem kết quả hiện tại.`,
                 resourceType: 'SERVICE_REQUEST',
                 resourceId: serviceRequest.serviceRequestId,
@@ -904,7 +986,9 @@ export class NotificationEventsService {
           }
         }
         rendered = {
-          title: inspection ? 'Đã có kết quả khảo sát' : resultText(payload.result),
+          title: inspection
+            ? 'Đã có kết quả khảo sát'
+            : resultText(payload.result),
           body: inspection
             ? `${serviceRequest?.requestNo ?? payload.workOrderNo} · ${payload.workOrderNo}: khảo sát hoàn tất. Bộ phận dịch vụ cần thẩm định kết quả và lập dự toán sửa chữa nếu cần; sự cố chưa được xác nhận giải quyết.`
             : `${serviceRequest?.requestNo ?? payload.workOrderNo} · ${payload.workOrderNo}: ${resultText(payload.result).toLowerCase()}. ${payload.result === 'RESOLVED' ? 'Kiểm tra kết quả trong hồ sơ.' : 'Bộ phận dịch vụ cần kiểm tra kết quả và lập phương án xử lý tiếp theo.'}`,
@@ -1073,20 +1157,39 @@ export class NotificationEventsService {
       // replay of Completed(A) cannot announce A as the current occurrence.
       const replacement = await tx.pendingNotificationEvent.findFirst({
         where: {
-          tenantId: row.tenantId, eventType: 'WorkOrderCreated',
+          tenantId: row.tenantId,
+          eventType: 'WorkOrderCreated',
           AND: [
-            { payload: { path: ['serviceRequestId'], equals: payload.serviceRequestId } },
-            { NOT: { payload: { path: ['workOrderId'], equals: payload.workOrderId } } },
+            {
+              payload: {
+                path: ['serviceRequestId'],
+                equals: payload.serviceRequestId,
+              },
+            },
+            {
+              NOT: {
+                payload: { path: ['workOrderId'], equals: payload.workOrderId },
+              },
+            },
             { payload: { path: ['occurredAt'], gt: payload.occurredAt } },
           ],
         },
       });
       if (replacement) return { kind: 'STALE' };
       const current = await tx.serviceRequestSnapshot.findUnique({
-        where: { tenantId_serviceRequestId: { tenantId: row.tenantId, serviceRequestId: payload.serviceRequestId } },
+        where: {
+          tenantId_serviceRequestId: {
+            tenantId: row.tenantId,
+            serviceRequestId: payload.serviceRequestId,
+          },
+        },
       });
-      if (current && ['CLOSED', 'CANCELLED', 'REJECTED'].includes(current.status ?? '') &&
-          current.sourceOccurredAt.getTime() > Date.parse(payload.occurredAt)) return { kind: 'STALE' };
+      if (
+        current &&
+        ['CLOSED', 'CANCELLED', 'REJECTED'].includes(current.status ?? '') &&
+        current.sourceOccurredAt.getTime() > Date.parse(payload.occurredAt)
+      )
+        return { kind: 'STALE' };
     }
     const priorEvents = await tx.pendingNotificationEvent.findMany({
       where: {
@@ -1114,7 +1217,8 @@ export class NotificationEventsService {
       }
       const { occurredAt: _priorTime, ...priorBusiness } = priorPayload;
       const { occurredAt: _currentTime, ...currentBusiness } = payload;
-      if (this.hash(priorBusiness) === this.hash(currentBusiness)) return { kind: 'STALE' };
+      if (this.hash(priorBusiness) === this.hash(currentBusiness))
+        return { kind: 'STALE' };
       if (
         Date.parse(priorPayload.occurredAt) > Date.parse(payload.occurredAt)
       ) {
@@ -1239,10 +1343,24 @@ export class NotificationEventsService {
   private allowlistedPayload(
     envelope: EventEnvelope,
   ): PendingPayload | undefined {
+    if (isEvent(envelope, Events.ModelCatalogueImported)) {
+      if (envelope.aggregateId !== envelope.payload.batchId) return undefined;
+      return {
+        kind: 'MODEL_CATALOGUE_IMPORTED',
+        occurredAt: envelope.occurredAt,
+        batchId: envelope.payload.batchId,
+        modelCount: envelope.payload.modelCount,
+      };
+    }
     if (isEvent(envelope, Events.CustomerRepresentativeRequested)) {
-      if (envelope.aggregateId !== envelope.payload.customerId) return undefined;
-      return { kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED', occurredAt: envelope.occurredAt,
-        customerId: envelope.payload.customerId, assetCode: envelope.payload.assetCode };
+      if (envelope.aggregateId !== envelope.payload.customerId)
+        return undefined;
+      return {
+        kind: 'CUSTOMER_REPRESENTATIVE_REQUESTED',
+        occurredAt: envelope.occurredAt,
+        customerId: envelope.payload.customerId,
+        assetCode: envelope.payload.assetCode,
+      };
     }
     if (isEvent(envelope, Events.EquipmentHandoverChanged)) {
       const p = envelope.payload;
@@ -1319,7 +1437,9 @@ export class NotificationEventsService {
         customerId: envelope.payload.customerId,
         result: envelope.payload.result,
         customerSummary: envelope.payload.customerSummary,
-        ...(envelope.payload.type ? { workOrderType: envelope.payload.type } : {}),
+        ...(envelope.payload.type
+          ? { workOrderType: envelope.payload.type }
+          : {}),
       };
     }
     if (isEvent(envelope, Events.WorkOrderCancelledV2)) {
@@ -1398,10 +1518,38 @@ export class NotificationEventsService {
       maintenanceTaskId: string | null,
     ) => (serviceRequestId === null) !== (maintenanceTaskId === null);
     switch (kind) {
+      case 'MODEL_CATALOGUE_IMPORTED':
+        if (
+          branchId === undefined &&
+          hasOnlyKeys('kind', 'occurredAt', 'batchId', 'modelCount') &&
+          isoDateTime(occurredAt) &&
+          uuid(raw.batchId) &&
+          typeof raw.modelCount === 'number' &&
+          Number.isInteger(raw.modelCount) &&
+          raw.modelCount > 0 &&
+          raw.modelCount <= 2000
+        )
+          return {
+            kind,
+            occurredAt,
+            batchId: raw.batchId,
+            modelCount: raw.modelCount,
+          };
+        return undefined;
       case 'CUSTOMER_REPRESENTATIVE_REQUESTED':
-        if (branchId === undefined && hasOnlyKeys('kind', 'occurredAt', 'customerId', 'assetCode') &&
-          isoDateTime(occurredAt) && uuid(raw.customerId) && text(raw.assetCode, 100)) {
-          return { kind, occurredAt, customerId: raw.customerId, assetCode: raw.assetCode };
+        if (
+          branchId === undefined &&
+          hasOnlyKeys('kind', 'occurredAt', 'customerId', 'assetCode') &&
+          isoDateTime(occurredAt) &&
+          uuid(raw.customerId) &&
+          text(raw.assetCode, 100)
+        ) {
+          return {
+            kind,
+            occurredAt,
+            customerId: raw.customerId,
+            assetCode: raw.assetCode,
+          };
         }
         return undefined;
       case 'EQUIPMENT_HANDOVER_CHANGED':
@@ -1594,7 +1742,13 @@ export class NotificationEventsService {
           uuid(raw.customerId) &&
           oneOf(raw.result, REPORT_RESULTS) &&
           text(raw.customerSummary, 2_000) &&
-          (raw.workOrderType === undefined || oneOf(raw.workOrderType, ['REPAIR', 'WARRANTY', 'MAINTENANCE', 'INSPECTION']))
+          (raw.workOrderType === undefined ||
+            oneOf(raw.workOrderType, [
+              'REPAIR',
+              'WARRANTY',
+              'MAINTENANCE',
+              'INSPECTION',
+            ]))
         ) {
           return {
             branchId,
@@ -1607,7 +1761,9 @@ export class NotificationEventsService {
             customerId: raw.customerId,
             result: raw.result,
             customerSummary: raw.customerSummary,
-            ...(typeof raw.workOrderType === 'string' ? { workOrderType: raw.workOrderType } : {}),
+            ...(typeof raw.workOrderType === 'string'
+              ? { workOrderType: raw.workOrderType }
+              : {}),
           };
         }
         return undefined;

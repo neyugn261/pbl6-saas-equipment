@@ -1,10 +1,13 @@
 import { useState } from "react";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
 import RequestFollowUpQueue from "./RequestFollowUpQueue";
-import { PlatformAdministrationDashboard, TenantAdministrationDashboard } from "../../routes/AdministrationDashboard";
+import {
+  PlatformAdministrationDashboard,
+  TenantAdministrationDashboard,
+} from "../../routes/AdministrationDashboard";
 import MaintenancePlanningDeskQueue from "./MaintenancePlanningDeskQueue";
 import { equipmentLifecycleLabel } from "./service-detail-data";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   Bell,
@@ -321,10 +324,16 @@ function recordPath(metric: Metric, row: Row, customer: boolean) {
 }
 export default function RoleDashboard() {
   const { profile } = useSession();
+  const [params] = useSearchParams();
   if (!profile) return null;
   const role = primaryRole(profile.roles);
   if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
-  if (role === "TENANT_ADMIN") return <TenantAdministrationDashboard />;
+  if (role === "TENANT_ADMIN")
+    return ["model-setup", "planning", "services"].includes(params.get("tab") ?? "") ? (
+      <ServiceManagerDashboard />
+    ) : (
+      <TenantAdministrationDashboard />
+    );
   return role === "SERVICE_MANAGER" ? (
     <ServiceManagerDashboard />
   ) : (
@@ -364,10 +373,7 @@ function StandardDashboard() {
               Làm mới
             </button>
             {customer && (
-              <Link
-                className="ws-button"
-                to="/portal/requests/new"
-              >
+              <Link className="ws-button" to="/portal/requests/new">
                 <Plus size={16} />
                 Yêu cầu hỗ trợ
               </Link>

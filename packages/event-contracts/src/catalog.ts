@@ -1,4 +1,8 @@
-import { validModelSetupSnapshot, hashCheck, type EquipmentRegistrationConfirmedV1, type RegistrationMaintenanceReadyV1,
+import {
+  validModelSetupSnapshot,
+  hashCheck,
+  type EquipmentRegistrationConfirmedV1,
+  type RegistrationMaintenanceReadyV1,
 } from './equipment-registration';
 import {
   validChecklist,
@@ -7,7 +11,10 @@ import {
   type ChecklistItem,
 } from './model-policies';
 import { type Check, is, shapeProblems } from './checks';
-import { validEstimatePartLines, type CostEstimatePartsSnapshotV1 } from './estimate-parts';
+import {
+  validEstimatePartLines,
+  type CostEstimatePartsSnapshotV1,
+} from './estimate-parts';
 
 /**
  * Event catalog v1 (docs/architecture/events.md). Each event has a type, a
@@ -283,10 +290,19 @@ export interface LowStockDetectedV1 {
 }
 
 export interface EquipmentHandoverChangedV1 {
-  handoverId: string; equipmentId: string; customerId: string; createdBy: string;
-  handoverNo: string; assetCode: string; version: number;
+  handoverId: string;
+  equipmentId: string;
+  customerId: string;
+  createdBy: string;
+  handoverNo: string;
+  assetCode: string;
+  version: number;
   status:
-    | 'PENDING_CUSTOMER_CONFIRMATION' | 'ACTIVATED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED';
+    | 'PENDING_CUSTOMER_CONFIRMATION'
+    | 'ACTIVATED'
+    | 'REJECTED'
+    | 'CANCELLED'
+    | 'EXPIRED';
 }
 export interface CustomerSiteRoutingChangedV1 {
   siteId: string;
@@ -306,27 +322,61 @@ export const Events = {
     },
   }),
   EquipmentRegistrationConfirmed: define<EquipmentRegistrationConfirmedV1>({
-    type: 'EquipmentRegistrationConfirmed', version: 1, aggregateType: 'EquipmentRegistration', producer: 'asset-service',
-    fields: { registrationId: is.uuid, equipmentId: is.uuid, customerId: is.uuid, customerSiteId: is.uuid,
-      snapshotVersion: (v) => Number.isSafeInteger(v) && Number(v) >= 0, submittedBy: is.uuid, confirmedBy: is.uuid,
+    type: 'EquipmentRegistrationConfirmed',
+    version: 1,
+    aggregateType: 'EquipmentRegistration',
+    producer: 'asset-service',
+    fields: {
+      registrationId: is.uuid,
+      equipmentId: is.uuid,
+      customerId: is.uuid,
+      customerSiteId: is.uuid,
+      snapshotVersion: (v) => Number.isSafeInteger(v) && Number(v) >= 0,
+      submittedBy: is.uuid,
+      confirmedBy: is.uuid,
       confirmedAt: is.isoDateTime,
-      snapshot: (v) => validModelSetupSnapshot(v) && v.maintenance.revisionId !== null,
+      snapshot: (v) =>
+        validModelSetupSnapshot(v) && v.maintenance.revisionId !== null,
     },
   }),
   RegistrationMaintenanceReady: define<RegistrationMaintenanceReadyV1>({
-    type: 'RegistrationMaintenanceReady', version: 1, aggregateType: 'EquipmentRegistration', producer: 'maintenance-service',
-    fields: { registrationId: is.uuid, equipmentId: is.uuid, inputHash: hashCheck,
+    type: 'RegistrationMaintenanceReady',
+    version: 1,
+    aggregateType: 'EquipmentRegistration',
+    producer: 'maintenance-service',
+    fields: {
+      registrationId: is.uuid,
+      equipmentId: is.uuid,
+      inputHash: hashCheck,
       plans: is.arrayOf(is.object({ itemId: is.uuid, planId: is.uuid }), 8),
     },
   }),
   EquipmentHandoverChanged: define<EquipmentHandoverChangedV1>({
-    type: 'EquipmentHandoverChanged', version: 1, aggregateType: 'EquipmentHandover', producer: 'asset-service',
-    fields: { handoverId: is.uuid, equipmentId: is.uuid, customerId: is.uuid, createdBy: is.uuid,
-      handoverNo: is.string(50), assetCode: is.string(100), version: (value) => Number.isSafeInteger(value) && Number(value) > 0,
-      status: is.oneOf(['PENDING_CUSTOMER_CONFIRMATION', 'ACTIVATED', 'REJECTED', 'CANCELLED', 'EXPIRED',
-      ]), },
+    type: 'EquipmentHandoverChanged',
+    version: 1,
+    aggregateType: 'EquipmentHandover',
+    producer: 'asset-service',
+    fields: {
+      handoverId: is.uuid,
+      equipmentId: is.uuid,
+      customerId: is.uuid,
+      createdBy: is.uuid,
+      handoverNo: is.string(50),
+      assetCode: is.string(100),
+      version: (value) => Number.isSafeInteger(value) && Number(value) > 0,
+      status: is.oneOf([
+        'PENDING_CUSTOMER_CONFIRMATION',
+        'ACTIVATED',
+        'REJECTED',
+        'CANCELLED',
+        'EXPIRED',
+      ]),
+    },
   }),
-  CustomerRepresentativeRequested: define<{ customerId: string; assetCode: string }>({
+  CustomerRepresentativeRequested: define<{
+    customerId: string;
+    assetCode: string;
+  }>({
     type: 'CustomerRepresentativeRequested',
     version: 1,
     producer: 'asset-service',
@@ -574,11 +624,15 @@ export const Events = {
         is.nullable(
           is.object({
             status: is.oneOf(SIGN_OFF_STATUSES),
-            signerName: (v) => v === undefined || is.nullable(is.string(100))(v),
-            signerTitle: (v) => v === undefined || is.nullable(is.string(100))(v),
-            signerPhone: (v) => v === undefined || is.nullable(is.string(30))(v),
+            signerName: (v) =>
+              v === undefined || is.nullable(is.string(100))(v),
+            signerTitle: (v) =>
+              v === undefined || is.nullable(is.string(100))(v),
+            signerPhone: (v) =>
+              v === undefined || is.nullable(is.string(30))(v),
             signedAt: (v) => v === undefined || is.nullable(is.isoDateTime)(v),
-            signatureAttachmentId: (v) => v === undefined || is.nullable(is.uuid)(v),
+            signatureAttachmentId: (v) =>
+              v === undefined || is.nullable(is.uuid)(v),
             notes: (v) => v === undefined || is.nullable(is.string(2000))(v),
           }),
         )(value),
@@ -674,12 +728,18 @@ export const Events = {
       },
     }),
   CostEstimatePartsSnapshot: define<CostEstimatePartsSnapshotV1>({
-    type: 'CostEstimatePartsSnapshot', version: 1, aggregateType: 'ServiceRequest',
-    producer: 'service-request-service', fields: {
-      serviceRequestId: is.uuid, estimateId: is.uuid,
-      estimateRevision: v => Number.isSafeInteger(v) && Number(v) > 0,
-      sourceVersion: v => Number.isSafeInteger(v) && Number(v) > 0 && Number(v) <= 2147483647,
-      status: is.oneOf(['APPROVED', 'WITHDRAWN']), currency: is.oneOf(['VND']),
+    type: 'CostEstimatePartsSnapshot',
+    version: 1,
+    aggregateType: 'ServiceRequest',
+    producer: 'service-request-service',
+    fields: {
+      serviceRequestId: is.uuid,
+      estimateId: is.uuid,
+      estimateRevision: (v) => Number.isSafeInteger(v) && Number(v) > 0,
+      sourceVersion: (v) =>
+        Number.isSafeInteger(v) && Number(v) > 0 && Number(v) <= 2147483647,
+      status: is.oneOf(['APPROVED', 'WITHDRAWN']),
+      currency: is.oneOf(['VND']),
       lines: validEstimatePartLines,
     },
   }),
@@ -698,15 +758,48 @@ export const Events = {
       minQuantity: is.decimal,
     },
   }),
+  ModelCatalogueImported: define<{ batchId: string; modelCount: number }>({
+    type: 'ModelCatalogueImported',
+    version: 1,
+    aggregateType: 'ModelCatalogueImport',
+    producer: 'asset-service',
+    fields: {
+      batchId: is.uuid,
+      modelCount: (value) =>
+        Number.isInteger(value) && Number(value) > 0 && Number(value) <= 2000,
+    },
+  }),
   SellerEquipmentHandoverCompleted: define<{
-    registrationId: string; equipmentId: string; assetCode: string; customerId: string;
-    customerSiteId: string; effectiveDate: string; commitmentVersion: number;
-    handoverStatus: 'COMPLETED'; snapshot: Record<string, unknown>;
+    registrationId: string;
+    equipmentId: string;
+    assetCode: string;
+    customerId: string;
+    customerSiteId: string;
+    effectiveDate: string;
+    commitmentVersion: number;
+    handoverStatus: 'COMPLETED';
+    snapshot: Record<string, unknown>;
   }>({
-    type: 'SellerEquipmentHandoverCompleted', version: 1, aggregateType: 'EquipmentRegistration', producer: 'asset-service',
-    fields: { registrationId: is.uuid, equipmentId: is.uuid, assetCode: is.string(100), customerId: is.uuid,
-      customerSiteId: is.uuid, effectiveDate: is.isoDate, commitmentVersion: value => Number.isInteger(value) && Number(value) > 0,
-      handoverStatus: is.oneOf(['COMPLETED']), snapshot: value => !!value && typeof value === 'object' && !Array.isArray(value) && (value as Record<string, unknown>).schema === 'seller-intake.v1' },
+    type: 'SellerEquipmentHandoverCompleted',
+    version: 1,
+    aggregateType: 'EquipmentRegistration',
+    producer: 'asset-service',
+    fields: {
+      registrationId: is.uuid,
+      equipmentId: is.uuid,
+      assetCode: is.string(100),
+      customerId: is.uuid,
+      customerSiteId: is.uuid,
+      effectiveDate: is.isoDate,
+      commitmentVersion: (value) =>
+        Number.isInteger(value) && Number(value) > 0,
+      handoverStatus: is.oneOf(['COMPLETED']),
+      snapshot: (value) =>
+        !!value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        (value as Record<string, unknown>).schema === 'seller-intake.v1',
+    },
   }),
 } as const;
 

@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   ChevronRight,
   LogOut,
-  Search,
   Wrench,
 } from "lucide-react";
 import { logout, useSession } from "../../auth/session";
@@ -47,7 +46,6 @@ export default function ServiceManagerShell({
     : customer
       ? "/portal/profile"
       : "/app/profile";
-  const lookupPath = customer ? "/portal/equipment" : "/app/equipment";
   const notificationPath = platform ? "/admin/notifications" : customer ? "/portal/notifications" : "/app/notifications";
   const history = navigation.find((item) =>
     item.path.endsWith("/equipment-history"),
@@ -107,16 +105,6 @@ export default function ServiceManagerShell({
           </small>
         </div>
         <div className="workshop-account">
-          {!platform && role !== "TENANT_ADMIN" && (
-            <Link
-              className="workshop-lookup"
-              to={lookupPath}
-              aria-label="Tra cứu thiết bị"
-            >
-              <Search size={16} aria-hidden="true" />
-              <span>Tra cứu thiết bị</span>
-            </Link>
-          )}
           <NotificationBell href={notificationPath} />
           <Link
             className="workshop-person"
@@ -168,13 +156,13 @@ export default function ServiceManagerShell({
           </Link>
         ))}
       </nav>
-      <nav className="workshop-local-nav" aria-label={activeGroup}>
+      {!dashboard && <nav className="workshop-local-nav" aria-label={activeGroup}>
         {localLinks.map((item) => (
           <NavLink key={item.path} to={item.path}>
             {item.label}
           </NavLink>
         ))}
-      </nav>
+      </nav>}
       <main id="workshop-main" className="sm-workspace workshop-main">
         <nav className="workshop-breadcrumbs" aria-label="Đường dẫn">
           <Link to="/dashboard">{homeLabel}</Link>

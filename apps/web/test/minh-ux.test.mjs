@@ -1,7 +1,7 @@
+import { loadCatalogueDemo } from "./helpers/catalogue-demo.mjs";
 import applianceModels from "../../../scripts/demo/appliance-catalogue.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
-import demoCatalog from '../../../scripts/demo/seller-catalog.json' with { type: 'json' };
 import { hooks, nodes, webTab } from "./helpers/web-tab.mjs";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -108,8 +108,8 @@ test("pricing conflict preserves edited fields and requires explicit reload inst
 
 test("an interrupted bulk import survives navigation and retries the original command with the same key", async () => {
   const storage = new Map(),
-    calls = [];
-  function mount() {
+    calls = [], downloads = [];
+  function mount(finish = false) {
     const tab = webTab(
         async () => {
           throw new Error("Unexpected fetch");
@@ -118,6 +118,7 @@ test("an interrupted bulk import survives navigation and retries the original co
         storage,
       ),
       h = hooks();
+    const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
     const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", { "./administration-ui": { AdminDialog: "bulk-dialog" },
       react: h.react,
       "react/jsx-runtime": h.jsx,
@@ -131,6 +132,7 @@ test("an interrupted bulk import survives navigation and retries the original co
             locations: [], contacts: [],
           }),
           asset: async (path, options) => {
+            if (path === '/service-catalogue/resolve') return { rows: options.body.rows.map(row => ({ row: row.sourceRow, valid: true, serviceCommitment: { warranty: { status: 'NO' }, maintenance: { status: 'NO' } } })) };
             if (path.startsWith("/equipment-models"))
               return { total: 1, items: [{ id: "model", manufacturerCode: "MFG", categoryCode: "CAT", modelCode: "MODEL", status: "ACTIVE" }] };
             if (path === "/bulk-handovers/catalog-preview")
@@ -139,10 +141,12 @@ test("an interrupted bulk import survives navigation and retries the original co
             if (path.endsWith("/preview"))
               return { valid: true, count: 1, rows: [{ row: 2, valid: true }] };
             calls.push({ path, options });
+            if (finish) return { id: options.headers['Idempotency-Key'], status: 'IMPORTED', registrations: [], rows: [{ row: 2, valid: true, classification: 'NEW' }] };
             throw new Error("Lost response");
           },
         },
       },
+      "../components/Badges": { StatusBadge: "status-badge" },
       "../api/config": tab.config,
       "../auth/session": tab.session,
       "./registration-shared": {
@@ -154,8 +158,17 @@ test("an interrupted bulk import survives navigation and retries the original co
         errorText: (error) => error.message,
       },
       "./minh-asset-ux.css": {},
-      '../features/equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
-      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/appliance-catalogue.json': applianceModels, '../../../../../scripts/demo/seller-catalog.json': demoCatalog }),
+      '../features/equipment/excel-import.css': {},
+      '../features/equipment/spreadsheet': { ...spreadsheet, parseXlsxWorkbook: async () => ({
+        'Khách hàng và cơ sở': [{customerCode:'C',customerName:'Buyer',siteCode:'S',siteName:'Site',siteAddress:'Address'}],
+        'Thiết bị bàn giao': [
+          {batchCode:'LO-01',customerCode:'C',siteCode:'S',manufacturerCode:'MFG',categoryCode:'CAT',modelCode:'MODEL',assetCode:'A',serialNumber:'00023',deliveryMethod:'STORE',warrantySource:'CATALOGUE'},
+          spreadsheet.withWorkbookSourceRow({batchCode:'',customerCode:'C',siteCode:'S',manufacturerCode:'MFG',categoryCode:'CAT',modelCode:'MODEL',assetCode:'FAILED',serialNumber:'00999',deliveryMethod:'STORE',warrantySource:'CATALOGUE'},4),
+        ],
+      }), downloadBlob: (blob, name) => downloads.push({ blob, name }) },
+      '../features/equipment/import-error-files': tab.load('features/equipment/import-error-files.ts', { './spreadsheet': spreadsheet }),
+    "../features/equipment/catalogue-demo": loadCatalogueDemo(tab),
+      '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/appliance-catalogue.json': applianceModels }),
       '../display-names': tab.load('display-names.ts'),
     });
     const root = h.render(BulkHandoverPage);
@@ -164,8 +177,7 @@ test("an interrupted bulk import survives navigation and retries the original co
   const first = mount();
   let tree = first.render();
   await nodes(tree, n => n.type === "input" && n.props.type === "file")[0].props.onChange({
-    target: { files: [{ name: "handover.csv", size: 100, text: async () =>
-      "batchCode,customerCode,customerName,siteCode,siteName,siteAddress,manufacturerCode,categoryCode,modelCode,assetCode,serialNumber,deliveryMethod,warrantyStatus,maintenanceStatus\nLO-01,C,Buyer,S,Site,Address,MFG,CAT,MODEL,A,00023,STORE,NO,NO" }] },
+    target: { files: [{ name: "handover.xlsx", size: 100 }] },
   });
   tree = first.render();
   await nodes(tree, (n) => n.type === "form")[0].props.onSubmit({
@@ -182,7 +194,7 @@ test("an interrupted bulk import survives navigation and retries the original co
   assert.equal(calls[0].options.body.rows[0].serialNumber, "00023");
   assert.equal(storage.size, 1);
   first.h.unmount();
-  const second = mount();
+  const second = mount(true);
   tree = second.render();
   nodes(
     tree,
@@ -198,4 +210,14 @@ test("an interrupted bulk import survives navigation and retries the original co
     JSON.stringify(calls[0].options.body),
     JSON.stringify(calls[1].options.body),
   );
+  assert.equal(storage.size, 0);
+  const [download] = nodes(second.render(), n => n.type === 'button' && String(n.props.children).startsWith('Tải Excel ·'));
+  assert.ok(download);
+  download.props.onClick();
+  const xml = new TextDecoder().decode(await downloads[0].blob.arrayBuffer());
+  assert.match(xml, />FAILED<\/t>/);
+  assert.match(xml, />00999<\/t>/);
+  assert.match(xml, /Dòng trong file gốc/);
+  assert.match(xml, />4<\/t>/);
+  assert.doesNotMatch(xml, />00023<\/t>/);
 });

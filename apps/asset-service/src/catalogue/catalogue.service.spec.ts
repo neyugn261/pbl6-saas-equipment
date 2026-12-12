@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
-import { ServiceHttpClient } from '@pbl6/service-kit';
+import { ServiceHttpClient, UpstreamError, UpstreamUnavailableError } from '@pbl6/service-kit';
 import { RegistrationService } from '../registrations/registration.service';
 import type { Principal } from '@pbl6/auth';
 import {
@@ -70,6 +70,54 @@ function setup() {
 }
 describe('Catalogue admission and source snapshots', () => {
   afterEach(() => jest.restoreAllMocks());
+  it('reads package coverage from Maintenance and scopes the pending models/counts to the current tenant', async () => {
+    const { service, db } = setup();
+    const lookup = jest
+      .spyOn(ServiceHttpClient.prototype, 'get')
+      .mockResolvedValue({ modelIds: ['configured'] });
+    const equipmentModel = {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          {
+            id: modelId,
+            name: 'Model mới',
+            modelCode: 'NEW-01',
+            manufacturer: 'Hãng',
+            category: 'Tivi',
+            createdAt: new Date(),
+            _count: { equipments: 0 },
+          },
+        ]),
+      count: jest.fn().mockResolvedValue(1),
+    };
+    Object.assign(db, { equipmentModel });
+    const result = await service.setupQueue(p, {
+      q: 'NEW',
+      page: 1,
+      pageSize: 20,
+    });
+    expect(lookup).toHaveBeenCalledWith('/maintenance-packages/coverage', {
+      accessToken: p.accessToken,
+    });
+    expect(equipmentModel.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId,
+          status: 'ACTIVE',
+          id: { notIn: ['configured'] },
+          catalogueWarranties: { some: { tenantId, isCurrent: true } },
+        }),
+      }),
+    );
+    expect(result.items[0].equipmentCount).toBe(0);
+    expect(result.total).toBe(1);
+    lookup.mockRejectedValueOnce(new Error('Maintenance unavailable'));
+    await expect(
+      service.setupQueue(p, { page: 1, pageSize: 20 }),
+    ).rejects.toThrow('Maintenance unavailable');
+    expect(equipmentModel.findMany).toHaveBeenCalledTimes(1);
+  });
   it('checks tenant + model + serial and overrides an untrusted warranty payload with imported model terms', async () => {
     const { service, db, row, device } = setup();
     const mapped = await service.resolveRow(p, row);
@@ -231,6 +279,47 @@ describe('Catalogue admission and source snapshots', () => {
     expect(checkedCatalogueWarranty({ status: 'NO' })).toEqual({
       status: 'NO',
     });
+  });
+});
+
+describe('Workbook row diagnostics', () => {
+  afterEach(() => jest.restoreAllMocks());
+  function workbook() {
+    const { db: base } = setup();
+    const brand = { id: randomUUID(), code: 'BRAND', name: 'Hãng đúng', status: 'ACTIVE', reviewRequired: false, legacyName: null };
+    const type = { ...brand, id: randomUUID(), code: 'TYPE', name: 'Tivi' };
+    const model = { id: modelId, modelCode: 'MODEL', name: 'Tivi demo', status: 'ACTIVE', manufacturerRef: brand, categoryRef: type };
+    const db = { ...base, equipmentManufacturer: { findMany: jest.fn().mockResolvedValue([brand]) }, equipmentCategory: { findMany: jest.fn().mockResolvedValue([type]) }, equipmentModel: { findMany: jest.fn().mockResolvedValue([model]) } };
+    const service = new CatalogueService(db as unknown as PrismaService, {} as EquipmentModelRepository, new ConfigService({ MAINTENANCE_SERVICE_URL: 'http://maintenance.test' }));
+    const row = { manufacturerCode: 'BRAND', categoryCode: 'TYPE', modelCode: 'MODEL', sourceRow: 2, serialNumber: '00001', handoverDate: '2026-12-10', maintenancePackageCode: 'WRONG' };
+    return { service, db, row };
+  }
+  it('collects a wrong manufacturer name and wrong package on one device, without accepting its model', async () => {
+    const { service, row, db } = workbook();
+    jest.spyOn(ServiceHttpClient.prototype, 'request').mockRejectedValue(new UpstreamError('maintenance-service', 404, 'PACKAGE_NOT_AVAILABLE', {}));
+    const result = await service.resolveWorkbook(p, [{ ...row, manufacturerName: 'Hãng sai' }]);
+    expect(result.rows[0]).toMatchObject({ row: 2, valid: false, issues: [
+      { column: 'manufacturerName' }, { column: 'maintenancePackageCode,maintenancePackageRevision' },
+    ] });
+    expect(result.rows[0]).not.toHaveProperty('serviceCommitment');
+    expect(db.equipmentModel.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId }) }));
+  });
+  it('returns all malformed fields on a row while still checking other rows', async () => {
+    const { service, row } = workbook();
+    jest.spyOn(ServiceHttpClient.prototype, 'request').mockRejectedValue(new UpstreamError('maintenance-service', 404, 'PACKAGE_NOT_AVAILABLE', {}));
+    const result = await service.resolveWorkbook(p, [{ ...row, serialNumber: '', handoverDate: '2026-02-31' }, { ...row, sourceRow: 3 }]);
+    expect(result.rows[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({ column: 'serialNumber' }), expect.objectContaining({ column: 'handoverDate' })]));
+    expect(result.rows[1]).toMatchObject({ row: 3, valid: false, issues: [{ column: 'maintenancePackageCode,maintenancePackageRevision' }] });
+  });
+  it('does not label a disconnected maintenance service as invalid device data', async () => {
+    const { service, row } = workbook();
+    jest.spyOn(ServiceHttpClient.prototype, 'request').mockRejectedValue(new UpstreamUnavailableError('maintenance-service', Error('offline')));
+    await expect(service.resolveWorkbook(p, [row])).rejects.toThrow('unavailable');
+  });
+  it('propagates a database failure instead of returning a warranty error for the device', async () => {
+    const { service, row, db } = workbook();
+    db.catalogueDevice.findFirst.mockRejectedValue(Error('database unavailable'));
+    await expect(service.resolveWorkbook(p, [row])).rejects.toThrow('database unavailable');
   });
 });
 

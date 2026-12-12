@@ -89,6 +89,19 @@ async function refreshOwnedLabels(db, service) {
     }
   }
   if (service === "organization") {
+    // Upgrade only the previous known fixture emails; preserve operator edits.
+    const emailUpgrades = [
+      ['customer', 101, 'info@anphuc.example', 'customer.admin@demo.local'],
+      ['customer', 102, 'contact@hoalong.example', 'factory.admin@demo.local'],
+      ['customer', 103, 'lienhe@binhminh.example', 'binhminh.admin@demo.local'],
+      ['customerContact', 601, 'an.nguyen@anphuc.example', 'customer.admin@demo.local'],
+      ['customerContact', 602, 'mai.tran@anphuc.example', 'customer.user@demo.local'],
+      ['customerContact', 603, 'binh.tran@hoalong.example', 'factory.admin@demo.local'],
+      ['customerContact', 604, 'thanh.le@hoalong.example', 'factory.user@demo.local'],
+    ];
+    for (const [model, suffix, previous, email] of emailUpgrades) {
+      await db[model].updateMany({ where: { tenantId, id: catalog.id(suffix), email: previous }, data: { email } });
+    }
     for (const field of ["code", "name"])
       await db.tenant.updateMany({
         where: { id: tenantId, [field]: legacy.tenant[field] },

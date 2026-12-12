@@ -1,0 +1,34 @@
+.workshop-shell dialog.admin-dialog.excel-import-dialog {
+  width: min(1180px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0 !important;
+  overflow: hidden;
+}
+.excel-import-dialog[open] { display: flex; flex-direction: column; }
+.excel-import-dialog .registration-modal-header { flex: 0 0 auto; margin: 0; padding: 16px 24px; }
+.excel-import-body { display: grid; gap: 12px; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding: 20px 24px; }
+.excel-import-body > p { margin: 0; }
+.excel-import-body .excel-import-file {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  min-width: 0; margin: 0; padding: 12px; border: 1px dashed var(--shop-line);
+  border-radius: var(--shop-radius); background: var(--shop-paper); cursor: pointer;
+}
+.excel-import-file:focus-within { outline: 2px solid var(--shop-accent); outline-offset: 2px; }
+.excel-import-file input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+.excel-import-file:has(input:disabled) { opacity: .65; cursor: default; }
+.excel-import-file > .ws-button { flex: none; }
+.excel-import-file-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.excel-import-file-info small { color: var(--shop-muted); }
+.excel-import-downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+.excel-import-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin: 0; padding: 16px 24px; border-top: 1px solid var(--shop-line); background: var(--shop-paper); }
+@media (max-width: 640px) {
+  .excel-import-dialog .registration-modal-header, .excel-import-body, .excel-import-footer { padding: 14px; }
+  .excel-import-footer .ws-button { flex: 1; }
+}
+
+.workshop-shell dialog.admin-dialog.excel-import-dialog .ws-button { min-height: 40px; padding: 9px 14px; font-size: 13px; line-height: 1.5; border-radius: var(--shop-radius); }
+.workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header { padding: 16px 24px; }
+.workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header h2 { margin: 0; font-size: 18px; line-height: 1.4; }
+.excel-import-intro { margin: 0; font-size: 13px; line-height: 1.5; color: var(--shop-muted); }
+@media (max-width: 640px) { .workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header { padding: 14px; } }

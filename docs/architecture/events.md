@@ -23,6 +23,15 @@ this page and that file must change in the same PR.
 
 ## Events
 
+### ModelCatalogueImported.v1
+
+Producer: Asset. Aggregate: `ModelCatalogueImport`. Payload: `{batchId: UUID, modelCount: integer 1..2000}`.
+Asset enqueues one event in the same transaction as a catalogue import, only when it created new models. Warranty-only updates and unchanged reimports do not emit another reminder. No customer equipment is created by this import.
+
+Notification consumes through its existing durable inbox/reconciliation and recipient projection. It delivers “Đã thêm lô model mới” to active SERVICE_MANAGER accounts of that tenant, once per event/recipient. Resource `MODEL_CATALOGUE` uses the batch UUID and links to `/dashboard?tab=model-setup`. The reminder is tenant-wide (catalogue configuration is not branch-specific), still constrained to the authenticated recipient. The destination reads the current missing-package queue; it does not claim an already-configured model remains pending.
+
+Build `@pbl6/event-contracts` and restart Asset/Notification after updating the shared executable catalogue. The package-coverage API also requires the updated Maintenance service. No database migration is introduced by this event or the new resource type.
+
 | Event (routing key) | Producer | Aggregate | Payload | Consumers |
 |---|---|---|---|---|
 | `TenantCreated.v1` | organization-service | Tenant | `tenantId, code, name, status` | identity-service.directory → `tenant_directory` |

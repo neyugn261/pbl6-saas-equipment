@@ -212,3 +212,9 @@
   .management-toolbar__actions { width: 100%; }
   .management-toolbar__actions .ws-button { flex: 1; }
 }
+
+.management-tree .management-tree__select { display: inline-flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--shop-radius); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.management-tree .management-tree__select:hover { background: color-mix(in srgb, var(--shop-paper) 96%, var(--shop-ink)); }
+.management-tree .management-tree__select[aria-pressed="true"] { color: var(--shop-accent); box-shadow: inset 2px 0 var(--shop-accent); background: var(--shop-paper); }
+.management-tree .management-tree__select:focus-visible { outline: 2px solid var(--shop-accent); outline-offset: 2px; }
+.customer-dossier__equipment { scroll-margin-top: 24px; min-width: 0; }
