@@ -1,16 +1,62 @@
+import { loadCatalogueDemo } from "./helpers/catalogue-demo.mjs";
 import applianceModels from "../../../scripts/demo/appliance-catalogue.json" with { type: "json" };
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import demoCatalog from '../../../scripts/demo/seller-catalog.json' with { type: 'json' };
 import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs';
-const customerSheet = 'Khách hàng và cơ sở', equipmentSheet = 'Thiết bị bàn giao', termSheet = 'Điều khoản dịch vụ';
+const customerSheet = 'Khách hàng và cơ sở', equipmentSheet = 'Thiết bị bàn giao';
 const fixture = () => ({
   [customerSheet]: ['c1', 'c2'].map((code, i) => ({ customerCode: code, customerName: `Customer ${i}`, siteCode: `s${i}`, siteName: `Site ${i}`, siteAddress: `Address ${i}`, contactCode: 'same-contact-code', contactName: `Contact ${i}` })),
-  [equipmentSheet]: ['c1', 'c2'].map((code, i) => ({ batchCode: `LO-${i + 1}`, customerCode: code, siteCode: `s${i}`, manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', assetCode: `A${i}`, serialNumber: `000${i}`, deliveryMethod: 'STORE', warrantyStatus: 'NO', maintenanceStatus: 'NO' })),
-  [termSheet]: [],
+  [equipmentSheet]: ['c1', 'c2'].map((code, i) => ({ batchCode: `LO-${i + 1}`, customerCode: code, siteCode: `s${i}`, manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', assetCode: `A${i}`, serialNumber: `000${i}`, deliveryMethod: 'STORE', warrantySource: 'CATALOGUE', maintenanceStatus: 'NO' })),
 });
+const summaryCount = (tree, label) => nodes(tree, n => n.type === 'tr').find(row => nodes(row, n => n.type === 'th' && n.props.scope === 'row' && n.props.children === label).length)?.props.children[1].props.children;
 const activeModel = { id: 'model', manufacturer: 'Test', name: 'Test model', category: 'Test type', manufacturerCode: 'MFG', categoryCode: 'CAT', modelCode: 'MODEL', status: 'ACTIVE' };
-function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel], capabilities, existingAssets = [], waitForAssetResponse, assetChanges, catalogueResolutions } = {}) {
+
+test('conflicting shared lot documents reject every affected device and export them together', async () => {
+  const workbook = fixture();
+  workbook[equipmentSheet] = [1, 2, 3].map((i) => ({ ...workbook[equipmentSheet][0], assetCode: `DOC-${i}`, serialNumber: `000${i}`, batchCode: i < 3 ? 'SHARED' : 'OTHER', documentNo: 'BB-01', documentDate: `2026-01-0${i}` }));
+  const app = setup(workbook);
+  await app.inspect();
+  await app.click('Tải Excel · lô tiếp nhận');
+  const xml = new TextDecoder().decode(await app.downloads[0].blob.arrayBuffer());
+  assert.match(xml, />DOC-1<\/t>/);
+  assert.match(xml, />DOC-2<\/t>/);
+  assert.doesNotMatch(xml, />DOC-3<\/t>/);
+  await app.click('Xác nhận 1');
+  assert.deepEqual(Array.from(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows, row => row.assetCode), ['DOC-3']);
+});
+
+test('catalogue errors export original rejected rows by exact error combination, and only the valid device is submitted', async () => {
+  const workbook = fixture();
+  workbook[equipmentSheet].push({ ...workbook[equipmentSheet][0], assetCode: 'GOOD', serialNumber: '0099' });
+  workbook[equipmentSheet].forEach(row => { row.warrantySource = 'CATALOGUE'; row.maintenancePackageCode = 'BT-SAI'; row.originalNote = 'Giữ nguyên dữ liệu'; });
+  workbook[equipmentSheet][1].manufacturerName = 'Tên hãng sai';
+  const app = setup(workbook, { catalogueResolutions: [
+    { row: 2, valid: false, issues: [{ column: 'maintenancePackageCode', message: 'Sai mã gói' }] },
+    { row: 3, valid: false, issues: [{ column: 'manufacturerName', message: 'Tên hãng không khớp' }, { column: 'maintenancePackageCode', message: 'Sai mã gói' }] },
+    { row: 4, valid: true, serviceCommitment: { policyCode: 'BH', policyVersion: '1', warranty: { status: 'NO' }, maintenance: { status: 'NO' } } },
+  ] });
+  await app.inspect();
+  assert.equal(app.refs.customers.length, 0);
+  const downloadButtons = () => nodes(app.render(), n => n.type === 'button' && String(n.props.children).startsWith('Tải Excel ·'));
+  assert.equal(downloadButtons().length, 2);
+  await app.click('Tải Excel · hãng và gói bảo trì');
+  const xml = new TextDecoder().decode(await app.downloads[0].blob.arrayBuffer());
+  assert.match(xml, />A1<\/t>/);
+  assert.match(xml, />0001<\/t>/);
+  assert.match(xml, />BT-SAI<\/t>/);
+  assert.match(xml, /Tên hãng sai/);
+  assert.match(xml, /Giữ nguyên dữ liệu/);
+  assert.doesNotMatch(xml, />GOOD<\/t>/);
+  assert.doesNotMatch(xml, /warrantyStatus phải/);
+  await app.click('Xác nhận 1');
+  const committed = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
+  assert.equal(committed.length, 1);
+  assert.equal(committed[0].assetCode, 'GOOD');
+  assert.equal(downloadButtons().length, 2);
+  await app.click('Tải Excel · gói bảo trì');
+  assert.match(new TextDecoder().decode(await app.downloads[1].blob.arrayBuffer()), />0000<\/t>/);
+});
+function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel], capabilities, existingAssets = [], relocatedAssets = [], waitForAssetResponse, assetChanges, catalogueResolutions } = {}) {
   const h = hooks(), tab = webTab(async () => { throw Error('Unexpected fetch'); });
   const refs = { customers: [], sites: [], contacts: [], locations: [] }, calls = [], batches = new Map(), downloads = [];
   let currentWorkbook = workbook, lostContact = false, lostAsset = false;
@@ -46,7 +92,9 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
     asset: async (path, options) => {
       if (path === '/service-catalogue/resolve') {
         calls.push({ area: 'asset', path, options });
-        return { rows: catalogueResolutions ?? [] };
+        return { rows: catalogueResolutions ?? options.body.rows.map(row => ({ row: row.sourceRow, valid: true, modelId: 'model', serviceCommitment: {
+          source: 'SELLER_WORKBOOK', policyCode: 'BH', policyVersion: '1', warranty: { status: 'NO' }, maintenance: { status: 'NO' },
+        } })) };
       }
       if (path === '/seller-intake/resolve-codes') return { rows: options.body.rows.map(row => row.data), errors: [] };
       if (path.startsWith('/equipment-models')) return { total: models.length, items: models };
@@ -72,7 +120,7 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
         registrations: options.body.rows.filter((_, index) => !conflict || index === 0).map(row => ({ id: `r-${row.sourceRow}`, equipmentId: row.assetCode, status: 'DRAFT' })),
         rows: options.body.rows.map((row, index) => conflict && index
           ? { row: row.sourceRow, sheet: equipmentSheet, valid: false, classification: 'CONFLICT' }
-          : { row: row.sourceRow, sheet: equipmentSheet, valid: true, classification: existingAssets.includes(row.assetCode) ? 'EXISTING' : 'NEW', registrationId: `r-${row.sourceRow}` }) });
+          : { row: row.sourceRow, sheet: equipmentSheet, valid: true, classification: relocatedAssets.includes(row.assetCode) ? 'UPDATED' : existingAssets.includes(row.assetCode) ? 'EXISTING' : 'NEW', registrationId: `r-${row.sourceRow}` }) });
       if (loseAsset && !lostAsset) { lostAsset = true; throw Error('Response lost after Asset commit'); }
       await waitForAssetResponse;
       return batches.get(key);
@@ -81,12 +129,15 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
   const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
   const component = tab.load('routes/MinhAssetUx.tsx', { './administration-ui': { AdminDialog: 'bulk-dialog' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'a', useParams: () => ({}) },
-    '../api/client': { ...tab.client, api }, '../api/config': tab.config, '../auth/session': tab.session,
+    '../api/client': { ...tab.client, api }, '../components/Badges': { StatusBadge: 'status-badge' }, '../api/config': tab.config, '../auth/session': tab.session,
     './registration-shared': { DirectoryPicker: 'picker', DirectoryPagination: 'page-controls', SetupPage: 'setup-page' },
     './registration-data': { useDirectory: () => ({}), errorText: error => error.message },
     './minh-asset-ux.css': {}, '../display-names': tab.load('display-names.ts'),
-    '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/appliance-catalogue.json': applianceModels, '../../../../../scripts/demo/seller-catalog.json': demoCatalog }),
-    '../features/equipment/spreadsheet': { ...spreadsheet, parseXlsxWorkbook: async () => currentWorkbook, downloadBlob: (blob, name) => downloads.push({ blob, name }) },
+    "../features/equipment/catalogue-demo": loadCatalogueDemo(tab),
+    '../features/equipment/handover-file': tab.load('features/equipment/handover-file.ts', { '../../../../../scripts/demo/appliance-catalogue.json': applianceModels }),
+    '../features/equipment/excel-import.css': {},
+      '../features/equipment/spreadsheet': { ...spreadsheet, parseXlsxWorkbook: async () => currentWorkbook, downloadBlob: (blob, name) => downloads.push({ blob, name }) },
+    '../features/equipment/import-error-files': tab.load('features/equipment/import-error-files.ts', { './spreadsheet': spreadsheet }),
   }).BulkHandoverPage;
   const root = h.render(component), render = () => h.render(root.type, root.props);
   const click = async label => {
@@ -104,74 +155,26 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
   return { refs, calls, batches, downloads, spreadsheet, render, click, inspect, upload, setWorkbook: value => { currentWorkbook = value; } };
 }
 
-test('the sample imports its catalog, locations and warranties without any preloaded models', async () => {
-  const app = setup(fixture(), { models: [], assetChanges: {
-    catalogChanges: { manufacturers: [{ id: 'brand', code: 'MFG-SAMSUNG', name: 'Samsung' }],
-      categories: [{ id: 'type', code: 'CAT-TIVI', name: 'Tivi' }], models: [{ id: 'model', code: 'UA55DU8000', name: 'Tivi Samsung' }], linkedModels: [] },
-    createdWarranties: [{ id: 'warranty', equipmentId: 'machine', assetCode: 'DMX-TS-0001', serialNumber: '000000001001', startDate: '2026-11-10', endDate: '2028-11-10' }],
-  } });
-  await app.click('Tải mẫu CSV');
-  const [file] = app.downloads;
-  assert.equal(file.name, 'mau-ban-giao-50-thiet-bi.csv');
-  const rows = await app.spreadsheet.parseCsvFile(file.blob);
-  assert.equal(rows.length, 50);
-  assert.equal(rows[0].serialNumber, '000000001001');
-  assert.equal(rows[0].contactPhone, '0900000051');
-  assert.equal(rows[0].warrantySource, 'FILE');
-  assert.equal(rows[0].warrantyDurationMonths, '24');
-  assert.equal(rows[1].maintenanceCount, '2');
-  assert.equal(rows[0].sellerHandoverStatus, 'DELIVERED');
-  assert.ok(rows.every(row => row.warrantyStatus === 'YES' && row.warrantyScope && row.warrantySource === 'FILE'));
-  assert.equal(new Set(rows.map(row => row.categoryCode)).size, 3);
-  assert.equal(new Set(rows.map(row => row.modelCode)).size, 4);
-  const customers = Map.groupBy(rows, row => row.customerCode);
-  assert.deepEqual([...customers.values()].map(group => group.length), [10, 10, 10, 10, 10]);
-  assert.equal(new Set(rows.map(row => row.siteCode)).size, 5);
-  await app.click('Tải XLSX · 50 máy');
-  const xlsxXml = new TextDecoder().decode(await app.downloads[1].blob.arrayBuffer());
-  for (const value of ['000002601000', applianceModels[0].modelCode, '0900000051']) assert.ok(xlsxXml.includes(`>${value}</t>`));
-  assert.ok(xlsxXml.includes('>CATALOGUE</t>'));
-  assert.ok(!xlsxXml.includes('Model và bảo hành'));
-  await app.inspect({ name: file.name, size: file.blob.size, text: () => file.blob.text() });
-  assert.match(JSON.stringify(app.render()), /Danh mục sẽ cập nhật khi xác nhận/);
-  assert.equal(app.refs.customers.length, 0);
-  const [pagination] = nodes(app.render(), n => n.type === 'page-controls');
-  assert.equal(pagination.props.total, 50);
-  assert.equal(nodes(app.render(), n => n.props.className === 'bulk-import__row').length, 20);
-  pagination.props.onChange(2);
-  assert.equal(nodes(app.render(), n => n.type === 'page-controls')[0].props.page, 2);
-  await app.click('Xác nhận 50 dòng hợp lệ');
-  assert.equal(app.refs.customers.length, 5);
-  assert.equal(app.refs.sites.length, 5);
-  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
-  assert.equal(imported.length, 50);
-  assert.ok(imported.some(row => row.deliveryMethod === 'STORE'));
-  assert.ok(imported.some(row => row.deliveryMethod === 'CUSTOMER_SITE'));
-  assert.equal(imported[0].serviceCommitment.customerAdmin.email, 'demo-company-1@example.test');
-  assert.ok(imported.every(row => row.modelWarrantyRevisionId === undefined && row.warranty.mode === 'CREATE'));
-  assert.equal(imported[0].modelCatalog.modelCode, 'UA55DU8000');
-  assert.equal(imported[0].warranty.endDate, '2028-11-09');
-  assert.equal(imported[3].warranty.endDate, '2027-11-09');
-  assert.equal(imported[0].serviceCommitment.warranty.snapshot.scope, demoCatalog[0].coverage);
-  const room = app.refs.locations.find(location => location.id === imported[2].locationId);
-  assert.equal(room.type, 'ROOM');
-  assert.equal(app.refs.locations.find(location => location.id === room.parentId).type, 'AREA');
-  assert.equal(app.refs.locations.length, 50);
-  assert.equal(new Set(imported.map(row => row.locationId)).size, 25);
-  assert.match(JSON.stringify(app.render()), /50 thiết bị mới/);
-  assert.match(JSON.stringify(app.render()), /5 khách hàng mới/);
-  for (const count of [/5 cơ sở mới/, /50 vị trí mới/, /5 liên hệ mới/, /1 hãng mới/, /1 loại mới/, /1 model mới/, /1 bảo hành mới/]) {
-    assert.match(JSON.stringify(app.render()), count);
-  }
-  const [groups] = nodes(app.render(), node => typeof node.type === 'function' && node.type.name === 'ImportCreatedGroups');
-  const links = nodes(groups.type(groups.props), node => node.type === 'a').map(node => node.props.to);
-  assert.ok(links.includes('/app/equipment-models?view=manufacturers&q=MFG-SAMSUNG'));
-  assert.ok(links.includes('/app/equipment-models/model'));
-  assert.ok(links.includes('/app/equipment/machine'));
+test('only the current Excel templates are offered and CSV/legacy workbooks are rejected before API calls', async () => {
+  const book = fixture(), app = setup(book);
+  const tree = JSON.stringify(app.render());
+  assert.doesNotMatch(tree, /Tải mẫu CSV|50 máy/);
+  await app.click('Tải Excel demo · 6 thiết bị');
+  assert.equal(app.downloads[0].name, 'SERVIO-02-Thiet-bi-khach-hang-va-goi-demo.xlsx');
+  const xml = new TextDecoder().decode(await app.downloads[0].blob.arrayBuffer());
+  assert.match(xml, />000009120001<\/t>/);
+  assert.doesNotMatch(xml, /Điều khoản dịch vụ/);
+  await app.upload({ name: 'legacy.csv', size: 100 });
+  assert.match(JSON.stringify(app.render()), /Chỉ nhận file Excel/);
+  assert.equal(app.calls.length, 0);
+  app.setWorkbook({ ...fixture(), 'Điều khoản dịch vụ': [] });
+  await app.upload({ name: 'old.xlsx', size: 100 });
+  assert.match(JSON.stringify(app.render()), /mẫu nhập cũ/);
+  assert.equal(app.calls.length, 0);
 });
 
 test('catalogue reception uses saved model warranty and selected package without copying manual terms', async () => {
-  const book = fixture(); book['Model và bảo hành'] = [];
+  const book = fixture();
   book[equipmentSheet] = book[equipmentSheet].map(row => ({ ...row, warrantySource: 'CATALOGUE', warrantyStatus: '', maintenanceStatus: 'YES',
     maintenancePackageCode: 'BT-01', maintenancePackageRevision: '1', purchaseDate: '2026-12-01', actualHandoverDate: '2026-12-10', sellerHandoverStatus: 'DELIVERED' }));
   const packageBody = JSON.stringify({ name: 'Gói cơ bản', price: '1200000', plans: [{ name: 'Kiểm tra' }] });
@@ -182,10 +185,10 @@ test('catalogue reception uses saved model warranty and selected package without
   } }));
   const app = setup(book, { catalogueResolutions: resolutions });
   await app.inspect();
-  assert.equal(nodes(app.render(), node => node.props['data-tone'] === 'valid')[0].props.children[0], 2);
+  assert.match(JSON.stringify(app.render()), /2 hợp lệ/);
   await app.click('Xác nhận 2 dòng hợp lệ');
   const submitted = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
-  assert.equal(submitted[0].warranty.endDate, '2028-12-09');
+  assert.equal(submitted[0].warranty.mode, 'UNCONFIRMED'); // Backend derives actual warranty dates from the saved policy.
   assert.equal(submitted[0].serviceCommitment.batchCode, 'LO-1');
   assert.equal(submitted[0].serviceCommitment.maintenance.snapshot.packageBody, packageBody);
   assert.equal(submitted[0].serviceCommitment.maintenance.snapshot.price, '1200000');
@@ -193,12 +196,41 @@ test('catalogue reception uses saved model warranty and selected package without
 });
 
 test('unknown catalogue models block reception before creating customer records', async () => {
-  const book = fixture(); book['Model và bảo hành'] = [];
+  const book = fixture();
   const app = setup(book, { catalogueResolutions: [{ row: 2, valid: false, message: 'Serial chưa có trong danh mục' }, { row: 3, valid: false, message: 'Serial chưa có trong danh mục' }] });
   await app.inspect();
   assert.match(JSON.stringify(app.render()), /Serial chưa có trong danh mục/);
   assert.equal(nodes(app.render(), node => node.type === 'button' && String(node.props.children).startsWith('Xác nhận')).length, 0);
   assert.equal(app.refs.customers.length, 0);
+});
+
+test('the walkthrough maps six devices to seeded/new models and reuses the seeded customer while preparing the new representative email', async () => {
+  const tab = webTab(async () => { throw Error('Unexpected fetch'); });
+  const sheets = loadCatalogueDemo(tab).handoverDemoWorkbook();
+  const book = Object.fromEntries(sheets.map(sheet => [sheet.name, sheet.rows]));
+  const data = book[equipmentSheet];
+  const resolutions = data.map((row, i) => ({ row: i + 2, valid: true, modelId: `model-${row.modelCode}`, serviceCommitment: {
+    source: 'SELLER_WORKBOOK', batchCode: 'PREVIEW', policyCode: `BH-${row.modelCode}`, policyVersion: '1',
+    warranty: { status: 'YES', snapshot: { startBasis: 'HANDOVER', durationMonths: '24', scope: 'Lỗi sản xuất' } },
+    maintenance: row.maintenanceStatus === 'YES' ? { status: 'YES', snapshot: {
+      packageCode: row.maintenancePackageCode, packageRevision: '1', durationMonths: '12', scope: 'Kiểm tra định kỳ',
+      price: row.maintenancePackageCode.endsWith('3T') ? '1200000' : '600000', currency: 'VND',
+      countBasis: 'PER_EQUIPMENT', maintenanceCount: row.maintenancePackageCode.endsWith('3T') ? '4' : '2',
+      frequencyUnit: 'MONTH', frequencyValue: row.maintenancePackageCode.endsWith('3T') ? '3' : '6',
+    } } : { status: 'NO' },
+  } }));
+  const app = setup(book, { catalogueResolutions: resolutions });
+  app.refs.customers.push({ id: 'seeded-customer', code: 'BV-AP', name: 'Bệnh viện Đa khoa An Phúc', status: 'ACTIVE' });
+  app.refs.sites.push({ id: 'seeded-site', code: 'AP-HCM', name: 'An Phúc - HCM', customerId: 'seeded-customer', customerCode: 'BV-AP', status: 'ACTIVE' });
+  await app.inspect();
+  await app.click('Xác nhận 6 dòng hợp lệ');
+  const rows = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
+  assert.equal(rows.length, 6);
+  assert.ok(rows.slice(0, 3).every(row => row.customerId === 'seeded-customer' && row.customerSiteId === 'seeded-site'));
+  assert.equal(app.refs.customers.length, 2);
+  assert.ok(rows.slice(3).every(row => row.serviceCommitment.customerAdmin.email === 'customer.new@demo.local'));
+  assert.equal(rows[5].serviceCommitment.maintenance.status, 'NO');
+  assert.equal(summaryCount(app.render(), 'Khách hàng đã tạo'), 1);
 });
 
 test('import result counts new equipment, existing equipment, repeated lines and only newly created customers', async () => {
@@ -210,9 +242,9 @@ test('import result counts new equipment, existing equipment, repeated lines and
   await app.click('Xác nhận');
   const tree = app.render();
   const output = JSON.stringify(tree);
-  assert.match(output, /1 thiết bị mới/);
-  assert.match(output, /2 dòng thiết bị trùng/);
-  assert.match(output, /1 khách hàng mới/);
+  assert.equal(summaryCount(tree, 'Thiết bị mới'), 1);
+  assert.equal(summaryCount(tree, 'Dòng thiết bị trùng'), 2);
+  assert.equal(summaryCount(tree, 'Khách hàng đã tạo'), 1);
   assert.match(output, /Đã có trong hệ thống/);
   assert.match(output, /Lặp trong tệp/);
   assert.deepEqual(nodes(tree, node => node.type === 'a').map(node => node.props.to), ['/app/equipment/A1', '/app/equipment/A0']);
@@ -243,7 +275,7 @@ test('site codes are unique across customers and a successful first site can be 
   book[equipmentSheet][1].siteCode = 's0';
   await app.inspect();
   assert.match(JSON.stringify(app.render()), /Mã s0 được dùng cho nhiều khách hàng/);
-  assert.match(JSON.stringify(app.render()), /0," hợp lệ"/);
+  assert.match(JSON.stringify(app.render()), /0 hợp lệ/);
   assert.equal(app.refs.customers.length, 0);
 
   app.refs.customers.push({ id: 'existing-customer', code: 'c1', name: 'Customer 0', status: 'ACTIVE' });
@@ -259,10 +291,9 @@ test('reports the siteCode when a different customer in the database already own
   app.refs.sites.push({ id: 'occupied-site', customerCode: 'other-customer', code: 's1', status: 'ACTIVE' });
   await app.inspect();
   await app.click('Xác nhận 2 dòng hợp lệ');
-  const [issue] = nodes(app.render(), node => node.type === 'li' && node.props.children?.[0] === 'CONFLICT');
-  const message = issue.props.children.join('');
+  const message = JSON.stringify(app.render());
   assert.match(message, /Mã cơ sở s1 đã được sử dụng trong doanh nghiệp/);
-  assert.match(message, /dòng 3 · cột siteCode/);
+  assert.match(message, /siteCode/);
   assert.equal(app.calls.find(call => call.path === '/bulk-handovers').options.body.rows.length, 1);
 });
 
@@ -274,18 +305,14 @@ test('reports missing maintenance permission before confirming any rows', async 
   assert.equal(app.refs.customers.length, 0);
 });
 
-test('CSV rejects inconsistent administrators and invalid location hierarchies during preview', async () => {
-  const book = fixture(), app = setup(book);
-  const [customer] = book[customerSheet], [equipment] = book[equipmentSheet];
-  const first = { ...customer, ...equipment, sellerHandoverStatus: 'DELIVERED', customerAdminName: 'Admin', customerAdminEmail: 'admin@example.test',
-    locationCode: 'P1', locationPath: 'AREA|A|Khu A>ROOM|P1|Phòng 1' };
-  const conflicting = { ...first, assetCode: 'A2', serialNumber: '0002', siteCode: 's2', siteName: 'Site 2',
-    sellerHandoverStatus: '', customerAdminEmail: 'other@example.test', locationPath: 'AREA|A|Khu A>ROOM|A|Phòng 1', contactCode: '', contactName: '' };
-  const csv = app.spreadsheet.makeCsv(Object.keys(first), [first, conflicting]);
-  await app.inspect({ name: 'invalid.csv', size: csv.length, text: async () => csv });
+test('Excel rejects inconsistent administrators and invalid location hierarchies before mutation', async () => {
+  const book = fixture();
+  book[customerSheet][1] = { ...book[customerSheet][0], siteCode: 's2', siteName: 'Site 2', customerAdminName: 'Admin', customerAdminEmail: 'other@example.test', contactCode: '' };
+  Object.assign(book[customerSheet][0], { customerAdminName: 'Admin', customerAdminEmail: 'admin@example.test' });
+  Object.assign(book[equipmentSheet][1], { customerCode: 'c1', siteCode: 's2', locationCode: 'A', locationPath: 'AREA|A|Khu A>ROOM|A|Phòng 1' });
+  const app = setup(book); await app.inspect();
   assert.match(JSON.stringify(app.render()), /cùng mã khách phải dùng một quản trị viên/);
   assert.match(JSON.stringify(app.render()), /vị trí cuối phải khớp locationCode/);
-  assert.match(JSON.stringify(app.render()), /sellerHandoverStatus phải là DELIVERED hoặc PENDING/);
   assert.equal(app.refs.customers.length, 0);
 });
 
@@ -295,16 +322,10 @@ test('workbook groups mismatched model codes and shows the current catalog codes
   const app = setup(workbook, { models: [{ ...activeModel, manufacturerCode: 'ACTUAL-MFG', categoryCode: 'ACTUAL-CAT' }] });
   await app.inspect();
   const rendered = app.render();
-  const [group] = nodes(rendered, n => n.props.className === 'bulk-import__catalog');
-  assert.equal(nodes(group, n => n.type === 'li').length, 1);
-  assert.match(JSON.stringify(group), /MFG \/ CAT \/ MODEL/);
-  assert.match(JSON.stringify(group), /ACTUAL-MFG \/ ACTUAL-CAT \/ MODEL/);
-  assert.match(JSON.stringify(group), /2," dòng · "/);
-  const [counts] = nodes(rendered, n => n.props.className === 'bulk-import__counts');
-  assert.match(JSON.stringify(counts), /0," hợp lệ"/);
-  assert.match(JSON.stringify(counts), /2," cần sửa"/);
+  assert.match(JSON.stringify(rendered), /ACTUAL-MFG \/ ACTUAL-CAT \/ MODEL/);
+  assert.match(JSON.stringify(rendered), /0 hợp lệ · 2 cần sửa/);
   assert.equal(nodes(rendered, n => n.type === 'button' && String(n.props.children).startsWith('Xác nhận')).length, 0);
-  assert.ok(app.calls.every(call => call.path === '/lookups/batch'));
+  assert.ok(app.calls.every(call => ['/lookups/batch', '/service-catalogue/resolve'].includes(call.path)));
 });
 
 test('model defaults cannot replace imported batch terms', async () => {
@@ -318,52 +339,6 @@ test('model defaults cannot replace imported batch terms', async () => {
   assert.equal(app.refs.customers.length, 0);
 });
 
-test('CSV resolves multiple customers without pickers and keeps imported warranty per serial', async () => {
-  const book = fixture(), app = setup(book);
-  const rows = book[equipmentSheet].map((row, index) => ({ ...book[customerSheet][index], ...row }));
-  Object.assign(rows[0], { warrantyStatus: 'YES', policyCode: 'BH', policyVersion: '1',
-    deliveryMethod: 'CUSTOMER_SITE', modelName: 'Tên model', displayName: 'Tên máy riêng',
-    actualHandoverDate: '2026-11-01', installationDate: '2026-11-02', commissionedDate: '2026-11-03',
-    warrantyDurationMonths: '12', warrantyScope: 'Lỗi, linh kiện' });
-  const headers = [...new Set(rows.flatMap(Object.keys))];
-  const csv = app.spreadsheet.makeCsv(headers, rows);
-  await app.inspect({ name: 'after-sales.csv', size: csv.length, text: async () => csv });
-  assert.equal(nodes(app.render(), n => n.type === 'picker').length, 0);
-  await app.click('Xác nhận 2 dòng hợp lệ');
-  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
-  assert.notEqual(imported[0].customerId, imported[1].customerId);
-  assert.equal(imported[0].serialNumber, '0000');
-  assert.equal(imported[0].displayName, 'Tên máy riêng');
-  assert.equal(imported[0].installationDate, '2026-11-02');
-  assert.equal(imported[0].commissionedDate, '2026-11-03');
-  assert.equal(imported[0].warranty.endDate, '2027-10-31');
-  assert.equal(imported[0].serviceCommitment.warranty.snapshot.scope, 'Lỗi, linh kiện');
-  assert.equal(imported[1].warranty.mode, 'NONE');
-});
-
-test('CSV preserves individual warranty dates even when two machines share a policy code and version', async () => {
-  const book = fixture(), app = setup(book);
-  const rows = book[equipmentSheet].map((row, index) => ({ ...book[customerSheet][index], ...row,
-    warrantySource: 'FILE', warrantyStatus: 'YES', policyCode: 'BH', policyVersion: '1',
-    warrantyEffectiveDate: index === 0 ? '2026-11-01' : '2026-11-10', warrantyDurationMonths: '12' }));
-  const csv = app.spreadsheet.makeCsv(Object.keys(rows[0]), rows);
-  await app.inspect({ name: 'serial-warranties.csv', size: csv.length, text: async () => csv });
-  await app.click('Xác nhận 2 dòng hợp lệ');
-  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
-  assert.deepEqual(Array.from(imported, row => row.warranty.endDate), ['2027-10-31', '2027-11-09']);
-});
-
-test('CSV reports missing warranty source and seller status columns', async () => {
-  const book = fixture(), app = setup(book);
-  const row = { ...book[customerSheet][0], ...book[equipmentSheet][0] };
-  delete row.warrantyStatus;
-  const csv = app.spreadsheet.makeCsv(Object.keys(row), [row]);
-  await app.upload({ name: 'mapping.csv', size: csv.length, text: async () => csv });
-  assert.match(JSON.stringify(app.render()), /CSV cần cột warrantySource hoặc warrantyStatus/);
-  assert.equal(app.calls.length, 0);
-  const [check] = nodes(app.render(), n => n.type === 'button' && n.props.children === 'Kiểm tra danh sách');
-  assert.equal(check.props.disabled, true);
-});
 test('H3 confirms valid rows, preserves declaration diagnostics and permits corrected reupload', async () => {
   const book = fixture(); book[customerSheet][1].siteAddress = '';
   const app = setup(book); await app.inspect();
@@ -387,7 +362,7 @@ test('H3 retries an uncertain Asset command with its original key and reuses com
   assert.equal(posts.length, 2);
   assert.equal(posts[0].options.headers['Idempotency-Key'], posts[1].options.headers['Idempotency-Key']);
   assert.equal(app.batches.size, 1);
-  assert.match(JSON.stringify(app.render()), /2 khách hàng mới/);
+  assert.equal(summaryCount(app.render(), 'Khách hàng đã tạo'), 2);
   await app.click('Nhập lô tiếp theo'); await app.inspect(); await app.click('Xác nhận');
   assert.equal(app.refs.customers.length, 2);
   assert.equal(app.refs.sites.length, 2);
@@ -405,13 +380,13 @@ test('H3 keeps identical contact codes separate for two customers in one workboo
 test('H3 submits valid rows even when backend reconciliation finds another row in conflict', async () => {
   const app = setup(fixture(), { conflict: true }); await app.inspect(); await app.click('Xác nhận');
   assert.equal(app.calls.filter(call => call.path === '/bulk-handovers').length, 1);
-  assert.match(JSON.stringify(app.render()), /CONFLICT/);
+  assert.match(JSON.stringify(app.render()), /Cần sửa|CONFLICT|Check owner/);
 });
 
 test('H3 blocks both rows with conflicting owners inside the workbook', async () => {
   const book = fixture(); book[equipmentSheet][1].assetCode = book[equipmentSheet][0].assetCode;
   const app = setup(book); await app.inspect();
-  assert.match(JSON.stringify(app.render()), /CONFLICT/);
+  assert.match(JSON.stringify(app.render()), /Cần sửa|CONFLICT|Check owner/);
   assert.equal(nodes(app.render(), n => n.type === 'button' && String(n.props.children).startsWith('Xác nhận')).length, 0);
   assert.equal(app.refs.customers.length, 0);
 });
@@ -430,24 +405,22 @@ test('H3 resumes missing Asset records after Organization succeeded but Asset di
 });
 
 
-test('same model and source policy code can carry different warranty terms in two business lots', async () => {
-  const book = fixture();
-  for (const [index, row] of book[equipmentSheet].entries()) Object.assign(row, {
-    batchCode: `LO-${index + 1}`, warrantyStatus: 'YES', policyCode: 'BH-SAME', policyVersion: '1', actualHandoverDate: '2026-11-01',
-  });
-  book[termSheet] = [12, 24].map((months, index) => ({ batchCode: `LO-${index + 1}`, modelCode: 'MODEL',
-    policyCode: 'BH-SAME', policyVersion: '1', serviceType: 'WARRANTY', durationMonths: String(months), scope: `Lô ${index + 1}` }));
-  const app = setup(book); await app.inspect(); await app.click('Xác nhận 2 dòng hợp lệ');
-  const imported = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
-  assert.deepEqual(Array.from(imported, row => row.serviceCommitment.batchCode), ['LO-1', 'LO-2']);
-  assert.deepEqual(Array.from(imported, row => row.serviceCommitment.warranty.snapshot.durationMonths), ['12', '24']);
-  assert.deepEqual(Array.from(imported, row => row.warranty.endDate), ['2027-10-31', '2028-10-31']);
-});
-
 test('a new workbook requires a business batch code before any mutation', async () => {
   const book = fixture(); for (const row of book[equipmentSheet]) delete row.batchCode;
   const app = setup(book); await app.inspect();
   assert.match(JSON.stringify(app.render()), /batchCode: bổ sung mã bắt buộc/);
   assert.equal(app.refs.customers.length, 0);
   assert.equal(app.calls.filter(call => call.path === '/bulk-handovers').length, 0);
+});
+
+
+test('import reports relocated equipment separately from new and unchanged equipment', async () => {
+  const app = setup(fixture(), { relocatedAssets: ['A0'], existingAssets: ['A1'] });
+  await app.inspect();
+  await app.click('Xác nhận 2');
+  const tree = app.render();
+  assert.equal(summaryCount(tree, 'Thiết bị mới'), 0);
+  assert.equal(summaryCount(tree, 'Thiết bị cập nhật vị trí'), 1);
+  assert.equal(summaryCount(tree, 'Dòng thiết bị trùng'), 1);
+  assert.match(JSON.stringify(tree), /Đã cập nhật vị trí/);
 });

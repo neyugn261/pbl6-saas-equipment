@@ -11,6 +11,7 @@ import { assertInScope, dataScope, type Principal } from '@pbl6/auth';
 import { DisplayNameLookup, toPage, type DisplayName, type Page } from '@pbl6/service-kit';
 import type {
   Equipment,
+  Prisma,
   EquipmentModel,
   Warranty,
 } from '../generated/prisma/client.js';
@@ -23,6 +24,7 @@ import {
 } from '../organization/organization-client';
 import type {
   CreateEquipmentDto,
+  EquipmentFilterOptionsQueryDto,
   HistoryQueryDto,
   ListEquipmentQueryDto,
   PatchEquipmentDto,
@@ -98,6 +100,15 @@ function sellerImportSummary(registration: RegistrationContext | null | undefine
 }
 
 export interface EquipmentResponse {
+  batchCode?: string | null;
+  maintenanceChoice?: {
+    status: string;
+    packageCode?: string;
+    packageRevision?: string;
+    name?: string;
+    frequencyValue?: string;
+    frequencyUnit?: string;
+  };
   displayName: string | null;
   description: string | null;
   technicalSpecifications: Equipment['technicalSpecifications'];
@@ -127,7 +138,19 @@ export function equipmentResponse(
   row: Equipment & { registration?: RegistrationContext | null },
   customer = false,
 ): EquipmentResponse {
+  const terms = row.registration?.importedCommitment as import('../registrations/seller-terms').SellerTerms | undefined;
+  const imported = terms?.source === 'SELLER_WORKBOOK' ? terms : undefined;
+  const maintenance = imported?.maintenance;
   return {
+    batchCode: imported?.batchCode ?? null,
+    ...(maintenance ? { maintenanceChoice: {
+      status: maintenance.status,
+      packageCode: maintenance.snapshot?.packageCode,
+      packageRevision: maintenance.snapshot?.packageRevision,
+      name: maintenance.snapshot?.scope,
+      frequencyValue: maintenance.snapshot?.frequencyValue,
+      frequencyUnit: maintenance.snapshot?.frequencyUnit,
+    } } : {}),
     ...(!customer && 'registration' in row
       ? {
           registrationStatus: row.registration?.status ?? 'NOT_RECORDED',
@@ -192,6 +215,10 @@ export class EquipmentService {
     @Optional() private readonly names?: DisplayNameLookup,
     @Optional() private readonly catalogue?: CatalogueService,
   ) {}
+
+  async filterOptions(principal: Principal, query: EquipmentFilterOptionsQueryDto) {
+    return { models: await this.repository.filterModels(dataScope(principal), query) };
+  }
 
   async list(
     principal: Principal,
@@ -365,6 +392,7 @@ export class EquipmentService {
     input: PatchEquipmentDto,
     expectedUpdatedAt?: string,
     sourceBatchId?: string,
+    transaction?: Prisma.TransactionClient,
   ): Promise<EquipmentResponse> {
     if (
       Object.entries(input).every(
@@ -434,6 +462,7 @@ export class EquipmentService {
         principal.roles,
         expectedUpdatedAt,
         sourceBatchId,
+        transaction,
       ),
     );
   }

@@ -26,7 +26,7 @@ function packageBody(model, cycle) {
   };
 }
 async function seedApplianceCatalogue(r, manager) {
-  const marker = 'appliance-model-catalogue-v1';
+  const marker = 'appliance-model-catalogue-v2';
   if (r.state.markers[marker]) return;
   await r.api('POST','/api/assets/service-catalogue/import',manager('HCM'),{
     rows: models.map(({policyCode,policyVersion,warrantyStatus,startBasis,durationMonths,scope,coveredCauses,exclusions,customerTerms,...model}) => ({
@@ -44,6 +44,14 @@ async function seedApplianceCatalogue(r, manager) {
       if(!existing.items.some(row=>row.code===code))
         await r.api('POST',route,manager('HCM'),{code,expectedRevision:0,body:packageBody(model,cycle)},201);
     }
+  }
+  for (const fixture of require('./catalog.cjs').plans) {
+    const selected = require('./reception-fixtures.cjs').selectedPackage(require('./catalog.cjs').equipment.find(row => row.id === fixture.equipmentId).modelId);
+    const modelId = require('./catalog.cjs').equipment.find(row => row.id === fixture.equipmentId).modelId;
+    const route = `/api/maintenance/maintenance-packages/models/${modelId}`;
+    const existing = await r.api('GET', route, manager('HCM'));
+    if (!existing.items.some(row => row.code === selected.code))
+      await r.api('POST', route, manager('HCM'), { code: selected.code, expectedRevision: 0, body: selected.body }, 201);
   }
   r.state.markers[marker]=true;r.save();
 }

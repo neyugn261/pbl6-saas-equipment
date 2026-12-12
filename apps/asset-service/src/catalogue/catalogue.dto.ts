@@ -48,7 +48,8 @@ export class CatalogueResolveDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(2000)
-  @ValidateNested({ each: true })
-  @Type(() => CatalogueResolveRowDto)
+  // Resolution is read-only: validate each row in the service so one malformed
+  // device does not hide the diagnostics for the rest of the workbook.
+  @IsObject({ each: true })
   rows: CatalogueResolveRowDto[];
 }

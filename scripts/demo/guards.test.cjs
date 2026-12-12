@@ -90,7 +90,7 @@ test("business labels have practical codes and fault titles; account emails rema
         );
     }
   assert.equal(catalog.tenant.code, "MP");
-  assert.equal(catalog.users.length, 14);
+  assert.equal(catalog.users.length, 15);
   assert.ok(
     catalog.users
       .filter((u) => u.userType !== "PLATFORM_STAFF")

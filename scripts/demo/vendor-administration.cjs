@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
-const { administration: fixtures, models } = require("./catalog.cjs");
+const { administration: fixtures, models, dateOffset } = require("./catalog.cjs");
+const { fixtureId } = require('./reception-fixtures.cjs');
 
 const A = "/api/assets";
 const O = "/api/organization";
@@ -19,10 +20,10 @@ async function seedStaffInvitationBranches(runtime, admin) {
   }
 }
 
-async function seedAdministrationCases(runtime, admin, customer) {
+async function seedAdministrationCases(runtime, admin, customer, receivingActor) {
   const api = (...args) => runtime.api(...args);
   const model = models.find((row) => row.modelCode === models[1].modelCode);
-  async function equipment(assetCode, site, handoverRequired) {
+  async function equipment(assetCode, site) {
     const matches = await api("GET", `${A}/equipment?q=${assetCode}`, admin);
     const existing = matches.items.find((row) => row.assetCode === assetCode);
     if (existing) {
@@ -39,40 +40,32 @@ async function seedAdministrationCases(runtime, admin, customer) {
           return Object.fromEntries(['startBasis','durationMonths','scope','coveredCauses','exclusions','customerTerms'].map(key=>[key,source[key]]).concat([['status',source.warrantyStatus]]));
         })(),
       }] }, 201);
-    return api("POST", `${A}/equipment`, admin, {
-      assetCode,
-      serialNumber: `SN-${assetCode}`,
-      displayName: `Tủ lạnh ${assetCode}`,
-      modelId: model.id,
-      customerId: site.customerId,
-      customerSiteId: site.id,
-      handoverRequired,
-    }, 201);
+    const handoverDate = dateOffset(runtime.state.date, -30);
+    const received = await api('POST', `${A}/bulk-handovers`, receivingActor, {
+      customerId: site.customerId, customerSiteId: site.id, deliveryMethod: 'CUSTOMER_SITE', rows: [{
+        assetCode, serialNumber: `SN-${assetCode}`, displayName: `Tủ lạnh ${assetCode}`, modelId: model.id,
+        purchaseDate: dateOffset(runtime.state.date, -35), handoverDate, installationDate: handoverDate, commissionedDate: handoverDate,
+        serviceCommitment: { source: 'SELLER_WORKBOOK', batchCode: `MP-QT-${assetCode}`, documentNo: `BB-${assetCode}`,
+          documentDate: handoverDate, sellerHandoverStatus: 'DELIVERED',
+          warranty: { status: 'UNKNOWN' }, maintenance: { status: 'NO' } },
+      }],
+    }, 201, { 'Idempotency-Key': fixtureId(`admin:${assetCode}`) });
+    assert.equal(received.status, 'IMPORTED', `Reception failed for ${assetCode}`);
+    assert.equal(received.registrations.length, 1);
+    return api('GET', `${A}/equipment/${received.registrations[0].equipmentId}`, admin);
   }
 
-  const handoverKey = "administration:customer-handover";
+  const handoverKey = "administration:delivered-reception-v2";
   if (!runtime.state.markers[handoverKey]) {
-    const unit = await equipment(fixtures.handoverAssetCode, fixtures.handoverSite, true);
-    const route = `${A}/equipment-handovers`;
-    const note = "Bàn giao máy bơm cho xưởng Bình Minh. Đại diện cần kích hoạt tài khoản để xác nhận.";
-    const listed = await api("GET", `${route}?equipmentId=${unit.id}`, admin);
-    const handover = listed.items[0] || await api("POST", route, admin, {
-      equipmentId: unit.id,
-      deliveryAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 21 * 86_400_000).toISOString(),
-      condition: "Đã kiểm tra ngoại quan và chạy thử.",
-      notes: note,
-    }, 201);
-    if (handover.status === "DRAFT" && handover.snapshot?.notes === note &&
-      Date.parse(handover.expiresAt) > Date.now())
-      await api("POST", `${route}/${handover.id}/submit`, admin, {});
+    const unit = await equipment(fixtures.handoverAssetCode, fixtures.handoverSite);
+    assert.equal(unit.sellerImport?.handoverStatus, 'DELIVERED');
     runtime.state.markers[handoverKey] = true;
     runtime.save();
   }
 
   const requestKey = "administration:unallocated-request";
   if (!runtime.state.markers[requestKey]) {
-    const unit = await equipment(fixtures.unallocatedAssetCode, fixtures.unallocatedSite, false);
+    const unit = await equipment(fixtures.unallocatedAssetCode, fixtures.unallocatedSite);
     const matches = await api("GET", `${S}?q=${encodeURIComponent(fixtures.unallocatedTitle)}`, admin);
     if (!matches.items.some((row) => row.equipmentId === unit.id && row.title === fixtures.unallocatedTitle))
       await api("POST", S, customer, {
@@ -80,7 +73,7 @@ async function seedAdministrationCases(runtime, admin, customer) {
         type: "REPAIR",
         priority: "NORMAL",
         title: fixtures.unallocatedTitle,
-        description: "Máy bơm rung khi vận hành. Xưởng chưa được phân bổ chi nhánh phục vụ.",
+        description: "Tủ lạnh rung khi vận hành. Xưởng chưa được phân bổ chi nhánh phục vụ.",
       }, 201);
     runtime.state.markers[requestKey] = true;
     runtime.save();
@@ -121,11 +114,11 @@ async function verifyAdministrationCases(runtime, platform, admin) {
     assert.equal(branch?.id, fixture.branchId);
   }
 
-  const handovers = await api("GET", `${A}/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION`, admin);
-  assert.ok(handovers.items.some((row) => row.customerId === fixtures.customer.id && row.snapshot.assetCode === fixtures.handoverAssetCode));
+  const delivered = await api('GET', `${A}/equipment?q=${fixtures.handoverAssetCode}`, admin);
+  assert.ok(delivered.items.some(row => row.customerId === fixtures.customer.id && row.assetCode === fixtures.handoverAssetCode && row.batchCode && row.sellerImport?.handoverStatus === 'DELIVERED'));
   const readiness = await api("GET", `${O}/customers/${fixtures.customer.id}/representatives`, admin);
-  assert.equal(readiness.ready, false);
-  assert.deepEqual(readiness.representatives, []);
+  assert.equal(readiness.ready, true);
+  assert.ok(readiness.representatives.some(row => row.email === fixtures.contact.email && row.status === 'ACTIVE'));
   const contacts = await api("GET", `${O}/customers/${fixtures.customer.id}/contacts`, admin);
   assert.ok(contacts.some((row) => row.email === fixtures.contact.email));
 

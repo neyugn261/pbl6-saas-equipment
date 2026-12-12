@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { bases } from "../api/config";
 import { getSessionGeneration, useSession } from "../auth/session";
 import { DirectoryPagination, SetupPage } from "./registration-shared";
 import { useDirectory, errorText } from "./registration-data";
+import { StatusBadge } from "../components/Badges";
 import { AdminDialog } from "./administration-ui";
 import type { Page } from "../types/domain";
-import { workbookSourceRow, withWorkbookSourceRow, downloadBlob, makeCsv, makeXlsxWorkbook, parseCsvFile, parseXlsxWorkbook, type SheetRow } from '../features/equipment/spreadsheet';
-import { csvColumns, equipmentColumns, handoverCsvRows, handoverWorkbook, serviceHandoverWorkbook, termColumn, termGroups } from "../features/equipment/handover-file";
+import { workbookSourceRow, downloadBlob, makeXlsxWorkbook, parseXlsxWorkbook, type SheetRow } from '../features/equipment/spreadsheet';
+import { equipmentColumns, serviceHandoverWorkbook } from "../features/equipment/handover-file";
+import { handoverDemoWorkbook } from "../features/equipment/catalogue-demo";
+import { conflictingWorkbookDocuments, importErrorFiles, importErrorSource, type ImportErrorSource } from '../features/equipment/import-error-files';
 import "./minh-asset-ux.css";
+import "../features/equipment/excel-import.css";
 
 type BulkResult = {
   autoPlanning?: { status: string; planned?: number; message?: string };
@@ -17,7 +21,6 @@ type BulkResult = {
   status: string;
   rows?: Preview["rows"];
   createdOrganization?: OrganizationChanges;
-  catalogChanges?: { manufacturers: CatalogEntry[]; categories: CatalogEntry[]; models: CatalogEntry[]; linkedModels: CatalogEntry[] };
   createdWarranties?: { id: string; equipmentId: string; assetCode: string; serialNumber: string; startDate: string; endDate: string }[];
   registrations: {
     id: string;
@@ -50,21 +53,20 @@ type ImportRow = {
 type RowIssue = { sheet: string; row: number; column: string; message: string; suggestion: string };
 class WorkbookSiteCodeConflict extends Error {}
 type CatalogIssue = { entered: string; reason: string; count: number };
-type ModelWarranty = { id: string; name: string; durationMonths: number; revision: number };
 type CatalogPreviewRow =
   | { row: number; valid: false; column: string; message: string; classification: string }
-  | { row: number; valid: true; modelId?: string; manufacturerCode: string; categoryCode: string; modelCode: string; createManufacturer: boolean; createCategory: boolean; createModel: boolean; linkModel: boolean; modelWarranty?: ModelWarranty };
+  | { row: number; valid: true; modelId?: string; manufacturerCode: string; categoryCode: string; modelCode: string; createManufacturer: boolean; createCategory: boolean; createModel: boolean; linkModel: boolean };
 type Preview = {
   valid: boolean;
   count: number;
   rows: ImportRow[];
   catalogIssues?: CatalogIssue[];
-  catalogChanges?: { manufacturers: string[]; categories: string[]; models: string[]; links: string[] };
 };
 type BulkCommand = {
   key: string;
   body: { rows: { sourceRow: number; assetCode: string; serialNumber: string }[] };
   errors?: ImportRow[];
+  errorSource?: ImportErrorSource;
   createdCustomers?: CatalogEntry[];
   createdOrganization?: OrganizationChanges;
 };
@@ -85,12 +87,11 @@ function ImportCreatedGroups({ groups }: { groups: { label: string; rows: (Organ
   return groups.filter(group => group.rows.length).map(group => (
     <details className="bulk-import__report-group" key={group.label}>
       <summary>{group.label} ({group.rows.length})</summary>
-      <ul className="bulk-import__catalog">
-        {group.rows.map(row => <li key={row.id}>
-          <Link to={row.path}>{row.name}</Link>
-          <span>{row.code}{row.context ? ` · ${row.context}` : ""}</span>
-        </li>)}
-      </ul>
+      <div className="bulk-import__table" role="region" aria-label={group.label} tabIndex={0}>
+        <table><thead><tr><th scope="col">Mã</th><th scope="col">Tên</th><th scope="col">Thông tin liên quan</th></tr></thead>
+          <tbody>{group.rows.map(row => <tr key={row.id}><td>{row.code}</td><td><Link to={row.path}>{row.name}</Link></td><td>{row.context || '—'}</td></tr>)}</tbody>
+        </table>
+      </div>
     </details>
   ));
 }
@@ -108,64 +109,14 @@ type PreparedWorkbookRow = {
   siteId?: string;
   locationId?: string;
   warranty: Record<string, unknown>;
-  modelWarranty?: ModelWarranty;
   maintenance: Record<string, unknown>;
   serviceCommitment: Record<string, unknown>;
   errors: string[];
   classification?: string;
 };
-function groupWorkbookCommitments(rows: PreparedWorkbookRow[]) {
-  const groups = new Map<string, PreparedWorkbookRow[]>();
-  for (const row of rows.filter(row => !row.errors.length)) {
-    const key = JSON.stringify([row.serviceCommitment.batchCode, textField(row.source, 'customerCode'),
-      textField(row.source, 'manufacturerCode'), textField(row.source, 'categoryCode'), textField(row.source, 'modelCode'),
-      row.serviceCommitment.warranty, row.serviceCommitment.maintenance]);
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-  return [...groups.entries()];
-}
 function downloadHandoverWorkbook(withSample = false) {
-  const bytes = makeXlsxWorkbook(serviceHandoverWorkbook(withSample));
-  downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), withSample ? "mau-ban-giao-50-thiet-bi.xlsx" : "mau-nhap-ban-giao.xlsx");
-}
-
-function downloadHandoverCsv() {
-  const rows = handoverCsvRows(handoverWorkbook(true));
-  downloadBlob(new Blob([makeCsv(csvColumns, rows)], { type: "text/csv;charset=utf-8" }), "mau-ban-giao-50-thiet-bi.csv");
-}
-
-function inlineServiceTerm(row: SheetRow, group: (typeof termGroups)[number]): SheetRow | null {
-  const fields = group.fields.flatMap(field => {
-    const value = textField(row, termColumn(group.prefix, field));
-    return value ? [[field, value]] : [];
-  });
-  return fields.length ? {
-    policyCode: textField(row, 'policyCode'), policyVersion: textField(row, 'policyVersion'),
-    batchCode: textField(row, "batchCode"), manufacturerCode: textField(row, "manufacturerCode"), categoryCode: textField(row, "categoryCode"), modelCode: textField(row, "modelCode"), serviceType: group.type, ...Object.fromEntries(fields),
-  } : null;
-}
-
-function csvToWorkbook(rows: SheetRow[]): BusinessWorkbook {
-  if (!rows.length) throw new Error("CSV cần có ít nhất một dòng thiết bị.");
-  const required = ["batchCode", "customerCode", "customerName", "siteCode", "siteName", "siteAddress", "manufacturerCode", "categoryCode", "modelCode", "assetCode", "serialNumber", "deliveryMethod"];
-  const missing = required.filter(column => !(column in rows[0]));
-  if (missing.length) throw new Error(`CSV thiếu cột ${missing.join(", ")}. Hãy dùng mẫu CSV trong cửa sổ này.`);
-  if (!("warrantyStatus" in rows[0]) && !("warrantySource" in rows[0])) throw new Error("CSV cần cột warrantySource hoặc warrantyStatus.");
-  const terms = new Map<string, SheetRow>();
-  rows.forEach((row, index) => {
-    for (const group of termGroups) {
-      if (textField(row, `${group.prefix}Status`).toUpperCase() !== "YES") continue;
-      const term = inlineServiceTerm(row, group);
-      if (!term) continue;
-      const key = JSON.stringify(term);
-      if (!terms.has(key)) terms.set(key, withWorkbookSourceRow(term, workbookSourceRow(row, index)));
-    }
-  });
-  return {
-    "Khách hàng và cơ sở": rows,
-    "Thiết bị bàn giao": rows,
-    "Điều khoản dịch vụ": [...terms.values()],
-  };
+  const bytes = makeXlsxWorkbook(withSample ? handoverDemoWorkbook() : serviceHandoverWorkbook());
+  downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), withSample ? "SERVIO-02-Thiet-bi-khach-hang-va-goi-demo.xlsx" : "mau-nhap-ban-giao.xlsx");
 }
 
 const textField = (row: SheetRow, field: string) => String(row[field] ?? "").trim();
@@ -192,20 +143,10 @@ const workbookModel = (row: SheetRow) => Object.fromEntries(
     return value ? [[field, value]] : [];
   }),
 );
-const catalogPreview = (rows: { sourceRow: number; modelCatalog: Record<string, string>; useModelWarranty?: boolean }[]) =>
+const catalogPreview = (rows: { sourceRow: number; modelCatalog: Record<string, string> }[]) =>
   api.asset<{ rows: CatalogPreviewRow[]; capabilities?: { recordWarranty: boolean; recordMaintenance: boolean } }>(
     "/bulk-handovers/catalog-preview", { method: "POST", body: { rows } },
   );
-const warrantyExpiry = (dateText: string, months: number) => {
-  const [year, month, day] = dateText.split("-").map(Number);
-  const targetMonth = month - 1 + months;
-  const first = new Date(Date.UTC(year, targetMonth, 1));
-  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  const anniversary = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, lastDay)));
-  anniversary.setUTCDate(anniversary.getUTCDate() - 1);
-  return anniversary.toISOString().slice(0, 10);
-};
-
 async function lookupWorkbookOrganizations(workbook: BusinessWorkbook): Promise<OrgLookups> {
   const customerRows = workbook["Khách hàng và cơ sở"] ?? [];
   const equipmentRows = workbook["Thiết bị bàn giao"] ?? [];
@@ -222,54 +163,6 @@ async function lookupWorkbookOrganizations(workbook: BusinessWorkbook): Promise<
   return api.organization<OrgLookups>("/lookups/batch", { method: "POST", body: Object.fromEntries(Object.entries(body).filter(([, values]) => values.length)) });
 }
 
-function makeWorkbookServiceChoices(equipment: SheetRow, terms: SheetRow[], customerAdmin?: { name: string; email: string }) {
-  const code = textField(equipment, "policyCode"), version = textField(equipment, "policyVersion");
-  const findTerm = (group: (typeof termGroups)[number]) => {
-    const inline = inlineServiceTerm(equipment, group);
-    if (inline) return [inline];
-    return terms
-      .filter(row => textField(row, "policyCode") === code && textField(row, "policyVersion") === version && textField(row, "serviceType").toUpperCase() === group.type
-        && ["batchCode", "manufacturerCode", "categoryCode", "modelCode"].every(field => !textField(row, field) || textField(row, field).toUpperCase() === textField(equipment, field).toUpperCase()))
-      .map(row => Object.fromEntries(Object.entries(row).filter(([, value]) => value.trim()).map(([key, value]) => [key, key === "serviceType" ? group.type : value.trim()])));
-  };
-  const warrantyStatus = (textField(equipment, "warrantyStatus") || "UNKNOWN").toUpperCase();
-  const maintenanceStatus = (textField(equipment, "maintenanceStatus") || "UNKNOWN").toUpperCase();
-  const [warrantyTerms, maintenanceTerms] = termGroups.map(findTerm);
-  const warrantyTerm = warrantyTerms.length === 1 ? warrantyTerms[0] : null;
-  const maintenanceTerm = maintenanceTerms.length === 1 ? maintenanceTerms[0] : null;
-  const handoverDate = textField(equipment, "actualHandoverDate");
-  let warranty: Record<string, unknown> = { mode: "UNCONFIRMED" };
-  if (warrantyStatus === "NO") warranty = { mode: "NONE", reason: "Bên bán xác nhận hồ sơ không kèm bảo hành." };
-  if (warrantyStatus === "YES" && warrantyTerm) {
-    const basis = textField(warrantyTerm, "startBasis") || (textField(warrantyTerm, "effectiveDate") ? "FIXED" : "HANDOVER");
-    const startDate = basis === "PURCHASE" ? textField(equipment, "purchaseDate") : basis === "FIXED" ? textField(warrantyTerm, "effectiveDate") : handoverDate;
-    const durationMonths = Number(textField(warrantyTerm, "durationMonths"));
-    const endDate = textField(warrantyTerm, "endDate") || (startDate && Number.isInteger(durationMonths) && durationMonths > 0 ? warrantyExpiry(startDate, durationMonths) : "");
-    if (startDate && endDate && endDate >= startDate) warranty = {
-      mode: "CREATE", startDate, endDate,
-      warrantyType: "SELLER_COMMITMENT",
-      terms: [textField(warrantyTerm, "scope"), textField(warrantyTerm, "coveredCauses") && `Nguyên nhân được bảo hành: ${textField(warrantyTerm, "coveredCauses")}`, textField(warrantyTerm, "exclusions") && `Loại trừ: ${textField(warrantyTerm, "exclusions")}`, textField(warrantyTerm, "customerTerms")].filter(Boolean).join("\n"),
-    };
-  }
-  // Maintenance is retained as a per-serial commitment snapshot. Khương's
-  // planner owns creating a bounded schedule from count/fixed-date terms.
-  const maintenance = maintenanceStatus === "NO"
-    ? { mode: "NONE", reason: "Bên bán xác nhận hồ sơ không kèm bảo trì." }
-    : { mode: "UNCONFIRMED" };
-  const commitment = {
-    source: "SELLER_WORKBOOK",
-    batchCode: textField(equipment, "batchCode").normalize("NFC").toUpperCase(),
-    ...(customerAdmin ? { customerAdmin } : {}),
-    ...(textField(equipment, "sellerHandoverStatus") ? { sellerHandoverStatus: textField(equipment, "sellerHandoverStatus").toUpperCase() } : {}),
-    ...(textField(equipment, "documentNo") ? { documentNo: textField(equipment, "documentNo") } : {}),
-    ...(textField(equipment, "documentDate") ? { documentDate: textField(equipment, "documentDate") } : {}),
-    ...(textField(equipment, "deliveryEvidence") ? { deliveryEvidence: textField(equipment, "deliveryEvidence") } : {}),
-    ...(code ? { policyCode: code } : {}), ...(version ? { policyVersion: version } : {}),
-    warranty: { status: warrantyStatus, ...(warrantyTerm ? { snapshot: warrantyTerm } : {}) },
-    maintenance: { status: maintenanceStatus, ...(maintenanceTerm ? { snapshot: maintenanceTerm } : {}) },
-  };
-  return { warranty, maintenance, commitment, warrantyStatus, maintenanceStatus, warrantyTerm, maintenanceTerm, warrantyTermCount: warrantyTerms.length, maintenanceTermCount: maintenanceTerms.length };
-}
 type BulkHandoverProps = { close?: () => void; onImported?: () => void };
 export function BulkHandoverPage(props: BulkHandoverProps) {
   const { profile } = useSession();
@@ -283,6 +176,7 @@ export function BulkHandoverPage(props: BulkHandoverProps) {
 }
 function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps & { storageKey: string }) {
   const generation = getSessionGeneration();
+  const formId = useId();
   const pending = useRef(false);
   const pendingErrors = useRef<Preview["rows"]>([]);
   const createdOrganization = useRef(emptyOrganizationChanges());
@@ -329,9 +223,9 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
   async function inspectBusinessWorkbook(workbook: BusinessWorkbook) {
     const customers = workbook["Khách hàng và cơ sở"] ?? [];
     const sourceRows = workbook["Thiết bị bàn giao"] ?? [];
-    type CatalogueResolution = { row: number; valid: boolean; message?: string; serviceCommitment?: Record<string, unknown> & { warranty: { status: string; snapshot?: Record<string, string> }; maintenance: { status: string; snapshot?: Record<string, string> } } };
+    type CatalogueResolution = { row: number; valid: boolean; message?: string; column?: string; issues?: { column: string; message: string }[]; serviceCommitment?: Record<string, unknown> & { warranty: { status: string; snapshot?: Record<string, string> }; maintenance: { status: string; snapshot?: Record<string, string> } } };
     let catalogueRows: CatalogueResolution[] = [];
-    if (workbook['Model và bảo hành'] || sourceRows.some(row => textField(row, 'warrantySource') === 'CATALOGUE')) {
+    if (sourceRows.length) {
       const response = await api.asset<{ rows: CatalogueResolution[] }>('/service-catalogue/resolve', { method: 'POST', body: { rows: sourceRows.map((row, index) => ({
         ...workbookModel(row), sourceRow: workbookSourceRow(row, index), serialNumber: textField(row, 'serialNumber'),
         ...(textField(row, 'purchaseDate') ? { purchaseDate: textField(row, 'purchaseDate') } : {}),
@@ -342,20 +236,11 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       catalogueRows = response.rows;
     }
     const resolvedByLine = new Map(catalogueRows.map(row => [row.row, row]));
-    const equipmentRows = sourceRows.map((row, index) => {
-      const resolved = resolvedByLine.get(workbookSourceRow(row, index)), terms = resolved?.serviceCommitment;
-      if (!terms) return row;
-      return withWorkbookSourceRow({ ...row, warrantySource: 'CATALOGUE', policyCode: String(terms.policyCode ?? ''), policyVersion: String(terms.policyVersion ?? ''),
-        warrantyStatus: terms.warranty.status, maintenanceStatus: terms.maintenance.status,
-        ...Object.fromEntries(termGroups.flatMap(group => Object.entries(terms[group.prefix as 'warranty' | 'maintenance'].snapshot ?? {}).map(([key, value]) => [termColumn(group.prefix, key), value]))),
-      }, workbookSourceRow(row, index));
-    });
-    const terms = workbook["Điều khoản dịch vụ"] ?? [];
+    const equipmentRows = sourceRows;
     if (!equipmentRows.length || equipmentRows.length > 2000) throw new Error("Sheet Thiết bị bàn giao cần có từ 1 đến 2.000 dòng.");
     const [customerLookup, catalog] = await Promise.all([
       lookupWorkbookOrganizations(workbook),
-      catalogPreview(equipmentRows.map((row, index) => ({ sourceRow: workbookSourceRow(row, index), modelCatalog: workbookModel(row),
-        ...(textField(row, 'warrantySource').toUpperCase() === 'MODEL' ? { useModelWarranty: true } : {}) }))),
+      catalogPreview(equipmentRows.map((row, index) => ({ sourceRow: workbookSourceRow(row, index), modelCatalog: workbookModel(row) }))),
     ]);
     const catalogByLine = new Map(catalog.rows.map(row => [row.row, row]));
     const catalogIssues = new Map<string, CatalogIssue>();
@@ -442,16 +327,18 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     }
     const identityGroups = new Map<string, Set<string>>();
     for (const row of equipmentRows) {
-      const identity = keyOf(...['batchCode', 'customerCode', 'siteCode', 'locationCode', 'manufacturerCode', 'categoryCode', 'modelCode', 'assetCode', 'serialNumber', 'policyCode', 'policyVersion', 'warrantySource', 'warrantyStatus', 'maintenanceStatus'].map(field => textField(row, field)),
-        ...termGroups.map(group => JSON.stringify(inlineServiceTerm(row, group))));
+      const identity = keyOf(...['batchCode', 'customerCode', 'siteCode', 'locationCode', 'manufacturerCode', 'categoryCode', 'modelCode', 'assetCode', 'serialNumber', 'warrantySource', 'maintenanceStatus'].map(field => textField(row, field)),
+        textField(row, 'maintenancePackageCode'), textField(row, 'maintenancePackageRevision'));
       for (const key of [keyOf('asset', textField(row, 'assetCode')).toLowerCase(), keyOf('serial', ...['manufacturerCode', 'categoryCode', 'modelCode', 'serialNumber'].map(field => textField(row, field))).toLowerCase()]) {
         const group = identityGroups.get(key) ?? new Set<string>(); group.add(identity); identityGroups.set(key, group);
       }
     }
     const seenAsset = new Set<string>(), seenSerial = new Set<string>();
+    const documentConflicts = conflictingWorkbookDocuments(equipmentRows);
     const prepared: PreparedWorkbookRow[] = [];
     for (const [index, row] of equipmentRows.entries()) {
       const errors: string[] = [];
+      if (documentConflicts.has(workbookSourceRow(row, index))) errors.push('batchCode,documentNo,documentDate: CONFLICT; cùng chứng từ trong một lô của khách hàng có nhiều ngày khác nhau. Đối chiếu các dòng liên quan.');
       const customerCode = textField(row, "customerCode"), siteCode = textField(row, "siteCode");
       errors.push(...(declarationErrors.get(keyOf(customerCode, siteCode)) ?? []));
       if ((customersBySiteCode.get(siteCode)?.size ?? 0) > 1 && existingSiteOwner.get(siteCode) !== customerCode)
@@ -464,11 +351,12 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       const deliveryMethod = textField(row, "deliveryMethod").toUpperCase();
       const sellerState = textField(row, "sellerHandoverStatus").toUpperCase();
       const warrantySource = textField(row, 'warrantySource').toUpperCase();
-      const useModelWarranty = warrantySource === 'MODEL';
-      if (warrantySource && !['FILE', 'CATALOGUE'].includes(warrantySource)) errors.push('warrantySource: dùng CATALOGUE để lấy bảo hành từ danh mục model đã nhập.');
+      if (warrantySource !== 'CATALOGUE') errors.push('warrantySource: dùng CATALOGUE để lấy bảo hành từ danh mục model đã nhập.');
       const catalogueResolution = resolvedByLine.get(workbookSourceRow(row, index));
-      if (catalogueResolution && !catalogueResolution.valid) errors.push(`modelCode,serialNumber,maintenancePackageCode: ${catalogueResolution.message}`);
-      if (useModelWarranty && !textField(row, 'purchaseDate')) errors.push('purchaseDate: bổ sung ngày mua cho hồ sơ dùng bảo hành theo model.');
+      if (catalogueResolution && !catalogueResolution.valid) {
+        for (const issue of catalogueResolution.issues?.length ? catalogueResolution.issues : [{ column: catalogueResolution.column ?? 'modelCode', message: catalogueResolution.message ?? 'Không đối chiếu được danh mục.' }])
+          errors.push(`Thiết bị bàn giao · dòng ${workbookSourceRow(row, index)} · cột ${issue.column.split(',').map(column => column === 'handoverDate' ? 'actualHandoverDate' : column).join(',')}: ${issue.message}`);
+      }
       for (const field of ['batchCode', 'customerCode', 'siteCode', 'manufacturerCode', 'categoryCode', 'modelCode', 'assetCode', 'serialNumber']) {
         if (!textField(row, field)) errors.push(`${field}: bổ sung mã bắt buộc.`);
       }
@@ -518,44 +406,23 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       if (!locationCode && locationName) errors.push("locationCode: bổ sung mã khi đã khai báo tên vị trí.");
       if (locationCode && !location && !locationName && !textField(row, "locationPath")) errors.push("locationName: bổ sung tên để tạo vị trí mới.");
       if (location?.name && locationName && location.name !== locationName) errors.push("locationName: CONFLICT; mã vị trí đã có tên khác.");
-      let service: ReturnType<typeof makeWorkbookServiceChoices>;
-      try { service = makeWorkbookServiceChoices(row, terms, admins?.values().next().value); }
-      catch {
-        const termIndex = terms.findIndex(term => textField(term, 'policyCode') === textField(row, 'policyCode') && textField(term, 'policyVersion') === textField(row, 'policyVersion') && textField(term, 'serviceType') === 'WARRANTY');
-        errors.push(inlineServiceTerm(row, termGroups[0])
-          ? 'warrantyEffectiveDate,warrantyEndDate,warrantyDurationMonths: sửa ngày hoặc thời hạn bảo hành của thiết bị.'
-          : `Điều khoản dịch vụ · dòng ${termIndex >= 0 ? workbookSourceRow(terms[termIndex], termIndex) : 2} · cột effectiveDate,endDate,durationMonths: sửa ngày hoặc thời hạn hợp lệ.`);
-        service = makeWorkbookServiceChoices({ ...row, warrantyStatus: 'UNKNOWN', maintenanceStatus: 'UNKNOWN' }, []);
-      }
-      if (catalogueResolution?.serviceCommitment) service.commitment = {
-        ...service.commitment, ...catalogueResolution.serviceCommitment,
+      if (!catalogueResolution) throw new Error(`Thiếu kết quả đối chiếu model ở dòng ${line}. Kiểm tra lại danh sách.`);
+      const resolved = catalogueResolution.serviceCommitment;
+      const commitment = {
+        ...resolved,
+        source: 'SELLER_WORKBOOK',
         batchCode: textField(row, 'batchCode').normalize('NFC').toUpperCase(),
         ...(admins?.values().next().value ? { customerAdmin: admins.values().next().value } : {}),
-        ...(textField(row, 'documentNo') ? { documentNo: textField(row, 'documentNo') } : {}),
-        ...(textField(row, 'documentDate') ? { documentDate: textField(row, 'documentDate') } : {}),
-        ...(textField(row, 'deliveryEvidence') ? { deliveryEvidence: textField(row, 'deliveryEvidence') } : {}),
+        ...Object.fromEntries(['documentNo', 'documentDate', 'deliveryEvidence'].flatMap(key => textField(row, key) ? [[key, textField(row, key)]] : [])),
         sellerHandoverStatus: sellerState,
-      } as typeof service.commitment;
-      if (useModelWarranty && (textField(row, 'warrantyStatus') || service.warrantyTermCount ||
-        termGroups[0].fields.some(field => textField(row, termColumn('warranty', field))))) {
-        errors.push('warrantySource,warrantyStatus: để trống điều khoản bảo hành riêng khi dùng MODEL.');
-      }
-      if (!useModelWarranty && !textField(row, "warrantyStatus")) {
-        errors.push("warrantyStatus: ghi rõ điều khoản của hồ sơ theo định dạng đang hỗ trợ.");
-      }
-      if ((service.warrantyStatus === "YES" || service.maintenanceStatus === "YES")
-          && (!textField(row, "policyCode") || !textField(row, "policyVersion"))) {
-        errors.push("policyCode,policyVersion: bổ sung mã và phiên bản của điều khoản đã chốt.");
-      }
-      if (!['YES', 'NO', 'UNKNOWN'].includes(service.warrantyStatus)) errors.push("warrantyStatus phải là YES, NO hoặc UNKNOWN.");
-      if (!['YES', 'NO', 'UNKNOWN'].includes(service.maintenanceStatus)) errors.push("maintenanceStatus phải là YES, NO hoặc UNKNOWN.");
-      if (catalog.capabilities?.recordWarranty === false && (useModelWarranty || service.warranty.mode !== 'UNCONFIRMED'))
-        errors.push("warrantyStatus: tài khoản thiếu quyền ghi nhận bảo hành.");
-      if (catalog.capabilities?.recordMaintenance === false && service.maintenance.mode !== 'UNCONFIRMED')
-        errors.push("maintenanceStatus: cần tài khoản Quản lý dịch vụ để ghi nhận quyết định bảo trì.");
-      if (service.warrantyStatus === 'YES' && service.warrantyTermCount !== 1) errors.push("Cần đúng một điều khoản WARRANTY khớp policyCode và policyVersion.");
-      if (service.maintenanceStatus === 'YES' && service.maintenanceTermCount !== 1) errors.push("policyCode,policyVersion: cần đúng một điều khoản MAINTENANCE; đối chiếu sheet Điều khoản dịch vụ.");
-      if (service.warrantyStatus === 'YES' && service.warranty.mode !== 'CREATE' && sellerState !== 'PENDING') errors.push("Điều khoản bảo hành thiếu ngày hiệu lực hoặc hạn kết thúc hợp lệ.");
+      };
+      const maintenance = resolved?.maintenance.status === 'NO'
+        ? { mode: 'NONE', reason: 'Bên bán xác nhận không chọn gói bảo trì.' }
+        : { mode: 'UNCONFIRMED' };
+      if (catalog.capabilities?.recordWarranty === false && resolved && (resolved.warranty.status === 'NO' || (resolved.warranty.status === 'YES' && sellerState !== 'PENDING')))
+        errors.push('warrantySource: tài khoản thiếu quyền ghi nhận bảo hành.');
+      if (catalog.capabilities?.recordMaintenance === false && maintenance.mode !== 'UNCONFIRMED')
+        errors.push('maintenanceStatus: cần tài khoản Quản lý dịch vụ để ghi nhận quyết định bảo trì.');
       const modelId = catalogRow.valid ? catalogRow.modelId : undefined;
       const assetKey = keyOf(assetCode).toLowerCase(), serialKey = keyOf(modelId ?? keyOf(manufacturerCode, categoryCode, modelCode), serialNumber).toLowerCase();
       if ((identityGroups.get(keyOf('asset', assetCode).toLowerCase())?.size ?? 0) > 1 || (identityGroups.get(keyOf('serial', manufacturerCode, categoryCode, modelCode, serialNumber).toLowerCase())?.size ?? 0) > 1) errors.push('assetCode,modelCode,serialNumber,customerCode: CONFLICT; định danh máy có nhiều chủ sở hữu hoặc nội dung khác nhau trong workbook.');
@@ -567,10 +434,9 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         ...(customer?.id ? { customerId: customer.id } : {}),
         ...(site?.id ? { siteId: site.id } : {}),
         ...(location?.id ? { locationId: location.id } : {}),
-        warranty: service.warranty,
-        modelWarranty: catalogRow.valid ? catalogRow.modelWarranty : undefined,
-        maintenance: service.maintenance,
-        serviceCommitment: service.commitment,
+        warranty: { mode: 'UNCONFIRMED' },
+        maintenance,
+        serviceCommitment: commitment,
         errors,
         classification: errors.some(error => error.includes("CONFLICT")) ? "CONFLICT" : errors.some(error => error.includes("Trùng")) ? "DUPLICATE" : errors.length ? "MISSING_INFORMATION" : "NEW",
       });
@@ -583,7 +449,13 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         return {
           sheet: declaration?.[1] ?? 'Thiết bị bàn giao',
           row: declaration ? Number(declaration[2]) : row.row,
-          column: declaration?.[3] ?? (columns.length ? columns.join(',') : 'customerCode,siteCode,manufacturerCode,categoryCode,modelCode,assetCode,serialNumber,policyCode,policyVersion'),
+          column: declaration?.[3] ?? (columns.length ? columns.join(',')
+            : /WARRANTY|bảo hành/i.test(message) ? 'warrantyStatus'
+            : /MAINTENANCE|bảo trì/i.test(message) ? 'maintenancePackageCode'
+            : /Trùng mã tài sản/i.test(message) ? 'assetCode,serialNumber'
+            : /khách và cơ sở/i.test(message) ? 'customerCode,siteCode'
+            : /khách/i.test(message) ? 'customerCode'
+            : /cơ sở/i.test(message) ? 'siteCode' : 'input'),
           message: declaration ? message.slice(declaration[0].length).trim() : message,
           suggestion: 'Sửa cột theo thông báo rồi tải lại tệp.',
         };
@@ -592,20 +464,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         column: issues.map(issue => issue.column).join('; '), message: row.errors.join(' ') || undefined,
         suggestion: issues[0]?.suggestion };
     });
-    const creates = { manufacturers: new Set<string>(), categories: new Set<string>(), models: new Set<string>(), links: new Set<string>() };
-    for (const row of rows) {
-      const entry = catalogByLine.get(row.row);
-      if (!row.valid || !entry?.valid) continue;
-      const label = [entry.manufacturerCode, entry.categoryCode, entry.modelCode].join(" / ");
-      if (entry.createManufacturer) creates.manufacturers.add(entry.manufacturerCode);
-      if (entry.createCategory) creates.categories.add(entry.categoryCode);
-      if (entry.createModel) creates.models.add(label);
-      if (entry.linkModel) creates.links.add(label);
-    }
-    setPreview({
-      valid: rows.every(row => row.valid), count: rows.length, rows, catalogIssues: [...catalogIssues.values()],
-      catalogChanges: { manufacturers: [...creates.manufacturers], categories: [...creates.categories], models: [...creates.models], links: [...creates.links] },
-    });
+    setPreview({ valid: rows.every(row => row.valid), count: rows.length, rows, catalogIssues: [...catalogIssues.values()] });
   }
 
   async function ensureWorkbookOrganizations(workbook: BusinessWorkbook) {
@@ -774,7 +633,6 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         ...(textField(source, "commissionedDate") ? { commissionedDate: textField(source, "commissionedDate") } : {}),
         ...(textField(source, "displayName") ? { displayName: textField(source, "displayName") } : {}),
         warranty: item.warranty,
-        ...(item.modelWarranty ? { modelWarrantyRevisionId: item.modelWarranty.id } : {}),
         maintenance: item.maintenance,
         serviceCommitment: item.serviceCommitment,
       };
@@ -784,6 +642,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       manufacturerCode: textField(item.source, 'manufacturerCode'), categoryCode: textField(item.source, 'categoryCode'), modelCode: textField(item.source, 'modelCode'), data: rows[index],
     })) } });
     pendingErrors.current = [...pendingErrors.current, ...resolvedByBackend.errors];
+    if (resolvedByBackend.errors.length) setPreview(current => current ? { ...current, valid: false, rows: current.rows.map(row => resolvedByBackend.errors.find(error => error.row === row.row) ?? row) } : current);
     if (!resolvedByBackend.rows.length) throw new Error('Backend chưa ánh xạ được dòng hợp lệ; kiểm tra mã nghiệp vụ.');
     const first = resolvedByBackend.rows[0];
     return { allowPartial: true, customerId: first.customerId, customerSiteId: first.customerSiteId, deliveryMethod: first.deliveryMethod, rows: resolvedByBackend.rows };
@@ -798,12 +657,12 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     if (file.size > 5000000) { setError("Chọn tệp không quá 5 MB."); return; }
     const name = file.name.toLowerCase();
     try {
-      const workbook = name.endsWith(".csv")
-        ? csvToWorkbook(await parseCsvFile(file))
-        : name.endsWith(".xlsx") ? await parseXlsxWorkbook(file) : null;
-      if (!workbook?.["Khách hàng và cơ sở"] || !workbook["Thiết bị bàn giao"] || (!workbook["Điều khoản dịch vụ"] && !workbook['Model và bảo hành'] && !workbook['Thiết bị bàn giao'].some(row => textField(row, 'warrantySource') === 'CATALOGUE'))) {
-        throw new Error("Chọn CSV hoặc XLSX có đủ dữ liệu theo mẫu tải trong cửa sổ này.");
-      }
+      if (!name.endsWith('.xlsx')) throw new Error('Chỉ nhận file Excel .xlsx. Tải mẫu file 02 trong cửa sổ này.');
+      const workbook = await parseXlsxWorkbook(file);
+      if (!workbook['Khách hàng và cơ sở'] || !workbook['Thiết bị bàn giao'])
+        throw new Error('File 02 cần hai sheet Khách hàng và cơ sở, Thiết bị bàn giao.');
+      if (workbook['Model và bảo hành'] || workbook['Điều khoản dịch vụ'])
+        throw new Error('File thuộc mẫu nhập cũ hoặc file 01. Tải mẫu file 02: bảo hành và gói được đối chiếu từ hệ thống.');
       if (readId !== fileRead.current || generation !== getSessionGeneration()) return;
       setBusinessWorkbook(workbook);
       setImportFileName(file.name);
@@ -838,31 +697,20 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     try {
       if (!activeCommand) {
         if (!businessWorkbook || !preparedWorkbookRows) throw new Error("Hãy kiểm tra dữ liệu trước khi xác nhận.");
-        const mappedRows = new Map(preparedWorkbookRows.filter(row => !row.errors.length && row.modelWarranty)
-          .map(row => [row.row, row]));
-        if (mappedRows.size) {
-          const current = await catalogPreview([...mappedRows.values()].map(row => ({
-            sourceRow: row.row, modelCatalog: workbookModel(row.source), useModelWarranty: true,
-          })));
-          if (current.rows.length !== mappedRows.size || current.rows.some(row =>
-            !row.valid || row.modelWarranty?.id !== mappedRows.get(row.row)?.modelWarranty?.id)) {
-            invalidate();
-            throw new Error('Chính sách bảo hành đã thay đổi. Bấm Kiểm tra danh sách để xem lại trước khi nhập.');
-          }
-        }
         const body = await workbookRequestBody(businessWorkbook, preparedWorkbookRows);
 
         const verified = await api.asset<Preview>("/bulk-handovers/preview", { method: "POST", body });
-        const columnNames: Record<string, string> = { modelId: 'manufacturerCode,categoryCode,modelCode', customerId: 'customerCode', customerSiteId: 'siteCode', locationId: 'locationCode', handoverDate: 'actualHandoverDate', warranty: 'warrantySource,warrantyStatus', maintenance: 'maintenanceStatus,policyCode,policyVersion' };
+        const columnNames: Record<string, string> = { modelId: 'manufacturerCode,categoryCode,modelCode', customerId: 'customerCode', customerSiteId: 'siteCode', locationId: 'locationCode', handoverDate: 'actualHandoverDate', warranty: 'warrantySource', maintenance: 'maintenancePackageCode,maintenancePackageRevision' };
         verified.rows = verified.rows.map(row => ({ ...row, column: row.column?.split(',').map(column => columnNames[column] ?? column).join(',') }));
         pendingErrors.current = [...pendingErrors.current, ...verified.rows.filter(row => !row.valid)];
         setPreview(current => current ? { ...current, valid: verified.valid && current.valid, rows: current.rows.map(row => verified.rows.find(item => item.row === row.row) ?? row) } : verified);
         if (!verified.rows.some(row => row.valid)) throw new Error('Không còn dòng hợp lệ sau đối chiếu backend.');
+        body.rows = body.rows.filter(row => verified.rows.some(outcome => outcome.row === row.sourceRow && outcome.valid));
         const errors = pendingErrors.current.map(row => {
           const source = preparedByLine.get(row.row);
           return { ...row, assetCode: source && textField(source, "assetCode"), serialNumber: source && textField(source, "serialNumber") };
         });
-        activeCommand = { key: crypto.randomUUID(), body, errors, createdOrganization: createdOrganization.current };
+        activeCommand = { key: crypto.randomUUID(), body, errors, errorSource: importErrorSource(businessWorkbook), createdOrganization: createdOrganization.current };
         sessionStorage.setItem(storageKey, JSON.stringify(activeCommand));
         setCommand(activeCommand);
         setLocked(true);
@@ -928,8 +776,24 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
   const currentRows = filteredRows.slice((page - 1) * 20, page * 20);
   const resultRows = result?.rows ?? [];
   const newDevices = resultRows.filter(row => row.valid && row.classification === "NEW");
+  const relocated = resultRows.filter(row => row.valid && row.classification === "UPDATED");
   const duplicates = resultRows.filter(row => row.classification === "DUPLICATE" || (row.valid && row.classification === "EXISTING"));
   const issues = resultRows.filter(row => !row.valid && row.classification !== "DUPLICATE");
+  const errorSource = businessWorkbook ? importErrorSource(businessWorkbook) : command?.errorSource;
+  const errorFiles = errorSource ? importErrorFiles(errorSource, result ? resultRows : previewRows) : [];
+  const errorDownloads = errorFiles.length > 0 && <section className="bulk-import__error-files" aria-label="File Excel thiết bị lỗi">
+    <h3>Tải danh sách thiết bị cần sửa</h3>
+    <p>Mỗi file chứa các thiết bị có cùng tổ hợp lỗi, giữ dữ liệu gốc và kèm sheet Chi tiết lỗi. Sửa rồi nhập lại file tương ứng.</p>
+    <div className="bulk-import__table"><table>
+      <thead><tr><th scope="col">Nhóm lỗi</th><th scope="col">Số thiết bị</th><th scope="col">File trả lại</th></tr></thead>
+      <tbody>{errorFiles.map(file => <tr key={file.key}>
+        <td>{file.label}</td><td>{file.count}</td><td><button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={() => {
+          const bytes = makeXlsxWorkbook(file.sheets);
+          downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file.name);
+        }}>{`Tải Excel · ${file.label}`}</button></td>
+      </tr>)}</tbody>
+    </table></div>
+  </section>;
   const registrationsById = new Map(result?.registrations.map(row => [row.id, row]));
   const organization = result?.createdOrganization ?? command?.createdOrganization ?? organizationBeforeSubmit;
   const organizationGroups = [
@@ -938,31 +802,43 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     { label: "Vị trí đã tạo", countLabel: "vị trí mới", rows: organization.locations.map(row => ({ ...row, path: `/app/customers/${row.customerId}#section=sites` })) },
     { label: "Liên hệ đã tạo", countLabel: "liên hệ mới", rows: organization.contacts.map(row => ({ ...row, path: `/app/customers/${row.customerId}` })) },
   ];
-  const catalog = result?.catalogChanges;
-  const catalogGroups = catalog ? [
-    { label: "Hãng đã tạo", countLabel: "hãng mới", rows: catalog.manufacturers.map(row => ({ ...row, path: `/app/equipment-models?view=manufacturers&q=${encodeURIComponent(row.code)}` })) },
-    { label: "Loại đã tạo", countLabel: "loại mới", rows: catalog.categories.map(row => ({ ...row, path: `/app/equipment-models?view=categories&q=${encodeURIComponent(row.code)}` })) },
-    { label: "Model đã tạo", countLabel: "model mới", rows: catalog.models.map(row => ({ ...row, path: `/app/equipment-models/${row.id}` })) },
-    { label: "Model được cập nhật liên kết", countLabel: "model đã cập nhật", rows: catalog.linkedModels.map(row => ({ ...row, path: `/app/equipment-models/${row.id}` })) },
-  ] : [];
   const warrantyGroup = { label: "Bảo hành đã tạo", countLabel: "bảo hành mới", rows: (result?.createdWarranties ?? []).map(row => ({
     id: row.id, code: row.serialNumber, name: row.assetCode, path: `/app/equipment/${row.equipmentId}`, context: `${row.startDate} – ${row.endDate}`,
   })) };
+  function deviceTable(rows: ImportRow[], label: string) {
+    return <div className="bulk-import__table" role="region" aria-label={label} tabIndex={0}>
+      <table className="bulk-import__devices"><thead><tr><th scope="col">Dòng</th><th scope="col">Thiết bị / model / sê-ri</th><th scope="col">Lô / khách hàng / cơ sở</th><th scope="col">Kết quả</th><th scope="col">Thông tin cần sửa</th></tr></thead>
+        <tbody>{rows.map(row => {
+          const registration = row.registrationId ? registrationsById.get(row.registrationId) : undefined;
+          const source = preparedByLine.get(row.row) ?? errorSource?.workbook['Thiết bị bàn giao']?.[errorSource.rowNumbers.indexOf(row.row)];
+          const assetCode = registration?.equipmentSummary?.assetCode ?? row.assetCode ?? source?.assetCode;
+          const serial = registration?.equipmentSummary?.serialNumber ?? row.serialNumber ?? source?.serialNumber;
+          const status = row.valid ? (result ? row.classification === 'UPDATED' ? 'Đã cập nhật vị trí' : row.classification === 'EXISTING' ? 'Đã có trong hệ thống' : 'Đã thêm' : row.classification === 'UPDATED' ? 'Sẽ cập nhật vị trí' : 'Hợp lệ') : row.classification === 'DUPLICATE' ? 'Lặp trong tệp' : 'Cần sửa';
+          return <tr key={row.row}><td>{row.row}</td><td>{registration ? <Link to={`/app/equipment/${registration.equipmentId}`}>{assetCode || `Dòng ${row.row}`}</Link> : <strong>{assetCode || `Dòng ${row.row}`}</strong>}<small>{source?.modelCode}</small><small>{serial}</small></td>
+            <td>{source?.batchCode || '—'}<small>{source?.customerCode} · {source?.siteCode}</small><small>{source?.maintenancePackageCode || 'Không chọn gói bảo trì'}</small></td>
+            <td><StatusBadge status={row.valid ? 'ACTIVE' : row.classification === 'DUPLICATE' ? 'EXISTING' : 'AWAITING_INFO'} label={status} /></td>
+            <td>{row.valid ? '—' : <ul className="bulk-import__issues">{(row.issues?.length ? row.issues : [{ sheet: row.sheet ?? 'Thiết bị bàn giao', row: row.row, column: row.column ?? '', message: row.message ?? 'Đối chiếu thông tin thiết bị.' }]).map((issue, index) => <li key={index}>{issue.message}<small>{issue.sheet} · dòng {issue.row} · cột {issue.column}</small></li>)}</ul>}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>;
+  }
   const body = (
-    <div className="bulk-import">
+    <div className="bulk-import excel-import-body">
       {!result && resolvingBatch && (
         <p role="status" className="bulk-import__muted">
           {operation === "submit" ? "Đang nhập lô thiết bị…" : "Đang kiểm tra kết quả lô…"}
         </p>
       )}
       {!result && !resolvingBatch && !command && (
-        <form onSubmit={(event) => void check(event)} className="bulk-import__form">
+        <form id={formId} onSubmit={(event) => void check(event)} className="bulk-import__form">
           <fieldset disabled={busy || locked}>
-            <label className="bulk-import__file">
+            <p className="excel-import-intro">File gồm thiết bị đã bàn giao, khách hàng/cơ sở và mã gói bảo trì đã chọn.</p>
+            <label className="excel-import-file">
               <input
                 type="file"
-                aria-label="Chọn tệp CSV hoặc XLSX"
-                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                aria-label="Chọn file Excel thiết bị"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={event => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
@@ -970,34 +846,18 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
                 }}
               />
               <span className="ws-button ws-button--secondary" aria-hidden="true">{importFileName ? "Đổi tệp" : "Chọn tệp"}</span>
-              <span className="bulk-import__file-info">
-                <strong>{importFileName || "Tệp CSV hoặc XLSX"}</strong>
+              <span className="excel-import-file-info">
+                <strong>{importFileName || "File Excel thiết bị (.xlsx)"}</strong>
                 <small>{importFileName
                   ? `${businessWorkbook?.["Thiết bị bàn giao"]?.length ?? 0} dòng thiết bị`
                   : "Tối đa 5 MB và 2.000 dòng"}</small>
               </span>
             </label>
-            <div className="bulk-import__templates">
-              <button type="button" className="ws-button ws-button--secondary" onClick={downloadHandoverCsv}>Tải mẫu CSV · 50 máy</button>
-              <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook()}>Tải mẫu XLSX trống</button>
-              <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook(true)}>Tải XLSX · 50 máy</button>
+            <div className="excel-import-downloads">
+              <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook()}>Tải mẫu Excel trống</button>
+              <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook(true)}>Tải Excel demo · 6 thiết bị</button>
             </div>
-            <details>
-              <summary>Quy tắc điền file</summary>
-              <p>Mỗi mã cơ sở chỉ thuộc một khách hàng trong doanh nghiệp. Ví dụ KH-001-CS-01 và KH-002-CS-01.</p>
-              <p>Mỗi thiết bị cần mã hãng, mã loại, mã model, mã tài sản và số sê-ri. Model phải có trong danh mục trước khi tiếp nhận; serial được ghi nhận ở bước bàn giao.</p>
-              <p>Dùng hai file: nhập file 01 Model và bảo hành ở trang Chính sách &amp; gói dịch vụ trước; tự tạo gói bảo trì cho model, sau đó nhập file 02 Khách hàng và cơ sở, Thiết bị bàn giao để tiếp nhận. Ghi ngày theo YYYY-MM-DD; giữ số sê-ri và điện thoại dạng văn bản.</p>
-              <p>Điền hình thức và trạng thái bàn giao theo dữ liệu bên bán. Dùng STORE hoặc CUSTOMER_SITE cho hình thức, DELIVERED hoặc PENDING cho trạng thái. Hồ sơ chờ giao để trống ngày giao thực tế.</p>
-              <p>Dùng cùng họ tên và email quản trị viên cho mọi cơ sở của một khách. Cây vị trí ghi theo thứ tự từ cha tới con, ví dụ AREA|KT|Khu kỹ thuật&gt;ROOM|P01|Phòng 01.</p>
-              <p>Bảo hành lấy từ danh mục đã nhập. Điền maintenancePackageCode và maintenancePackageRevision của gói bên bán đã chọn; để trống mã gói nếu không kèm bảo trì. Chu kỳ, giá và công việc lấy từ gói đã lưu. CSV cũ chỉ dùng để đối chiếu các serial đã có.</p>
-              <Link to="/app/service-catalogue">Mở Chính sách &amp; gói dịch vụ</Link>
-            </details>
           </fieldset>
-          <div className="bulk-import__check">
-            <button className="ws-button" disabled={busy || locked || !businessWorkbook}>
-              {operation === "check" ? "Đang kiểm tra…" : "Kiểm tra danh sách"}
-            </button>
-          </div>
         </form>
       )}
       {error && (
@@ -1011,190 +871,58 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       </section>}
       {preview && !result && !resolvingBatch && !command && (
         <section className="bulk-import__results" aria-label="Kết quả đối chiếu">
-          <div className="bulk-import__results-header">
-            <h3>Kết quả đối chiếu</h3>
-            <div className="bulk-import__counts" role="status">
-              <span data-tone="valid">{validCount} hợp lệ</span>
-              <span data-tone="invalid">{invalidCount} cần sửa</span>
-            </div>
-          </div>
-          {preview.catalogIssues && preview.catalogIssues.length > 0 && (
-            <aside className="bulk-import__notice">
-              <h4>Cần đối chiếu danh mục</h4>
-              <ul className="bulk-import__catalog">
-                {preview.catalogIssues.map(issue => (
-                  <li key={keyOf(issue.entered, issue.reason)}>
-                    <strong>{issue.entered}</strong>
-                    <span>{issue.count} dòng · {issue.reason}</span>
-                  </li>
-                ))}
-              </ul>
-              <p>Sửa mã hoặc tên trong tệp rồi kiểm tra lại. Bạn có thể đối chiếu với <Link to="/app/equipment-models">danh mục model</Link>.</p>
-            </aside>
-          )}
-          {preview.catalogChanges && Object.values(preview.catalogChanges).some(items => items.length > 0) && (
-            <details className="bulk-import__notice">
-              <summary>Danh mục sẽ cập nhật khi xác nhận</summary>
-              <ul className="bulk-import__catalog">
-                {([
-                  ["Hãng mới", preview.catalogChanges.manufacturers],
-                  ["Loại mới", preview.catalogChanges.categories],
-                  ["Model mới", preview.catalogChanges.models],
-                  ["Model bổ sung liên kết hãng hoặc loại", preview.catalogChanges.links],
-                ] as const).filter(([, items]) => items.length).map(([label, items]) => (
-                  <li key={label}><strong>{items.length} {label.toLowerCase()}</strong><span>{items.join(", ")}</span></li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {validCount === 0 && <p className="bulk-import__muted">Chưa thể tạo hồ sơ. Sửa các dòng bên dưới rồi chọn lại tệp.</p>}
-          {validCount > 0 && invalidCount > 0 && (
-            <label className="bulk-import__filter">
-              <input type="checkbox" checked={errorsOnly} onChange={event => {
-                setErrorsOnly(event.target.checked);
-                setPreviewPage(1);
-              }} />
-              Chỉ hiện dòng cần sửa
-            </label>
-          )}
-          {preparedWorkbookRows && <details className="bulk-import__notice"><summary>Điều khoản sẽ áp dụng theo lô/model</summary><ul>
-            {groupWorkbookCommitments(preparedWorkbookRows).map(([key, rows]) => <li key={key}>
-              Lô {String(rows[0].serviceCommitment.batchCode)} · {textField(rows[0].source, 'customerCode')} · {textField(rows[0].source, 'modelCode')} · {rows.length} thiết bị
-              {' — '}Bảo hành: {textField(rows[0].source, 'warrantyStatus')}; bảo trì: {textField(rows[0].source, 'maintenanceStatus')}
-            </li>)}
-          </ul><p>Cùng model ở lô khác có thể áp dụng điều khoản khác. Mã lô được giữ nguyên khi nhập bổ sung.</p></details>}
-          <ul className="bulk-import__rows" aria-label="Các dòng thiết bị">
-            {currentRows.map(row => {
-              const source = preparedByLine.get(row.row);
-              const policy = preparedWorkbookRows?.find(item => item.row === row.row)?.modelWarranty;
-              const issue = row.issues?.[0];
-              return (
-                <li className="bulk-import__row" key={row.row}>
-                  <span className="bulk-import__line">Dòng {row.row}</span>
-                  <div className="bulk-import__machine">
-                    <strong>{source?.assetCode || "Thiết bị"}</strong>
-                    {source && <small>{[source.serialNumber, source.modelCode].filter(Boolean).join(" · ")}</small>}
-                    {source && <small>{[source.customerName || source.customerCode, source.siteCode].filter(Boolean).join(" · ")}</small>}
-                    {source?.locationName && <small>{source.locationName}</small>}
-                    {policy && <small>{policy.name} · v{policy.revision} · {policy.durationMonths} tháng</small>}
-                  </div>
-                  <div className="bulk-import__detail">
-                    {row.valid
-                      ? <span className="bulk-import__valid">{row.classification === "EXISTING" ? "Đã có hồ sơ" : "Hợp lệ"}</span>
-                      : <>
-                          <p>{issue?.message || row.message || "Cần đối chiếu dữ liệu."}</p>
-                          {issue && (issue.sheet !== row.sheet || issue.row !== row.row) && <small>{issue.sheet} · dòng {issue.row}</small>}
-                          {issue?.column && <small>Cột {issue.column.split(/,\s*/).join(", ")}</small>}
-                          {!issue && row.column && <small>Cột {row.column.split(/,\s*/).join(", ")}</small>}
-                          {issue && (row.issues?.length ?? 0) > 1 && (
-                            <details>
-                              <summary>Xem tất cả lỗi của dòng</summary>
-                              <ul>{row.issues?.map((entry, index) => (
-                                <li key={index}>{entry.sheet} · dòng {entry.row} · {entry.column.split(/,\s*/).join(", ")} · {entry.message}</li>
-                              ))}</ul>
-                            </details>
-                          )}
-                        </>}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <h3>Kết quả đối chiếu</h3>
+          <p role="status">{`${validCount} hợp lệ · ${invalidCount} cần sửa`}</p>
+          <div className="bulk-import__table"><table className="bulk-import__summary"><caption>Thống kê đối chiếu</caption>
+            <thead><tr><th scope="col">Kết quả</th><th scope="col">Số dòng</th></tr></thead>
+            <tbody><tr><th scope="row">Hợp lệ</th><td>{validCount}</td></tr><tr><th scope="row">Cần sửa</th><td>{invalidCount}</td></tr></tbody>
+          </table></div>
+          {preview.catalogIssues && preview.catalogIssues.length > 0 && <p className="bulk-import__muted">Đối chiếu mã hãng, loại và model với <Link to="/app/service-catalogue?view=models">danh mục đã nhập</Link>.</p>}
+          {validCount === 0 && <p>Chưa thể nhập thiết bị. Sửa các dòng lỗi rồi chọn lại file.</p>}
+          {errorDownloads}
+          {validCount > 0 && invalidCount > 0 && <label className="bulk-import__filter"><input type="checkbox" checked={errorsOnly} onChange={event => { setErrorsOnly(event.target.checked); setPreviewPage(1); }} />Chỉ hiện dòng cần sửa</label>}
+          {deviceTable(currentRows, 'Chi tiết đối chiếu thiết bị')}
           {filteredRows.length > 20 && <DirectoryPagination page={page} total={filteredRows.length} label="dòng" onChange={setPreviewPage} />}
-          {validCount > 0 && !locked && (
-            <footer className="bulk-import__confirm">
-              <span>Thiết bị được lưu theo dữ liệu bên bán.</span>
-              <button type="button" className="ws-button" disabled={busy} onClick={() => void submit()}>
-                {`Xác nhận ${validCount} dòng hợp lệ`}
-              </button>
-            </footer>
-          )}
         </section>
       )}
-      {locked && !result && !busy && command && (
-        <section className="m1-card minh-ux-card">
-          <h2>Kiểm tra lô đang chờ kết quả</h2>
-          <p className="bulk-import__muted">Kiểm tra lô đã tạo hoặc gửi lại cùng mã lô để tránh tạo dữ liệu trùng.</p>
-          <p>
-            Mã lô: <code>{command.key}</code>
-          </p>
-          <button disabled={busy} onClick={() => void recover()}>
-            Kiểm tra lô đã tạo
-          </button>
-          <button disabled={busy} onClick={() => void submit()}>
-            Gửi lại đúng lô đã lưu
-          </button>
-        </section>
-      )}
-      {locked && !command && saved.error && <button onClick={() => {
-        sessionStorage.removeItem(storageKey); setLocked(false); setError('');
-      }}>Tôi đã đối chiếu hồ sơ, bắt đầu lô mới</button>}
-      {result && (
-        <section className="bulk-import__results" aria-label="Kết quả nhập lô">
-          <div className="bulk-import__results-header">
-            <h3>Kết quả nhập lô</h3>
-            {result.autoPlanning && <p role="status">{result.autoPlanning.status === 'READY' ? `Đã đối chiếu gói: ${result.autoPlanning.planned ?? 0} kế hoạch công việc sẵn sàng.` : result.autoPlanning.message ?? 'Đã lưu gói. Mở Bảo trì để kiểm tra ngày bàn giao, chi nhánh và hoàn tất theo nhóm.'} <Link to="/app/maintenance?tab=planning">Xem lịch bảo trì</Link></p>}
-            <div className="bulk-import__counts" role="status">
-              <span>{`${newDevices.length} thiết bị mới`}</span>
-              <span>{`${duplicates.length} dòng thiết bị trùng`}</span>
-              {result.createdOrganization && <span>{`${organization.customers.length} khách hàng mới`}</span>}
-              {[...organizationGroups.slice(1), ...catalogGroups, warrantyGroup].filter(group => group.rows.length).map(group =>
-                <span key={group.label}>{`${group.rows.length} ${group.countLabel}`}</span>)}
-              {issues.length > 0 && <span data-tone="invalid">{issues.length} dòng cần sửa</span>}
-            </div>
-          </div>
-          {([
-            ["Thiết bị đăng ký mới", newDevices],
-            ["Thiết bị trùng", duplicates],
-          ] as const).filter(([, rows]) => rows.length > 0).map(([label, rows]) => <details className="bulk-import__report-group" key={label}>
-            <summary>{label} ({rows.length})</summary>
-            <ul className="bulk-import__catalog">
-              {rows.map(row => {
-                const registration = row.registrationId ? registrationsById.get(row.registrationId) : undefined;
-                const assetCode = registration?.equipmentSummary?.assetCode ?? row.assetCode;
-                const serial = registration?.equipmentSummary?.serialNumber ?? row.serialNumber;
-                return <li key={row.row}>
-                  {registration ? <Link to={`/app/equipment/${registration.equipmentId}`}>{assetCode || `Dòng ${row.row}`}</Link> : <strong>{assetCode || `Dòng ${row.row}`}</strong>}
-                  <span>Dòng {row.row}{serial ? ` · Số sê-ri ${serial}` : ""}{row.classification === "EXISTING" ? " · Đã có trong hệ thống" : row.classification === "DUPLICATE" ? " · Lặp trong tệp" : ""}</span>
-                  {row.classification === "DUPLICATE" && row.message && <small>{row.message}</small>}
-                </li>;
-              })}
-            </ul>
-          </details>)}
-          <ImportCreatedGroups groups={[...organizationGroups, ...catalogGroups, warrantyGroup]} />
-          {issues.length > 0 && <details className="bulk-import__notice" open>
-            <summary>Dòng cần sửa ({issues.length})</summary>
-            <ul className="bulk-import__catalog">
-              {issues.map(row => <li key={row.row}>{row.classification} · {row.sheet} · dòng {row.row} · cột {row.column}: {row.message} {row.suggestion}</li>)}
-            </ul>
-          </details>}
-          <div className="bulk-import__confirm">
-            <button
-              type="button"
-              className="ws-button ws-button--secondary"
-              onClick={() => {
-                setResult(null);
-                setLocked(false);
-                setPreview(null);
-                setCommand(null);
-                setPreparedWorkbookRows(null);
-                setBusinessWorkbook(null);
-                setImportFileName("");
-                createdOrganization.current = emptyOrganizationChanges();
-                setOrganizationBeforeSubmit(emptyOrganizationChanges());
-              }}
-            >
-              Nhập lô tiếp theo
-            </button>
-            {close && <button type="button" className="ws-button" onClick={close}>Về danh sách thiết bị</button>}
-          </div>
-        </section>
-      )}
+      {locked && !result && !busy && command && <section className="bulk-import__notice">
+        <h3>Kiểm tra lô đang chờ kết quả</h3><p>Kiểm tra kết quả hoặc gửi lại cùng mã để tránh tạo trùng.</p><p>Mã lô: <code>{command.key}</code></p>
+        <div className="excel-import-downloads"><button type="button" className="ws-button ws-button--secondary" onClick={() => void recover()}>Kiểm tra lô đã tạo</button><button type="button" className="ws-button" onClick={() => void submit()}>Gửi lại đúng lô đã lưu</button></div>
+      </section>}
+      {locked && !command && saved.error && <button type="button" className="ws-button ws-button--secondary" onClick={() => { sessionStorage.removeItem(storageKey); setLocked(false); setError(''); }}>Tôi đã đối chiếu hồ sơ, bắt đầu lô mới</button>}
+      {result && <section className="bulk-import__results" aria-label="Kết quả nhập lô">
+        <h3>Kết quả nhập lô</h3><p role="status">{`Đã xử lý ${resultRows.length} dòng${importFileName ? ` từ ${importFileName}` : ''}.`}</p>
+        {result.autoPlanning && <p>{result.autoPlanning.status === 'READY' ? `Đã đối chiếu gói: ${result.autoPlanning.planned ?? 0} kế hoạch công việc sẵn sàng.` : result.autoPlanning.message ?? 'Đã lưu gói. Kiểm tra chi nhánh và hoàn tất lịch theo nhóm.'} <Link to="/app/maintenance?tab=planning">Xem lịch bảo trì</Link></p>}
+        <div className="bulk-import__table" role="region" aria-label="Thống kê nhập lô" tabIndex={0}>
+          <table className="bulk-import__summary"><caption>Thống kê kết quả</caption><thead><tr><th scope="col">Nhóm thông tin</th><th scope="col">Số lượng</th></tr></thead>
+            <tbody>{[
+              { label: 'Thiết bị mới', count: newDevices.length }, { label: 'Thiết bị cập nhật vị trí', count: relocated.length }, { label: 'Dòng thiết bị trùng', count: duplicates.length }, { label: 'Dòng cần sửa', count: issues.length },
+              ...organizationGroups.map(group => ({ label: group.label, count: group.rows.length })), { label: warrantyGroup.label, count: warrantyGroup.rows.length },
+            ].map(item => <tr key={item.label}><th scope="row">{item.label}</th><td>{item.count}</td></tr>)}</tbody>
+          </table>
+        </div>
+        {([['Thiết bị đăng ký mới', newDevices], ['Thiết bị cập nhật vị trí', relocated], ['Thiết bị trùng', duplicates], ['Dòng cần sửa', issues]] as const).filter(([, rows]) => rows.length > 0).map(([label, rows]) => <details key={label} className="bulk-import__report-group" open={label === 'Dòng cần sửa'}>
+          <summary>{`${label} (${rows.length})`}</summary>{deviceTable(rows, label)}
+        </details>)}
+        <ImportCreatedGroups groups={[...organizationGroups, warrantyGroup]} />
+        {errorDownloads}
+
+      </section>}
+
     </div>
   );
+  const footer = <footer className="excel-import-footer">
+    {close && <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>{result ? 'Đóng' : 'Hủy'}</button>}
+    {result ? <button type="button" className="ws-button" onClick={() => {
+      setResult(null); setLocked(false); setPreview(null); setCommand(null); setPreparedWorkbookRows(null); setBusinessWorkbook(null); setImportFileName('');
+      createdOrganization.current = emptyOrganizationChanges(); setOrganizationBeforeSubmit(emptyOrganizationChanges());
+    }}>Nhập lô tiếp theo</button> : !command && (preview && validCount > 0
+      ? <button type="button" className="ws-button" disabled={busy || locked} onClick={() => void submit()}>{operation === 'submit' ? 'Đang nhập…' : `Xác nhận ${validCount} dòng hợp lệ`}</button>
+      : <button form={formId} type="submit" className="ws-button" disabled={busy || locked || !businessWorkbook}>{operation === 'check' ? 'Đang kiểm tra…' : 'Kiểm tra danh sách'}</button>)}
+  </footer>;
   return close
-    ? <AdminDialog title="Nhập lô thiết bị" close={close} busy={busy} className="bulk-import-dialog">{body}</AdminDialog>
-    : body;
+    ? <AdminDialog title="Nhập lô thiết bị" close={close} busy={busy} className="excel-import-dialog">{body}{footer}</AdminDialog>
+    : <>{body}{footer}</>;
 }
 
 type PublicEquipment = {

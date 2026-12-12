@@ -21,6 +21,7 @@ const order = {
   equipmentId: id,
 };
 const cases = [
+  [Events.ModelCatalogueImported, { batchId: id, modelCount: 14 }],
   [Events.EquipmentHandoverChanged, { handoverId: id, equipmentId: id, customerId: id, createdBy: id,
     handoverNo: 'BG-test', assetCode: 'P-test', version: 2, status: 'PENDING_CUSTOMER_CONFIRMATION',
     },
@@ -96,6 +97,7 @@ describe('Notification source contract readiness', () => {
         ({ type, version }) => `${type}.v${version}`,
       ),
     ).toEqual([
+      'ModelCatalogueImported.v1',
       'EquipmentHandoverChanged.v1',
       'CustomerRepresentativeRequested.v1',
       'ServiceRequestCreated.v1',

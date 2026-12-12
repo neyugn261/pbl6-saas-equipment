@@ -104,7 +104,7 @@ export function ModelPolicyPage() {
   return (
     <div className="ws-page model-policy-page model-page">
       <ServiceHeader
-        back={registrationId ? `/app/equipment-registrations/${registrationId}` : "/app/equipment-models"}
+        back={registrationId ? `/app/equipment-registrations/${registrationId}` : "/app/service-catalogue?view=models"}
         backLabel={registrationId ? "Quay lại hồ sơ bàn giao" : "Về danh sách model"}
         backState={registrationId ? { registrationStep: 2 } : undefined}
         title={details?.name ?? "Thông tin và chính sách model"}

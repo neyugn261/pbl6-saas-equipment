@@ -38,6 +38,9 @@ class SavePackageDto {
 @RequirePermissions('equipment:manage')
 export class PackagesController {
   constructor(private readonly service: PackagesService) {}
+  @Get('coverage') coverage(@CurrentUser() p: Principal) {
+    return this.service.coverage(p);
+  }
   @Get('models/:modelId') list(
     @CurrentUser() p: Principal,
     @Param('modelId', ParseUUIDPipe) modelId: string,

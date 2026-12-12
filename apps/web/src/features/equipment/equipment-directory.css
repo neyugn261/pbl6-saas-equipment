@@ -1,0 +1,77 @@
+.workshop-shell .equipment-summary.equipment-directory__summary {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  margin-inline: 0;
+  background: transparent;
+}
+.workshop-shell .equipment-filter-card .equipment-filter-bar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.workshop-shell
+  .equipment-filter-card
+  .equipment-filter-bar
+  > label:first-child {
+  grid-column: span 2;
+}
+.workshop-shell .equipment-filter-card .equipment-filter-bar__actions {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.workshop-shell .equipment-grid {
+  min-width: 1600px;
+}
+.workshop-shell .equipment-grid td[data-label="Lô tiếp nhận"] {
+  min-width: 140px;
+}
+.workshop-shell .equipment-grid td[data-label="Số sê-ri"] {
+  min-width: 130px;
+}
+.workshop-shell .equipment-grid .status-badge {
+  white-space: nowrap;
+}
+.workshop-shell .equipment-grid .equipment-grid__actions {
+  min-width: 110px;
+  width: 110px;
+  white-space: nowrap;
+}
+.workshop-shell .equipment-grid__actions .row-icon-action + .row-icon-action {
+  margin-left: 6px;
+}
+.workshop-shell .equipment-maintenance-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 190px;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+.workshop-shell .equipment-maintenance-cell strong {
+  font-size: 12px;
+}
+.workshop-shell .equipment-maintenance-cell :is(small, span) {
+  font-size: 11px;
+  color: var(--shop-muted);
+}
+.workshop-shell .equipment-filter-card > small[role="alert"] {
+  color: var(--shop-accent);
+}
+@media (max-width: 1000px) {
+  .workshop-shell .equipment-filter-card .equipment-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .workshop-shell .equipment-filter-card .equipment-filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workshop-shell
+    .equipment-filter-card
+    .equipment-filter-bar
+    > label:first-child {
+    grid-column: auto;
+  }
+  .workshop-shell .equipment-filter-card .equipment-filter-bar__actions {
+    justify-self: stretch;
+    flex-wrap: wrap;
+  }
+}

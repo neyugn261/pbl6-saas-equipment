@@ -1,4 +1,5 @@
 import { PaginationQueryDto } from '@pbl6/service-kit';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -54,7 +55,9 @@ export const WARRANTY_RESULTS = [
 export type WarrantyResult = (typeof WARRANTY_RESULTS)[number];
 
 export class CreateEquipmentDto {
-  @ValidateIf((_, v) => v !== undefined) @IsBoolean() handoverRequired?: boolean;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  handoverRequired?: boolean;
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
   @MinLength(1)
@@ -132,21 +135,60 @@ export class PatchEquipmentDto {
 }
 
 export class ListEquipmentQueryDto extends PaginationQueryDto {
+  @IsOptional() @IsUUID() manufacturerId?: string;
+  @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() modelId?: string;
   @IsOptional()
-  @IsIn(['NOT_RECORDED', 'DRAFT', 'PENDING_MAINTENANCE', 'PENDING_CUSTOMER_CONFIRMATION', 'COMPLETED'])
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value.trim().normalize('NFC').toUpperCase()
+      : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  batchCode?: string;
+  @IsOptional()
+  @IsIn([
+    'NOT_RECORDED',
+    'DRAFT',
+    'PENDING_MAINTENANCE',
+    'PENDING_CUSTOMER_CONFIRMATION',
+    'COMPLETED',
+  ])
   registrationStatus?: string;
-  @IsOptional() @IsIn(['STORE', 'CUSTOMER_SITE']) deliveryMethod?: 'STORE' | 'CUSTOMER_SITE';
-  @IsOptional() @IsIn(['DELIVERED', 'PENDING']) sellerHandoverStatus?: 'DELIVERED' | 'PENDING';
+  @IsOptional() @IsIn(['STORE', 'CUSTOMER_SITE']) deliveryMethod?:
+    'STORE' | 'CUSTOMER_SITE';
+  @IsOptional() @IsIn(['DELIVERED', 'PENDING']) sellerHandoverStatus?:
+    'DELIVERED' | 'PENDING';
   @IsOptional()
   @IsIn(['UNKNOWN', 'OPERATIONAL', 'DEGRADED', 'NOT_OPERATIONAL'])
   operationalStatus?: string;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) handoverFrom?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) handoverTo?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) installationFrom?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) installationTo?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) purchaseFrom?: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) purchaseTo?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  handoverFrom?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  handoverTo?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  installationFrom?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  installationTo?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  purchaseFrom?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  purchaseTo?: string;
   @IsOptional() @IsIn(['YES', 'NO']) installationDateMissing?: 'YES' | 'NO';
   @IsOptional() @IsUUID() customerId?: string;
   @IsOptional() @IsUUID() siteId?: string;
@@ -159,3 +201,8 @@ export class ListEquipmentQueryDto extends PaginationQueryDto {
 }
 
 export class HistoryQueryDto extends PaginationQueryDto {}
+
+export class EquipmentFilterOptionsQueryDto {
+  @IsOptional() @IsUUID() customerId?: string;
+  @IsOptional() @IsUUID() siteId?: string;
+}

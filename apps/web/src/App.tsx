@@ -1,4 +1,5 @@
 import QuickDispatch from './features/workspace/QuickDispatch';
+import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
 import { BranchAllocationPage } from "./features/workspace/BranchManagement";
 import ServiceManagerWorkOrder from "./features/workspace/ServiceManagerWorkOrder";
@@ -216,16 +217,6 @@ const CustomerWorkspacePage = lazy(() =>
     default: module.CustomerWorkspacePage,
   })),
 );
-const EquipmentModelsPage = lazy(() =>
-  import("./routes/EquipmentDirectories").then((module) => ({
-    default: module.EquipmentModelsPage,
-  })),
-);
-const ModelPolicyPage = lazy(() =>
-  import("./routes/ModelPolicyPage").then((module) => ({
-    default: module.ModelPolicyPage,
-  })),
-);
 const ServiceCataloguePage = lazy(() => import('./routes/ServiceCataloguePage').then(module => ({ default: module.ServiceCataloguePage })));
 const EquipmentRegistrationPage = lazy(() =>
   import("./routes/EquipmentRegistration").then((module) => ({
@@ -244,6 +235,11 @@ function EquipmentListRedirect() {
   const status = params.get("handoverStatus") ?? params.get("status");
   if (status === "PENDING_CUSTOMER_CONFIRMATION") next.set("registrationStatus", status);
   return <Navigate to={{ pathname: "/app/equipment", search: next.toString() }} replace />;
+}
+function EquipmentCatalogueRedirect() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={equipmentCatalogueTarget(search, id)} replace />;
 }
 
 const HandoverListPage = lazy(() =>
@@ -617,9 +613,9 @@ function EquipmentPage() {
   return (
     <Frame
       title="Thiết bị"
-      description="Tra cứu theo khách hàng, cơ sở, vị trí lắp đặt, ngày mua, ngày bàn giao, tình trạng và bảo hành trong phạm vi bạn được phép xem."
+      description="Tra cứu thiết bị đã tiếp nhận theo lô, hãng, loại, model và khách hàng; theo dõi bảo hành và gói bảo trì đã chọn."
       action={canManage && (
-        <button type="button" className="ws-button" onClick={() => setImport(true)}>Nhập lô CSV / XLSX</button>
+        <button type="button" className="ws-button" onClick={() => setImport(true)}>Nhập lô Excel</button>
       )}
     >
       <EquipmentDirectory revision={revision} />
@@ -1459,13 +1455,13 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/app/equipment-models/:id",
-      element: <ModelPolicyPage />,
+      element: <EquipmentCatalogueRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
     { path: '/app/service-catalogue', element: <ServiceCataloguePage />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
     {
       path: "/app/equipment-models",
-      element: <EquipmentModelsPage />,
+      element: <EquipmentCatalogueRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
     {

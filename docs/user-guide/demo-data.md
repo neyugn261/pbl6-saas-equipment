@@ -1,5 +1,7 @@
 # Bộ dữ liệu demo hai chi nhánh
 
+Để demo luồng **seed → file 1 thêm model → tạo gói → file 2 thêm thiết bị/khách hàng → Tenant Admin mời đại diện**, dùng [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md). Hai file tải trên UI hiện dùng 4 model (3 mới, 1 trùng) và 6 thiết bị.
+
 Nguồn dữ liệu thống nhất: [`scripts/demo/catalog.cjs`](../../scripts/demo/catalog.cjs). Mỗi service seed database của chính nó; các tình huống dịch vụ được tạo qua API, scheduler và event thật. Không cần tạo thủ công tài khoản hoặc chạy từng seed theo thứ tự.
 
 Kết quả thực chạy: [nghiệm thu seed ban đầu](../testing/demo-data.md) và [đổi tên/mã nghiệp vụ, giữ tiến trình local](../testing/seed-labels.md).
@@ -41,6 +43,7 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 | customer.user@demo.local | Customer User | Bệnh viện An Phúc |
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |
+| binhminh.admin@demo.local | Customer Admin | Vận tải Bình Minh, đã kích hoạt trong seed mới |
 | service.manager.unassigned@demo.local | Service Manager | Minh Phát, chờ gán chi nhánh |
 | staff.activated@demo.local | Service Manager | HCM, đã kích hoạt từ lời mời mẫu |
 
@@ -59,12 +62,12 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 ## Dữ liệu và kịch bản
 
 - 2 chi nhánh, mỗi chi nhánh có đội dịch vụ và kho mẫu. Có thêm 3 tài khoản để demo trạng thái lời mời nhân viên.
-- 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 4 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
-- Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Sáu thiết bị của các ca dịch vụ giữ nguyên. Hai máy phục vụ demo bàn giao/phân bổ và bốn máy theo lô nâng tổng số lên 12 thiết bị. Các ca lịch sử và tiến trình đã có được giữ nguyên khi chạy lại.
-- Danh mục model và bảo hành được nhập trước qua API catalogue, không nạp serial. Serial chỉ ghi nhận khi bàn giao. Hai gói BT-DD-AC-DAI-01-6T và BT-DD-AC-DAI-01-3T được tạo theo model, giá lần lượt 600.000 và 1.200.000 VND/thiết bị; mỗi gói có kế hoạch cơ bản ở kỳ lẻ và chuyên sâu ở kỳ chẵn. Khi nhập lô, backend đối chiếu danh mục và lấy gói đã chọn. Lô MP-LO-01 gồm 2 máy US-100 bảo hành 12 tháng, bảo trì 2 lần; MP-LO-02 có 1 máy US-100 bảo hành 24 tháng, bảo trì 4 lần; MP-LO-03 có 1 máy bơm không kèm bảo hành/bảo trì. Các phiên bản chính sách cũ được giữ để tra cứu lịch sử.
+- 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 5 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
+- Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Sáu máy dịch vụ dùng lô `MP-DV-...`, hai máy quản trị dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
+- Mỗi model có gói 3T/6T, 12 tháng, giá 1.200.000/600.000 VND. Hai gói `BT-...-DEMO` phục vụ lịch tự động: 12 tháng, 3 tháng/lần, một kế hoạch công việc áp dụng cho cả 4 lần. Lô MP-LO-01 có 2 điều hòa Daikin chọn 6T; MP-LO-02 có 1 điều hòa chọn 3T; MP-LO-03 có 1 tủ lạnh Panasonic có bảo hành, không chọn bảo trì. Cả ba lô này có bảo hành 24 tháng. Các lô dịch vụ `MP-DV-...` ghi mốc quyền lợi lịch sử riêng để giữ các ca còn hạn/hết hạn, không dùng mặc định hiện hành để sửa lịch sử. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
 - 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Sáu kế hoạch công việc của gói có kỳ đầu trong tương lai; seed không tạo thêm Work Order ngay cho các kế hoạch này. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
-- 4 hồ sơ nhập theo lô và 2 hồ sơ đăng ký hoàn tất sử dụng lại thiết bị và kế hoạch đã có; không sinh thêm thiết bị hoặc lịch bảo trì trùng.
+- 12 hồ sơ tiếp nhận hoàn tất có thông tin lô. Không tạo thêm hồ sơ bàn giao thủ công của luồng cũ; khách hàng có tài khoản sẵn xem thiết bị đã bàn giao theo bên bán. Chạy lại bộ seed mới không sinh thêm thiết bị, quyền lợi hoặc lịch bảo trì trùng.
 - 3 PDF thật trên MinIO: ghi chú kỹ thuật nội bộ của ca đang sửa, hai biên bản được công khai cho khách hàng trong báo cáo hoàn tất.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
 - Hồ sơ doanh nghiệp Thành Đạt có đủ dữ liệu pháp lý. Bốn hợp đồng minh họa sắp hết hạn, chưa hiệu lực, hết hạn và chấm dứt. Hợp đồng `TD-001` có lịch sử gia hạn và một bản PDF để tải thử. [Kịch bản quản trị doanh nghiệp](vendor-administration.md)
@@ -116,7 +119,7 @@ Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành đ�
 
 Doanh nghiệp Minh Phát có mã đăng nhập `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
 
-Nếu đã có bộ seed cũ, chạy `pnpm demo:seed` để đổi các nhãn mặc định cũ tại chỗ. Không cần reset DB: ID, trạng thái yêu cầu/WO, số tồn, ngày bảo hành và nội dung đã tự sửa được giữ. Chính sách đã publish và snapshot lịch sử không bị sửa; seed mới không tạo hoặc phát hành chính sách model; điều khoản theo lô được nhập riêng. Khóa tình huống nội bộ giữ ổn định để không tạo trùng hồ sơ hoặc xuất phụ tùng lần nữa.
+Nếu đã có bộ seed cũ thiếu hồ sơ lô, cần dừng backend và chủ động chạy `pnpm demo:reset` trên dữ liệu demo có thể bỏ để chuyển sang bộ mẫu đầy đủ. Seed dừng khi gặp profile cũ, không tự ghi đè lịch sử/quyền lợi đang có. Sau khi chuyển đổi, chạy `pnpm demo:seed` bình thường sẽ giữ ID, tiến trình yêu cầu/WO, số tồn và nội dung đã tự sửa; không cần reset mỗi lần khởi động.
 
 
 ## Địa chỉ thiết bị và cấp vị trí còn thiếu
@@ -133,6 +136,6 @@ Nếu đã có bộ seed cũ, chạy `pnpm demo:seed` để đổi các nhãn m�
 Dropdown vị trí, danh sách thiết bị, hồ sơ thiết bị và vị trí Work Order nối các tên có dữ liệu theo quan hệ cha–con. Tên cấp rỗng được bỏ qua. Thông báo không tải được dữ liệu vẫn được giữ để phân biệt lỗi truy vấn với một cấp thực sự không có dữ liệu. Địa chỉ Work Order luôn theo site/location đã lưu trên lệnh, kể cả khi thiết bị đã chuyển sang nơi khác.
 
 
-Bộ seed mới dùng [danh mục và gói dịch vụ theo model](model-service-catalogue.md). Chạy lại seed thông thường giữ lịch sử và các lô đã hoàn tất của bộ cũ; các số đếm 8 kế hoạch mô tả bộ mới tạo đầy đủ. Không tự chuyển các cam kết lịch sử sang gói mới.
+Bộ seed mới dùng [danh mục và gói dịch vụ theo model](model-service-catalogue.md). Số đếm 8 kế hoạch mô tả bộ mới tạo đầy đủ; hai kế hoạch demo lịch tự động có giới hạn 4 lần, sáu kế hoạch còn lại đến từ việc mapping gói của các lô. Không tự chuyển cam kết lịch sử của người dùng sang gói mới.
 
-Mẫu mới dùng hai file riêng tại `outputs/servio-hai-file-dien-gia-dung-20261211/`. Demo seed bổ sung 14 model và các gói bảo trì 3T/6T qua API cấu hình; file 01 Excel chỉ nhập bảo hành. File 02 chứa 50 máy gia dụng đã bàn giao, tham chiếu gói theo model, không chép lại điều khoản. Xem `model-service-catalogue.md` để thực hiện đúng thứ tự.
+Các mẫu nhập luồng cũ đã được loại bỏ. Bộ demo thao tác mới tải trực tiếp từ UI: file 01 có 3 model mới và 1 model trùng; file 02 có 6 thiết bị của khách hàng cũ và mới. Xem [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md) để biết các mã gói cần tạo và kết quả kỳ vọng.

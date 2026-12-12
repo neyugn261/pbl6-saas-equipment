@@ -10,19 +10,16 @@ import {
 } from "../features/workspace/ServiceDetailUI";
 import { DataState, EmptyState } from "../features/workspace/WorkspaceUI";
 import CustomerServicePanel from "../features/workspace/CustomerServicePanel";
-import { useState, type FormEvent } from "react";
-import { ArrowRight, Ban, CircleCheck, Eye, MapPin, Pencil, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowRight, Eye, MapPin } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
 import { useSession } from "../auth/session";
 import { StatusBadge } from "../components/Badges";
 import type { Page } from "../types/domain";
 import { DirectoryPagination, LoadState, QuickForm, SetupPage } from "./registration-shared";
-import { AdminDialog } from "./administration-ui";
 import type { ImportedRepresentative, RepresentativeReadiness } from "./CustomerRepresentative";
 import {
   type DirectoryRow,
-  errorText,
   setupRoles,
   useDirectory,
 } from "./registration-data";
@@ -99,8 +96,18 @@ export function CustomerWorkspacePage() {
 function CustomerWorkspace({ id }: { id?: string }) {
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
+  const [equipmentParams, setEquipmentParams] = useState(() => new URLSearchParams());
+  const equipmentSection = useRef<HTMLDivElement>(null);
+  function selectLocation(siteId: string, locationId: string) {
+    const next = new URLSearchParams(equipmentParams);
+    next.set('siteId', siteId);
+    if (locationId) next.set('locationId', locationId); else next.delete('locationId');
+    next.delete('page');
+    setEquipmentParams(next);
+    equipmentSection.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const [form, setForm] = useState<
-    { kind: "customer" | "site"; row: DirectoryRow } | null
+    { kind: "customer"; row: DirectoryRow } | null
   >(null);
   const customerPath = id ? `/customers/${id}` : null;
   const state = useDirectory<DirectoryRow>("organization", customerPath, revision);
@@ -108,11 +115,7 @@ function CustomerWorkspace({ id }: { id?: string }) {
   const manage = profile?.roles.some(role => setupRoles.includes(role));
   const isTenantAdmin = profile?.roles.includes("TENANT_ADMIN");
   const refresh = () => setRevision(value => value + 1);
-  const formPath = form?.kind === "customer"
-    ? customerPath
-    : form?.kind === "site"
-      ? `/sites/${form.row.id}`
-      : null;
+  const formPath = form ? customerPath : null;
 
   return (
     <SetupPage
@@ -159,11 +162,14 @@ function CustomerWorkspace({ id }: { id?: string }) {
                   <CustomerSites
                     customerId={id}
                     revision={revision}
-                    manage={Boolean(manage)}
                     routeBranch={Boolean(isTenantAdmin)}
-                    edit={row => setForm({ kind: "site", row })}
+                    onSelectLocation={selectLocation}
+                    selectedLocationId={equipmentParams.get('locationId') ?? ''}
+                    selectedSiteId={equipmentParams.get('siteId') ?? ''}
                   />
-                  <EquipmentDirectory customer={customer} revision={revision} />
+                  <div ref={equipmentSection} className="customer-dossier__equipment">
+                    <EquipmentDirectory customer={customer} revision={revision} embeddedView={{ params: equipmentParams, onChange: setEquipmentParams }} />
+                  </div>
                 </div>
               ),
             },
@@ -198,12 +204,13 @@ function CustomerStatus({ status }: { status?: string }) {
   return <StatusBadge status={status || "INACTIVE"} label={status === "ACTIVE" ? "Đang hoạt động" : "Ngừng hoạt động"} />;
 }
 
-function CustomerSites({ customerId, revision, manage, routeBranch, edit }: {
+function CustomerSites({ customerId, revision, routeBranch, onSelectLocation, selectedLocationId, selectedSiteId }: {
   customerId: string;
   revision: number;
-  manage: boolean;
   routeBranch: boolean;
-  edit: (row: DirectoryRow) => void;
+  onSelectLocation: (siteId: string, locationId: string) => void;
+  selectedLocationId: string;
+  selectedSiteId: string;
 }) {
   const [refreshCount, setRefreshCount] = useState(0);
   const refreshSites = () => setRefreshCount(value => value + 1);
@@ -223,21 +230,16 @@ function CustomerSites({ customerId, revision, manage, routeBranch, edit }: {
                     <span className="customer-dossier__site-icon"><MapPin size={18} aria-hidden="true" /></span>
                     <div>
                       <div className="customer-dossier__site-title">
-                        <h3>{row.name}</h3>
+                        <h3><button type="button" className="customer-dossier__site-select" aria-pressed={selectedSiteId === row.id && !selectedLocationId} onClick={() => onSelectLocation(row.id, '')}>{row.name}</button></h3>
                         {row.code && <small>{row.code}</small>}
                       </div>
                       <p>{row.address || "Chưa có địa chỉ"}</p>
                     </div>
                   </div>
                   <CustomerStatus status={row.status} />
-                  {manage && (
-                    <button type="button" className="row-icon-action" title="Chỉnh sửa địa điểm" aria-label={`Chỉnh sửa địa điểm ${row.name}`} onClick={() => edit(row)}>
-                      <Pencil size={16} aria-hidden="true" />
-                    </button>
-                  )}
                 </div>
                 <div className="customer-dossier__site-details">
-                  <SiteLocationTree siteId={row.id} />
+                  <SiteLocationTree occupiedOnly siteId={row.id} selectedLocationId={selectedSiteId === row.id ? selectedLocationId : ''} onSelectLocation={locationId => onSelectLocation(row.id, locationId)} />
                   {routeBranch && (
                     <details className="customer-dossier__routing">
                       <summary>Chi nhánh phục vụ</summary>
@@ -295,258 +297,5 @@ function CustomerAdministrators({ customerId, canManage }: { customerId: string;
         Quản lý tài khoản đại diện <ArrowRight size={14} aria-hidden="true" />
       </Link>}
     </ServiceCard>
-  );
-}
-const catalogTabs = [
-  { key: "manufacturers", label: "Hãng sản xuất", add: "Thêm hãng" },
-  { key: "categories", label: "Loại thiết bị", add: "Thêm loại" },
-  { key: "models", label: "Model thiết bị", add: "Thêm model" },
-] as const;
-
-function CatalogNavigation({ active }: { active: (typeof catalogTabs)[number]['key'] }) {
-  return <nav className="registration-catalog-nav" aria-label="Danh mục thiết bị">
-    {catalogTabs.map(tab => <Link key={tab.key} to={`/app/equipment-models?view=${tab.key}`} aria-current={active === tab.key ? "page" : undefined}>{tab.label}</Link>)}
-  </nav>;
-}
-
-export function EquipmentModelsPage() {
-  const [params] = useSearchParams();
-  const view = catalogTabs.find(tab => tab.key === params.get("view")) ?? catalogTabs[2];
-  return view.key === "models"
-    ? <EquipmentModelDirectory key={`${params.get('manufacturerId')}:${params.get('categoryId')}`} params={params} />
-    : <EquipmentTaxonomyDirectory key={`${view.key}:${params.get('q')}`} kind={view.key} label={view.label} add={view.add} initialQuery={params.get('q') ?? ''} />;
-}
-
-function EquipmentTaxonomyDirectory({ kind, label, add, initialQuery }: { kind: "manufacturers" | "categories"; label: string; add: string; initialQuery: string }) {
-  const [q, setQ] = useState(initialQuery);
-  const [page, setPage] = useState(1);
-  const [revision, refresh] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const path = `/equipment-catalog/${kind}`;
-  const state = useDirectory<(DirectoryRow & { reviewRequired?: boolean })[]>("assetM2", `${path}?q=${encodeURIComponent(q)}`, revision);
-  const entries = state.value ?? [];
-  const shown = entries.slice((page - 1) * 20, page * 20);
-  const filterKey = kind === "manufacturers" ? "manufacturerId" : "categoryId";
-  return (
-    <SetupPage title="Danh mục hãng, loại và model thiết bị" actions={
-      <button type="button" className="ws-button registration-primary" onClick={() => setCreating(true)}>
-        <Plus size={16} aria-hidden="true" />{add}
-      </button>
-    }>
-      <CatalogNavigation active={kind} />
-      {creating && <CreateCatalogItem path={path} title={add} close={() => setCreating(false)} onSaved={() => {
-        setCreating(false); setQ(""); setPage(1); refresh(value => value + 1);
-      }} />}
-      <section className="m1-card registration-directory" aria-label={label}>
-        <TableToolbar query={q} onQuery={value => { setPage(1); setQ(value); }} placeholder={`Tìm tên hoặc mã ${label.toLowerCase()}…`} />
-        {(state.loading || state.error) && <div className="ws-card-body"><LoadState {...state} /></div>}
-        {state.value && (shown.length ? <>
-          <div className="registration-directory__table" role="region" aria-label={`Bảng ${label.toLowerCase()}`} tabIndex={0}>
-            <table>
-              <thead><tr><th scope="col">{label}</th><th scope="col">Mã</th><th scope="col">Trạng thái</th><th scope="col">Model</th></tr></thead>
-              <tbody>{shown.map(row => <tr key={row.id}>
-                <td>{row.name}</td><td>{row.code}</td>
-                <td><StatusBadge status={row.status ?? "INACTIVE"} label={row.reviewRequired ? "Cần đối chiếu" : row.status === "ACTIVE" ? "Đang dùng" : "Ngừng dùng"} /></td>
-                <td><Link className="registration-catalog-link" to={`/app/equipment-models?${new URLSearchParams({ view: 'models', [filterKey]: row.id, filterName: row.name })}`}>Xem model <ArrowRight size={14} aria-hidden="true" /></Link></td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-          <DirectoryPagination page={page} total={entries.length} label={label.toLowerCase()} onChange={setPage} />
-        </> : <p className="registration-directory__empty">{q ? "Không tìm thấy kết quả phù hợp." : "Danh mục chưa có dữ liệu."}</p>)}
-      </section>
-    </SetupPage>
-  );
-}
-
-function CreateCatalogItem({ path, title, close, onSaved }: { path: string; title: string; close: () => void; onSaved: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const code = String(data.get("code") ?? "").trim();
-    const name = String(data.get("name") ?? "").trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/.test(code) || !name) {
-      setError("Nhập tên và mã hợp lệ. Mã bắt đầu bằng chữ hoặc số và có thể chứa dấu chấm, gạch dưới hoặc gạch ngang.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await api.assetM2(path, { method: "POST", body: { code, name } });
-      onSaved();
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <AdminDialog title={title} close={close} busy={busy}>
-      <form className="live-form" onSubmit={event => void submit(event)}>
-        <label>Mã <input name="code" required maxLength={50} /></label>
-        <label>Tên <input name="name" required maxLength={150} /></label>
-        {error && <p className="m1-error" role="alert">{error}</p>}
-        <div className="ws-form-actions">
-          <button type="button" className="ws-button ws-button--secondary" onClick={close} disabled={busy}>Hủy</button>
-          <button className="ws-button" disabled={busy}>{busy ? "Đang lưu…" : "Lưu"}</button>
-        </div>
-      </form>
-    </AdminDialog>
-  );
-}
-
-function EquipmentModelDirectory({ params }: { params: URLSearchParams }) {
-  const [q, setQ] = useState(""),
-    [page, setPage] = useState(1),
-    [revision, setRevision] = useState(0);
-  const [creating, setCreating] = useState(false),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const query = new URLSearchParams({ page: String(page), pageSize: "20", q });
-  for (const key of ['manufacturerId', 'categoryId']) {
-    const value = params.get(key);
-    if (value) query.set(key, value);
-  }
-  const state = useDirectory<Page<DirectoryRow & { manufacturerName?: string; category?: string; categoryName?: string }>>(
-    "assetM2", `/equipment-models?${query}`, revision,
-  );
-  async function toggle(row: DirectoryRow) {
-    const active = row.status === "ACTIVE";
-    const prompt = active
-      ? `Ngừng dùng model ${row.name}? Model sẽ bị ẩn khi chọn cho thiết bị mới. Hồ sơ nháp dùng chính sách model phải chờ kích hoạt lại để tiếp tục. Thiết bị đã ghi nhận và hồ sơ đã gửi vẫn được giữ lại.`
-      : `Kích hoạt model ${row.name} để có thể chọn lại khi đăng ký thiết bị?`;
-    if (busy || !window.confirm(prompt)) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api.assetM2(`/equipment-models/${row.id}`, {
-        method: "PATCH",
-        body: { status: active ? "INACTIVE" : "ACTIVE" },
-      });
-      setRevision((v) => v + 1);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <SetupPage
-      title="Danh mục hãng, loại và model thiết bị"
-      actions={
-        <button
-          type="button"
-          className="ws-button registration-primary"
-          onClick={() => setCreating(true)}
-        >
-          <Plus size={16} aria-hidden="true" />
-          Thêm model
-        </button>
-      }
-    >
-      <CatalogNavigation active="models" />
-      {creating && (
-        <QuickForm
-          kind="model"
-          path="/equipment-models"
-          onSaved={() => {
-            setCreating(false);
-            setRevision((v) => v + 1);
-          }}
-          onCancel={() => setCreating(false)}
-        />
-      )}
-      <section className="m1-card registration-directory" aria-label="Danh mục model thiết bị">
-        {(query.has('manufacturerId') || query.has('categoryId')) && <div className="registration-catalog-filter">
-          <span>{query.has('manufacturerId') ? 'Hãng' : 'Loại'} · {params.get('filterName') || 'Đang lọc'}</span>
-          <Link to="/app/equipment-models?view=models">Bỏ lọc</Link>
-        </div>}
-        <TableToolbar
-          query={q}
-          onQuery={(value) => {
-            setPage(1);
-            setQ(value);
-          }}
-          placeholder="Tìm tên, mã model, hãng hoặc loại…"
-        />
-        {(state.loading || state.error || error) && (
-          <div className="ws-card-body">
-            <LoadState {...state} />
-            {error && <p className="m1-error" role="alert">{error}</p>}
-          </div>
-        )}
-        {state.value && (
-          <>
-            {state.value.items.length > 0 ? (
-              <div className="registration-directory__table" role="region" aria-label="Bảng danh mục model" tabIndex={0}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Tên model</th>
-                      <th scope="col">Mã model</th>
-                      <th scope="col">Hãng sản xuất</th>
-                      <th scope="col">Loại thiết bị</th>
-                      <th scope="col">Số thiết bị</th>
-                      <th scope="col">Trạng thái</th>
-                      <th scope="col">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {state.value.items.map((row) => {
-                      const modelPath = `/app/equipment-models/${row.id}`;
-                      const active = row.status === "ACTIVE";
-                      const availabilityAction = active ? "Ngừng dùng" : "Kích hoạt";
-                      return (
-                        <tr key={row.id}>
-                          <td><Link to={modelPath}>{row.name}</Link></td>
-                          <td>{row.modelCode || "—"}</td>
-                          <td>{row.manufacturerName || row.manufacturer || "—"}</td>
-                          <td>{row.categoryName || row.category || "—"}</td>
-                          <td>{row.equipmentCount ?? "—"}</td>
-                          <td>
-                            <StatusBadge status={active ? "ACTIVE" : "INACTIVE"} label={active ? "Đang dùng" : "Ngừng dùng"} />
-                          </td>
-                          <td>
-                            <div className="registration-actions model-row-actions">
-                              <Link
-                                to={modelPath}
-                                className="model-row-action"
-                                title="Xem chi tiết / Chính sách"
-                                aria-label={`Xem chi tiết và chính sách của ${row.name}`}
-                              >
-                                <Eye size={16} aria-hidden="true" />
-                              </Link>
-                              <button
-                                type="button"
-                                className={`model-row-action${active ? " model-row-action--deactivate" : ""}`}
-                                title={availabilityAction}
-                                aria-label={`${availabilityAction} model ${row.name}`}
-                                disabled={busy}
-                                onClick={() => void toggle(row)}
-                              >
-                                {active ? <Ban size={16} aria-hidden="true" /> : <CircleCheck size={16} aria-hidden="true" />}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="registration-directory__empty">
-                {q ? "Không tìm thấy model phù hợp." : "Danh mục chưa có model thiết bị."}
-              </p>
-            )}
-            {state.value.total > 0 && (
-              <DirectoryPagination page={page} total={state.value.total} label="model" onChange={setPage} />
-            )}
-          </>
-        )}
-      </section>
-    </SetupPage>
   );
 }

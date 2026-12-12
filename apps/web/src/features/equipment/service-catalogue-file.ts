@@ -1,26 +1,7 @@
 import type { SheetRow } from "./spreadsheet";
 
-export const modelWarrantyColumns = [
-  "manufacturerCode",
-  "manufacturerName",
-  "categoryCode",
-  "categoryName",
-  "modelCode",
-  "modelName",
-  "policyCode",
-  "policyVersion",
-  "warrantyStatus",
-  "startBasis",
-  "durationMonths",
-  "scope",
-  "coveredCauses",
-  "exclusions",
-  "customerTerms",
-];
-export {
-  serviceCatalogueWorkbook,
-  serviceHandoverWorkbook,
-} from "./handover-file";
+import { modelWarrantyColumns } from './handover-file';
+export { serviceCatalogueWorkbook } from './handover-file';
 export function catalogueImportRows(workbook: Record<string, SheetRow[]>) {
   const rows = workbook["Model và bảo hành"] ?? [];
   if (!rows.length) throw new Error("Cần sheet Model và bảo hành có dữ liệu.");

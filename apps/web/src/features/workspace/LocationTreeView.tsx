@@ -17,7 +17,8 @@ const labels: Record<string, string> = {
   ROOM: "Phòng",
   AREA: "Khu vực",
 };
-function TreeNode({ node }: { node: LocationNode }) {
+type LocationSelection = { occupiedOnly?: boolean; selectedLocationId?: string; onSelectLocation?: (locationId: string) => void };
+function TreeNode({ node, selectedLocationId, onSelectLocation }: { node: LocationNode } & LocationSelection) {
   const Icon =
     node.type === "BUILDING"
       ? Building2
@@ -44,19 +45,22 @@ function TreeNode({ node }: { node: LocationNode }) {
       </small>
     </>
   );
+  const content = onSelectLocation ? <button type="button" className="management-tree__select" aria-pressed={selectedLocationId === node.id} onClick={event => {
+    event.preventDefault(); event.stopPropagation(); onSelectLocation(node.id);
+  }}>{label}</button> : label;
   return (
     <li>
       {node.children.length ? (
         <details open>
-          <summary>{label}</summary>
+          <summary>{content}</summary>
           <ul>
             {node.children.map((child) => (
-              <TreeNode key={child.id} node={child} />
+              <TreeNode key={child.id} node={child} selectedLocationId={selectedLocationId} onSelectLocation={onSelectLocation} />
             ))}
           </ul>
         </details>
       ) : (
-        <div className="management-tree__leaf">{label}</div>
+        <div className="management-tree__leaf">{content}</div>
       )}
     </li>
   );
@@ -64,13 +68,17 @@ function TreeNode({ node }: { node: LocationNode }) {
 export function LocationTreeView({
   locations,
   equipmentCounts,
+  occupiedOnly,
+  selectedLocationId,
+  onSelectLocation,
 }: {
   locations: LocationRow[];
   equipmentCounts?: Record<string, number>;
-}) {
+} & LocationSelection) {
   const { roots, invalidAncestry } = buildLocationTree(
     locations,
     equipmentCounts,
+    occupiedOnly,
   );
   return (
     <>
@@ -82,15 +90,15 @@ export function LocationTreeView({
       )}
       <ul className="management-tree" aria-label="Cây vị trí lắp đặt">
         {roots.map((node) => (
-          <TreeNode key={node.id} node={node} />
+          <TreeNode key={node.id} node={node} selectedLocationId={selectedLocationId} onSelectLocation={onSelectLocation} />
         ))}
       </ul>
-      {!roots.length && <p>Chưa có vị trí lắp đặt.</p>}
+      {!roots.length && <p>{occupiedOnly && equipmentCounts ? "Chưa có vị trí đang đặt thiết bị." : "Chưa có vị trí lắp đặt."}</p>}
     </>
   );
 }
 
-export function SiteLocationContents({ siteId }: { siteId: string }) {
+export function SiteLocationContents({ siteId, occupiedOnly, selectedLocationId, onSelectLocation }: { siteId: string } & LocationSelection) {
   const locations = useDirectory<LocationRow[]>(
     "organization",
     `/sites/${siteId}/locations`,
@@ -158,13 +166,16 @@ export function SiteLocationContents({ siteId }: { siteId: string }) {
       {locations.value && (
         <LocationTreeView
           locations={locations.value}
+          occupiedOnly={occupiedOnly}
           equipmentCounts={state.key === key ? state.counts : undefined}
+          selectedLocationId={selectedLocationId}
+          onSelectLocation={onSelectLocation}
         />
       )}
     </>
   );
 }
-export default function SiteLocationTree({ siteId }: { siteId: string }) {
+export default function SiteLocationTree({ siteId, occupiedOnly, selectedLocationId, onSelectLocation }: { siteId: string } & LocationSelection) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -176,7 +187,7 @@ export default function SiteLocationTree({ siteId }: { siteId: string }) {
       >
         {open ? "Thu gọn vị trí lắp đặt" : "Xem vị trí lắp đặt"}
       </button>
-      {open && <SiteLocationContents siteId={siteId} />}
+      {open && <SiteLocationContents occupiedOnly={occupiedOnly} siteId={siteId} selectedLocationId={selectedLocationId} onSelectLocation={onSelectLocation} />}
     </div>
   );
 }

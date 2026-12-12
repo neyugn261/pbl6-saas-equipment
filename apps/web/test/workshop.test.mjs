@@ -250,7 +250,8 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const bells = nodes(tree, (n) => n.type === "NotificationBell");
     assert.equal(bells.length, 1);
     const lookup = nodes(tree, (n) => n.type === "a" && n.props.className === "workshop-lookup");
-    assert.equal(lookup.length, platform || role === "TENANT_ADMIN" ? 0 : 1);
+    assert.equal(lookup.length, 0);
+    assert.equal(nodes(tree, n => n.props.className === "workshop-local-nav").length, 0);
     if (platform) assert.equal(bells[0].props.href, "/admin/notifications");
     if (customer) assert.equal(bells[0].props.href, "/portal/notifications");
     assert.equal(links.includes("/admin/audit-logs"), false);

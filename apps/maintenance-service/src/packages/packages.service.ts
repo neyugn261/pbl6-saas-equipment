@@ -32,6 +32,14 @@ export class PackagesService {
       }),
     };
   }
+  async coverage(p: Principal) {
+    const rows = await this.db.maintenancePackage.findMany({
+      where: { tenantId: requireTenantId(p), status: 'ACTIVE' },
+      select: { modelId: true },
+      distinct: ['modelId'],
+    });
+    return { modelIds: rows.map((row) => row.modelId) };
+  }
   async resolve(
     p: Principal,
     modelId: string,

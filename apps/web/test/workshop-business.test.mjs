@@ -31,7 +31,10 @@ function fixture(
       Pagination: "Pagination",
       RelatedName: "RelatedName",
     },
-    "./ServiceDetailUI": { ServiceCard: "ServiceCard", ServiceFacts: "ServiceFacts" },
+    "./ServiceDetailUI": {
+      ServiceCard: "ServiceCard",
+      ServiceFacts: "ServiceFacts",
+    },
     "./WorkOrderReadiness": { default: "WorkOrderReadiness" },
     "./service-detail-data": tab.load(
       "features/workspace/service-detail-data.ts",
@@ -330,7 +333,10 @@ test("customer dashboard switches focus to named equipment records and uses the 
     {
       react: h.react,
       "react/jsx-runtime": h.jsx,
-      "react-router-dom": { Link: "a" },
+      "react-router-dom": {
+        Link: "a",
+        useSearchParams: () => [new URLSearchParams()],
+      },
       "lucide-react": Object.fromEntries(
         [
           "ArrowRight",
@@ -423,15 +429,27 @@ test("customer dashboard switches focus to named equipment records and uses the 
   );
 });
 
-
-test('work order addresses preserve parent order and omit absent levels or an absent location', () => {
-  const s = fixture('WorkOrderReadiness', path => ready(!path ? null : path.endsWith('/locations') ? [
-    { id: 'building', name: 'Tòa A' }, { id: 'floor', name: '', parentId: 'building' },
-    { id: 'room', name: 'Phòng 101', parentId: 'floor' },
-  ] : { address: '123 Đường A' }));
-  const tree = s.h.render(s.WorkOrderLocation, { order: { customerSiteId: 'site', locationId: 'room' } });
+test("work order addresses preserve parent order and omit absent levels or an absent location", () => {
+  const s = fixture("WorkOrderReadiness", (path) =>
+    ready(
+      !path
+        ? null
+        : path.endsWith("/locations")
+          ? [
+              { id: "building", name: "Tòa A" },
+              { id: "floor", name: "", parentId: "building" },
+              { id: "room", name: "Phòng 101", parentId: "floor" },
+            ]
+          : { address: "123 Đường A" },
+    ),
+  );
+  const tree = s.h.render(s.WorkOrderLocation, {
+    order: { customerSiteId: "site", locationId: "room" },
+  });
   assert.match(JSON.stringify(tree), /Tòa A › Phòng 101/);
-  assert.equal(JSON.stringify(tree).includes('Tầng chưa rõ'), false);
-  const noLocation = s.h.render(s.WorkOrderLocation, { order: { customerSiteId: 'site', locationId: null } });
-  assert.equal(JSON.stringify(noLocation).includes('Vị trí cụ thể'), false);
+  assert.equal(JSON.stringify(tree).includes("Tầng chưa rõ"), false);
+  const noLocation = s.h.render(s.WorkOrderLocation, {
+    order: { customerSiteId: "site", locationId: null },
+  });
+  assert.equal(JSON.stringify(noLocation).includes("Vị trí cụ thể"), false);
 });

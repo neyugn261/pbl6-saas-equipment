@@ -104,6 +104,7 @@ async function seed(options = {}) {
       r.save();
     }
     console.log("2/6 Equipment, QR and imported batch commitments");
+    process.env.ASSET_SEED_ACTOR_ID = sessions.get('service.manager@demo.local').user.id;
     await ownerSeed("asset", "exec", "prisma", "db", "seed");
     for (const eq of catalog.equipment) {
       const mark = "qr:" + eq.id;
@@ -527,50 +528,11 @@ async function seed(options = {}) {
       r.state.markers.scheduler = true;
       r.save();
     }
-    // Two completed registrations reuse the delivered equipment and existing Plans.
-    // They do not create extra equipment, warranties or maintenance schedules.
-    for (const [i, plan] of catalog.plans.entries()) {
-      const key = withKey("registration:" + plan.id),
-        actor = manager(plan.branch);
-      const list = await api(
-        "GET",
-        `${A}/equipment-registrations?createKey=${key["Idempotency-Key"]}`,
-        actor,
-      );
-      let registration = list.items[0];
-      if (!registration)
-        registration = await api(
-          "POST",
-          A + "/equipment-registrations",
-          actor,
-          {
-            equipment: { mode: "EXISTING", id: plan.equipmentId },
-            warranty:
-              i === 0
-                ? { mode: "KEEP", warrantyId: catalog.id(1205) }
-                : {
-                    mode: "NONE",
-                    reason: "Thiết bị được tiếp nhận dịch vụ ngoài bảo hành.",
-                  },
-            maintenance: { mode: "KEEP", planId: plan.id },
-          },
-          201,
-          key,
-        );
-      if (registration.status === "DRAFT")
-        await api(
-          "POST",
-          `${A}/equipment-registrations/${registration.id}/submit`,
-          actor,
-          { expectedVersion: registration.version },
-          [200, 202],
-        );
-    }
     await r.idle();
     console.log(
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
-    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"));
+    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"), manager('DN'));
     await r.idle();
     for (const name of names) await refreshOwnedLabels(r.dbs[name], name);
     const result = await verify(r, sessions, options.strict);
@@ -645,6 +607,17 @@ async function verify(r, sessions, strict = false) {
     maintenancePlans: plans.total,
     maintenanceTasks: tasks.total,
   };
+  require('./reception-fixtures.cjs').verifyReceptionEquipment(equipment.items);
+  for (const fixture of catalog.plans) {
+    const plan = plans.items.find(row => row.id === fixture.id);
+    const source = catalog.equipment.find(row => row.id === fixture.equipmentId);
+    const reception = require('./reception-fixtures.cjs').receptionFor(source, r.state.date);
+    assert.ok(plan && plan.commitmentId, `${fixture.name}: missing lot-to-plan mapping`);
+    assert.equal(plan.termMode, 'COMMITMENT');
+    assert.equal(plan.maxOccurrences, reception.selected.body.occurrenceCount);
+    assert.deepEqual(plan.fixedDates, reception.fixedDates);
+    assert.equal(plan.endDate, reception.commitment.maintenance.snapshot.endDate);
+  }
   const expected = {
     branches: 2,
     customers: 3,

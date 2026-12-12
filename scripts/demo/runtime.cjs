@@ -372,6 +372,16 @@ class DemoRuntime {
         );
         const busy =
           pending.some((n) => n > 0) || queues.some((q) => q.messages > 0);
+        if (!busy && this.apps.notification) {
+          // Status events can precede their request projection and enter backoff.
+          // Finish that owning service's reconciliation before snapshotting the seed;
+          // otherwise the next seed run appears to create extra notifications.
+          const { NotificationEventsService } = req('notification')(
+            path.join(root, 'apps/notification-service/dist/events/notification-events.service.js'),
+          );
+          const events = this.apps.notification.get(NotificationEventsService);
+          await this.dbs.notification.$transaction(tx => events.reconcileTenant(tx, require('./catalog.cjs').tenant.id, true));
+        }
         stable = busy ? 0 : stable + 1;
         return stable >= 5;
       },

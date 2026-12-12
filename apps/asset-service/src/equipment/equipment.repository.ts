@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { escapeLikePattern } from '../common/search';
 import type {
   CreateEquipmentDto,
+  EquipmentFilterOptionsQueryDto,
   ListEquipmentQueryDto,
   PatchEquipmentDto,
 } from './dto/equipment.dto';
@@ -68,9 +69,26 @@ export type EquipmentListRow = Equipment & {
   model: Pick<EquipmentModel, 'id' | 'manufacturer' | 'modelCode' | 'name' | 'category'>;
 };
 
+function ownerWhere(scope: DataScope, query: EquipmentFilterOptionsQueryDto): Prisma.EquipmentWhereInput {
+  return {
+    ...scopeWhere(scope),
+    ...(scope.customerId === null && query.customerId ? { customerId: query.customerId } : {}),
+    ...(query.siteId ? { customerSiteId: query.siteId } : {}),
+  };
+}
+
 @Injectable()
 export class EquipmentRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  filterModels(scope: DataScope, query: EquipmentFilterOptionsQueryDto) {
+    // Derive options from visible equipment, never from another customer's catalogue.
+    return this.prisma.equipmentModel.findMany({
+      where: { tenantId: scope.tenantId, equipments: { some: ownerWhere(scope, query) } },
+      select: { id: true, name: true, modelCode: true, manufacturerId: true, manufacturer: true, categoryId: true, category: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
 
   async list(
     scope: DataScope,
@@ -103,6 +121,14 @@ export class EquipmentRepository {
     const q = query.q?.trim();
     const search = q ? escapeLikePattern(q) : undefined;
     const filterAnd: Prisma.EquipmentWhereInput[] = [];
+    if (query.batchCode) filterAnd.push({ registration: { is: {
+      importedCommitment: { path: ['batchCode'], equals: query.batchCode },
+    } } });
+    if (query.manufacturerId || query.categoryId) filterAnd.push({ model: { is: {
+      tenantId: scope.tenantId,
+      ...(query.manufacturerId ? { manufacturerId: query.manufacturerId } : {}),
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+    } } });
     if (query.handoverFrom || query.handoverTo) {
       filterAnd.push({
         handoverDate: {
@@ -150,11 +176,8 @@ export class EquipmentRepository {
         : query.registrationStatus
           ? { registration: { is: { status: query.registrationStatus } } }
           : {}),
-      ...scopeWhere(scope),
-      ...(scope.customerId === null && query.customerId
-        ? { customerId: query.customerId }
-        : {}),
-      ...(query.siteId ? { customerSiteId: query.siteId } : {}),
+      ...ownerWhere(scope, query),
+      ...(query.modelId ? { modelId: query.modelId } : {}),
       ...(query.locationId ? { locationId: query.locationId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.operationalStatus
@@ -166,6 +189,7 @@ export class EquipmentRepository {
               { assetCode: { contains: search, mode: 'insensitive' } },
               { serialNumber: { contains: search, mode: 'insensitive' } },
               { model: { name: { contains: search, mode: 'insensitive' } } },
+              { model: { modelCode: { contains: search, mode: 'insensitive' } } },
             ],
           }
         : {}),
@@ -345,8 +369,9 @@ export class EquipmentRepository {
     roles: readonly string[] = [],
     expectedUpdatedAt?: string,
     sourceBatchId?: string,
+    transaction?: Prisma.TransactionClient,
   ): Promise<Equipment> {
-    return this.prisma.$transaction(async (tx) => {
+    const write = async (tx: Prisma.TransactionClient) => {
       // Serialize concurrent patches before reading old values, including RETIRED.
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const before = await tx.equipment.findFirst({
@@ -588,7 +613,8 @@ export class EquipmentRepository {
           },
         });
       return after;
-    });
+    };
+    return transaction ? write(transaction) : this.prisma.$transaction(write);
   }
 
   async history(

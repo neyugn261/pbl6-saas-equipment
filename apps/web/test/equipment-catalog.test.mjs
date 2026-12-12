@@ -1,50 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hooks, nodes, webTab } from './helpers/web-tab.mjs';
+import { webTab } from './helpers/web-tab.mjs';
 
-function renderCatalog(search) {
-  const host = hooks();
-  const tab = webTab(async () => { throw new Error('Unexpected network request'); });
-  const calls = [];
-  const params = new URLSearchParams(search);
-  const row = { id: 'catalog-id', code: 'CAT-1', name: 'Danh mục mẫu', status: 'ACTIVE', categoryName: 'Máy bơm' };
-  const { EquipmentModelsPage } = tab.load('routes/EquipmentDirectories.tsx', {
-    react: host.react, 'react/jsx-runtime': host.jsx,
-    'react-router-dom': { Link: 'a', useSearchParams: () => [params] },
-    'lucide-react': { ArrowRight: 'arrow', Ban: 'ban', CircleCheck: 'check', Eye: 'eye', Plus: 'plus' },
-    '../features/workspace/BranchManagement': {}, '../features/equipment/EquipmentDirectory': {},
-    '../features/workspace/LocationTreeView': {}, '../features/workspace/TableToolbar': { default: 'toolbar', __esModule: true },
-    '../features/workspace/CustomerOverview': {}, '../features/workspace/ServiceDetailUI': {},
-    '../features/workspace/WorkspaceUI': {}, '../features/workspace/CustomerServicePanel': {},
-    '../api/client': {}, '../auth/session': {}, '../components/Badges': { StatusBadge: 'badge' },
-    './registration-shared': { SetupPage: 'page', DirectoryPagination: 'pagination' }, './administration-ui': {},
-    './registration-data': { useDirectory: (_area, url) => {
-      calls.push(url);
-      return { value: url.startsWith('/equipment-catalog/') ? [row] : { items: [row], total: 1 } };
-    } },
-    './equipment-registration.css': {}, './customer-dossier.css': {},
-  });
-  const view = host.render(EquipmentModelsPage);
-  const screen = host.render(view.type, view.props);
-  const [navigation] = nodes(screen, node => typeof node.type === 'function' && node.type.name === 'CatalogNavigation');
-  return { screen, calls, tabs: nodes(navigation.type(navigation.props), node => node.type === 'a') };
-}
+const tab = webTab(async () => { throw new Error('Unexpected network request'); });
+const { equipmentCatalogueTarget } = tab.load('routes/equipment-catalogue-redirect.ts');
+const target = (search = '', id) => new URL(equipmentCatalogueTarget(search, id), 'http://local');
 
-test('catalog lists manufacturers and categories and links to model results scoped to the selected ID', () => {
-  for (const [view, filter] of [['manufacturers', 'manufacturerId'], ['categories', 'categoryId']]) {
-    const result = renderCatalog(`view=${view}&q=CAT-1`);
-    assert.deepEqual(result.calls, [`/equipment-catalog/${view}?q=CAT-1`]);
-    assert.equal(result.tabs.filter(tab => tab.props['aria-current'] === 'page')[0].props.to, `/app/equipment-models?view=${view}`);
-    assert.equal(result.tabs.length, 3);
-    const [models] = nodes(result.screen, node => node.type === 'a');
-    assert.equal(new URL(models.props.to, 'http://example.test').searchParams.get(filter), 'catalog-id');
+test('retired catalogue URLs open the central catalogue with the same view and filters', () => {
+  for (const view of ['manufacturers', 'categories', 'models']) {
+    const url = target(`?view=${view}&q=CAT-1&page=2`);
+    assert.equal(url.pathname, '/app/service-catalogue');
+    assert.equal(url.searchParams.get('view'), view);
+    assert.equal(url.searchParams.get('q'), 'CAT-1');
+    assert.equal(url.searchParams.get('page'), '2');
+  }
+  assert.equal(target().searchParams.get('view'), 'models');
+  assert.equal(target('?view=unknown').searchParams.get('view'), 'models');
+  for (const [key, label] of [['manufacturerId', 'manufacturerName'], ['categoryId', 'categoryName']]) {
+    const url = target(`?${key}=catalog-id&filterName=Selected`);
+    assert.equal(url.searchParams.get(key), 'catalog-id');
+    assert.equal(url.searchParams.get(label), 'Selected');
   }
 });
 
-test('model directory passes the taxonomy filter and displays the model category', () => {
-  const { screen, calls } = renderCatalog('view=models&categoryId=catalog-id&filterName=Máy+bơm');
-  assert.deepEqual(calls, ['/equipment-models?page=1&pageSize=20&q=&categoryId=catalog-id']);
-  assert.ok(nodes(screen, node => node.type === 'th').some(cell => cell.props.children === 'Loại thiết bị'));
-  assert.ok(nodes(screen, node => node.type === 'td').some(cell => cell.props.children === 'Máy bơm'));
-  assert.ok(nodes(screen, node => node.type === 'a').some(link => link.props.children === 'Bỏ lọc'));
+test('old model detail links open the current model warranty/package view', () => {
+  const url = target('?view=categories&modelId=wrong', 'model-id');
+  assert.equal(url.pathname, '/app/service-catalogue');
+  assert.equal(url.searchParams.get('view'), 'models');
+  assert.equal(url.searchParams.get('modelId'), 'model-id');
+  assert.equal(target('?redirect=https://external.test').searchParams.has('redirect'), false);
+});
+
+test('staff navigation has one catalogue entry and no retired model directory', () => {
+  const { navigationFor } = tab.load('features/workspace/role-workspace.ts');
+  for (const role of ['TENANT_ADMIN', 'SERVICE_MANAGER']) {
+    const navigation = navigationFor([role]);
+    assert.equal(navigation.filter(item => item.path === '/app/service-catalogue').length, 1);
+    assert.equal(navigation.some(item => item.path.startsWith('/app/equipment-models')), false);
+  }
 });

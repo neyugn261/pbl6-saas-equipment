@@ -1,4 +1,4 @@
-import { FilePenLine } from "lucide-react";
+import { Eye, FilePenLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/Badges";
@@ -9,7 +9,6 @@ export default function EquipmentGridRow({
   item,
   portal,
   canManage,
-  canStartRegistration = true,
   columns,
   selected,
   onSelect,
@@ -18,13 +17,73 @@ export default function EquipmentGridRow({
   item: EquipmentRecord;
   portal: boolean;
   canManage: boolean;
-  canStartRegistration?: boolean;
   columns: string[];
   selected: boolean;
   onSelect: (checked: boolean) => void;
   operationalLabels: Record<string, string>;
 }) {
+  const maintenance = item.maintenanceChoice;
+  const frequencyUnit = (
+    { DAY: "ngày", WEEK: "tuần", MONTH: "tháng", YEAR: "năm" } as Record<
+      string,
+      string
+    >
+  )[maintenance?.frequencyUnit ?? ""];
+  const detailPath = `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
   const cells: Record<string, { label: string; content: ReactNode }> = {
+    batch: {
+      label: "Lô tiếp nhận",
+      content: (
+        <div className="equipment-status-cell">
+          <strong>{item.batchCode || "Chưa ghi nhận lô"}</strong>
+          {item.sellerImport?.documentNo && (
+            <small>{item.sellerImport.documentNo}</small>
+          )}
+        </div>
+      ),
+    },
+    handover: {
+      label: "Ngày bàn giao",
+      content: (
+        <div className="equipment-status-cell">
+          <span>{item.handoverDate || "Chưa ghi nhận"}</span>
+          {item.sellerImport?.handoverStatus && (
+            <small>
+              {item.sellerImport.handoverStatus === "DELIVERED"
+                ? "Đã giao theo bên bán"
+                : "Chờ bên bán giao"}
+            </small>
+          )}
+        </div>
+      ),
+    },
+    maintenance: {
+      label: "Gói bảo trì đã chọn",
+      content: (
+        <div className="equipment-maintenance-cell">
+          {maintenance?.status === "YES" ? (
+            <>
+              <strong>{maintenance.packageCode || "Có cam kết bảo trì"}</strong>
+              {maintenance.name && <small>{maintenance.name}</small>}
+              {maintenance.packageRevision && (
+                <small>Phiên bản {maintenance.packageRevision}</small>
+              )}
+              {maintenance.frequencyValue && frequencyUnit && (
+                <small>
+                  Mỗi {maintenance.frequencyValue} {frequencyUnit} một lần
+                </small>
+              )}
+            </>
+          ) : (
+            <span>
+              {maintenance?.status === "NO"
+                ? "Không chọn gói"
+                : "Chưa ghi nhận"}
+            </span>
+          )}
+        </div>
+      ),
+    },
     context: {
       label: "Khách hàng / vị trí",
       content: (
@@ -78,7 +137,18 @@ export default function EquipmentGridRow({
       label: "Hiệu lực bảo hành",
       content: item.warranty?.result ? (
         <div className="equipment-warranty-cell">
-          <StatusBadge status={item.warranty.result} />
+          <StatusBadge
+            status={item.warranty.result}
+            label={
+              item.warranty.result === "NO_WARRANTY"
+                ? item.sellerImport?.warrantyStatus === "NO"
+                  ? "Không kèm bảo hành"
+                  : item.sellerImport?.warrantyStatus === "YES"
+                    ? "Chưa có hiệu lực"
+                    : "Chưa ghi nhận bảo hành"
+                : undefined
+            }
+          />
           {item.warranty.endDate && <small>Đến {item.warranty.endDate}</small>}
         </div>
       ) : (
@@ -86,7 +156,7 @@ export default function EquipmentGridRow({
       ),
     },
     status: {
-      label: "Tình trạng",
+      label: "Trạng thái / vận hành",
       content: (
         <div className="equipment-status-cell">
           <StatusBadge
@@ -100,11 +170,6 @@ export default function EquipmentGridRow({
       ),
     },
   };
-  const registrationLabels: Record<string, string> = {
-    COMPLETED: "Đã hoàn tất",
-    PENDING_MAINTENANCE: "Chờ bảo trì",
-    PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
-  };
   const draft = item.registrationStatus === "DRAFT";
   return (
     <tr>
@@ -117,7 +182,10 @@ export default function EquipmentGridRow({
         />
       </td>
       <td className="equipment-grid__identity">
-        <Link to={`${portal ? "/portal" : "/app"}/equipment/${item.id}`} aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}>
+        <Link
+          to={detailPath}
+          aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
+        >
           {item.assetCode}
         </Link>
         <strong>
@@ -130,6 +198,7 @@ export default function EquipmentGridRow({
             item.model?.name ||
             "Chưa có thông tin model"}
         </small>
+        {item.model?.category && <small>{item.model.category}</small>}
       </td>
       {columns
         .filter((key) => cells[key])
@@ -148,29 +217,30 @@ export default function EquipmentGridRow({
             {cells[key].content}
           </td>
         ))}
-      {canManage && (
-        <td data-label="Hồ sơ dịch vụ">
-          {item.sellerImport ? <div className="equipment-status-cell">
-            {item.sellerImport.handoverStatus === "DELIVERED" ? "Đã giao theo bên bán"
-              : item.sellerImport.handoverStatus === "PENDING" ? "Chờ bên bán giao" : "Đã nhập dữ liệu"}
-            {item.sellerImport.deliveryMethod && <small>
-              {item.sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : "Tại cơ sở khách hàng"}
-            </small>}
-          </div> : item.registrationId || canStartRegistration ? <Link
-            className={draft ? "row-icon-action" : undefined}
-            title={draft ? "Tiếp tục hồ sơ" : undefined}
-            aria-label={draft ? `Tiếp tục hồ sơ thiết bị ${item.assetCode}` : undefined}
-            to={
-              item.registrationId
-                ? `/app/equipment-registrations/${item.registrationId}`
-                : `/app/equipment-registrations/new?equipmentId=${item.id}`
-            }
-          >
-            {draft ? <FilePenLine size={17} aria-hidden="true" /> :
-              registrationLabels[item.registrationStatus || ""] || "Hoàn thiện bàn giao"}
-          </Link> : "—"}
-        </td>
-      )}
+      <td data-label="Thao tác" className="equipment-grid__actions">
+        <Link
+          className="row-icon-action"
+          to={detailPath}
+          title="Xem chi tiết"
+          aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
+        >
+          <Eye size={17} aria-hidden="true" />
+        </Link>
+        {canManage &&
+          !portal &&
+          !item.sellerImport &&
+          draft &&
+          item.registrationId && (
+            <Link
+              className="row-icon-action"
+              title="Tiếp tục hồ sơ"
+              aria-label={`Tiếp tục hồ sơ thiết bị ${item.assetCode}`}
+              to={`/app/equipment-registrations/${item.registrationId}`}
+            >
+              <FilePenLine size={17} aria-hidden="true" />
+            </Link>
+          )}
+      </td>
     </tr>
   );
 }

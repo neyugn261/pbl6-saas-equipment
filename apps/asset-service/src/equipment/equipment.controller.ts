@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
-import { CreateEquipmentDto, HistoryQueryDto, ListEquipmentQueryDto, PatchEquipmentDto } from './dto/equipment.dto';
+import { CreateEquipmentDto, EquipmentFilterOptionsQueryDto, HistoryQueryDto, ListEquipmentQueryDto, PatchEquipmentDto } from './dto/equipment.dto';
 import { EquipmentService } from './equipment.service';
 
 @Controller('equipment')
@@ -12,6 +12,13 @@ export class EquipmentController {
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   list(@CurrentUser() principal: Principal, @Query() query: ListEquipmentQueryDto) {
     return this.equipment.list(principal, query);
+  }
+
+  @Get('filter-options')
+  @RequirePermissions('equipment:read')
+  @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
+  filterOptions(@CurrentUser() principal: Principal, @Query() query: EquipmentFilterOptionsQueryDto) {
+    return this.equipment.filterOptions(principal, query);
   }
 
   @Post()

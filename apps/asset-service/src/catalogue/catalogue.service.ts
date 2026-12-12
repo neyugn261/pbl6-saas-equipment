@@ -1,14 +1,17 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { requireTenantId, type Principal } from '@pbl6/auth';
-import { ServiceHttpClient } from '@pbl6/service-kit';
+import { ServiceHttpClient, UpstreamError, UpstreamUnavailableError } from '@pbl6/service-kit';
 import {
   validMaintenancePackage,
+  Events,
+  enqueueEvent,
   type MaintenancePackageBody,
 } from '@pbl6/event-contracts';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,14 +25,19 @@ import {
 import { importedWarranty, sellerTerms } from '../registrations/seller-terms';
 import { inputHash } from '../model-policies/policy-hash';
 import type { BulkRow } from '../registrations/bulk.dto';
-import type { CatalogueRowDto, CatalogueResolveRowDto } from './catalogue.dto';
+import { CatalogueResolveRowDto, type CatalogueRowDto } from './catalogue.dto';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import type { CreateEquipmentDto } from '../equipment/dto/equipment.dto';
 import type { EquipmentRepository } from '../equipment/equipment.repository';
+import { escapeLikePattern } from '../common/search';
+import { randomUUID } from 'node:crypto';
 
-function bad(message: string): never {
+function bad(message: string, column?: string): never {
   throw new BadRequestException({
     code: 'CATALOGUE_VALIDATION_FAILED',
     message,
+    ...(column ? { column } : {}),
   });
 }
 const modelFields = [
@@ -114,6 +122,58 @@ export class CatalogueService {
     ]);
     return { items, total, page, pageSize: 50 };
   }
+  async setupQueue(
+    p: Principal,
+    q: { q?: string; page: number; pageSize: number },
+  ) {
+    const tenantId = requireTenantId(p);
+    // Maintenance owns package availability; Asset owns model taxonomy and device counts.
+    // If that lookup fails, fail the read instead of treating every model as unconfigured.
+    const coverage = await this.client().get<{ modelIds: string[] }>(
+      '/maintenance-packages/coverage',
+      { accessToken: p.accessToken },
+    );
+    const search = q.q?.trim() ? escapeLikePattern(q.q.trim()) : undefined;
+    const where: Prisma.EquipmentModelWhereInput = {
+      tenantId,
+      status: 'ACTIVE',
+      id: { notIn: coverage.modelIds },
+      catalogueWarranties: { some: { tenantId, isCurrent: true } },
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { modelCode: { contains: search, mode: 'insensitive' } },
+              { manufacturer: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.equipmentModel.findMany({
+        where,
+        include: { _count: { select: { equipments: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.db.equipmentModel.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        modelCode: row.modelCode,
+        manufacturer: row.manufacturer,
+        category: row.category,
+        equipmentCount: row._count.equipments,
+        createdAt: row.createdAt,
+      })),
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+    };
+  }
   async import(p: Principal, rows: CatalogueRowDto[], preview = false) {
     const tenantId = requireTenantId(p);
     rows.forEach((row) => checkedCatalogueWarranty(row.warranty));
@@ -169,8 +229,7 @@ export class CatalogueService {
           if (existing && inputHash(existing.body) !== body)
             errors.push({
               row: index + 2,
-              message:
-                'Phiên bản bảo hành đã có nội dung khác. Nhập phiên bản mới.',
+              message: `Model ${row.modelCode}: nội dung bảo hành đã thay đổi nhưng mã ${row.policyCode}, phiên bản ${row.policyVersion} đã tồn tại. Tăng phiên bản bảo hành trong file để cập nhật.`,
             });
           if (existing && !existing.isCurrent)
             errors.push({
@@ -198,23 +257,42 @@ export class CatalogueService {
             errors,
           });
         const modelIds = new Map<string, string>();
-        let created = 0;
+        const manufacturersCreated: {
+          id: string;
+          code: string;
+          name: string;
+        }[] = [];
+        const categoriesCreated: { id: string; code: string; name: string }[] =
+          [];
+        const results: {
+          row: number;
+          modelId: string;
+          modelCode: string;
+          modelName: string;
+          modelStatus: 'CREATED' | 'EXISTING';
+          warrantyStatus: 'CREATED' | 'UPDATED' | 'UNCHANGED';
+          policyCode: string;
+          policyVersion: string;
+          previousPolicy?: { code: string; version: string };
+        }[] = [];
         for (const [index, row] of rows.entries()) {
           const decision = decisions[index];
           if (!decision || !('plan' in decision)) bad('Không xác định model.');
           const key = workbookModelKey(row);
-          const modelId =
-            modelIds.get(key) ??
-            (
-              await saveWorkbookModel(
-                tx,
-                this.models,
-                p,
-                tenantId,
-                decision.plan,
-              )
-            ).modelId;
+          const saved = await saveWorkbookModel(
+            tx,
+            this.models,
+            p,
+            tenantId,
+            decision.plan,
+          );
+          const modelId = saved.modelId;
+          if (saved.manufacturer) manufacturersCreated.push(saved.manufacturer);
+          if (saved.category) categoriesCreated.push(saved.category);
           modelIds.set(key, modelId);
+          const previous = await tx.catalogueWarranty.findFirst({
+            where: { tenantId, modelId, isCurrent: true },
+          });
           const policyKey = {
             tenantId_modelId_code_revision: {
               tenantId,
@@ -244,20 +322,89 @@ export class CatalogueService {
               where: { id: warranty.id },
               data: { isCurrent: true },
             });
-            created++;
           }
+          results.push({
+            row: index + 2,
+            modelId,
+            modelCode: decision.plan.input.modelCode,
+            modelName:
+              decision.plan.input.modelName ?? decision.plan.input.modelCode,
+            modelStatus: saved.model ? 'CREATED' : 'EXISTING',
+            warrantyStatus: warranty.isCurrent
+              ? 'UNCHANGED'
+              : previous
+                ? 'UPDATED'
+                : 'CREATED',
+            policyCode: warranty.code,
+            policyVersion: warranty.revision,
+            ...(previous && !warranty.isCurrent
+              ? {
+                  previousPolicy: {
+                    code: previous.code,
+                    version: previous.revision,
+                  },
+                }
+              : {}),
+          });
+        }
+        const summary = {
+          manufacturersCreated: manufacturersCreated.length,
+          categoriesCreated: categoriesCreated.length,
+          modelsCreated: results.filter((row) => row.modelStatus === 'CREATED')
+            .length,
+          modelsExisting: results.filter(
+            (row) => row.modelStatus === 'EXISTING',
+          ).length,
+          warrantiesCreated: results.filter(
+            (row) => row.warrantyStatus === 'CREATED',
+          ).length,
+          warrantiesUpdated: results.filter(
+            (row) => row.warrantyStatus === 'UPDATED',
+          ).length,
+          warrantiesUnchanged: results.filter(
+            (row) => row.warrantyStatus === 'UNCHANGED',
+          ).length,
+        };
+        const newModelBatchId = summary.modelsCreated > 0 ? randomUUID() : null;
+        if (newModelBatchId) {
+          await enqueueEvent(tx, Events.ModelCatalogueImported, {
+            tenantId,
+            aggregateId: newModelBatchId,
+            payload: {
+              batchId: newModelBatchId,
+              modelCount: summary.modelsCreated,
+            },
+          });
         }
         return {
           valid: true,
-          imported: created,
-          existing: rows.length - created,
+          imported: summary.warrantiesCreated + summary.warrantiesUpdated,
+          existing: summary.warrantiesUnchanged,
           models: modelIds.size,
+          summary,
+          manufacturersCreated,
+          categoriesCreated,
+          results,
+          newModelBatchId,
         };
       },
       { timeout: 180000 },
     );
   }
   async resolveWorkbook(p: Principal, rows: CatalogueResolveRowDto[]) {
+    const checked = rows.map((source, index) => {
+      const row = plainToInstance(CatalogueResolveRowDto, source);
+      const issues = validateSync(row, { whitelist: true, forbidNonWhitelisted: true }).map(error => ({ column: error.property, message: Object.values(error.constraints ?? {}).join('; ') }));
+      return { row, sourceRow: Number.isInteger(source.sourceRow) ? source.sourceRow : index + 2, issues };
+    });
+    const accepted = checked.filter(item => !item.issues.length);
+    const resolved = accepted.length ? (await this.resolveValidWorkbook(p, accepted.map(item => item.row))).rows : [];
+    let cursor = 0;
+    return { rows: checked.map(item => item.issues.length
+      ? { row: item.sourceRow, valid: false, column: item.issues.map(issue => issue.column).join(','), message: item.issues.map(issue => issue.message).join(' '), issues: item.issues }
+      : resolved[cursor++]) };
+  }
+  private async resolveValidWorkbook(p: Principal, rows: CatalogueResolveRowDto[]) {
     const packages: PackageResolutionCache = new Map();
     const decisions = await planWorkbookCatalog(
       this.db,
@@ -270,22 +417,39 @@ export class CatalogueService {
         ),
       })),
     );
+    // Diagnose a package independently of a wrong display name only when all three
+    // model identifiers still match exactly. This never authorizes an invalid row.
+    const candidates = await this.db.equipmentModel.findMany({
+      where: { tenantId: requireTenantId(p), status: 'ACTIVE', modelCode: { in: [...new Set(rows.map(row => row.modelCode))], mode: 'insensitive' } },
+      include: { manufacturerRef: true, categoryRef: true },
+    });
     const output: {
       row: number;
       valid: boolean;
       message?: string;
+      column?: string;
+      issues?: { column: string; message: string }[];
       modelId?: string;
       serviceCommitment?: Record<string, unknown>;
     }[] = [];
     for (const [index, source] of rows.entries()) {
+      const issues: { column: string; message: string }[] = [];
+      const decision = decisions[index];
+      let modelId = decision && 'plan' in decision ? decision.plan.modelId : undefined;
+      if (decision && 'error' in decision) issues.push(decision.error);
+      else if (!modelId) issues.push({ column: 'modelCode', message: 'Model chưa có. Nhập danh mục thiết bị và bảo hành trước.' });
+      if (!modelId) {
+        const exact = candidates.filter(model => model.modelCode?.trim().toLowerCase() === source.modelCode.trim().toLowerCase()
+          && model.manufacturerRef?.code === source.manufacturerCode.trim().toUpperCase()
+          && model.categoryRef?.code === source.categoryCode.trim().toUpperCase());
+        if (exact.length === 1) modelId = exact[0].id;
+      }
+      let resolved: BulkRow | undefined;
       try {
-        const decision = decisions[index];
-        if (!decision || !('plan' in decision) || !decision.plan.modelId)
-          bad('Model chưa có. Nhập danh mục thiết bị và bảo hành trước.');
-        const row = await this.resolveRow(
+        if (modelId) resolved = await this.resolveRow(
           p,
           {
-            modelId: decision.plan.modelId,
+            modelId,
             assetCode: '',
             serialNumber: source.serialNumber,
             purchaseDate: source.purchaseDate,
@@ -305,22 +469,19 @@ export class CatalogueService {
           },
           packages,
         );
-        output.push({
-          row: source.sourceRow,
-          valid: true,
-          modelId: row.modelId,
-          serviceCommitment: row.serviceCommitment,
-        });
       } catch (error) {
-        output.push({
-          row: source.sourceRow,
-          valid: false,
-          message:
-            error instanceof Error
-              ? error.message
-              : 'Không đối chiếu được danh mục.',
-        });
+        // Connectivity, authentication and server failures are not bad spreadsheet data.
+        if (!(error instanceof HttpException) && !(error instanceof UpstreamError)
+          || error instanceof UpstreamUnavailableError || error instanceof ServiceUnavailableException
+          || (error instanceof UpstreamError && ![400, 404, 409, 422].includes(error.status))
+          || (error instanceof HttpException && (error.getStatus() >= 500 || [401, 403].includes(error.getStatus())))) throw error;
+        const detail = error instanceof HttpException ? error.getResponse() : null;
+        const column = detail && typeof detail === 'object' && 'column' in detail ? String(detail.column) : 'warrantyStatus';
+        issues.push({ column, message: error instanceof Error ? error.message : 'Không đối chiếu được danh mục.' });
       }
+      output.push(issues.length || !resolved
+        ? { row: source.sourceRow, valid: false, column: issues.map(issue => issue.column).join(','), message: issues.map(issue => issue.message).join(' '), issues }
+        : { row: source.sourceRow, valid: true, modelId: resolved.modelId, serviceCommitment: resolved.serviceCommitment });
     }
     return { rows: output };
   }
@@ -359,7 +520,7 @@ export class CatalogueService {
             incoming.maintenance.snapshot.packageRevision !==
               frozen.maintenance.snapshot?.packageRevision)
         )
-          bad('Thiết bị đã tiếp nhận với gói khác.');
+          bad('Thiết bị đã tiếp nhận với gói khác.', 'maintenancePackageCode,maintenancePackageRevision');
         const commitment = {
           ...incoming,
           ...(frozen.catalogueDeviceId
@@ -377,7 +538,7 @@ export class CatalogueService {
           ...row,
           modelId: device.modelId,
           serviceCommitment: commitment,
-          warranty: { ...importedWarranty(commitment, row) },
+          warranty: this.sourceWarranty(commitment, row),
         };
       }
     }
@@ -385,7 +546,7 @@ export class CatalogueService {
       where: { tenantId, modelId: row.modelId, isCurrent: true },
     });
     if (!modelPolicy)
-      bad('Model chưa có chính sách bảo hành. Nhập file danh mục model trước.');
+      bad('Model chưa có chính sách bảo hành. Nhập file danh mục model trước.', 'warrantyStatus');
     const warranty = checkedCatalogueWarranty(
         modelPolicy.body as Record<string, unknown>,
       ),
@@ -396,7 +557,7 @@ export class CatalogueService {
     } = { status: 'NO' };
     const code = incoming.maintenance.snapshot?.packageCode;
     if (incoming.maintenance.status === 'YES' && !code)
-      bad('Bổ sung mã gói bảo trì bên bán đã chọn.');
+      bad('Bổ sung mã gói bảo trì bên bán đã chọn.', 'maintenancePackageCode');
     if (code) {
       const revision = incoming.maintenance.snapshot?.packageRevision;
       const cacheKey = `${row.modelId}:${code.trim().toUpperCase()}:${revision ?? ''}`;
@@ -416,12 +577,18 @@ export class CatalogueService {
             },
           ),
         );
-      const selected = await packages.get(cacheKey)!;
+      let selected: SelectedPackage;
+      try { selected = (await packages.get(cacheKey))!; }
+      catch (error) {
+        if (error instanceof UpstreamError && [400, 404, 409, 422].includes(error.status))
+          bad('Gói bảo trì không tồn tại, đã ngừng áp dụng, sai phiên bản hoặc không thuộc model.', 'maintenancePackageCode,maintenancePackageRevision');
+        throw error;
+      }
       if (
         !validMaintenancePackage(selected.body) ||
         selected.code !== code.trim().toUpperCase()
       )
-        bad('Dữ liệu gói bảo trì không hợp lệ.');
+        bad('Dữ liệu gói bảo trì không hợp lệ.', 'maintenancePackageCode,maintenancePackageRevision');
       const body = selected.body;
       maintenance = {
         status: 'YES',
@@ -455,8 +622,15 @@ export class CatalogueService {
       ...row,
       modelId: row.modelId,
       serviceCommitment: commitment,
-      warranty: { ...importedWarranty(commitment, row) },
+      warranty: this.sourceWarranty(commitment, row),
     };
+  }
+  private sourceWarranty(terms: Parameters<typeof importedWarranty>[0], row: BulkRow) {
+    try { return { ...importedWarranty(terms, row) }; }
+    catch (error) {
+      const basis = terms.warranty.snapshot?.startBasis;
+      bad(error instanceof Error ? error.message : 'Không tính được thời hạn bảo hành.', basis === 'PURCHASE' ? 'purchaseDate' : basis === 'HANDOVER' ? 'actualHandoverDate' : 'warrantyStatus');
+    }
   }
   async claim(
     tx: Prisma.TransactionClient,

@@ -1,6 +1,4 @@
-import {
-  ForbiddenException,
-  NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Principal } from '@pbl6/auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationReadStatus } from './notification-query.dto';
@@ -116,6 +114,7 @@ describe('NotificationsService', () => {
           OR: [
             { branchId: USER },
             { type: { startsWith: 'EquipmentHandoverChanged.' } },
+            { type: { startsWith: 'ModelCatalogueImported.' } },
           ],
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -154,6 +153,7 @@ describe('NotificationsService', () => {
       OR: [
         { branchId: USER },
         { type: { startsWith: 'EquipmentHandoverChanged.' } },
+        { type: { startsWith: 'ModelCatalogueImported.' } },
       ],
       readAt: null,
     });
@@ -165,6 +165,7 @@ describe('NotificationsService', () => {
       OR: [
         { branchId: USER },
         { type: { startsWith: 'EquipmentHandoverChanged.' } },
+        { type: { startsWith: 'ModelCatalogueImported.' } },
       ],
       readAt: null,
     });
@@ -194,6 +195,7 @@ describe('NotificationsService', () => {
       OR: [
         { branchId: USER },
         { type: { startsWith: 'EquipmentHandoverChanged.' } },
+        { type: { startsWith: 'ModelCatalogueImported.' } },
       ],
       readAt: null,
       createdAt: {
@@ -281,14 +283,20 @@ describe('NotificationsService', () => {
         membershipSourceChangedAt: CREATED_AT,
       }),
     ],
-    ['wrong tenant projection', snapshot({ tenantId: '10000000-0000-4000-8000-000000000010' }),
+    [
+      'wrong tenant projection',
+      snapshot({ tenantId: '10000000-0000-4000-8000-000000000010' }),
     ],
   ])('fails closed for %s', async (_label, projected) => {
     const { db, service } = setup();
     db.recipientSnapshot.findUnique.mockResolvedValue(projected);
 
     await expect(
-      service.unreadCount(principal(_label === 'revoked membership' || _label === 'membership moved' ? 'CUSTOMER' : 'TENANT_STAFF',
+      service.unreadCount(
+        principal(
+          _label === 'revoked membership' || _label === 'membership moved'
+            ? 'CUSTOMER'
+            : 'TENANT_STAFF',
         ),
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
@@ -299,9 +307,9 @@ describe('NotificationsService', () => {
     const { db, service } = setup();
     db.notification.findFirst.mockResolvedValue(null);
 
-    await expect(service.markRead(principal(), NOTIFICATION),
-    ).rejects.toBeInstanceOf(
-      NotFoundException);
+    await expect(
+      service.markRead(principal(), NOTIFICATION),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(db.notification.updateMany).not.toHaveBeenCalled();
   });
 

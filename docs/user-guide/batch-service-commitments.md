@@ -1,16 +1,12 @@
-# Nhập và quản lý bảo hành, bảo trì theo lô
+# Tiếp nhận thiết bị theo lô
 
-1. Mở chức năng nhập thiết bị bàn giao và tải lại mẫu XLSX/CSV mới.
-2. Điền `batchCode` cho từng dòng thiết bị. Các lần nhập bổ sung của cùng lô dùng lại mã này. Mã lô được phân biệt trong phạm vi doanh nghiệp và khách hàng.
-3. Điền mã hãng, loại, model, serial, khách hàng/cơ sở và chứng từ như trước.
-4. Chọn `warrantySource=FILE`; điền rõ `warrantyStatus` và `maintenanceStatus` là `YES`, `NO` hoặc `UNKNOWN`.
-5. Trong XLSX, khai báo điều khoản ở sheet **Điều khoản dịch vụ** theo `policyCode`, `policyVersion`, `serviceType`. Nếu cùng mã/phiên bản có điều khoản khác nhau theo lô/model, điền thêm `batchCode`, `manufacturerCode`, `categoryCode`, `modelCode` trên dòng điều khoản. Tránh đồng thời khai báo một dòng chung và một dòng riêng cùng khớp thiết bị. CSV đặt điều khoản trực tiếp trên dòng thiết bị.
-6. Bảo hành: điền thời hạn theo tháng hoặc ngày kết thúc, phạm vi, điều kiện và loại trừ. `warrantyStartBasis` trong CSV (hoặc `startBasis` trong sheet điều khoản) chọn `HANDOVER`, `PURCHASE`, `FIXED`. Với FIXED cần ngày hiệu lực.
-7. Bảo trì: điền `maintenanceCount` cho **mỗi thiết bị**, `countBasis=PER_EQUIPMENT`, chu kỳ hoặc danh sách ngày cố định. Có thể bổ sung `firstDueDate`, ngày hiệu lực, ngày hết hạn và phạm vi thực hiện.
-8. Kiểm tra danh sách và mục **Điều khoản sẽ áp dụng theo lô/model** trước khi xác nhận. Dữ liệu còn thiếu được báo theo dòng; serial đã thuộc lô khác không bị chuyển sang lô mới bằng cách nhập lại.
-9. Trong chi tiết model, mở **Bảo hành/Bảo trì** để xem từng nhóm lô và danh sách thiết bị áp dụng. Điều khoản được tạo từ input, không nhập lại ở form tạo chính sách model.
-10. Mở **Bảo trì → Lập kế hoạch**. Chọn **Lập lịch cả nhóm**, kiểm tra chi nhánh, công việc và lịch xem trước, rồi xác nhận. Backend dùng số lần và lịch từ cam kết, tính mốc riêng nếu từng serial có ngày bàn giao khác nhau.
+Luồng hiện hành dùng hai file Excel. Xem [danh mục model và gói dịch vụ](model-service-catalogue.md) và [demo từng bước](catalogue-demo-walkthrough.md).
 
-Ví dụ: Model X ở lô LO-01 bảo hành 12 tháng, bảo trì 2 lần/thiết bị; cùng Model X ở LO-02 bảo hành 24 tháng, bảo trì 4 lần/thiết bị. Hai nhóm được giữ độc lập. Nếu LO-01 có 20 máy thì cam kết tương ứng 40 lượt bảo trì thiết bị, có thể tổ chức thành hai đợt.
+1. Nhập file 01 tại Chính sách & gói dịch vụ để thêm hãng, loại, model và bảo hành.
+2. Tạo gói bảo trì, kế hoạch công việc và checklist cho từng model trên hệ thống.
+3. Tại Thiết bị → Nhập lô Excel, nhập file 02 gồm khách hàng/cơ sở, mã lô, hãng/loại/model, serial, ngày bàn giao và mã/phiên bản gói đã chọn. Để trống mã và phiên bản nếu không chọn bảo trì.
+4. Bảo hành và gói được lấy từ dữ liệu đã cấu hình; quyền lợi được chốt theo thiết bị/lô. File 02 không khai báo lại thời hạn, giá, chu kỳ hay công việc.
+5. Kiểm tra bảng đối chiếu và chỉ xác nhận dòng hợp lệ. Tải Excel theo từng tổ hợp lỗi, sửa rồi nhập lại; các thiết bị đã nhập thành công được giữ nguyên.
+6. Bảng kết quả cho biết thiết bị mới, dòng trùng, dòng lỗi và thông tin khách hàng/cơ sở/vị trí/liên hệ đã tạo. Lịch bảo trì lấy ngày giao thực tế và kế hoạch trong gói; hoàn tất theo nhóm nếu còn thiếu chi nhánh.
 
-Nếu chỉ biết số lần mà chưa có chu kỳ thì nhập cam kết trước, bổ sung chu kỳ cho cả nhóm khi lập lịch. Không tự hiểu “2 lần” là sáu tháng/lần. Nếu số lần trong hợp đồng tính cho cả lô, cần đối chiếu và chuẩn hóa trước; hiện tại hệ thống nhận số lần theo từng thiết bị.
+Mẫu CSV/Excel nhập điều khoản trực tiếp thuộc luồng cũ đã được loại bỏ khỏi giao diện.

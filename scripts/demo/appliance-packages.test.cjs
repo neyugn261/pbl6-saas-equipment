@@ -27,7 +27,7 @@ test('seed imports model-only policies and authors reusable packages through own
  const rows=calls[0].body.rows;
  assert.equal(rows.length,14);
  assert.ok(rows.every(row=>!('serialNumber'in row)&&!('maintenance'in row)));
- assert.equal(calls.filter(c=>c.method==='POST'&&c.url.includes('maintenance-packages')).length,28);
+ assert.equal(calls.filter(c=>c.method==='POST'&&c.url.includes('maintenance-packages')).length,30);
  for(const row of rows){
   const source=models.find(m=>m.modelCode===row.modelCode);
   assert.equal(row.warranty.durationMonths,source.durationMonths);
