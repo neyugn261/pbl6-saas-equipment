@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { INestApplication } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import rateLimit from 'express-rate-limit';
+import type { Request, Response, NextFunction } from 'express';
 import type { AppEnv } from './config/env.validation.js';
 
 /** Apply the same HTTP policy in production and in gateway e2e tests. */
@@ -38,4 +39,15 @@ export function configureGateway(
   // The documented alias and the service-specific route share one IP budget.
   app.use('/api/auth/login', loginLimiter);
   app.use('/api/identity/auth/login', loginLimiter);
+  // Single-instance demo ingress protection; do not trust caller x-forwarded-for.
+  const onboardingLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 5,
+    standardHeaders: true, legacyHeaders: false, skip: req => req.method !== 'POST',
+    message: { code: 'RATE_LIMIT_EXCEEDED', message: 'Bạn đã gửi nhiều yêu cầu. Vui lòng thử lại sau.' },
+  });
+  app.use('/api/organization/public/subscription-requests', onboardingLimiter, (req: Request, res: Response, next: NextFunction) => {
+    if (req.body && Buffer.byteLength(JSON.stringify(req.body)) > 32768) {
+      res.status(413).json({code:'PAYLOAD_TOO_LARGE',message:'Nội dung đăng ký vượt giới hạn.'}); return;
+    }
+    next();
+  });
 }

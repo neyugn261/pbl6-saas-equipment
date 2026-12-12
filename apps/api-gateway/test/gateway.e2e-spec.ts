@@ -89,6 +89,17 @@ describe('API Gateway (e2e)', () => {
     expect(res.headers['x-correlation-id']).toBeTruthy();
   });
 
+  it('bounds public onboarding payloads and rate-limits anonymous submissions without trusting forwarded IPs', async () => {
+    const path = '/api/organization/public/subscription-requests';
+    await request(app.getHttpServer()).post(path).send({ needs: 'x'.repeat(33000) }).expect(413);
+    for (let i = 0; i < 4; i++) {
+      const result = await request(app.getHttpServer()).post(path).set('Idempotency-Key', 'stable-key').send({ legalName: 'Demo' }).expect(200);
+      expect(result.body.idempotencyKey).toBe('stable-key');
+    }
+    await request(app.getHttpServer()).post(path).set('X-Forwarded-For', '192.0.2.42').send({}).expect(429);
+    await request(app.getHttpServer()).get('/api/organization/public/plans').expect(200);
+  });
+
   it('returns degraded when a required service is unavailable', async () => {
     const spy = jest
       .spyOn(globalThis, 'fetch')

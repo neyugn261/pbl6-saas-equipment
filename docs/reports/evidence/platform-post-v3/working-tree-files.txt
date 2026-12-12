@@ -1,0 +1,116 @@
+ M apps/api-gateway/src/developer/developer.controller.ts
+ M apps/api-gateway/src/gateway.setup.ts
+ M apps/api-gateway/test/gateway.e2e-spec.ts
+ M apps/asset-service/src/equipment/equipment.module.ts
+ M apps/identity-service/prisma/schema.prisma
+ M apps/identity-service/src/auth/password-recovery.service.ts
+ M apps/identity-service/src/users/dto/invite-tenant-admin.dto.ts
+ M apps/identity-service/src/users/dto/list-users.dto.ts
+ M apps/identity-service/src/users/platform-admins.controller.ts
+ M apps/identity-service/src/users/platform-users.controller.spec.ts
+ M apps/identity-service/src/users/users.module.ts
+ M apps/identity-service/src/users/users.repository.ts
+ M apps/identity-service/src/users/users.service.ts
+ M apps/organization-service/prisma/schema.prisma
+ M apps/organization-service/src/config/env.validation.spec.ts
+ M apps/organization-service/src/config/env.validation.ts
+ M apps/organization-service/src/main.ts
+ M apps/organization-service/src/tenants/dto/contract.dto.ts
+ M apps/organization-service/src/tenants/dto/tenant.dto.ts
+ M apps/organization-service/src/tenants/tenant-contracts.controller.ts
+ M apps/organization-service/src/tenants/tenant-contracts.service.ts
+ M apps/organization-service/src/tenants/tenant-customers.controller.spec.ts
+ M apps/organization-service/src/tenants/tenant-customers.controller.ts
+ M apps/organization-service/src/tenants/tenants.controller.ts
+ M apps/organization-service/src/tenants/tenants.module.ts
+ M apps/organization-service/src/tenants/tenants.repository.ts
+ M apps/organization-service/src/tenants/tenants.service.ts
+ M apps/web/src/App.tsx
+ M apps/web/src/api/client.ts
+ M apps/web/src/auth/session.tsx
+ M apps/web/src/components/DirectorySearchPicker.tsx
+ M apps/web/src/features/notifications/NotificationInbox.tsx
+ M apps/web/src/features/notifications/platform-notifications.ts
+ M apps/web/src/features/workspace/role-workspace.ts
+ M apps/web/src/routes/AdministrationDashboard.tsx
+ M apps/web/src/routes/LiveAdministration.tsx
+ M apps/web/src/routes/TenantContracts.tsx
+ M apps/web/src/routes/TenantProvisioning.tsx
+ M apps/web/src/routes/administration-ui.tsx
+ M apps/web/src/routes/tenant-contract-data.ts
+ M apps/web/test/helpers/web-tab.mjs
+ M apps/web/test/live-administration.test.mjs
+ M apps/web/test/m3-web.test.mjs
+ M apps/web/test/session.test.mjs
+ M docs/erd/pbl6-schema-v3.1.sql
+ M docs/user-guide/vendor-administration.md
+ M scripts/demo/runtime.cjs
+ M scripts/demo/seed.cjs
+?? apps/asset-service/src/equipment/platform-usage.controller.ts
+?? apps/identity-service/prisma/migrations/20261211150000_platform_audit/migration.sql
+?? apps/identity-service/src/users/platform-audit.controller.ts
+?? apps/identity-service/src/users/platform-onboarding.controller.spec.ts
+?? apps/identity-service/src/users/platform-usage.controller.spec.ts
+?? apps/identity-service/src/users/platform-usage.controller.ts
+?? apps/organization-service/prisma/migrations/20261211150000_platform_subscriptions/migration.sql
+?? apps/organization-service/prisma/migrations/20261211200000_subscription_requests/migration.sql
+?? apps/organization-service/src/onboarding/onboarding.controller.spec.ts
+?? apps/organization-service/src/onboarding/onboarding.controller.ts
+?? apps/organization-service/src/onboarding/onboarding.dto.ts
+?? apps/organization-service/src/onboarding/onboarding.service.ts
+?? apps/organization-service/src/tenants/dto/subscription.dto.ts
+?? apps/organization-service/src/tenants/platform-usage.service.spec.ts
+?? apps/organization-service/src/tenants/platform-usage.service.ts
+?? apps/organization-service/src/tenants/subscription-terms.spec.ts
+?? apps/organization-service/src/tenants/subscription-terms.ts
+?? apps/organization-service/src/tenants/subscriptions.controller.ts
+?? apps/organization-service/src/tenants/subscriptions.service.ts
+?? apps/web/src/api/platform-cache.ts
+?? apps/web/src/features/platform/CommercialFields.tsx
+?? apps/web/src/features/platform/PlatformAudit.tsx
+?? apps/web/src/features/platform/PlatformInvite.tsx
+?? apps/web/src/features/platform/PlatformPages.tsx
+?? apps/web/src/features/platform/PlatformPicker.tsx
+?? apps/web/src/features/platform/PlatformRegistrationRequests.tsx
+?? apps/web/src/features/platform/platform-data.ts
+?? apps/web/src/features/platform/platform.css
+?? apps/web/src/features/platform/tenant-labels.ts
+?? apps/web/src/features/public/LoginExperience.tsx
+?? apps/web/src/features/public/ProductShowcase.tsx
+?? apps/web/src/features/public/PublicWebsite.tsx
+?? apps/web/src/features/public/login.css
+?? apps/web/src/features/public/public-data.ts
+?? apps/web/src/features/public/public.css
+?? apps/web/src/features/public/showcase.css
+?? apps/web/test/platform.test.mjs
+?? apps/web/test/public-onboarding.test.mjs
+?? docs/api/platform-administration.md
+?? docs/api/public-subscription-onboarding.md
+?? docs/decisions/0031-platform-subscriptions-and-audit.md
+?? docs/decisions/0032-public-subscription-onboarding.md
+?? docs/reports/evidence/platform-post-v3/post-v3-admins-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-audit-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-audit-dialog.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-home-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-home-390.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-home-hover.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-login-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-login-320.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-login-before.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-register-390.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-request-detail-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-requests-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-showcase-equipment-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-showcase-maintenance-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-showcase-warranty-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-showcase-work-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-submit-success.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-tenants-1440.jpg
+?? docs/reports/evidence/platform-post-v3/post-v3-usage-1440.jpg
+?? docs/reports/evidence/platform-post-v3/working-tree-files.txt
+?? docs/reports/platform-admin-handoff.md
+?? docs/reports/platform-admin-ui-public-onboarding-handoff.md
+?? scripts/demo/platform-subscriptions.cjs
+?? scripts/demo/public-onboarding.cjs
+?? scripts/test-platform-subscriptions.cjs
+?? scripts/test-public-onboarding.cjs

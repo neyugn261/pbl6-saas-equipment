@@ -38,6 +38,7 @@ model Tenant {
   branches  Branch[]
   customers Customer[]
   contracts TenantContract[]
+  subscriptionPeriods SubscriptionPeriod[]
 
   @@map("tenants")
 }
@@ -63,6 +64,7 @@ model TenantContract {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   attachment  TenantContractAttachment?
+  subscriptionPeriod SubscriptionPeriod?
 
   @@unique([tenantId, number, revision], map: "uq_tenant_contract_revision")
   @@index([current, endsOn], map: "idx_tenant_contract_expiry")
@@ -76,6 +78,105 @@ model TenantContractAttachment {
   contract   TenantContract @relation(fields: [contractId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@map("tenant_contract_attachments")
+}
+
+model SubscriptionPlan {
+  periods SubscriptionPeriod[]
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code String @unique @db.VarChar(50)
+  name String @db.VarChar(150)
+  description String? @db.VarChar(2000)
+  monthlyPrice Int @map("monthly_price")
+  equipmentLimit Int @map("equipment_limit")
+  userLimit Int @map("user_limit")
+  branchLimit Int @map("branch_limit")
+  active Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  @@map("subscription_plans")
+}
+
+model SubscriptionPeriod {
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  revision TenantContract @relation(fields: [sourceRevisionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  contractNumber String @map("contract_number") @db.VarChar(100)
+  sourceRevisionId String @unique @map("source_revision_id") @db.Uuid
+  planId String @map("plan_id") @db.Uuid
+  planCode String @map("plan_code") @db.VarChar(50)
+  planName String @map("plan_name") @db.VarChar(150)
+  listPrice Int @map("list_price")
+  monthlyPrice Int @map("monthly_price")
+  months Int
+  discountBps Int @map("discount_bps")
+  total BigInt
+  mrr BigInt
+  equipmentLimit Int @map("equipment_limit")
+  userLimit Int @map("user_limit")
+  branchLimit Int @map("branch_limit")
+  startsOn DateTime @map("starts_on") @db.Date
+  endsExclusive DateTime @map("ends_exclusive") @db.Date
+  primary Boolean @default(true) @map("is_primary")
+  terminatedAt DateTime? @map("terminated_at") @db.Timestamptz(3)
+  cancelled Boolean @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@index([tenantId, primary, startsOn, endsExclusive], map: "subscription_periods_tenant_id_is_primary_starts_on_ends_excl_i")
+  @@index([tenantId, contractNumber])
+  @@map("subscription_periods")
+}
+
+model PlatformAudit {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  tenantId String? @map("tenant_id") @db.Uuid
+  action String @db.VarChar(80)
+  targetId String @map("target_id") @db.Uuid
+  targetType String @map("target_type") @db.VarChar(50)
+  before Json?
+  after Json?
+  reason String? @db.VarChar(1000)
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  @@index([tenantId, occurredAt, id])
+  @@index([occurredAt, id])
+  @@map("platform_audits")
+}
+
+model SubscriptionRequest {
+  contactName String @map("contact_name") @db.VarChar(150)
+  contactEmail String @map("contact_email") @db.VarChar(254)
+  approvalFingerprint String? @map("approval_fingerprint") @db.VarChar(64)
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference String @unique @db.VarChar(30)
+  idempotencyKey String @unique @map("idempotency_key") @db.Uuid
+  fingerprint String @db.VarChar(64)
+  legalName String @map("legal_name") @db.VarChar(200)
+  taxCode String @map("tax_code") @db.VarChar(30)
+  adminEmail String @map("admin_email") @db.VarChar(254)
+  original Json
+  verified Json?
+  interestedPlanId String? @map("interested_plan_id") @db.Uuid
+  interestedPlanName String? @map("interested_plan_name") @db.VarChar(150)
+  consentVersion String @map("consent_version") @db.VarChar(30)
+  consentAt DateTime @default(now()) @map("consent_at") @db.Timestamptz(3)
+  status String @default("PENDING") @db.VarChar(20)
+  version Int @default(1)
+  notes String? @db.VarChar(2000)
+  reason String? @db.VarChar(1000)
+  reviewedBy String? @map("reviewed_by") @db.Uuid
+  tenantId String? @unique @map("tenant_id") @db.Uuid
+  contractId String? @unique @map("contract_id") @db.Uuid
+  invitationState String @default("NOT_REQUESTED") @map("invitation_state") @db.VarChar(30)
+  invitationUserId String? @map("invitation_user_id") @db.Uuid
+  invitationLease DateTime? @map("invitation_lease") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  @@index([status, createdAt, id])
+  @@index([taxCode, status])
+  @@index([adminEmail, status])
+  @@map("subscription_requests")
 }
 
 /// Internal branch of the equipment vendor (not a customer site).

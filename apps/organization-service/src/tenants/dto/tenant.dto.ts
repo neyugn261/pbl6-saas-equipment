@@ -7,6 +7,7 @@ import {
   Length,
   Matches,
   MaxLength,
+  IsUUID,
 } from 'class-validator';
 import { PaginationQueryDto } from '@pbl6/service-kit';
 import { IfPresent, trim } from '../../common/validation';
@@ -72,14 +73,15 @@ export class ChangeTenantStatusDto {
   @IsIn(TENANT_STATUSES)
   status: TenantStatus;
 
-  @IsOptional()
   @Transform(trim)
   @IsString()
-  @MaxLength(1000)
-  reason?: string;
+  @Length(1, 1000)
+  reason: string;
 }
 
 export class ListTenantsQueryDto extends PaginationQueryDto {
+  @IsOptional() @IsUUID() planId?: string;
+  @IsOptional() @IsIn(['ACTIVE', 'NONE', 'EXPIRING']) contractState?: string;
   @IsOptional()
   @Transform(trim)
   @IsString()

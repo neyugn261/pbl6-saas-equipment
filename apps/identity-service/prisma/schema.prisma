@@ -16,6 +16,22 @@ datasource db {
   provider = "postgresql"
 }
 
+model PlatformAudit {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  tenantId String? @map("tenant_id") @db.Uuid
+  action String @db.VarChar(80)
+  targetId String @map("target_id") @db.Uuid
+  targetType String @map("target_type") @db.VarChar(50)
+  before Json?
+  after Json?
+  reason String? @db.VarChar(1000)
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  @@index([tenantId, occurredAt, id])
+  @@index([occurredAt, id])
+  @@map("platform_audits")
+}
+
 /// Fixed RBAC role catalog, seeded by migration. Tenants cannot change it.
 /// user_type: PLATFORM_STAFF | TENANT_STAFF | CUSTOMER (CHECK in migration).
 model Role {

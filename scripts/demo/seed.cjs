@@ -1,5 +1,7 @@
 const { seedBatchCommitments } = require('./batch-commitments.cjs');
 const { seedApplianceCatalogue } = require('./appliance-packages.cjs');
+const { seedPlatformSubscriptions } = require('./platform-subscriptions.cjs');
+const { seedPublicOnboarding } = require('./public-onboarding.cjs');
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
@@ -532,7 +534,9 @@ async function seed(options = {}) {
     console.log(
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
-    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"), manager('DN'));
+    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"));
+    await seedPlatformSubscriptions(r, token("platform.admin@pbl6.local"));
+    await seedPublicOnboarding(r, token("platform.admin@pbl6.local"));
     await r.idle();
     for (const name of names) await refreshOwnedLabels(r.dbs[name], name);
     const result = await verify(r, sessions, options.strict);

@@ -1,5 +1,6 @@
 import { getAccessToken, getSessionGeneration, refresh } from '../auth/session'
 import { bases } from './config'
+import { invalidatePlatformCache } from './platform-cache'
 import { selectedBranchId, withBranchFilter } from '../features/workspace/branch-context'
 export { isMockMode } from './config'
 export { selectedBranchId as getViewKey } from '../features/workspace/branch-context'
@@ -88,6 +89,7 @@ async function request<T>(
     const result = response.status === 204 ? undefined
       : options.responseType === 'blob' ? await response.blob() : await response.json()
     assertSession()
+    if (!['GET', 'HEAD'].includes(method.toUpperCase()) && ['organization', 'identity'].includes(area)) invalidatePlatformCache()
     return result as T
   } catch (error) {
     // Normalize even a failed fetch/refresh/body from an obsolete session.

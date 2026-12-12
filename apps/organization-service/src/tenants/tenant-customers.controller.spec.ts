@@ -46,14 +46,14 @@ describe('Platform tenant customer directory HTTP authorization', () => {
     expect(customers.find).not.toHaveBeenCalled();
   });
 
-  it('uses the selected tenant for list and customer lookup, returning 404 for missing relations', async () => {
+  it('denies platform detail access even if the legacy controller is accidentally registered', async () => {
     await request(app.getHttpServer()).get(`/tenants/${tenantId}/customers?status=INACTIVE&q=Acme`)
-      .set('Authorization', `Bearer ${platformToken}`).expect(200);
-    expect(customers.list).toHaveBeenCalledWith(tenantId, null, expect.objectContaining({ status: 'INACTIVE', q: 'Acme' }));
+      .set('Authorization', `Bearer ${platformToken}`).expect(403);
     await request(app.getHttpServer()).get(`/tenants/${tenantId}/customers/${customerId}`)
-      .set('Authorization', `Bearer ${platformToken}`).expect(404);
-    expect(customers.find).toHaveBeenCalledWith(tenantId, customerId);
+      .set('Authorization', `Bearer ${platformToken}`).expect(403);
     await request(app.getHttpServer()).get('/tenants/00000000-0000-4000-8000-000000000002/customers')
-      .set('Authorization', `Bearer ${platformToken}`).expect(404);
+      .set('Authorization', `Bearer ${platformToken}`).expect(403);
+    expect(customers.list).not.toHaveBeenCalled();
+    expect(customers.find).not.toHaveBeenCalled();
   });
 });

@@ -51,12 +51,15 @@ function tab(fetch) {
     )
     return exports
   }
+  const platformCache = load('../src/api/platform-cache.ts')
   const session = load('../src/auth/session.tsx', {
+    '../api/platform-cache': platformCache,
     react: { createContext: () => ({}) },
     'react/jsx-runtime': {},
     '../api/config': { identityBase: 'http://identity.test' },
   })
   const client = load('../src/api/client.ts', {
+    './platform-cache': platformCache,
     '../features/workspace/branch-context': { selectedBranchId: () => '', withBranchFilter: (_area, path) => path },
     '../auth/session': session,
     './config': { bases: { assetM2: 'http://asset.test' } },

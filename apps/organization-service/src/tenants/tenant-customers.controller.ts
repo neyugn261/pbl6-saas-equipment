@@ -6,7 +6,7 @@ import { TenantsService } from './tenants.service';
 
 @Controller('tenants/:tenantId/customers')
 @AllowUserTypes('PLATFORM_STAFF')
-@RequirePermissions('tenant:read')
+@RequirePermissions('customer:read')
 export class TenantCustomersController {
   constructor(private readonly tenants: TenantsService, private readonly customers: CustomersService) {}
 

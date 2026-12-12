@@ -20,7 +20,8 @@ export class TenantsService {
 
   async list(query: ListTenantsQueryDto): Promise<Page<TenantResponse>> {
     const [rows, total] = await this.tenants.list(query);
-    return toPage(rows.map(toTenantResponse), total, query);
+    return toPage(rows.map(row => ({ ...toTenantResponse(row), effectivePlan: row.subscriptionPeriods[0]?.planName ?? null,
+      subscriptionEndsExclusive: row.subscriptionPeriods[0]?.endsExclusive.toISOString().slice(0, 10) ?? null })), total, query);
   }
 
   async get(id: string): Promise<TenantResponse> {
@@ -28,14 +29,14 @@ export class TenantsService {
   }
 
   /** The Tenant Admin account is created afterwards through Identity (ADR 0006). */
-  async create(input: CreateTenantDto): Promise<TenantResponse> {
-    return toTenantResponse(await this.tenants.create(input));
+  async create(input: CreateTenantDto, actorId?: string): Promise<TenantResponse> {
+    return toTenantResponse(await this.tenants.create(input, actorId));
   }
 
   /** The login code is immutable. */
-  async update(id: string, input: UpdateTenantDto): Promise<TenantResponse> {
+  async update(id: string, input: UpdateTenantDto, actorId?: string): Promise<TenantResponse> {
     await this.load(id);
-    return toTenantResponse(await this.tenants.update(id, input));
+    return toTenantResponse(await this.tenants.update(id, input, actorId));
   }
 
   async changeStatus(
@@ -44,7 +45,7 @@ export class TenantsService {
     changedBy: string,
   ): Promise<TenantResponse> {
     const before = await this.load(id);
-    const tenant = await this.tenants.changeStatus(id, input.status);
+    const tenant = await this.tenants.changeStatus(id, input.status, changedBy, input.reason);
     if (!tenant) {
       throw conflict(
         'INVALID_STATE_TRANSITION',

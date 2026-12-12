@@ -16,7 +16,7 @@ import type { Request } from 'express';
 import { AllowUserTypes, CurrentUser, RequirePermissions } from '@pbl6/auth';
 import type { Principal } from '@pbl6/auth';
 import { UsersService } from './users.service';
-import { InviteTenantAdminDto } from './dto/invite-tenant-admin.dto';
+import { InviteTenantAdminDto, CheckAdminEmailDto } from './dto/invite-tenant-admin.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { AssignRolesDto } from './dto/assign-roles.dto';
 import type { InviteUserResult, UserProfile } from './users.types';
@@ -49,7 +49,7 @@ export class PlatformAdminsController {
   async passwordReissue(@CurrentUser() principal: Principal,
     @Param('tenantId', ParseUUIDPipe) tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Req() request: Request) {
     const target = await this.users.tenantAdminRecoveryTarget(principal, tenantId, id);
-    await this.recovery.reissue(tenantId, id, target.email, request.ip ?? 'unknown');
+    await this.recovery.reissue(tenantId, id, target.email, request.ip ?? 'unknown', 'TENANT_ADMIN', principal.userId);
     return { queued: true };
   }
 
@@ -114,6 +114,15 @@ export class PlatformAdminsController {
 @RequirePermissions('tenant:manage')
 export class PlatformProvisioningController {
   constructor(private readonly users: UsersService) {}
+  @Get('summary')
+  summary(@CurrentUser() principal: Principal,@Query() query:ListUsersDto) {return this.users.tenantAdminSummary(principal,query);}
+  @Post('email-check')
+  email(@CurrentUser() principal: Principal,@Body() body:CheckAdminEmailDto) {return this.users.emailAvailable(principal,body.email);}
+
+  @Get('admins')
+  admins(@CurrentUser() principal: Principal, @Query() query: ListUsersDto) {
+    return this.users.listPlatformTenantAdmins(principal, query);
+  }
 
   @Get('awaiting-activation')
   tenants(@CurrentUser() principal: Principal, @Query() query: ListUsersDto) {

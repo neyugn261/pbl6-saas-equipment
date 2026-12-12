@@ -23,9 +23,12 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     react: host.react, '../auth/session': tab.session, './registration-data': directory,
   }, formGlobals)
   const pages = tab.load('routes/LiveAdministration.tsx', {
+    '../features/platform/PlatformPicker': { __esModule: true, default: 'directory-picker' },
+    '../features/platform/PlatformPages': { PlatformAuditPage: 'platform-audit', PlatformUsagePage: 'platform-usage', TenantSubscriptionOverview: 'tenant-subscription' },
+    '../features/platform/platform-data': tab.load('features/platform/platform-data.ts'),
     '../features/workspace/ServiceDetailUI': { ServiceCard: 'section', ServiceFacts: 'facts', ServiceSections: 'sections' },
     '../features/workspace/TableToolbar': { __esModule: true, default: 'table-toolbar' },
-    './registration-shared': { DirectoryPagination: 'directory-pagination', SetupPage: 'setup-page' },
+    './registration-shared': { DirectoryPagination: 'directory-pagination', DirectoryPicker: 'directory-picker', SetupPage: 'setup-page' },
     './administration-ui': administration,
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
@@ -69,6 +72,9 @@ test('contract numbers link to the detail route and detail reads the latest vers
     return Response.json([contract, { ...contract, id: 'old-version', revision: 1 }])
   })
   const { ContractRows, TenantContractDetailPage } = tab.load('routes/TenantContracts.tsx', {
+    '../features/platform/CommercialFields': { __esModule: true, default: 'commercial-fields' },
+    '../features/platform/PlatformPages': { TenantSubscriptionOverview: 'tenant-subscription' },
+    '../features/platform/platform-data': tab.load('features/platform/platform-data.ts'),
     react: host.react, 'react/jsx-runtime': host.jsx,
     'react-router-dom': { Link: 'link', useParams: () => ({ tenantId: 'tenant-a', contractId: 'old-version' }) },
     'lucide-react': { Download: 'icon', FileText: 'icon', Paperclip: 'icon', Plus: 'icon' },

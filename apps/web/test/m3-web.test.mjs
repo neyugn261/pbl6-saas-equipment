@@ -159,6 +159,7 @@ test('Platform notifications use both authorized queues and keep read state per 
   const paths = []
   const tab = webTab(url => {
     paths.push(url)
+    if (url.includes('/platform/attention') || url.includes('/subscription-requests/attention') || url.includes('status=EXPIRED')) return ok({ items: [], total: 0, pageSize: 100, page: 1 })
     if (url.includes('tenant-contracts')) {
       const page = Number(new URL(url, 'https://example.test').searchParams.get('page'))
       return ok({ items: [{
@@ -171,6 +172,7 @@ test('Platform notifications use both authorized queues and keep read state per 
     }], total: 1, pageSize: 100, page: 1 })
   })
   const notices = tab.load('features/notifications/platform-notifications.ts', {
+    '../../api/platform-cache': tab.platformCache, '../../auth/session': tab.session,
     '../../api/client': tab.client, '../../routes/tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
   }, { localStorage: tab.sessionStorage })
   const all = await notices.listPlatformNotifications('admin-a', '?page=1&pageSize=5')
@@ -178,7 +180,7 @@ test('Platform notifications use both authorized queues and keep read state per 
   assert.equal(all.items[0].link.to, '/admin/tenants/tenant-a#section=admins')
   assert.equal(all.items[1].link.to, '/admin/tenants/tenant-a/contracts/contract-2')
   assert.ok(paths.some(path => path.includes('status=EXPIRING&page=2')))
-  assert.ok(paths.every(path => /\/organization\/tenant-contracts|\/identity\/platform\/provisioning\/invitations/.test(path)))
+  assert.ok(paths.every(path => /\/organization\/tenant-contracts|\/organization\/platform\/(attention|subscription-requests\/attention)|\/identity\/platform\/provisioning\/invitations/.test(path)))
   notices.markPlatformNotificationRead('admin-a', all.items[0].id)
   const read = await notices.listPlatformNotifications('admin-a', '?readStatus=READ&page=1&pageSize=5')
   assert.equal(read.total, 1)
@@ -210,7 +212,7 @@ test('Notification inbox, filters, pagination, mark-read and bell use the config
     'react/jsx-runtime': h.jsx, 'lucide-react': { Bell: 'bell', ArrowRight: 'icon' },
     'react-router-dom': { Link: 'link', useLocation: () => ({ key: 'current-page' }) }, './notifications.css': {}, '../../api/client': tab.client, '../../auth/session': tab.session,
     '../../display-names': tab.load('display-names.ts'),
-    './platform-notifications': {},
+    './platform-notifications': {}, '../../api/platform-cache': tab.platformCache,
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' },
     '../workspace/workspace-data': tab.load('features/workspace/workspace-data.ts', {
       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,

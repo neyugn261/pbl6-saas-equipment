@@ -6,12 +6,15 @@ import {
   Max,
   IsString,
   MaxLength,
+  IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ROLE_CODES, USER_TYPES } from '@pbl6/auth';
 import type { RoleCode, UserType } from '@pbl6/auth';
 
 export class ListUsersDto {
+  @IsOptional() @IsEnum(['VALID', 'EXPIRED', 'FAILED']) invitation?: string;
+  @IsOptional() @IsUUID() tenantId?: string;
   @IsOptional()
   @Type(() => Number)
   @IsInt()

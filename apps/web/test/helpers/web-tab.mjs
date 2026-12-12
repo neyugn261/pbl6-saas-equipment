@@ -36,12 +36,13 @@ export function webTab(fetch, env = {}, storage = new Map()) {
     return exports
   }
   const config = load('api/config.ts')
+  const platformCache = load('api/platform-cache.ts')
   const branches = load('features/workspace/branch-context.ts', { '../../auth/session': session })
-  const client = load('api/client.ts', { '../auth/session': session, './config': config, '../features/workspace/branch-context': branches })
+  const client = load('api/client.ts', { '../auth/session': session, './config': config, './platform-cache': platformCache, '../features/workspace/branch-context': branches })
   const stock = load('features/inventory/stock-mutation.ts', {
     '../../api/client': client, '../../auth/session': session,
   })
-  return { load, client, stock, config, session, sessionStorage, window, storage, branches,
+  return { load, client, stock, config, session, sessionStorage, window, storage, branches, platformCache,
     changeSession: () => { generation++ } }
 }
 

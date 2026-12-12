@@ -21,3 +21,6 @@ export class InviteTenantAdminDto {
   @MaxLength(30)
   phone?: string;
 }
+export class CheckAdminEmailDto {
+  @IsEmail() @MaxLength(255) email: string;
+}

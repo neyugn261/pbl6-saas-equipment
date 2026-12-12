@@ -4,12 +4,12 @@
 
 Trong hồ sơ từng doanh nghiệp:
 
-- **Thành viên trong doanh nghiệp** chỉ liệt kê tài khoản nội bộ, gồm quản trị viên và nhân viên đã tham gia hoặc đang có lời mời còn hiệu lực. Có tìm theo họ tên/email, lọc vai trò kết hợp trạng thái và phân trang. **Xóa bộ lọc** đặt lại tất cả điều kiện.
-- **Khách hàng** liệt kê khách hàng thuộc doanh nghiệp. Bấm tên khách hàng để xem thông tin và danh sách thành viên của khách hàng đó, gồm quản trị viên, nhân viên và lời mời chờ kích hoạt.
+- **Tổng quan / Mức sử dụng** chỉ hiển thị thuê bao và số đếm thiết bị, tài khoản nội bộ, chi nhánh. Platform Admin không có tab tra cứu khách hàng/nhân viên/serial xuyên tenant.
+- **Thông tin** hiển thị hồ sơ doanh nghiệp, mã đăng nhập và ngày tham gia theo giờ Việt Nam. Đổi trạng thái cần lý do; không tự khóa tenant khi hết hợp đồng/vượt quota.
 - Tài khoản đang mời hiển thị tình trạng gửi email và hạn kích hoạt. Lời mời hết hạn, đã bị vô hiệu hóa hoặc không có liên kết kích hoạt hợp lệ không được liệt kê trong danh sách thành viên doanh nghiệp và khách hàng. Tài khoản đã tham gia vẫn được liệt kê dù liên kết kích hoạt cũ đã hết hạn; ngày kích hoạt hiển thị nếu có. Tài khoản tạm khóa/vô hiệu hóa vẫn có thể tra cứu theo trạng thái.
 - Liên kết khách hàng cập nhật sau khi Identity nhận sự kiện membership. Tài khoản Customer User chưa có liên kết được nhận diện theo người mời; nếu đã có liên kết thì dùng liên kết hiện tại.
 
-Các danh sách này chỉ phục vụ tra cứu của Platform Admin. Quy trình mời và quản lý quản trị viên doanh nghiệp giữ trong tab **Quản trị viên**.
+Quy trình mời và quản lý TenantAdmin giữ trong tab **Quản trị viên** và trang tập trung `/admin/tenant-admins`. **Lịch sử quản trị** ghi từ khi triển khai V3, không bao gồm lịch sử cũ chưa từng được lưu.
 
 1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Điền mã đăng nhập, tên hiển thị, họ tên và email của quản trị viên đầu tiên. Bấm **Tạo và gửi lời mời** để tạo doanh nghiệp và xếp email kích hoạt vào hàng gửi.
 2. Mở tab **Hợp đồng** trong hồ sơ doanh nghiệp. Nút **Tải hợp đồng mẫu** nằm cạnh **Thêm hợp đồng**. Khi thêm, nhập thông tin hai bên, ngày ký, thời hạn và phạm vi. Có thể đính kèm PDF tối đa 2 MiB. Bấm số hợp đồng để mở trang chi tiết, tải PDF, gia hạn hoặc chấm dứt và xem **Lịch sử phiên bản**.
@@ -17,7 +17,18 @@ Các danh sách này chỉ phục vụ tra cứu của Platform Admin. Quy trìn
 4. Với quản trị viên đang hoạt động có hộp thư thật, chọn **Cấp lại mật khẩu**. Servio gửi email chứa liên kết và mật khẩu tạm dùng một lần trong 30 phút. Người nhận mở liên kết, nhập mật khẩu tạm trong thư, nhập mật khẩu mới và nhập lại mật khẩu mới. Mật khẩu đổi sau khi lưu thành công. Luồng này dùng cấu hình SMTP và khóa mã hóa thư của Identity.
 5. Bấm số đếm trên bàn làm việc để xem doanh nghiệp chờ quản trị viên kích hoạt, hợp đồng sắp hết hạn hoặc lời mời chưa kích hoạt. Bộ lọc sắp hết hạn tính 30 ngày theo giờ Việt Nam.
 
-Chuông **Thông báo** hiển thị tối đa năm nhắc việc gần nhất về hợp đồng sắp hết hạn và lời mời quản trị viên chưa kích hoạt. **Xem tất cả** mở danh sách có bộ lọc và nút **Đánh dấu đã đọc**. Trạng thái đọc được lưu theo tài khoản trên trình duyệt đang dùng.
+Chuông **Thông báo** hiển thị nhắc việc hợp đồng cần gia hạn/đã hết hạn, quota gần/đạt/vượt giới hạn và lời mời chưa kích hoạt. **Xem tất cả** mở danh sách có bộ lọc và nút **Đánh dấu đã đọc**. Nguồn nhắc việc được cache tối đa 60 giây, mutation làm mất hiệu lực cache. Trạng thái đọc được lưu theo tài khoản trên trình duyệt đang dùng; không đồng bộ trình duyệt và không phải audit.
+
+### Thuê bao Servio (V3)
+
+1. Mở **Quản lý kinh doanh → Gói thuê bao**. Tạo hoặc sửa giá niêm yết/tháng và quota. Ngừng cung cấp chỉ chặn chọn gói cho thỏa thuận mới/gia hạn, không sửa kỳ đã ký. Giá Basic/Standard/Premium trong demo chỉ để minh họa.
+2. Mở hồ sơ doanh nghiệp → **Hợp đồng → Thêm hợp đồng**. Chọn gói đang cung cấp, đơn giá tháng thỏa thuận, số tháng, phần trăm chiết khấu, ngày bắt đầu kỳ. Ngày cuối kỳ tự tính theo tháng lịch. Server tính giá trị kỳ; đây không phải tiền đã thu. Có thể tải PDF như trước.
+3. Ký gia hạn sớm tạo revision pháp lý mới, nhưng **Tổng quan** vẫn hiển thị kỳ đang hưởng. Kỳ mới quyết định quota/MRR từ 00:00 giờ VN ngày bắt đầu. Không dùng chuỗi gói legacy làm nguồn thương mại.
+4. Hợp đồng cũ thiếu giá/quota hiển thị chưa xác định. Chỉ bấm **Xác nhận điều khoản legacy** sau khi đối chiếu thỏa thuận gốc, nhập đúng ngày pháp lý và căn cứ. Kỳ không khớp số tháng lịch bị từ chối thay vì sửa ngày cũ. Nếu có kỳ non-primary hợp lệ, dùng **Xác nhận kỳ chính** trong Tổng quan sau khi xác minh; hệ thống từ chối overlap.
+5. **Mức sử dụng** cho tìm doanh nghiệp, lọc gói và mức quota trên toàn tập. Tài khoản nội bộ tách hoạt động/lời mời còn hiệu lực/tạm khóa. Nguồn không đọc được hiển thị chưa biết; vượt quota chỉ cảnh báo. Thanh progress tối đa 100% nhưng nhãn vẫn hiển thị phần vượt.
+6. **Nhật ký quản trị** hợp nhất Organization và Identity. Có bộ lọc doanh nghiệp, actor, hành động, khoảng ngày và phân trang cursor Trước/Sau. Khi nguồn lỗi, thử lại cùng trang để tránh bỏ sót. Không có thao tác sửa/xóa lịch sử.
+
+Chấm dứt hợp đồng có hiệu lực ngay và hủy kỳ tương lai cùng số hợp đồng, giữ PDF/snapshot/audit. Không tính hoàn tiền, không tự tác động hợp đồng độc lập khác. Chi tiết kỹ thuật và phạm vi đã kiểm chứng: [bàn giao V3](../reports/platform-admin-handoff.md).
 
 Với tài khoản còn **Chờ kích hoạt**, chọn **Hủy lời mời** trong tab **Quản trị viên**. Sau khi xác nhận, tài khoản chờ biến mất khỏi danh sách và liên kết trong thư cũ hết hiệu lực. Bạn có thể mời lại cùng email bằng nút **Mời quản trị viên**.
 
@@ -83,3 +94,15 @@ Bạn có thể dùng một Gmail để gửi và nhận thư demo. Ví dụ, t�
 Nếu chạy `compose.demo.yml`, điền các biến `SMTP_*` vào `.env.demo` và chạy `docker compose --env-file .env.demo -f compose.demo.yml up -d --no-deps identity-service`. Liên kết kích hoạt lấy địa chỉ web từ `DEMO_PUBLIC_URL`. Khi chưa cấu hình Gmail, Docker demo dùng Mailpit. [Hướng dẫn chạy Docker demo](../deployment/m3-demo.md)
 
 [Thiết kế triển khai](../decisions/0028-vendor-administration.md)
+
+## Đăng ký thuê Servio qua website công khai
+
+Trang chủ `/` giới thiệu sản phẩm, `/pricing` lấy gói đang cung cấp từ catalogue. Doanh nghiệp gửi `/register` để ghi nhận nhu cầu, chưa tạo tài khoản hoặc hợp đồng. Dùng thông tin minh họa khi demo; không nhập mật khẩu vào form đăng ký.
+
+Platform Admin mở **Quản lý kinh doanh → Yêu cầu đăng ký**, tra cứu, đối chiếu thông tin gốc và lưu bản xác minh. Chỉ phê duyệt khi đã xác minh và hai bên đã thống nhất/ký bên ngoài; ghi đúng điều khoản, chọn gói hiện hành và kiểm tra tổng tiền. Hệ thống tạo doanh nghiệp/hợp đồng/kỳ thuê bao cùng lúc, sau đó mới cấp lời mời quản trị viên.
+
+Nếu bước lời mời lỗi, dùng **Thử lại / đối soát lời mời** hoặc mở tab Quản trị viên của doanh nghiệp để xử lý. Không tạo lại doanh nghiệp/hợp đồng. Đã xếp hàng hoặc đã đối soát tài khoản không đồng nghĩa email đã gửi hoặc người nhận đã kích hoạt.
+
+Trang `/login` dùng giao diện đồng bộ homepage: nhân viên/khách hàng nhập mã doanh nghiệp được cấp; Platform Admin chọn **Tài khoản nền tảng**. Xác thực và điều hướng vẫn theo role hiện hành.
+
+[API và giới hạn](../api/public-subscription-onboarding.md) · [Báo cáo kiểm thử và phần cần nghiệm thu](../reports/platform-admin-ui-public-onboarding-handoff.md)

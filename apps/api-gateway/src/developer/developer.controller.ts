@@ -55,6 +55,7 @@ export class DeveloperController {
   private page(response: Response, name: string) {
     this.developer.assertEnabled();
     response.setHeader('Cache-Control', 'no-store');
-    return response.sendFile(resolve(__dirname, 'public', name));
+    // The fixed page whitelist also works from a checkout under .codex/worktrees.
+    return response.sendFile(resolve(__dirname, 'public', name), { dotfiles: 'allow' });
   }
 }

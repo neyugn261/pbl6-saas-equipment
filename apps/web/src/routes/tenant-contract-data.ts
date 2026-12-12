@@ -15,6 +15,8 @@ export function contractDate(date: string) {
 }
 
 export type TenantContract = {
+  commercial?: import('../features/platform/platform-data').Period | null
+  effectivePeriod?: import('../features/platform/platform-data').Period | null
   id: string
   tenantId: string
   tenant: { name: string; code: string }

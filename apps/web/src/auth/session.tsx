@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import { invalidatePlatformCache } from '../api/platform-cache'
 import {
   createContext,
   useContext,
@@ -44,6 +45,7 @@ function store(tokens: Tokens) {
   sessionStorage.setItem(key, tokens.refreshToken)
 }
 export function clearTokens() {
+  invalidatePlatformCache()
   sessionGeneration++
   refreshPromise = null
   for (let i = sessionStorage.length - 1; i >= 0; i--) {

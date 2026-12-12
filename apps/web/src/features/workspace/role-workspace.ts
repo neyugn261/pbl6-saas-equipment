@@ -77,18 +77,23 @@ const staff: WorkspaceRole[] = [
 const customer: WorkspaceRole[] = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
 const equipment: WorkspaceRole[] = [...staff, "INVENTORY_STAFF"];
 const links: NavigationItem[] = [
+  { path: '/admin/registration-requests', label: 'Yêu cầu đăng ký', group: 'Quản lý kinh doanh', icon: 'ClipboardList', roles: ['PLATFORM_ADMIN'] },
+  { path: '/admin/plans', label: 'Gói thuê bao', group: 'Quản lý kinh doanh', icon: 'Layers', roles: ['PLATFORM_ADMIN'] },
+  { path: '/admin/contracts', label: 'Hợp đồng', group: 'Quản lý kinh doanh', icon: 'FileText', roles: ['PLATFORM_ADMIN'] },
+  { path: '/admin/usage', label: 'Mức sử dụng', group: 'Quản trị nền tảng', icon: 'BarChart3', roles: ['PLATFORM_ADMIN'] },
+  { path: '/admin/tenant-admins', label: 'Quản trị viên doanh nghiệp', group: 'Quản trị nền tảng', icon: 'Users', roles: ['PLATFORM_ADMIN'] },
   { path: '/app/public-qr-inquiries', label: 'Báo lỗi QR chờ xác minh', group: 'Công việc dịch vụ', icon: 'ClipboardList', roles: ['SERVICE_MANAGER'] },
   {
     path: "/admin/tenants",
     label: "Doanh nghiệp sử dụng",
-    group: "Nền tảng",
+    group: "Quản lý kinh doanh",
     icon: "Building2",
     roles: ["PLATFORM_ADMIN"],
   },
   {
     path: "/admin/audit-logs",
     label: "Nhật ký quản trị",
-    group: "Nền tảng",
+    group: "Quản trị nền tảng",
     icon: "History",
     roles: ["PLATFORM_ADMIN"],
   },
@@ -299,7 +304,7 @@ const links: NavigationItem[] = [
 ];
 export function navigationFor(roles: readonly string[]) {
   return links
-    .filter((item) => item.path !== "/admin/audit-logs" && item.roles.some((role) => roles.includes(role)),
+    .filter((item) => item.roles.some((role) => roles.includes(role)),
     )
     .map((item) => ({
       ...item,

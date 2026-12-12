@@ -53,7 +53,7 @@ import { PriorityBadge, StatusBadge } from "./components/Badges";
 import { PasswordField } from "./components/PasswordField";
 import ActivatePage from "./routes/ActivatePage";
 import { ForgotPasswordPage, ReissuedPasswordPage } from "./routes/PasswordPages";
-import AuthStory from "./routes/AuthStory";
+import LoginExperience from './features/public/LoginExperience';
 import DashboardPage from "./features/workspace/RoleDashboard";
 import DemoPage from "./routes/DemoPage";
 
@@ -152,14 +152,20 @@ const TenantListPage = lazy(() =>
     default: module.TenantListPage,
   })),
 );
+const PlatformPlansPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformPlansPage })));
+const PublicHomePage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.HomePage })));
+const RegistrationRequestsPage = lazy(() => import('./features/platform/PlatformRegistrationRequests').then(m => ({ default: m.RegistrationRequestsPage })));
+const RegistrationRequestDetail = lazy(() => import('./features/platform/PlatformRegistrationRequests').then(m => ({ default: m.RegistrationRequestDetail })));
+const PublicPricingPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.PricingPage })));
+const PublicRegistrationPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.RegistrationPage })));
+const PublicDataPolicyPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.DataPolicyPage })));
+const PlatformContractsPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformContractsPage })));
+const PlatformUsagePage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformUsagePage })));
+const PlatformAuditPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformAuditPage })));
+const PlatformAdminsPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformAdminsPage })));
 const TenantCreatePage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.TenantCreatePage,
-  })),
-);
-const PlatformCustomerDetailPage = lazy(() =>
-  import("./routes/PlatformTenantDirectory").then((module) => ({
-    default: module.PlatformCustomerDetailPage,
   })),
 );
 const TenantDetailPage = lazy(() =>
@@ -347,9 +353,12 @@ function LoginPage() {
   const [platform, setPlatform] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const loginPending=useRef(false);
   if (profile) return <Navigate to={next ?? home(profile.roles)} replace />;
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if(loginPending.current)return;
+    loginPending.current=true;
     setBusy(true);
     setError(null);
     try {
@@ -363,18 +372,18 @@ function LoginPage() {
     } catch (cause) {
       setError(cause);
     } finally {
+      loginPending.current=false;
       setBusy(false);
     }
   }
   return (
-    <div className="m1-login">
-      <AuthStory />
-      <form className="m1-card m1-form" onSubmit={submit}>
-        <span className="m1-eyebrow">CHÀO MỪNG TRỞ LẠI</span>
+    <LoginExperience>
+      <form className="public-auth-form" onSubmit={submit}>
+        <span className="public-eyebrow">CHÀO MỪNG TRỞ LẠI</span>
         <h1>Đăng nhập</h1>
-        <p>Truy cập không gian làm việc của bạn.</p>
+        <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>
         {error ? <Problem error={error} /> : null}
-        <label>
+        <fieldset className="public-auth-fields" disabled={busy}><label className="public-auth-scope">
           <input
             type="checkbox"
             checked={platform}
@@ -384,12 +393,15 @@ function LoginPage() {
         </label>
         {!platform && (
           <label>
-            Mã doanh nghiệp
+            <span id="login-tenant-label">Mã doanh nghiệp</span>
             <input
               required
+              name="tenantCode" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={50} placeholder="Mã do doanh nghiệp cung cấp"
+              aria-labelledby="login-tenant-label" aria-describedby="login-tenant-hint"
               value={tenantCode}
               onChange={(event) => setTenantCode(event.target.value)}
             />
+            <small id="login-tenant-hint">Dành cho nhân viên và khách hàng của doanh nghiệp. Không phải mã số thuế.</small>
           </label>
         )}
         <label>
@@ -397,6 +409,7 @@ function LoginPage() {
           <input
             required
             type="email"
+            name="email" autoComplete="username" autoCapitalize="off" spellCheck={false} maxLength={254} placeholder="ban@doanhnghiep.vn"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
@@ -404,16 +417,19 @@ function LoginPage() {
         <PasswordField
           label="Mật khẩu"
           required
+          name="password" maxLength={128}
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
-        <button disabled={busy}>
+        {platform&&<small>Tài khoản quản trị Servio không cần mã doanh nghiệp.</small>}
+        <button className="public-button public-auth-submit" type="submit" disabled={busy}>
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+          <ChevronRight size={17} aria-hidden="true"/>
         </button>
-        <Link to="/forgot-password">Quên mật khẩu?</Link>
+        <Link className="public-auth-forgot" to="/forgot-password">Quên mật khẩu?</Link></fieldset>
       </form>
-    </div>
+    </LoginExperience>
   );
 }
 function Layout({ children }: { children: ReactNode }) {
@@ -1711,7 +1727,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/admin/tenants/:tenantId/customers/:customerId",
-      element: <PlatformCustomerDetailPage />,
+      element: <Navigate to="/admin/tenants" replace />,
       roles: ["PLATFORM_ADMIN"],
     },
     {
@@ -1726,14 +1742,19 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/admin/audit-logs",
-      element: <UnavailablePage type="audit" />,
+      element: <PlatformAuditPage />,
       roles: ["PLATFORM_ADMIN"],
     },
     {
-      path: "/admin/settings",
-      element: <UnavailablePage type="settings" />,
+      path: "/admin/plans",
+      element: <PlatformPlansPage />,
       roles: ["PLATFORM_ADMIN"],
     },
+    { path: '/admin/contracts', element: <PlatformContractsPage />, roles: ['PLATFORM_ADMIN'] },
+    { path: '/admin/registration-requests', element: <RegistrationRequestsPage />, roles: ['PLATFORM_ADMIN'] },
+    { path: '/admin/registration-requests/:id', element: <RegistrationRequestDetail />, roles: ['PLATFORM_ADMIN'] },
+    { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
+    { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
       path: "/portal/equipment",
@@ -2019,7 +2040,13 @@ function Content() {
 export default function App() {
   return (
     <SessionProvider>
-      <Content />
+      <Suspense fallback={<Loading />}><Routes>
+        <Route path="/" element={<PublicHomePage />} />
+        <Route path="/pricing" element={<PublicPricingPage />} />
+        <Route path="/register" element={<PublicRegistrationPage />} />
+        <Route path="/data-policy" element={<PublicDataPolicyPage />} />
+        <Route path="/*" element={<Content />} />
+      </Routes></Suspense>
     </SessionProvider>
   );
 }

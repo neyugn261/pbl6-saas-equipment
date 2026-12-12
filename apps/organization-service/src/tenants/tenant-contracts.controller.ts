@@ -7,7 +7,7 @@ import { AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from 
 import { CreateContractDto, ListContractsDto, RenewContractDto, TerminateContractDto } from './dto/contract.dto';
 import { CONTRACT_FILE_LIMIT, TenantContractsService, type ContractFile } from './tenant-contracts.service';
 
-const pdfUpload = FileInterceptor('file', { limits: { fileSize: CONTRACT_FILE_LIMIT, files: 1, fields: 11 } });
+const pdfUpload = FileInterceptor('file', { limits: { fileSize: CONTRACT_FILE_LIMIT, files: 1, fields: 16 } });
 
 @Controller()
 @AllowUserTypes('PLATFORM_STAFF')

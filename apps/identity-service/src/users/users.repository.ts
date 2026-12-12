@@ -48,6 +48,9 @@ function toCustomerId(user: UserWithRoles): string | null {
 
 @Injectable()
 export class UsersRepository {
+  async emailAvailable(email: string) {
+    return { available: (await this.prisma.user.count({ where: { email: { equals: email.trim(), mode: 'insensitive' } } })) === 0 };
+  }
   constructor(private readonly prisma: PrismaService) {}
 
   async listPlatformUsers(tenantId: string, query: ListPlatformUsersDto) {
@@ -111,12 +114,23 @@ export class UsersRepository {
   }
 
   async listTenantAdmins(query: ListUsersDto, tenantId?: string) {
+    const valid = { purpose: 'ACCOUNT_ACTIVATION', usedAt: null, expiresAt: { gt: new Date() } };
     return this.listInvitedAccounts(query, {
-      tenantId: tenantId ?? { not: null },
+      tenantId: tenantId ?? query.tenantId ?? { not: null },
       userType: 'TENANT_STAFF',
       status: query.status,
       roles: { some: { role: { code: 'TENANT_ADMIN' } } },
+      ...(query.q?{OR:[{fullName:{contains:query.q,mode:'insensitive'}},{email:{contains:query.q,mode:'insensitive'}}]}:{}),
+      ...(query.invitation ? { AND: [{ status: 'INVITED' }, ...(query.invitation === 'EXPIRED' ? [{ NOT: { accountTokens: { some: valid } } }] : [{
+        accountTokens: { some: { ...valid, ...(query.invitation === 'FAILED' ? { activationDelivery: { lastError: { not: null } } } : {}) } },
+      }])] } : {}),
     });
+  }
+  async tenantAdminSummary(query: ListUsersDto) {
+    const groups=await this.prisma.user.groupBy({by:['status'],where:{tenantId:query.tenantId??{not:null},userType:'TENANT_STAFF',roles:{some:{role:{code:'TENANT_ADMIN'}}},
+      ...(query.q?{OR:[{fullName:{contains:query.q,mode:'insensitive'}},{email:{contains:query.q,mode:'insensitive'}}]}:{})},_count:{id:true}});
+    const counts=Object.fromEntries(['ACTIVE','INVITED','SUSPENDED','DISABLED'].map(status=>[status,groups.find(g=>g.status===status)?._count.id??0]));
+    return {total:Object.values(counts).reduce((sum,n)=>sum+n,0),...counts};
   }
 
   async listStaffInvitations(tenantId: string, query: ListUsersDto) {
@@ -455,6 +469,9 @@ export class UsersRepository {
             },
           });
         }
+        if (!data.customer) await tx.platformAudit.create({ data: { actorId: data.assignedBy, tenantId: data.tenantId,
+          action: 'ADMIN_INVITATION_QUEUED', targetType: 'TENANT_ADMIN', targetId: existing.id,
+          after: { status: 'INVITED', request: 'resend' } } });
         return { id: existing.id, issued: true };
       }
       if (data.resendUserId) return null;
@@ -489,6 +506,9 @@ export class UsersRepository {
         });
       }
       await enqueueRecipientSnapshot(tx, user.id);
+      if (!data.customer) await tx.platformAudit.create({ data: { actorId: data.assignedBy, tenantId: data.tenantId,
+        action: 'ADMIN_INVITATION_QUEUED', targetType: 'TENANT_ADMIN', targetId: user.id,
+        after: { status: 'INVITED', request: 'invite' } } });
       return { id: user.id, issued: true };
     });
   }
@@ -497,6 +517,7 @@ export class UsersRepository {
     tenantId: string,
     userId: string,
     tenantAdmin: boolean,
+    actorId?: string,
   ): Promise<'cancelled' | 'missing' | 'not-found' | 'not-invited'> {
     return this.prisma.$transaction(async (tx) => {
       if (!(await lockRecipient(tx, userId, { allowMissing: true }))) return 'missing';
@@ -510,6 +531,9 @@ export class UsersRepository {
       await tx.user.update({ where: { id: userId }, data: { status: 'DISABLED' } });
       await enqueueRecipientSnapshot(tx, userId);
       await tx.user.delete({ where: { id: userId } });
+      if (tenantAdmin && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
+        action: 'ADMIN_INVITATION_CANCELLED', targetType: 'TENANT_ADMIN', targetId: userId,
+        before: { status: 'INVITED' }, after: { invitation: 'CANCELLED' } } });
       return 'cancelled';
     });
   }
@@ -610,6 +634,7 @@ export class UsersRepository {
     currentStatus: string,
     nextStatus: string,
     protectLastTenantAdmin = false,
+    actorId?: string,
   ): Promise<'updated' | 'last-admin' | 'stale'> {
     return this.prisma.$transaction(async (tx) => {
       if (protectLastTenantAdmin && nextStatus === 'SUSPENDED') {
@@ -642,6 +667,9 @@ export class UsersRepository {
         data: { status: nextStatus },
       });
       if (changed.count !== 1) return 'stale';
+      if (protectLastTenantAdmin && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
+        action: 'ADMIN_STATUS_CHANGED', targetType: 'TENANT_ADMIN', targetId: id,
+        before: { status: currentStatus }, after: { status: nextStatus } } });
       if (nextStatus === 'SUSPENDED') {
         await tx.authSession.updateMany({
           where: { userId: id, revokedAt: null },

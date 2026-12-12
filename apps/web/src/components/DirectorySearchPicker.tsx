@@ -7,7 +7,7 @@ import "./directory-search-picker.css";
 const pageSize = 12;
 
 export function DirectorySearchPicker<T extends { id: string; name: string }>({
-  area, path, label, placeholder, detail, selected, onSelect, disabled = false, required = false,
+  area, path, label, placeholder, detail, selected, onSelect, disabled = false, required = false, compact = false, activeOnly = true,
 }: {
   area: Area;
   path: string;
@@ -18,6 +18,8 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
   onSelect: (row: T | null) => void;
   disabled?: boolean;
   required?: boolean;
+  compact?: boolean;
+  activeOnly?: boolean;
 }) {
   const name = label.toLocaleLowerCase("vi");
   const [draft, setDraft] = useState("");
@@ -31,7 +33,8 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
   const listId = useId();
   const expanded = open && !disabled;
   const searching = draft.trim() !== query;
-  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), status: "ACTIVE" });
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (activeOnly) params.set('status', 'ACTIVE');
   if (query) params.set("q", query);
   const result = useWorkspaceData<Page<T>>(
     area,
@@ -92,7 +95,7 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
   }
 
   return (
-    <div className="directory-search-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}>
+    <div className={`directory-search-picker${compact ? ' platform-picker' : ''}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}>
       <label className="ws-label" htmlFor={inputId}>
         <span>{label}{required && <span className="directory-search-required" aria-hidden="true"> *</span>}</span>
       </label>
@@ -111,7 +114,7 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
             aria-activedescendant={expanded && highlighted ? `${listId}-${highlight}` : undefined}
             autoComplete="off"
             maxLength={100}
-            placeholder={placeholder}
+            placeholder={compact && selected ? selected.name : placeholder}
             disabled={disabled}
             value={draft}
             onFocus={() => setOpen(true)}
@@ -165,7 +168,8 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
           </div>
         )}
       </div>
-      {selected && (
+      {selected && compact && <button className="platform-picker-clear" type="button" aria-label={`Xóa ${label.toLocaleLowerCase('vi')}`} onClick={() => { onSelect(null); setDraft(''); setQuery(''); input.current?.focus(); }}>×</button>}
+      {selected && !compact && (
         <div className="directory-search-selection" role="group" aria-label={`${label} đã chọn`}>
           <div>
             <strong>{selected.name}</strong>

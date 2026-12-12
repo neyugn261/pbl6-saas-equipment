@@ -7,6 +7,7 @@ export interface AppEnv extends JwtEnv {
   ORGANIZATION_DATABASE_URL: string;
   /** Identity Service, for validating user ids (`/internal/users/{id}`). */
   IDENTITY_SERVICE_URL: string;
+  ASSET_SERVICE_URL: string | undefined;
   /** Unset: the outbox is filled but not published (tests, offline work). */
   RABBITMQ_URL: string | undefined;
 }
@@ -25,6 +26,7 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     PORT: env.port(PORT_VARIABLE, DEFAULT_PORT),
     ORGANIZATION_DATABASE_URL: env.postgresUrl('ORGANIZATION_DATABASE_URL'),
     IDENTITY_SERVICE_URL: env.url('IDENTITY_SERVICE_URL', ['http:', 'https:']),
+    ASSET_SERVICE_URL: env.optionalUrl('ASSET_SERVICE_URL', ['http:', 'https:']),
     RABBITMQ_URL: env.optionalUrl('RABBITMQ_URL', ['amqp:', 'amqps:']),
     ...readJwtEnv(env),
   });

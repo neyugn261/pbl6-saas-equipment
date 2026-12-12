@@ -8,6 +8,7 @@ import { hideTechnicalIds, recordLabel } from '../../display-names'
 import { formatDate, useWorkspaceData } from '../workspace/workspace-data'
 import { PageHeading, Pagination } from '../workspace/WorkspaceUI'
 import { listPlatformNotifications, markPlatformNotificationRead } from './platform-notifications'
+import { invalidatePlatformCache } from '../../api/platform-cache'
 import './notifications.css'
 
 type Notification = {
@@ -202,7 +203,7 @@ export function NotificationInbox() {
         {loading && <p className="notification-list-state" role="status">Đang tải thông báo…</p>}
         {error && <div className="notification-list-state" role="alert">
           <p>{error}</p>
-          <button type="button" className="ws-button ws-button--secondary" onClick={() => setRevision(value => value + 1)}>Thử tải lại</button>
+          <button type="button" className="ws-button ws-button--secondary" onClick={() => { invalidatePlatformCache(); setRevision(value => value + 1) }}>Thử tải lại</button>
         </div>}
         {result && (result.items.length ? (
           <ul className="notification-inbox-list">
@@ -364,7 +365,7 @@ export function NotificationBell({ href }: { href: string }) {
             {preview.loading && <p className="notification-list-state" role="status">Đang tải thông báo…</p>}
             {preview.error && <div className="notification-list-state" role="alert">
               <p>{preview.error}</p>
-              <button type="button" className="ws-button ws-button--secondary" onClick={() => setRevision(value => value + 1)}>Thử tải lại</button>
+              <button type="button" className="ws-button ws-button--secondary" onClick={() => { invalidatePlatformCache(); setRevision(value => value + 1) }}>Thử tải lại</button>
             </div>}
             {preview.result && (items.length ? (
               <ul className="notification-preview-list">

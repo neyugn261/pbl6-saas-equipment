@@ -213,7 +213,7 @@ export class PasswordRecoveryService {
     return { message: MESSAGE, challengeId };
   }
 
-  async reissue(tenantId: string, userId: string, email: string, ip: string, target: 'TENANT_ADMIN' | 'EMPLOYEE' = 'TENANT_ADMIN'): Promise<void> {
+  async reissue(tenantId: string, userId: string, email: string, ip: string, target: 'TENANT_ADMIN' | 'EMPLOYEE' = 'TENANT_ADMIN', actorId?: string): Promise<void> {
     if (email.toLowerCase().endsWith('.local')) {
       throw new UnprocessableEntityException({
         code: 'EMAIL_NOT_DELIVERABLE', message: 'Địa chỉ email demo không có hộp thư. Chọn tài khoản dùng email thật.',
@@ -236,6 +236,9 @@ export class PasswordRecoveryService {
         throw new ConflictException({ code: 'ACCOUNT_NOT_ACTIVE', message: 'Tài khoản không còn đủ điều kiện cấp lại mật khẩu.' });
       }
       await this.queueChallenge(tx, user, randomUUID(), randomBytes(18).toString('base64url'), purpose, key, 30 * 60);
+      if (target === 'TENANT_ADMIN' && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
+        action: 'ADMIN_PASSWORD_REISSUE_QUEUED', targetType: 'TENANT_ADMIN', targetId: userId,
+        after: { request: 'QUEUED' } } });
     });
   }
 

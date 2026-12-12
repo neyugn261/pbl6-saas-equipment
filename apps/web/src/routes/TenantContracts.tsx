@@ -9,6 +9,9 @@ import { AdminDialog, Feedback, Field, Pager, Screen, State } from './administra
 import { useMutation, values } from './administration-form'
 import { useDirectory } from './registration-data'
 import { contractDate, contractDetailPath, contractStatuses, type TenantContract } from './tenant-contract-data'
+import CommercialFields from '../features/platform/CommercialFields'
+import { TenantSubscriptionOverview } from '../features/platform/PlatformPages'
+import { money } from '../features/platform/platform-data'
 
 const pathFor = (row: TenantContract) => `/tenants/${row.tenantId}/contracts/${row.id}`
 const statusTones = { UPCOMING: 'INVITED', ACTIVE: 'ACTIVE', EXPIRING: 'AWAITING_INFO', EXPIRED: 'OUT_OF_WARRANTY', TERMINATED: 'CANCELLED' }
@@ -18,7 +21,7 @@ export function ContractRows({ rows, showTenant = false }: { rows: TenantContrac
   return (
     <div className="ws-table-wrap">
       <table className="ws-table">
-        <thead><tr><th>Số hợp đồng</th><th>Gói dịch vụ</th><th>Thời hạn</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th>Số hợp đồng</th><th>Gói dịch vụ</th><th>Điều khoản kỳ ký</th><th>Thời hạn pháp lý</th><th>Trạng thái pháp lý</th></tr></thead>
         <tbody>
           {rows.map(row => (
             <tr key={row.id}>
@@ -27,6 +30,7 @@ export function ContractRows({ rows, showTenant = false }: { rows: TenantContrac
                 {showTenant && <small>{row.tenant.name}</small>}
               </td>
               <td data-label="Gói dịch vụ">{row.plan}</td>
+              <td>{row.commercial ? <>{money(row.commercial.monthlyPrice)} / tháng<small>Giá trị kỳ: {money(row.commercial.total)}</small></> : 'Chưa xác định giá'}</td>
               <td data-label="Thời hạn">{contractDate(row.startsOn)} – {contractDate(row.endsOn)}</td>
               <td data-label="Trạng thái"><StatusBadge status={statusTones[row.status]} label={contractStatuses[row.status]} /></td>
             </tr>
@@ -91,6 +95,9 @@ function contractFacts(row: TenantContract) {
 
 function contractTerms(row: TenantContract) {
   return [
+    ...(row.commercial ? [{ label: 'Giá trị kỳ phí đã ký', value: money(row.commercial.total) },
+      { label: 'Đơn giá tháng thỏa thuận', value: money(row.commercial.monthlyPrice) },
+      { label: 'Số tháng / chiết khấu', value: `${row.commercial.months} tháng · ${row.commercial.discountBps / 100}%` }] : []),
     { label: 'Phạm vi dịch vụ', value: row.scope },
     ...(row.limits ? [{ label: 'Giới hạn đã thỏa thuận', value: row.limits }] : []),
     ...(row.support ? [{ label: 'Mức hỗ trợ', value: row.support }] : []),
@@ -107,7 +114,7 @@ export function TenantContractDetailPage() {
 function TenantContractDetail({ tenantId, contractId }: { tenantId: string; contractId: string }) {
   const action = useMutation()
   const [revision, refresh] = useState(0)
-  const [dialog, setDialog] = useState<'renew' | 'terminate' | null>(null)
+  const [dialog, setDialog] = useState<'renew' | 'terminate' | 'legacy' | null>(null)
   const history = useDirectory<TenantContract[]>('organization', `/tenants/${encodeURIComponent(tenantId)}/contracts/${encodeURIComponent(contractId)}/history`, revision)
   const current = history.value?.[0]
   const reload = () => refresh(value => value + 1)
@@ -143,11 +150,13 @@ function TenantContractDetail({ tenantId, contractId }: { tenantId: string; cont
     actions={current && <>
       {status}
       {current.status !== 'TERMINATED' && <>
+        {!current.commercial && <button className="ws-button ws-button--secondary" onClick={() => setDialog('legacy')}>Xác nhận điều khoản legacy</button>}
         <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" disabled={action.busy} onClick={() => { action.setMessage(''); setDialog('terminate') }}>Chấm dứt hợp đồng</button>
         <button type="button" className="ws-button" aria-haspopup="dialog" disabled={action.busy} onClick={() => { action.setMessage(''); setDialog('renew') }}>Gia hạn</button>
       </>}
     </>}>
     <State {...history} retry={reload} />
+    <TenantSubscriptionOverview key={`${tenantId}:${revision}`} tenantId={tenantId} />
     {dialog !== 'terminate' && <Feedback action={action} />}
     {current && <div className="sd-columns contract-detail-columns">
       <div className="sd-stack">
@@ -190,11 +199,14 @@ function TenantContractDetail({ tenantId, contractId }: { tenantId: string; cont
     </div>}
     {current && dialog === 'renew' && <ContractEditor path={`${pathFor(current)}/renew`} contract={current} plan={current.plan}
       close={() => setDialog(null)} saved={() => { setDialog(null); reload(); action.setMessage('Đã gia hạn hợp đồng.') }} />}
+    {current && dialog === 'legacy' && <ContractEditor legacy path={`/platform/tenants/${tenantId}/contracts/${current.id}/confirm-terms`} contract={current} plan={current.plan}
+      close={() => setDialog(null)} saved={() => { setDialog(null); reload(); action.setMessage('Đã xác nhận điều khoản thương mại từ thỏa thuận hiện hữu.') }} />}
     {current && dialog === 'terminate' && <AdminDialog title="Chấm dứt hợp đồng" busy={action.busy} close={() => setDialog(null)}>
       <form className="live-form admin-form" onSubmit={terminate}>
         <Feedback action={action} />
         <fieldset disabled={action.busy}>
           <Field name="reason" label="Lý do chấm dứt" max={1000} required />
+          <p>Chấm dứt có hiệu lực ngay và hủy toàn bộ kỳ tương lai đã ký thuộc cùng số hợp đồng. Hợp đồng độc lập khác được giữ nguyên. Không tính hoàn tiền.</p>
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button ws-button--secondary" onClick={() => setDialog(null)}>Hủy</button>
             <button type="submit" className="ws-button">Xác nhận chấm dứt</button>
@@ -205,10 +217,14 @@ function TenantContractDetail({ tenantId, contractId }: { tenantId: string; cont
   </Screen>
 }
 
-function ContractEditor({ path, plan, contract, close, saved }: {
+function ContractEditor({ path, plan, contract, close, saved, legacy = false }: {
+  legacy?: boolean;
   path: string; plan: string; contract?: TenantContract; close: () => void; saved: (row: TenantContract) => void;
 }) {
   const action = useMutation()
+  const [dirty, setDirty] = useState(false)
+  const canClose = () => !dirty || window.confirm('Bỏ thay đổi hợp đồng chưa lưu?')
+  const dismiss = () => { if (canClose()) close() }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -216,32 +232,35 @@ function ContractEditor({ path, plan, contract, close, saved }: {
       const field = form.get(key)
       if (field === '' || (field instanceof File && field.size === 0)) form.delete(key)
     }
-    void action.run(async () => saved(await api.organization<TenantContract>(path, { method: 'POST', body: form })))
+    if (legacy && !window.confirm('Xác nhận giá/quota và kỳ chính dựa trên thỏa thuận đã có? Thời hạn pháp lý gốc được giữ nguyên.')) return
+    void action.run(async () => saved(await api.organization<TenantContract>(path, { method: 'POST', body: legacy ? Object.fromEntries([...form].filter(([key]) => key !== 'file')) : form })))
   }
-  return <AdminDialog title={contract ? `Gia hạn ${contract.number}` : 'Thêm hợp đồng'}
-    className="contract-dialog" busy={action.busy} close={close}>
+  return <AdminDialog title={legacy ? 'Xác nhận điều khoản hiện hữu' : contract ? `Gia hạn ${contract.number}` : 'Thêm hợp đồng'}
+    className="contract-dialog" busy={action.busy} close={close} beforeClose={canClose}>
     <Feedback action={action} />
-    <ContractForm contract={contract} plan={plan} busy={action.busy} cancel={close} save={save} />
+    <ContractForm legacy={legacy} contract={contract} plan={plan} busy={action.busy} cancel={dismiss} save={save} changed={() => setDirty(true)} />
   </AdminDialog>
 }
 
-function ContractForm({ contract, plan, busy, cancel, save }: {
+function ContractForm({ contract, plan, busy, cancel, save, changed, legacy }: {
+  legacy?: boolean; changed: () => void;
   contract?: TenantContract; plan: string; busy: boolean; cancel: () => void; save: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const file = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
+  void plan
+  const [earliest] = useState(() => legacy ? contract?.startsOn ?? '' : contract ? new Date(Math.max(Date.parse(contract.endsOn) + 86400000,
+    Date.parse(new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)))).toISOString().slice(0, 10) : '')
   return (
-    <form className="live-form admin-form" onSubmit={save}>
+    <form className="live-form admin-form" onChange={changed} onSubmit={save}>
       <fieldset disabled={busy}>
         <div className="ws-form-grid">
           {!contract && <Field name="number" label="Số hợp đồng" example="HD-2026-001" max={100} required />}
-          <Field name="plan" label="Gói dịch vụ" value={contract?.plan ?? plan} max={50} required />
+          <CommercialFields earliest={earliest} />
           <Field name="platformRepresentative" label="Đại diện PBL6" value={contract?.platformRepresentative} max={150} required />
           <Field name="vendorRepresentative" label="Đại diện doanh nghiệp" value={contract?.vendorRepresentative} max={150} required />
           <div className="ws-full contract-dates">
             <Field name="signedOn" label="Ngày ký" type="date" required />
-            <Field name="startsOn" label="Hiệu lực từ" type="date" value={contract?.startsOn.slice(0, 10)} required />
-            <Field name="endsOn" label="Hiệu lực đến" type="date" required />
           </div>
           <label className="ws-full">
             <span>Phạm vi dịch vụ<span className="admin-required" aria-hidden="true"> *</span></span>

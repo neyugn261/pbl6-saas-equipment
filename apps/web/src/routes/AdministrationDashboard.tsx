@@ -11,6 +11,7 @@ import { errorText, useDirectory } from './registration-data'
 import { ContractRows } from './TenantContracts'
 import { contractStatuses, type TenantContract } from './tenant-contract-data'
 import { AdminAccountRows, type TenantAdmin } from './TenantProvisioning'
+import { PlatformMetrics } from '../features/platform/PlatformPages'
 import type { ImportedCustomerAccounts, RepresentativeReadiness } from './CustomerRepresentative'
 
 const pageQuery = (page: number) => `page=${page}&pageSize=20`
@@ -42,14 +43,19 @@ export function PlatformAdministrationDashboard() {
     'identity', `/platform/provisioning/invitations?${pageQuery(queue === 'invitations' ? page : 1)}`, revision,
   )
   const expiry = useDirectory<Page<TenantContract>>('organization', '/tenant-contracts?pageSize=1&status=EXPIRING', revision)
+  const requests = useDirectory<Page<{id:string;reference:string;legalName:string;status:string}>>('organization','/platform/subscription-requests/attention?page=1&pageSize=5',revision)
   const contracts = useDirectory<Page<TenantContract>>(
     'organization', queue === 'contracts' ? `/tenant-contracts?${pageQuery(page)}&status=${status}` : null, revision,
   )
   const selected = queue === 'contracts' ? contracts : queue === 'invitations' ? invitations : activation
   const reload = () => refresh(value => value + 1)
-  return <Screen title="Bàn làm việc nền tảng" actions={
+  return <Screen title="Tổng quan nền tảng" actions={
     <Link className="ws-button" to="/admin/tenants/new"><Plus size={16} /> Thêm doanh nghiệp</Link>
   }>
+    <PlatformMetrics />
+    <ServiceCard title="Đăng ký cần tiếp nhận / xác minh" actions={<Link className="ws-text-link" to="/admin/registration-requests">Xem toàn bộ {requests.value ? `(${requests.value.total})` : ''} →</Link>}>
+      <State {...requests} retry={reload}/>{requests.value&&(requests.value.items.length?<ul className="admin-work-list">{requests.value.items.map(row=><li key={row.id}><div><Link to={`/admin/registration-requests/${row.id}`}>{row.legalName}</Link><small>{row.reference}</small></div><span className="platform-state">{row.status==='PENDING'?'Chờ tiếp nhận':'Đang xác minh'}</span></li>)}</ul>:<p>Không có đăng ký đang chờ xử lý.</p>)}
+    </ServiceCard>
     <nav className="admin-queues admin-queues--platform" aria-label="Việc quản trị nền tảng">
       <QueueLink to="/admin?queue=activation" label="Doanh nghiệp chờ kích hoạt" total={activation.value?.total} icon={Building2} selected={queue === 'activation'} />
       <QueueLink to="/admin?queue=contracts&status=EXPIRING" label="Hợp đồng sắp hết hạn" total={expiry.value?.total} icon={CalendarClock} selected={queue === 'contracts' && status === 'EXPIRING'} />

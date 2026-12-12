@@ -13,12 +13,14 @@ import { useMutation, values } from './administration-form'
 import { ChangePasswordPanel } from './PasswordPages'
 import { useDirectory } from './registration-data'
 import { DirectoryPagination, SetupPage } from './registration-shared'
+import DirectoryPicker from '../features/platform/PlatformPicker'
 import StaffCreateDialog from './StaffCreateDialog'
 import StaffInvitations from './StaffInvitations'
 import TenantContracts from './TenantContracts'
+import { PlatformAuditPage, PlatformUsagePage, TenantSubscriptionOverview } from '../features/platform/PlatformPages'
+import { vnDate, endDate } from '../features/platform/platform-data'
 import UserManagement, { type ManagedUser } from './UserManagement'
 import { PlatformTenantAdmins } from './TenantProvisioning'
-import { PlatformTenantCustomers, PlatformTenantUsers } from './PlatformTenantDirectory'
 import type { EquipmentRecord, Page } from '../types/domain'
 import { roleNames as workspaceRoleNames, staffCreationRoles, type WorkspaceRole,
 } from '../features/workspace/role-workspace'
@@ -26,6 +28,8 @@ import './live-administration.css'
 import './equipment-registration.css'
 
 type Tenant = {
+  effectivePlan?: string | null
+  subscriptionEndsExclusive?: string | null
   id: string
   code: string
   name: string
@@ -95,13 +99,14 @@ export function TenantListPage() {
   const requestedPage = Number(params.get('page'))
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
+  for (const key of ['planId', 'contractState']) if (params.get(key)) query.set(key, params.get(key)!)
   if (status) query.set('status', status)
   const data = useDirectory<Page<Tenant>>(
     'organization',
     `/tenants?${query}`,
     revision,
   )
-  function filter(key: 'q' | 'status', value: string) {
+  function filter(key: 'q' | 'status' | 'planId' | 'contractState', value: string) {
     const next = new URLSearchParams(params)
     next.delete('page')
     if (value) next.set(key, value)
@@ -111,7 +116,7 @@ export function TenantListPage() {
 
   return (
     <SetupPage
-      title="Quản lý doanh nghiệp"
+      title="Doanh nghiệp sử dụng"
       wide
       actions={
         <Link className="m1-button" to="/admin/tenants/new">
@@ -132,6 +137,9 @@ export function TenantListPage() {
               {Object.entries(tenantStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          <label>Thuê bao<select value={params.get('contractState') ?? ''} onChange={e => filter('contractState', e.target.value)}>
+            <option value="">Tất cả</option><option value="ACTIVE">Có kỳ chính hiệu lực</option><option value="NONE">Chưa có kỳ chính hiệu lực</option><option value="EXPIRING">Sắp hết hạn</option></select></label>
+          <DirectoryPicker label="Gói thuê bao" area="organization" path="/platform/plans" selected={params.get('planId') ?? ''} onChange={id => filter('planId', id)} />
         </TableToolbar>
         {(data.loading || data.error) && <div className="ws-card-body">
           <State {...data} retry={() => refresh(value => value + 1)} />
@@ -143,22 +151,24 @@ export function TenantListPage() {
                 <thead>
                   <tr>
                     <th scope="col">Doanh nghiệp</th>
-                    <th scope="col">Mã đăng nhập</th>
                     <th scope="col">Gói dịch vụ</th>
+                    <th scope="col">Hạn kỳ chính</th><th scope="col">Ngày tham gia</th>
                     <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.value.items.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <Link to={`/admin/tenants/${row.id}`}>{row.name}</Link>
+                        <Link to={`/admin/tenants/${row.id}`}>{row.name}</Link><small>{row.code}</small>
                       </td>
-                      <td>{row.code}</td>
-                      <td>{row.plan}</td>
+                      <td>{row.effectivePlan ?? 'Chưa xác định'}</td><td>{row.subscriptionEndsExclusive ? endDate(row.subscriptionEndsExclusive) : 'Chưa có'}</td>
+                      <td>{vnDate(row.createdAt)}</td>
                       <td>
                         <StatusBadge status={row.status} />
                       </td>
+                      <td><Link className="ws-text-link" to={`/admin/tenants/${row.id}`}>Xem chi tiết →</Link></td>
                     </tr>
                   ))}
                 </tbody>
@@ -289,11 +299,12 @@ export function TenantDetailPage() {
     >
       <State {...data} retry={() => refresh(revision + 1)} />
       {tenant && <ServiceSections key={tenant.id} items={[
+        { key: 'overview', label: 'Tổng quan', content: <TenantSubscriptionOverview tenantId={tenant.id} /> },
         { key: 'profile', label: 'Thông tin', content: <TenantProfile tenant={tenant} saved={setSavedTenant} /> },
         { key: 'contracts', label: 'Hợp đồng', content: <TenantContracts tenantId={tenant.id} plan={tenant.plan} /> },
         { key: 'admins', label: 'Quản trị viên', content: <PlatformTenantAdmins tenantId={tenant.id} enabled={tenant.status === 'ACTIVE'} /> },
-        { key: 'users', label: 'Thành viên trong doanh nghiệp', content: <PlatformTenantUsers tenantId={tenant.id} /> },
-        { key: 'customers', label: 'Khách hàng', content: <PlatformTenantCustomers tenantId={tenant.id} /> },
+        { key: 'usage', label: 'Mức sử dụng', content: <PlatformUsagePage tenantId={tenant.id} /> },
+        { key: 'audit', label: 'Lịch sử quản trị', content: <PlatformAuditPage tenantId={tenant.id} /> },
       ]} />}
     </Screen>
   )
@@ -337,7 +348,7 @@ function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tena
     <div className="tenant-profile-metadata">
       <ServiceFacts items={[
         { label: 'Mã đăng nhập', value: tenant.code },
-        { label: 'Ngày tạo', value: new Date(tenant.createdAt).toLocaleDateString('vi-VN') },
+        { label: 'Ngày tham gia', value: new Date(tenant.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) },
         { label: 'Cập nhật gần nhất', value: tenant.updatedAt ? new Date(tenant.updatedAt).toLocaleString('vi-VN') : '—' },
       ]} />
     </div>
@@ -366,7 +377,7 @@ function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tena
               <Field name="name" label="Tên hiển thị" value={draft?.name ?? tenant.name}
                 readOnly={!draft} onChange={draft ? value => updateField('name', value) : undefined} required={!!draft} />
               <Field name="plan" label="Gói dịch vụ" value={draft?.plan ?? tenant.plan}
-                readOnly={!draft} onChange={draft ? value => updateField('plan', value) : undefined} required={!!draft} max={50} />
+                readOnly hint="Thông tin legacy. Gói hiệu lực lấy từ kỳ thuê bao đã ký." max={50} />
               <TenantProfileFields tenant={tenant} draft={draft} onChange={updateField} group="legal" />
             </div>
           </div>
@@ -402,7 +413,7 @@ function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tena
                 {statuses.map(([status, label]) => <option key={status} value={status}>{label}</option>)}
               </select>
             </label>
-            <Field name="reason" label="Lý do thay đổi" max={1000} />
+            <Field name="reason" label="Lý do thay đổi" max={1000} required />
           </div>
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button ws-button--secondary" onClick={() => changeStatus(false)}>Hủy</button>

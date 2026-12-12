@@ -74,7 +74,7 @@ export function AdminAccountRows({ rows }: { rows: TenantAdmin[] }) {
         <Link className="ws-text-link" to={`/admin/tenants/${row.tenantId}#section=admins`}>{row.fullName}</Link>
         <small>{row.email}</small>
       </div>
-      <span className="admin-row-meta">{invitationStatus(row)}</span>
+      <span className="admin-row-meta"><StatusBadge status={row.status} />{invitationStatus(row)}</span>
     </li>)}
   </ul> : <p>Không có lời mời đang chờ.</p>
 }
@@ -177,6 +177,10 @@ export function PlatformTenantAdmins({ tenantId, enabled }: { tenantId: string; 
               {admin.activatedAt && <small>Kích hoạt {new Date(admin.activatedAt).toLocaleDateString('vi-VN')}</small>}
             </div>
             <div className="ws-actions admin-account-actions">
+              {['ACTIVE', 'SUSPENDED'].includes(admin.status) && <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={() => {
+                if (!window.confirm(`${admin.status === 'ACTIVE' ? 'Tạm khóa' : 'Mở khóa'} tài khoản ${admin.fullName}?`)) return
+                void action.run(async () => { await api.identity(`${base}/${admin.id}/status`, { method: 'POST', body: { status: admin.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' } }); reload() })
+              }}>{admin.status === 'ACTIVE' ? 'Tạm khóa' : 'Mở khóa'}</button>}
               {admin.status === 'INVITED' && <>
                 <button type="button" className="ws-button ws-button--secondary" disabled={!enabled || action.busy} onClick={() => void invite(admin, admin.id)}>Gửi lại lời mời</button>
                 <button type="button" className="ws-button ws-button--secondary admin-invitation-cancel" aria-haspopup="dialog" disabled={action.busy} onClick={() => setCancelTarget(admin)}>Hủy lời mời</button>

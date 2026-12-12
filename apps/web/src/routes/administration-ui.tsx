@@ -46,7 +46,8 @@ export function State({
     </div>
   ) : null
 }
-export function AdminDialog({ title, children, close, busy = false, className }: {
+export function AdminDialog({ title, children, close, busy = false, className, beforeClose }: {
+  beforeClose?: () => boolean
   title: string
   children: ReactNode
   close: () => void
@@ -64,13 +65,13 @@ export function AdminDialog({ title, children, close, busy = false, className }:
       ref={dialog}
       className={['registration-modal-card', 'admin-dialog', className].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
-      onCancel={event => { if (busy) event.preventDefault() }}
+      onCancel={event => { if (busy || (beforeClose && !beforeClose())) event.preventDefault() }}
       onClose={close}
     >
       <header className="registration-modal-header">
         <h2 id={titleId}>{title}</h2>
         <button type="button" className="registration-modal-close" disabled={busy} aria-label="Đóng"
-          onClick={() => dialog.current?.close()}>
+          onClick={() => { if (!beforeClose || beforeClose()) dialog.current?.close() }}>
           <X size={18} aria-hidden="true" />
         </button>
       </header>

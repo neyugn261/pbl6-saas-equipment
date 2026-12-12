@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { UsersController } from './users.controller';
-import { PlatformUsersController } from './platform-users.controller';
+import { PlatformUsageController } from './platform-usage.controller';
+import { PlatformAuditController } from './platform-audit.controller';
 import { PlatformAdminsController, PlatformProvisioningController } from './platform-admins.controller';
 import { RolesController } from './roles.controller';
 import { UsersService } from './users.service';
@@ -10,7 +11,7 @@ import { ActivationDeliveryWorker } from './activation-delivery.worker';
 
 @Module({
   imports: [AuthModule],
-  controllers: [UsersController, PlatformAdminsController, PlatformProvisioningController, PlatformUsersController, RolesController],
+  controllers: [UsersController, PlatformAdminsController, PlatformProvisioningController, PlatformUsageController, PlatformAuditController, RolesController],
   providers: [UsersService, UsersRepository, ActivationDeliveryWorker],
   exports: [UsersRepository, UsersService],
 })

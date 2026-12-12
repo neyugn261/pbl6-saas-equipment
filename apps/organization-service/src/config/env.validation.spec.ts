@@ -15,6 +15,7 @@ describe('validateEnv', () => {
       JWT_ISSUER: 'pbl6-identity',
       JWT_AUDIENCE: 'pbl6',
       RABBITMQ_URL: undefined,
+      ASSET_SERVICE_URL: undefined,
     });
   });
 

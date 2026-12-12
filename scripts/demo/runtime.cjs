@@ -305,6 +305,7 @@ class DemoRuntime {
         logger: ["error"],
         abortOnError: false,
       });
+      if (name === 'organization') app.useBodyParser('json', { limit: '3mb' });
       configureApp(app);
       await app.listen(this.ports[name], "127.0.0.1");
       this.apps[name] = app;

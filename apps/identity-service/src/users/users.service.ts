@@ -35,6 +35,10 @@ const ACTIVATION_TOKEN_TTL_HOURS = 24;
 
 @Injectable()
 export class UsersService {
+  emailAvailable(principal: Principal, email: string) {
+    this.assertPlatformAdmin(principal);
+    return this.usersRepo.emailAvailable(email);
+  }
   private readonly logger = new Logger(UsersService.name);
 
   constructor(
@@ -152,7 +156,7 @@ export class UsersService {
 
   async cancelTenantAdminInvitation(principal: Principal, tenantId: string, userId: string): Promise<void> {
     this.assertPlatformAdmin(principal);
-    await this.cancelInvitation(tenantId, userId, true);
+    await this.cancelInvitation(tenantId, userId, true, principal.userId);
   }
 
   listStaffInvitations(principal: Principal, query: ListUsersDto) {
@@ -170,8 +174,8 @@ export class UsersService {
     return dataScope(principal).tenantId;
   }
 
-  private async cancelInvitation(tenantId: string, userId: string, tenantAdmin: boolean): Promise<void> {
-    const result = await this.usersRepo.cancelInvitation(tenantId, userId, tenantAdmin);
+  private async cancelInvitation(tenantId: string, userId: string, tenantAdmin: boolean, actorId?: string): Promise<void> {
+    const result = await this.usersRepo.cancelInvitation(tenantId, userId, tenantAdmin, actorId);
     if (result === 'not-found' || (tenantAdmin && result === 'missing')) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Lời mời không còn tồn tại.' });
     }
@@ -214,13 +218,17 @@ export class UsersService {
     }
     return this.usersRepo.listTenantAdmins(query, tenantId);
   }
+  tenantAdminSummary(principal: Principal,query: ListUsersDto) {
+    this.assertPlatformAdmin(principal);return this.usersRepo.tenantAdminSummary(query);
+  }
 
   async listPlatformTenantUsers(principal: Principal, tenantId: string, query: ListPlatformUsersDto) {
     this.assertPlatformAdmin(principal);
     if (!(await this.authRepo.findTenantById(tenantId))) {
       throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Tenant not found' });
     }
-    return this.usersRepo.listPlatformUsers(tenantId, query);
+    void query;
+    throw new ForbiddenException({ code: 'PLATFORM_DETAIL_FORBIDDEN', message: 'Platform administration exposes aggregate usage only' });
   }
 
   tenantsAwaitingActivation(principal: Principal, query: ListUsersDto) {
@@ -500,6 +508,7 @@ export class UsersService {
       user.status,
       dto.status,
       true,
+      principal.userId,
     );
     if (outcome === 'last-admin') {
       throw new ConflictException({
@@ -538,7 +547,8 @@ export class UsersService {
     if (
       !user ||
       user.tenantId !== tenantId ||
-      user.userType !== 'TENANT_STAFF'
+      user.userType !== 'TENANT_STAFF' ||
+      !user.roles.some(entry => entry.role.code === 'TENANT_ADMIN')
     ) {
       throw new NotFoundException({
         code: 'NOT_FOUND',

@@ -39,8 +39,8 @@ export class TenantsController {
 
   @Post()
   @RequirePermissions('tenant:manage')
-  create(@Body() body: CreateTenantDto): Promise<TenantResponse> {
-    return this.tenants.create(body);
+  create(@Body() body: CreateTenantDto, @CurrentUser() actor: Principal): Promise<TenantResponse> {
+    return this.tenants.create(body, actor.userId);
   }
 
   @Get(':tenantId')
@@ -54,8 +54,9 @@ export class TenantsController {
   update(
     @Param('tenantId', ParseUUIDPipe) id: string,
     @Body() body: UpdateTenantDto,
+    @CurrentUser() actor: Principal,
   ): Promise<TenantResponse> {
-    return this.tenants.update(id, body);
+    return this.tenants.update(id, body, actor.userId);
   }
 
   @Post(':tenantId/status')

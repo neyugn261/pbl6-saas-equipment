@@ -20,6 +20,7 @@ import {
   RegistrationProjectionController,
 } from '../registrations/registration.controller';
 import { Module } from '@nestjs/common';
+import { PlatformUsageController } from './platform-usage.controller';
 import { ConfigService } from '@nestjs/config';
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import { EquipmentModelModule } from '../equipment-models/equipment-model.module';
@@ -47,6 +48,7 @@ import { DossierService } from '../dossier/dossier.service';
 @Module({
   imports: [EquipmentModelModule, OrganizationModule],
   controllers: [
+    PlatformUsageController,
     CatalogueController,
     SellerIntakeController, SellerReceiptController, SellerEntitlementController, ImportedCustomerRepresentativeController,
     BulkHandoverController,

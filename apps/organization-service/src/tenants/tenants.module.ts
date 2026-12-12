@@ -4,12 +4,14 @@ import { TenantsRepository } from './tenants.repository';
 import { TenantsService } from './tenants.service';
 import { TenantContractsController } from './tenant-contracts.controller';
 import { TenantContractsService } from './tenant-contracts.service';
-import { CustomersModule } from '../customers/customers.module';
-import { TenantCustomersController } from './tenant-customers.controller';
+import { SubscriptionsController } from './subscriptions.controller';
+import { SubscriptionsService } from './subscriptions.service';
+import { PlatformUsageService } from './platform-usage.service';
+import { OnboardingController, PublicOnboardingController } from '../onboarding/onboarding.controller';
+import { OnboardingService } from '../onboarding/onboarding.service';
 
 @Module({
-  imports: [CustomersModule],
-  controllers: [TenantsController, TenantContractsController, TenantCustomersController],
-  providers: [TenantsService, TenantsRepository, TenantContractsService],
+  controllers: [TenantsController, TenantContractsController, SubscriptionsController, OnboardingController, PublicOnboardingController],
+  providers: [TenantsService, TenantsRepository, TenantContractsService, SubscriptionsService, PlatformUsageService, OnboardingService],
 })
 export class TenantsModule {}

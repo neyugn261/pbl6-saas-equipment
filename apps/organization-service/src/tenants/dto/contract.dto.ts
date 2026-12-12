@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsISO8601, IsOptional, Length, Matches } from 'class-validator';
+import { IsBoolean, IsInt, IsIn, IsISO8601, IsOptional, IsUUID, Length, Matches, Min, Max } from 'class-validator';
 import { PaginationQueryDto } from '@pbl6/service-kit';
 import { trim } from '../../common/validation';
 
@@ -7,11 +7,25 @@ export const CONTRACT_FILTERS = ['UPCOMING', 'ACTIVE', 'EXPIRING', 'EXPIRED', 'T
 export type ContractFilter = (typeof CONTRACT_FILTERS)[number];
 
 export class ListContractsDto extends PaginationQueryDto {
+  @IsOptional() @IsUUID() planId?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) endsFrom?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) endsTo?: string;
+  @IsOptional() @Transform(trim) @Length(0, 100) q?: string;
+  @IsOptional() @IsUUID() tenantId?: string;
   @IsOptional() @IsIn(CONTRACT_FILTERS)
   status?: ContractFilter;
 }
 
 export class ContractTermsDto {
+  @IsOptional() @IsUUID() planId?: string;
+  @IsOptional() @Transform(({ value }) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value)
+  @IsInt() @Min(0) @Max(1000000000) monthlyPrice?: number;
+  @IsOptional() @Transform(({ value }) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value)
+  @IsInt() @Min(1) @Max(120) months?: number;
+  @IsOptional() @Transform(({ value }) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value)
+  @IsInt() @Min(0) @Max(10000) discountBps?: number;
+  @IsOptional() @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean() primary?: boolean;
   @Transform(trim) @Length(1, 150) platformRepresentative: string;
   @Transform(trim) @Length(1, 150) vendorRepresentative: string;
   @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) signedOn: string;

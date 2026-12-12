@@ -56,12 +56,10 @@ describe('Platform tenant account directory HTTP authorization', () => {
     expect(users.listPlatformUsers).not.toHaveBeenCalled();
   });
 
-  it('uses the selected tenant and parsed staff/invitation filters', async () => {
+  it('denies platform detail access even if the legacy controller is registered', async () => {
     await request(app.getHttpServer()).get(`/platform/tenants/${tenantId}/users`)
       .query({ page: 2, pageSize: 20, userType: 'TENANT_STAFF', status: 'INVITED', role: 'TECHNICIAN', q: 'employee' })
-      .set('Authorization', `Bearer ${platformToken}`).expect(200);
-    expect(users.listPlatformUsers).toHaveBeenCalledWith(tenantId, expect.objectContaining({
-      page: 2, pageSize: 20, userType: 'TENANT_STAFF', status: 'INVITED', role: 'TECHNICIAN', q: 'employee',
-    }));
+      .set('Authorization', `Bearer ${platformToken}`).expect(403);
+    expect(users.listPlatformUsers).not.toHaveBeenCalled();
   });
 });
