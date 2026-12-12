@@ -2388,3 +2388,14 @@ CREATE TABLE processed_events (
 -- trace and transfer references. work_order_parts.quantity_lost distinguishes
 -- resolved transit loss from customer-visible confirmed use.
 -- Canonical executable DDL is the service-owned migration; no cross-database FK.
+-- 2026-12-11: ADR 0031 extends organization_db with subscription_plans,
+-- subscription_periods (tenant/plan/source legal revision, immutable commercial snapshot)
+-- and platform_audits; identity_db owns an independent platform_audits table.
+-- Additive DDL: organization migration 20261211150000_platform_subscriptions;
+-- identity migration 20261211150000_platform_audit. No cross-database FK.
+-- Tenant.plan remains legacy; effective primary period is the quota/MRR source.
+-- 2026-12-12: ADR 0032 adds organization_db.subscription_requests, with immutable
+-- original applicant, separate verified JSON, consent, version/status and unique
+-- tenant/contract links. Invitation checkpoint/lease is not SMTP delivery status.
+-- Canonical DDL: organization migration 20261211200000_subscription_requests.
+-- Identity user IDs remain logical references, without a cross-database FK.

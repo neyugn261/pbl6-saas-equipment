@@ -1,0 +1,203 @@
+openapi: 3.0.3
+info:
+  title: Servio Platform subscriptions and public onboarding
+  version: 1.0.0
+  description: >-
+    Organization owns plans/requests/tenants/contracts; Identity owns accounts/invitations.
+    Public submission is nonbinding and does not provision access. Companion contracts:
+    platform-administration.md, public-subscription-onboarding.md and ADR 0031/0032.
+servers:
+  - url: /api/organization
+security:
+  - bearerAuth: []
+paths:
+  /public/plans:
+    get:
+      security: []
+      summary: Active catalogue whitelist without tenant counts or contract data
+      parameters: &paging
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: 'Page of id/code/name/description/monthlyPrice/equipmentLimit/userLimit/branchLimit' }
+  /public/subscription-requests:
+    post:
+      security: []
+      summary: Nonbinding intake; same UUID key and payload return the same reference
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicRequest' }
+      responses:
+        '201':
+          description: Recorded without tenant/account/contract creation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accepted, reference]
+                properties:
+                  accepted: { type: boolean, enum: [true] }
+                  reference: { type: string, maxLength: 30 }
+        '400': { description: Invalid DTO or missing UUID key }
+        '409': { description: Same key with different payload }
+        '413': { description: Parsed form JSON exceeds 32 KiB at Gateway }
+        '422': { description: Inactive plan or text validation }
+        '429': { description: More than 5 POST per 10 minutes per ingress IP }
+  /platform/subscription-requests:
+    get:
+      summary: Platform Admin private list; filter before pagination; global status summary
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: status, schema: { type: string, enum: [PENDING, PROCESSING, APPROVED, REJECTED] } }
+        - { in: query, name: planId, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Page with private summary projection and global status counts }
+        '401': { description: Authentication required }
+        '403': { description: Requires PLATFORM_STAFF and tenant read permission }
+  /platform/subscription-requests/attention:
+    get:
+      summary: Lightweight PENDING/PROCESSING queue, oldest first
+      parameters: *paging
+      responses:
+        '200': { description: Page of id/reference/legalName/status/createdAt, no contact details }
+  /platform/subscription-requests/{id}:
+    parameters: &requestId
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Private original and verified snapshots, excluding key/fingerprint/lease
+      responses:
+        '200': { description: Request with consent/version/status and tenant/contract/invitation links }
+        '404': { description: Request not found }
+    patch:
+      summary: Save separate verified snapshot using version; original is immutable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewRequest' }
+      responses:
+        '200': { description: Updated request in PROCESSING }
+        '409': { description: Stale version or terminal request }
+  /platform/subscription-requests/{id}/approve:
+    parameters: *requestId
+    post:
+      summary: Atomically create tenant/contract/period/outbox/audit, then invite after commit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveRequest' }
+      responses:
+        '201': { description: Approved request; QUEUED invitation is not SMTP delivered }
+        '409': { description: Duplicate tenant/tax/email, stale request/plan or changed approval payload }
+        '422': { description: Invalid contract, inactive plan, PDF or confirmations; no partial tenant }
+  /platform/subscription-requests/{id}/reject:
+    parameters: *requestId
+    post:
+      summary: Terminal rejection with nonempty reason and version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, reason]
+              properties:
+                version: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '201': { description: Rejected request without provisioning }
+        '409': { description: Stale version or terminal request }
+  /platform/subscription-requests/{id}/invitation:
+    parameters: *requestId
+    post:
+      summary: Reconcile/retry after APPROVED; never recreate tenant or contract
+      responses:
+        '201': { description: Checkpoint result; Identity delivery/activation remain separate }
+        '409': { description: Not approved or another lease in progress }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Applicant:
+      type: object
+      additionalProperties: false
+      required: [legalName, taxCode, address, contactName, email, phone, adminName, adminEmail]
+      properties: &applicantProperties
+        legalName: { type: string, minLength: 1, maxLength: 200 }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        taxCode: { type: string, minLength: 5, maxLength: 30, description: 'Alphanumeric/hyphen, at least five alphanumeric characters; normalized on server' }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        industry: { type: string, maxLength: 150 }
+        companyEmail: { type: string, format: email, maxLength: 254 }
+        companyPhone: { type: string, maxLength: 30 }
+        contactName: { type: string, minLength: 1, maxLength: 150 }
+        contactPosition: { type: string, maxLength: 150 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: string, minLength: 7, maxLength: 30 }
+        adminName: { type: string, minLength: 1, maxLength: 150 }
+        adminEmail: { type: string, format: email, maxLength: 254 }
+        interestedPlanId: { type: string, format: uuid }
+        estimatedEquipment: { type: integer, minimum: 0, maximum: 1000000000 }
+        estimatedUsers: { type: integer, minimum: 0, maximum: 1000000 }
+        estimatedBranches: { type: integer, minimum: 0, maximum: 100000 }
+        plannedStart: { type: string, format: date }
+        needs: { type: string, maxLength: 2000 }
+    PublicRequest:
+      type: object
+      additionalProperties: false
+      required: [legalName, taxCode, address, contactName, email, phone, adminName, adminEmail, consent]
+      properties:
+        <<: *applicantProperties
+        consent: { type: boolean, enum: [true] }
+        website: { type: string, maxLength: 0, description: Honeypot }
+    ReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [version, verified]
+      properties: &reviewProperties
+        version: { type: integer, minimum: 1 }
+        verified: { $ref: '#/components/schemas/Applicant' }
+        notes: { type: string, maxLength: 2000 }
+    ApproveRequest:
+      type: object
+      additionalProperties: false
+      required: [version, verified, tenantCode, informationVerified, agreementConfirmed, planVersion, contract]
+      properties:
+        <<: *reviewProperties
+        tenantCode: { type: string, pattern: '^[A-Z0-9][A-Z0-9-]{1,49}$' }
+        informationVerified: { type: boolean, enum: [true] }
+        agreementConfirmed: { type: boolean, enum: [true] }
+        planVersion: { type: integer, minimum: 1 }
+        attachmentName: { type: string, minLength: 1, maxLength: 200 }
+        attachmentBase64: { type: string, minLength: 1, maxLength: 2800000, description: Optional PDF, decoded size at most 2 MiB }
+        contract:
+          type: object
+          additionalProperties: false
+          required: [number, platformRepresentative, vendorRepresentative, signedOn, startsOn, endsOn, plan, planId, scope]
+          properties:
+            number: { type: string, minLength: 1, maxLength: 100 }
+            platformRepresentative: { type: string, minLength: 1, maxLength: 150 }
+            vendorRepresentative: { type: string, minLength: 1, maxLength: 150 }
+            signedOn: { type: string, format: date }
+            startsOn: { type: string, format: date }
+            endsOn: { type: string, format: date }
+            plan: { type: string, minLength: 1, maxLength: 50 }
+            planId: { type: string, format: uuid }
+            scope: { type: string, minLength: 1, maxLength: 2000 }
+            limits: { type: string, minLength: 1, maxLength: 1000 }
+            support: { type: string, minLength: 1, maxLength: 1000 }
+            months: { type: integer, minimum: 1, maximum: 120, default: 12 }
+            monthlyPrice: { type: integer, minimum: 0, maximum: 1000000000 }
+            discountBps: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+            primary: { type: boolean, enum: [true], default: true }
