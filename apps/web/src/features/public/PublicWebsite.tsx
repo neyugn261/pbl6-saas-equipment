@@ -11,7 +11,12 @@ import {
 } from "lucide-react";
 import { useSession } from "../../auth/session";
 import { money } from "../platform/platform-data";
-import { PublicApiError, publicRequest, usePublicPlans } from "./public-data";
+import {
+  PublicApiError,
+  publicRequest,
+  usePublicPlans,
+  type PublicPlan,
+} from "./public-data";
 import "./public.css";
 import ProductShowcase from "./ProductShowcase";
 
@@ -415,6 +420,28 @@ const fields = [
   ["email", "Email liên hệ", "email", true],
   ["phone", "Số điện thoại liên hệ", "tel", true],
 ] as const;
+function planEstimates(plan: PublicPlan) {
+  return {
+    estimatedEquipment: String(plan.equipmentLimit),
+    estimatedUsers: String(plan.userLimit),
+    estimatedBranches: String(plan.branchLimit),
+  };
+}
+const estimateFields: {
+  key: keyof ReturnType<typeof planEstimates>;
+  label: string;
+}[] = [
+  { key: "estimatedEquipment", label: "Thiết bị dự kiến" },
+  { key: "estimatedUsers", label: "Tài khoản nội bộ dự kiến" },
+  { key: "estimatedBranches", label: "Chi nhánh dự kiến" },
+];
+function clearPlanEstimates(draft: Record<string, string>) {
+  const next = { ...draft };
+  delete next.estimatedEquipment;
+  delete next.estimatedUsers;
+  delete next.estimatedBranches;
+  return next;
+}
 export function RegistrationPage() {
   const [params] = useSearchParams(),
     plans = usePublicPlans(),
@@ -430,6 +457,9 @@ export function RegistrationPage() {
       null,
     ),
     sending = useRef(false);
+  const selectedPlan = plans.plans?.find(
+    (plan) => plan.id === draft.interestedPlanId,
+  );
   const field = (name: string, value: string) =>
     setDraft((d) => ({ ...d, [name]: value }));
   async function submit() {
@@ -444,6 +474,13 @@ export function RegistrationPage() {
         ),
         consent: true,
       };
+      if (selectedPlan) {
+        const estimates = planEstimates(selectedPlan);
+        for (const [key, value] of Object.entries(estimates)) {
+          if (!Object.prototype.hasOwnProperty.call(draft, key))
+            body[key] = value;
+        }
+      }
       for (const key of [
         "estimatedEquipment",
         "estimatedUsers",
@@ -605,7 +642,16 @@ export function RegistrationPage() {
                 Gói quan tâm
                 <select
                   value={draft.interestedPlanId ?? ""}
-                  onChange={(e) => field("interestedPlanId", e.target.value)}
+                  onChange={(e) => {
+                    const planId = e.target.value;
+                    const plan = plans.plans?.find(
+                      (item) => item.id === planId,
+                    );
+                    setDraft((current) => ({
+                      ...(plan ? clearPlanEstimates(current) : current),
+                      interestedPlanId: planId,
+                    }));
+                  }}
                 >
                   <option value="">Chưa xác định — cần tư vấn</option>
                   {draft.interestedPlanId &&
@@ -632,19 +678,19 @@ export function RegistrationPage() {
                 </p>
               )}
               <div className="public-form-grid">
-                {[
-                  ["estimatedEquipment", "Thiết bị dự kiến"],
-                  ["estimatedUsers", "Tài khoản nội bộ dự kiến"],
-                  ["estimatedBranches", "Chi nhánh dự kiến"],
-                ].map(([key, label]) => (
+                {estimateFields.map(({ key, label }) => (
                   <label key={key}>
                     {label}
                     <input
+                      name={key}
                       type="number"
                       min="0"
                       max="1000000"
                       step="1"
-                      value={draft[key] ?? ""}
+                      value={
+                        draft[key] ??
+                        (selectedPlan ? planEstimates(selectedPlan)[key] : "")
+                      }
                       onChange={(e) => field(key, e.target.value)}
                     />
                   </label>

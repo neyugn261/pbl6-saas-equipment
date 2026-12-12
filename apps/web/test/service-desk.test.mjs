@@ -186,6 +186,7 @@ test("new-model notifications resolve to the setup tab and never expose the staf
       "lucide-react": { Bell: "bell", ArrowRight: "arrow" },
       "react-router-dom": { Link: "a", useLocation: () => ({ key: "page" }) },
       "../../api/client": tab.client,
+      "../../api/platform-cache": tab.platformCache,
       "../../auth/session": tab.session,
       "../../display-names": tab.load("display-names.ts"),
       "../workspace/workspace-data": {

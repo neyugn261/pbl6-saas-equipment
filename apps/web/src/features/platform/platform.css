@@ -306,10 +306,33 @@
   margin: 16px 0;
 }
 .platform-rejection {
-  padding: 20px;
-  background: var(--shop-soft);
-  border-left: 3px solid var(--shop-accent);
-  margin: 16px 0;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.workshop-shell dialog.admin-dialog.platform-rejection-dialog {
+  width: min(520px, calc(100% - 24px));
+}
+.platform-rejection-field {
+  display: grid;
+  gap: 8px;
+  color: var(--shop-ink);
+}
+.workshop-shell dialog.admin-dialog.platform-rejection-dialog .platform-rejection-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 136px;
+  padding: 12px;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius);
+  background: var(--shop-paper);
+  color: var(--shop-ink);
+  font: inherit;
+  resize: vertical;
+}
+.platform-rejection-field small {
+  color: var(--shop-muted);
+  font-size: 12px;
 }
 .platform-id {
   display: block;

@@ -57,8 +57,149 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
   }, formGlobals)
   return { tab, host, pages, navigations, administration, forms, formGlobals, directory }
 }
+function loadRegistrationRequests({ tab, host, administration, forms, directory }, record) {
+  const isolated = { page: hooks(), editor: hooks() }
+  let scope = 'page'
+  for (const name of ['useState', 'useRef', 'useEffect', 'useMemo', 'useId']) {
+    host.react[name] = (...args) => isolated[scope].react[name](...args)
+  }
+  const requests = tab.load('features/platform/PlatformRegistrationRequests.tsx', {
+    react: host.react,
+    'react/jsx-runtime': host.jsx,
+    'react-router-dom': {
+      Link: 'link',
+      useParams: () => ({ id: 'request-1' }),
+      useSearchParams: () => [new URLSearchParams(), () => {}],
+    },
+    '../../api/client': tab.client,
+    '../../routes/administration-ui': administration,
+    '../../routes/registration-data': {
+      ...directory,
+      useDirectory: () => ({ value: record, error: '', loading: false }),
+    },
+    '../../routes/administration-form': forms,
+    '../workspace/ServiceDetailUI': { ServiceCard: 'card', ServiceFacts: 'facts' },
+    './CommercialFields': { __esModule: true, default: 'commercial-fields' },
+    './PlatformPicker': { __esModule: true, default: 'platform-picker' },
+    './platform-data': tab.load('features/platform/platform-data.ts'),
+    './platform.css': {},
+  })
+  return {
+    ...requests,
+    renderDetail: () => {
+      scope = 'page'
+      return isolated.page.render(requests.RegistrationRequestDetail)
+    },
+    renderEditor: (editor) => {
+      scope = 'editor'
+      return isolated.editor.render(editor.type, editor.props)
+    },
+  }
+}
+function subscriptionRequest() {
+  return {
+    id: 'request-1',
+    reference: 'DK-REQUEST-1',
+    legalName: 'Demo Vendor',
+    taxCode: '123456789',
+    contactName: 'Demo Contact',
+    contactEmail: 'contact@example.test',
+    interestedPlanName: null,
+    createdAt: '2026-12-10T00:00:00.000Z',
+    consentAt: '2026-12-10T00:00:00.000Z',
+    consentVersion: '2026-12-v1',
+    status: 'PENDING',
+    version: 1,
+    original: {
+      legalName: 'Demo Vendor',
+      taxCode: '123456789',
+      address: 'Demo address',
+      contactName: 'Demo Contact',
+      contactEmail: 'contact@example.test',
+      email: 'contact@example.test',
+      phone: '0900000000',
+      adminName: 'Demo Admin',
+      adminEmail: 'admin@example.test',
+    },
+    verified: null,
+    notes: null,
+    reason: null,
+    tenantId: null,
+    contractId: null,
+    invitationState: 'NOT_REQUESTED',
+    invitationUserId: null,
+  }
+}
 const strings = (tree) => JSON.stringify(tree)
 const submit = (fields) => ({ preventDefault() {}, currentTarget: { fields } })
+
+test('saving registration verification updates the detail in place and shows success', async () => {
+  const calls = [],
+    record = subscriptionRequest(),
+    { tab, host, administration, forms, directory } = setup((url, options) => {
+      const method = options.method ?? 'GET'
+      calls.push({ url, method, body: options.body ? JSON.parse(options.body) : null })
+      if (method === 'PATCH')
+        return Response.json({
+          ...record,
+          status: 'PROCESSING',
+          version: 2,
+          verified: calls.at(-1).body.verified,
+          notes: calls.at(-1).body.notes,
+        })
+      return Response.json(record)
+    }, undefined, { id: 'request-1' }),
+    requests = loadRegistrationRequests({ tab, host, administration, forms, directory }, record),
+    detail = requests.renderDetail(),
+    editor = nodes(detail, node => node.type?.name === 'RequestEditor')[0]
+  assert.ok(editor)
+  const renderEditor = () => requests.renderEditor(editor),
+    save = nodes(renderEditor(), node => node.type === 'button' && node.props.children === 'Tiếp nhận / lưu xác minh')[0]
+  save.props.onClick()
+  await settle()
+  const updated = renderEditor()
+  assert.deepEqual(calls.map(call => call.method), ['PATCH'])
+  assert.equal(nodes(updated, node => node.props?.role === 'status' && node.props.children === 'Đã xác minh thành công!').length, 1)
+  assert.ok(nodes(updated, node => node.type === 'strong').some(node => node.props.children === 'Đang xác minh'))
+})
+
+test('rejecting a registration opens a styled reason dialog and submits without native prompts or reload', async () => {
+  const calls = [],
+    record = subscriptionRequest(),
+    { tab, host, administration, forms, directory } = setup((url, options) => {
+      const method = options.method ?? 'GET',
+        body = options.body ? JSON.parse(options.body) : null
+      calls.push({ url, method, body })
+      if (method === 'POST')
+        return Response.json({ ...record, status: 'REJECTED', version: 2, reason: body.reason })
+      return Response.json(record)
+    }, undefined, { id: 'request-1' }),
+    requests = loadRegistrationRequests({ tab, host, administration, forms, directory }, record),
+    editor = nodes(requests.renderDetail(), node => node.type?.name === 'RequestEditor')[0],
+    renderEditor = () => requests.renderEditor(editor)
+  nodes(renderEditor(), node => node.type === 'button' && node.props.children === 'Từ chối yêu cầu')[0].props.onClick()
+  let tree = renderEditor(),
+    dialog = nodes(tree, node => node.type?.name === 'AdminDialog')[0]
+  assert.ok(dialog)
+  assert.equal(dialog.props.className, 'platform-rejection-dialog')
+  let textarea = nodes(dialog.props.children, node => node.type === 'textarea')[0]
+  assert.ok(textarea)
+  assert.ok(nodes(dialog.props.children, node => node.type === 'button' && node.props.children === 'Xác nhận từ chối')[0].props.disabled)
+  textarea.props.onChange({ target: { value: 'Thông tin doanh nghiệp không chính xác.' } })
+  tree = renderEditor()
+  dialog = nodes(tree, node => node.type?.name === 'AdminDialog')[0]
+  const confirm = nodes(dialog.props.children, node => node.type === 'button' && node.props.children === 'Xác nhận từ chối')[0]
+  assert.equal(confirm.props.disabled, false)
+  confirm.props.onClick()
+  await settle()
+  tree = renderEditor()
+  assert.equal(calls.length, 1, JSON.stringify(tree))
+  assert.deepEqual(calls.map(call => call.method), ['POST'])
+  assert.equal(calls[0].body.reason, 'Thông tin doanh nghiệp không chính xác.')
+  assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog').length, 0)
+  assert.ok(nodes(tree, node => node.props?.role === 'status' && node.props.children === 'Yêu cầu đã được từ chối.').length)
+  assert.ok(nodes(tree, node => node.type === 'strong').some(node => node.props.children === 'Đã từ chối'))
+})
 
 test('contract numbers link to the detail route and detail reads the latest version with history', async () => {
   const requests = []

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import {
+  AdminDialog,
   Screen,
   Field,
   State,
@@ -304,23 +305,27 @@ export function RegistrationRequestDetail() {
   );
 }
 function RequestEditor({
-  row,
+  row: initialRow,
   reload,
 }: {
   row: RequestRecord;
   reload: () => void;
 }) {
-  const [draft, setDraft] = useState<Applicant>(() =>
+  const [row, setRow] = useState(initialRow),
+    [draft, setDraft] = useState<Applicant>(() =>
       Object.fromEntries(
         applicantKeys
-          .filter((k) => (row.verified ?? row.original)[k] !== undefined)
-          .map((k) => [k, (row.verified ?? row.original)[k]]),
+          .filter(
+            (k) => (initialRow.verified ?? initialRow.original)[k] !== undefined,
+          )
+          .map((k) => [k, (initialRow.verified ?? initialRow.original)[k]]),
       ),
     ),
-    [notes, setNotes] = useState(row.notes ?? ""),
+    [notes, setNotes] = useState(initialRow.notes ?? ""),
     [rejecting, reject] = useState(false),
     [reason, setReason] = useState(""),
     [uncertain, setUncertain] = useState(false),
+    [notice, setNotice] = useState(""),
     action = useMutation(),
     pending = useRef<object | null>(null);
   const terminal = ["APPROVED", "REJECTED"].includes(row.status),
@@ -330,6 +335,24 @@ function RequestEditor({
       ([key, value]) => requiredFields.has(key) || value !== "",
     ),
   );
+  function closeRejection() {
+    reject(false);
+    setReason("");
+  }
+  async function submitRejection() {
+    await action.run(async () => {
+      const updated = await api.organization<RequestRecord>(
+        `${base}/${row.id}/reject`,
+        {
+          method: "POST",
+          body: { version: row.version, reason: reason.trim() },
+        },
+      );
+      setRow(updated);
+      setNotice("Yêu cầu đã được từ chối.");
+      closeRejection();
+    });
+  }
   async function approve(body: object) {
     pending.current = body;
     try {
@@ -433,7 +456,12 @@ function RequestEditor({
               ]}
             />
             {row.reason && <p>Lý do đóng: {row.reason}</p>}
-            <Feedback action={action} />
+            {!rejecting && <Feedback action={action} />}
+            {terminal && notice && (
+              <p className="live-success" role="status">
+                {notice}
+              </p>
+            )}
             {row.status === "APPROVED" && (
               <>
                 <p>
@@ -579,57 +607,39 @@ function RequestEditor({
                 <button
                   className="ws-button ws-button--secondary"
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setNotice("");
                     void action.run(async () => {
-                      await api.organization(`${base}/${row.id}`, {
-                        method: "PATCH",
-                        body: { version: row.version, verified, notes },
-                      });
-                      reload();
-                    })
-                  }
+                      const updated = await api.organization<RequestRecord>(
+                        `${base}/${row.id}`,
+                        {
+                          method: "PATCH",
+                          body: { version: row.version, verified, notes },
+                        },
+                      );
+                      setRow(updated);
+                      setNotice("Đã xác minh thành công!");
+                    });
+                  }}
                 >
                   Tiếp nhận / lưu xác minh
                 </button>
                 <button
                   className="ws-button ws-button--secondary"
                   type="button"
-                  onClick={() => reject((v) => !v)}
+                  onClick={() => {
+                    setNotice("");
+                    setReason("");
+                    reject(true);
+                  }}
                 >
                   Từ chối yêu cầu
                 </button>
               </div>
-              {rejecting && (
-                <div className="platform-rejection">
-                  <Field
-                    name="reason"
-                    label="Lý do từ chối"
-                    value={reason}
-                    onChange={setReason}
-                    max={1000}
-                  />
-                  <button
-                    className="ws-button"
-                    type="button"
-                    disabled={!reason.trim()}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Đóng ${row.reference} với lý do đã nhập?`,
-                        )
-                      )
-                        void action.run(async () => {
-                          await api.organization(`${base}/${row.id}/reject`, {
-                            method: "POST",
-                            body: { version: row.version, reason },
-                          });
-                          reload();
-                        });
-                    }}
-                  >
-                    Xác nhận từ chối
-                  </button>
-                </div>
+              {notice && !terminal && (
+                <p className="live-success" role="status">
+                  {notice}
+                </p>
               )}
               <hr />
               <h3>Điều khoản đã thống nhất</h3>
@@ -704,9 +714,56 @@ function RequestEditor({
                 </button>
               </div>
             )}
-            <Feedback action={action} />
           </form>
         </ServiceCard>
+      )}
+      {rejecting && (
+        <AdminDialog
+          title="Từ chối yêu cầu đăng ký"
+          close={closeRejection}
+          busy={action.busy}
+          className="platform-rejection-dialog"
+        >
+          <div className="platform-rejection">
+            <p className="admin-dialog-context">
+              Nhập lý do từ chối hồ sơ <strong>{row.reference}</strong> của{" "}
+              <strong>{row.legalName}</strong>. Lý do sẽ được lưu vào hồ sơ.
+            </p>
+            <label className="platform-rejection-field">
+              <span>
+                Lý do từ chối <span className="admin-required">*</span>
+              </span>
+              <textarea
+                autoFocus
+                rows={5}
+                maxLength={1000}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                aria-label="Lý do từ chối"
+              />
+              <small>Tối đa 1.000 ký tự.</small>
+            </label>
+            <Feedback action={action} />
+            <div className="ws-actions admin-form-actions">
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                disabled={action.busy}
+                onClick={closeRejection}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={!reason.trim() || action.busy}
+                onClick={() => void submitRejection()}
+              >
+                Xác nhận từ chối
+              </button>
+            </div>
+          </div>
+        </AdminDialog>
       )}
     </>
   );

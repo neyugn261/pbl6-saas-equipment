@@ -3,21 +3,22 @@ import assert from 'node:assert/strict'
 import { hooks, nodes as findNodes, settle, webTab } from './helpers/web-tab.mjs'
 const nodes=(tree,type)=>findNodes(tree,node=>node.type===type)
 
-function setup(fetch){
+function setup(fetch,{plans=[],search=''}={}){
   const tab=webTab(fetch),host=hooks()
   const data=tab.load('features/public/public-data.ts',{react:host.react,'../../api/config':tab.config})
   const pages=tab.load('features/public/PublicWebsite.tsx',{
-    react:host.react,'react/jsx-runtime':host.jsx,'react-router-dom':{Link:'link',useSearchParams:()=>[new URLSearchParams()],useLocation:()=>({pathname:'/',hash:''})},
+    react:host.react,'react/jsx-runtime':host.jsx,'react-router-dom':{Link:'link',useSearchParams:()=>[new URLSearchParams(search)],useLocation:()=>({pathname:'/',hash:''})},
     'lucide-react':Object.fromEntries(['ArrowRight','Check','Menu','Wrench','Package','CalendarDays','ClipboardList','ShieldCheck','ArrowUpRight'].map(k=>[k,'icon'])),
     '../../auth/session':{useSession:()=>({profile:null})},'../platform/platform-data':tab.load('features/platform/platform-data.ts'),
-    './public-data':{...data,usePublicPlans:()=>({plans:[],error:'',retry(){}})},'./public.css':{},'./ProductShowcase':{__esModule:true,default:'product-showcase'},
+    './public-data':{...data,usePublicPlans:()=>({plans,error:'',retry(){}})},'./public.css':{},'./ProductShowcase':{__esModule:true,default:'product-showcase'},
   },{document:{title:'',getElementById:()=>null},window:{scrollTo(){}}})
   let tree
   const render=()=>tree=host.render(pages.RegistrationPage)
   const fill=(name,value)=>{nodes(render(),'input').find(n=>n.props.name===name).props.onChange({target:{value}})}
+  const estimates=()=>Object.fromEntries(nodes(render(),'input').filter(n=>['estimatedEquipment','estimatedUsers','estimatedBranches'].includes(n.props.name)).map(n=>[n.props.name,n.props.value]))
   const submit=()=>nodes(render(),'form')[0].props.onSubmit({preventDefault(){}})
   const valid=()=>{for(const [key,value]of Object.entries({legalName:'Demo Vendor',taxCode:'123456789',address:'Demo address',contactName:'Demo contact',email:'contact@example.invalid',phone:'0900000000'}))fill(key,value)}
-  return {tab,host,data,pages,render,fill,submit,valid,get tree(){return tree}}
+  return {tab,host,data,pages,render,fill,submit,valid,estimates,get tree(){return tree}}
 }
 test('public transport omits credentials and does not attach account tokens',async()=>{
   let call;const s=setup(async(url,options)=>{call={url,options};return Response.json({reference:'DK-1'})})
@@ -51,4 +52,30 @@ test('public catalogue loads through only the public projection and keeps unavai
   const paths=[];const s=setup(async url=>{paths.push(url);return Response.json({items:[{id:'p',name:'Basic',monthlyPrice:499000}],total:1,pageSize:100})})
   s.host.render(s.data.usePublicPlans);await settle();const result=s.host.render(s.data.usePublicPlans)
   assert.equal(result.plans.length,1);assert.equal(result.error,'');assert.equal(paths.length,1);assert.ok(paths[0].includes('/public/plans?'))
+})
+test('preselected package fills and submits estimated equipment, users and branches from its quotas',async()=>{
+  const plan={id:'standard',name:'Standard',monthlyPrice:1499000,equipmentLimit:3000,userLimit:50,branchLimit:5}
+  let submitted
+  const s=setup(async(_url,options)=>{submitted=JSON.parse(options.body);return Response.json({reference:'DK-PLAN'})},{plans:[plan],search:'?planId=standard'})
+  s.render()
+  assert.deepEqual(s.estimates(),{estimatedEquipment:'3000',estimatedUsers:'50',estimatedBranches:'5'})
+  s.valid();s.submit();await settle()
+  assert.deepEqual(
+    {equipment:submitted.estimatedEquipment,users:submitted.estimatedUsers,branches:submitted.estimatedBranches},
+    {equipment:3000,users:50,branches:5},
+  )
+})
+test('changing package replaces all three estimates and keeps them editable',()=>{
+  const plans=[
+    {id:'basic',name:'Basic',monthlyPrice:499000,equipmentLimit:500,userLimit:10,branchLimit:1},
+    {id:'premium',name:'Premium',monthlyPrice:2999000,equipmentLimit:10000,userLimit:150,branchLimit:20},
+  ]
+  const s=setup(async()=>Response.json({}),{plans})
+  const select=nodes(s.render(),'select')[0]
+  select.props.onChange({target:{value:'basic'}})
+  assert.deepEqual(s.estimates(),{estimatedEquipment:'500',estimatedUsers:'10',estimatedBranches:'1'})
+  s.fill('estimatedEquipment','420')
+  assert.equal(s.estimates().estimatedEquipment,'420')
+  nodes(s.render(),'select')[0].props.onChange({target:{value:'premium'}})
+  assert.deepEqual(s.estimates(),{estimatedEquipment:'10000',estimatedUsers:'150',estimatedBranches:'20'})
 })
