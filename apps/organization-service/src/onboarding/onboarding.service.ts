@@ -123,6 +123,15 @@ export class OnboardingService {
           'PLAN_UNAVAILABLE',
           'Gói không còn cung cấp. Chọn gói khác hoặc cần tư vấn.',
         );
+      // Public package fields are fixed by the active catalogue, never by the browser.
+      const fixedEstimates = plan ? {
+        estimatedEquipment: plan.equipmentLimit,
+        estimatedUsers: plan.userLimit,
+        estimatedBranches: plan.branchLimit,
+      } : null;
+      if (fixedEstimates && Object.entries(fixedEstimates).some(([field, expected]) =>
+        payload[field as keyof typeof payload] !== undefined && payload[field as keyof typeof payload] !== expected,
+      )) throw unprocessable('PLAN_CHANGED', 'Thông số gói không khớp danh mục hiện tại. Vui lòng tải lại danh mục và chọn lại gói.');
       const row = await tx.subscriptionRequest.create({
         data: {
           reference:
@@ -134,7 +143,7 @@ export class OnboardingService {
           adminEmail: input.adminEmail,
           contactName: input.contactName,
           contactEmail: input.email,
-          original: json(payload),
+          original: json({ ...payload, ...fixedEstimates }),
           interestedPlanId: plan?.id,
           interestedPlanName: plan?.name,
           consentVersion: '2026-12-v1',

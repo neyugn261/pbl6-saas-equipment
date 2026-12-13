@@ -1,0 +1,7 @@
+Source: https://github.com/thanglequoc/vietnamese-provinces-database
+Commit: 15723a576946472d44ed3e81f2b89f652fd76885
+File: json/vn_only_simplified_json_generated_data_vn_units.json
+Retrieved: 2026-12-13
+License: MIT (see vietnam-divisions-LICENSE.txt)
+Projection: code/fullName for provinces and their nested wards; no district layer.
+This is a pinned community-maintained snapshot, not a live government registry. Refresh deliberately and verify province/ward relationships before releasing updates.

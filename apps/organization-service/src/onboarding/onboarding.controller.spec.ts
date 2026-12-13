@@ -32,7 +32,7 @@ describe('Public onboarding boundary and private administration', () => {
   };
   const profile = {
     legalName: 'Demo company',
-    taxCode: '123456789',
+    taxCode: '1234567890',
     address: 'Demo address',
     contactName: 'Contact',
     email: 'CONTACT@example.invalid',
@@ -79,6 +79,17 @@ describe('Public onboarding boundary and private administration', () => {
       }),
       id,
     );
+  });
+  it('rejects malformed public tax and phone formats even when the browser is bypassed', async () => {
+    for (const override of [{ taxCode: '123456789' }, { taxCode: 'ABCDEFGHIJ' }, { phone: '-------' }, { phone: '1234567' }, { companyPhone: 'abc0901234567' }, { phone: '+1234567890123456' }]) {
+      await request(app.getHttpServer()).post('/public/subscription-requests').set('Idempotency-Key', id).send({ ...profile, ...override }).expect(400);
+    }
+    expect(service.submit).not.toHaveBeenCalled();
+  });
+  it('accepts domestic landlines and international phone formatting, normalizing separators', async () => {
+    await request(app.getHttpServer()).post('/public/subscription-requests').set('Idempotency-Key', id)
+      .send({ ...profile, taxCode: '1234567890-001', phone: '+84 (90) 123-4567', companyPhone: '028 1234 5678' }).expect(201);
+    expect(service.submit).toHaveBeenCalledWith(expect.objectContaining({ phone: '+84901234567', companyPhone: '02812345678' }), id);
   });
   it('rejects injected authority, passwords, prices and consent bypasses before service calls', async () => {
     for (const field of [

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toSkipTake } from '@pbl6/service-kit';
-import { Prisma, Tenant, type SubscriptionPeriod } from '../generated/prisma/client.js';
+import { Prisma, Tenant, type SubscriptionPeriod, type TenantContract } from '../generated/prisma/client.js';
 import { vietnamDay } from './subscription-terms';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ListTenantsQueryDto, TenantStatus } from './dto/tenant.dto';
@@ -14,7 +14,7 @@ import type { ListTenantsQueryDto, TenantStatus } from './dto/tenant.dto';
 export class TenantsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListTenantsQueryDto): Promise<[(Tenant & { subscriptionPeriods: SubscriptionPeriod[] })[], number]> {
+  async list(query: ListTenantsQueryDto): Promise<[(Tenant & { subscriptionPeriods: SubscriptionPeriod[]; contracts: Pick<TenantContract, "id" | "number" | "revision" | "startsOn" | "endsOn" | "terminated">[]; _count: { contracts: number } })[], number]> {
     const day = new Date(vietnamDay());
     const effective: Prisma.SubscriptionPeriodWhereInput = { primary: true, cancelled: false, terminatedAt: null,
       startsOn: { lte: day }, endsExclusive: { gt: day } };
@@ -26,7 +26,12 @@ export class TenantsRepository {
         planId: query.planId, ...(query.contractState === 'EXPIRING' ? { endsExclusive: { gt: day, lte: new Date(+day + 31 * 86400000) } } : {}) } } } : {}),
     };
     return this.prisma.$transaction([
-      this.prisma.tenant.findMany({ where, orderBy: { code: 'asc' }, ...toSkipTake(query), include: { subscriptionPeriods: { where: effective } } }),
+      this.prisma.tenant.findMany({ where, orderBy: { code: 'asc' }, ...toSkipTake(query), include: {
+        subscriptionPeriods: { where: effective },
+        contracts: { where: { current: true }, orderBy: [{ signedOn: 'desc' }, { number: 'asc' }, { revision: 'desc' }], take: 2,
+          select: { id: true, number: true, revision: true, startsOn: true, endsOn: true, terminated: true } },
+        _count: { select: { contracts: { where: { current: true } } } },
+      } }),
       this.prisma.tenant.count({ where }),
     ]);
   }

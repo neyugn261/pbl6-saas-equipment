@@ -1,3 +1,4 @@
+import { contractDate, contractDetailPath, contractStatuses } from "./tenant-contract-data";
 import { SiteLocationContents } from '../features/workspace/LocationTreeView'
 import EquipmentDirectory from '../features/equipment/EquipmentDirectory'
 import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspace/ServiceDetailUI'
@@ -28,6 +29,7 @@ import './live-administration.css'
 import './equipment-registration.css'
 
 type Tenant = {
+  contractSummary?: { total: number; recent: { id: string; number: string; revision: number; startsOn: string; endsOn: string; status: keyof typeof contractStatuses }[] }
   effectivePlan?: string | null
   subscriptionEndsExclusive?: string | null
   id: string
@@ -152,6 +154,7 @@ export function TenantListPage() {
                   <tr>
                     <th scope="col">Doanh nghiệp</th>
                     <th scope="col">Gói dịch vụ</th>
+                    <th scope="col">Hợp đồng</th>
                     <th scope="col">Hạn kỳ chính</th><th scope="col">Ngày tham gia</th>
                     <th scope="col">Trạng thái</th>
                     <th scope="col">Thao tác</th>
@@ -163,7 +166,19 @@ export function TenantListPage() {
                       <td>
                         <Link to={`/admin/tenants/${row.id}`}>{row.name}</Link><small>{row.code}</small>
                       </td>
-                      <td>{row.effectivePlan ?? 'Chưa xác định'}</td><td>{row.subscriptionEndsExclusive ? endDate(row.subscriptionEndsExclusive) : 'Chưa có'}</td>
+                      <td>{row.effectivePlan ?? 'Chưa xác định'}</td>
+                      <td className="tenant-contract-cell">
+                        {row.contractSummary ? row.contractSummary.total > 0 ? <div className="tenant-contract-summary">
+                          <strong>{row.contractSummary.total} hợp đồng{row.contractSummary.total > row.contractSummary.recent.length ? ` · ${row.contractSummary.recent.length} gần nhất` : ''}</strong>
+                          <ul>{row.contractSummary.recent.map(contract => <li key={contract.id}>
+                            <div><Link className="ws-text-link" to={contractDetailPath(row.id, contract.id)}>{contract.number}</Link><span className="tenant-contract-status" data-status={contract.status}>{contractStatuses[contract.status]}</span></div>
+                            <small>Pháp lý: {contractDate(contract.startsOn)} – {contractDate(contract.endsOn)}</small>
+                          </li>)}</ul>
+                          <Link className="ws-text-link tenant-contract-manage" to={`/admin/tenants/${row.id}#section=contracts`}>Toàn bộ hợp đồng & lịch sử →</Link>
+                        </div> : <div className="tenant-contract-summary"><span>Chưa có hợp đồng</span><Link className="ws-text-link tenant-contract-manage" to={`/admin/tenants/${row.id}#section=contracts`}>Thêm hợp đồng →</Link></div>
+                          : <div className="tenant-contract-summary"><span>Chưa tải được thông tin hợp đồng</span><Link className="ws-text-link tenant-contract-manage" to={`/admin/tenants/${row.id}#section=contracts`}>Kiểm tra hợp đồng →</Link></div>}
+                      </td>
+                      <td>{row.subscriptionEndsExclusive ? endDate(row.subscriptionEndsExclusive) : 'Chưa có'}</td>
                       <td>{vnDate(row.createdAt)}</td>
                       <td>
                         <StatusBadge status={row.status} />

@@ -1,16 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
+
 import { api } from "../../api/client";
 import {
   Screen,
@@ -537,100 +527,7 @@ export function PlatformUsagePage({ tenantId }: { tenantId?: string }) {
     </Screen>
   );
 }
-export function PlatformMetrics() {
-  const [revision, refresh] = useState(0),
-    data = useDirectory<Usage>(
-      "organization",
-      "/platform/usage?pageSize=1",
-      revision,
-    );
-  const s = data.value?.summary,
-    colors = ["var(--shop-accent)", "#d49a72", "#6c796d", "#cdd4cb"];
-  const expiring = useDirectory<Page<TenantContract>>(
-    "organization",
-    "/tenant-contracts?status=EXPIRING&pageSize=1",
-    revision,
-  );
-  return (
-    <div className="platform-metrics">
-      <State {...data} retry={() => refresh((r) => r + 1)} />
-      {s && (
-        <>
-          <div className="platform-kpis">
-            <Link to="/admin/tenants">
-              Doanh nghiệp<strong>{s.tenants}</strong>
-              <small>{s.active} đang hoạt động</small>
-            </Link>
-            <Link to="/admin/contracts">
-              Giá trị thuê bao / tháng<strong>{money(s.mrr)}</strong>
-              <small>
-                {s.mrrCoverage}/{s.tenants} doanh nghiệp đủ dữ liệu
-              </small>
-            </Link>
-            <Link to="/admin/usage">
-              Thiết bị quản lý
-              <strong>
-                {s.equipmentCoverage || !s.tenants
-                  ? s.equipment.toLocaleString("vi-VN")
-                  : "Chưa đọc được"}
-              </strong>
-              <small>
-                Đã đọc {s.equipmentCoverage}/{s.tenants} doanh nghiệp
-              </small>
-            </Link>
-            <Link to="/admin/contracts?status=EXPIRING">
-              Hợp đồng cần gia hạn
-              <strong>{expiring.value?.total ?? "Chưa đọc được"}</strong>
-              <small>Kỳ còn 0–30 ngày, chưa có kỳ nối tiếp</small>
-            </Link>
-          </div>
-          <p>
-            Giá trị thuê bao đã xác định, không phải tiền đã thu; gồm hợp đồng
-            hiệu lực của cả doanh nghiệp tạm khóa. {s.tenants - s.mrrCoverage}{" "}
-            doanh nghiệp chưa có kỳ chính hiệu lực.
-          </p>
-          {s.plans.length > 0 && (
-            <div className="platform-charts">
-              <ServiceCard title="Giá trị thuê bao theo gói">
-                <ResponsiveContainer width="100%" height={230}>
-                  <BarChart data={s.plans}>
-                    <XAxis dataKey="name" />
-                    <YAxis />
-                    <Tooltip formatter={(value) => money(Number(value))} />
-                    <Bar
-                      dataKey="mrr"
-                      fill="var(--shop-accent)"
-                      name="VND / tháng"
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </ServiceCard>
-              <ServiceCard title="Doanh nghiệp theo gói">
-                <ResponsiveContainer width="100%" height={230}>
-                  <PieChart>
-                    <Pie data={s.plans} nameKey="name" dataKey="tenants" label>
-                      {s.plans.map((p, i) => (
-                        <Cell key={p.code} fill={colors[i % colors.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-                <ul>
-                  {s.plans.map((p) => (
-                    <li key={p.code}>
-                      {p.name}: {p.tenants} doanh nghiệp
-                    </li>
-                  ))}
-                </ul>
-              </ServiceCard>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
+export { default as PlatformMetrics } from "./PlatformMetrics";
 export function PlatformContractsPage() {
   const f = useFilters(),
     [revision, refresh] = useState(0),
@@ -642,6 +539,7 @@ export function PlatformContractsPage() {
   return (
     <Screen
       title="Hợp đồng thuê nền tảng"
+      back={{ to: "/admin/tenants", label: "Về doanh nghiệp sử dụng" }}
       description="Tra cứu điều khoản đã ký, thời hạn và kỳ phí; các gói cũ vẫn được giữ trong lịch sử."
       actions={refreshButton(() => refresh((r) => r + 1))}
     >

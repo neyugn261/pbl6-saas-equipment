@@ -1,6 +1,7 @@
+import type { tenantContractSummary } from "./tenant-contract-summary";
 import type { Tenant } from '../generated/prisma/client.js';
 
-export type TenantResponse = Omit<Tenant, 'deletedAt'>;
+export type TenantResponse = Omit<Tenant, 'deletedAt'> & { contractSummary?: ReturnType<typeof tenantContractSummary> };
 
 export function toTenantResponse(tenant: Tenant): TenantResponse {
   return {

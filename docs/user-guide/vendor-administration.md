@@ -106,3 +106,15 @@ Nếu bước lời mời lỗi, dùng **Thử lại / đối soát lời mời*
 Trang `/login` dùng giao diện đồng bộ homepage: nhân viên/khách hàng nhập mã doanh nghiệp được cấp; Platform Admin chọn **Tài khoản nền tảng**. Xác thực và điều hướng vẫn theo role hiện hành.
 
 [API và giới hạn](../api/public-subscription-onboarding.md) · [Báo cáo kiểm thử và phần cần nghiệm thu](../reports/platform-admin-ui-public-onboarding-handoff.md)
+
+### Nhập nhu cầu sử dụng trên website
+
+Khi chọn một gói, giá và ba giới hạn thiết bị/tài khoản/chi nhánh được hiển thị theo catalogue và không sửa trực tiếp. Đổi gói để đổi giới hạn; chọn cần tư vấn nếu chưa xác định quy mô và muốn nhập số dự kiến. Nhập MST 10 hoặc 13 chữ số; email hợp lệ; điện thoại trong nước 10–11 số bắt đầu bằng 0 hoặc mã quốc tế + và 8–15 số. Chọn Tỉnh/Thành phố, sau đó Phường/Xã/Đặc khu và nhập riêng số nhà/đường/thôn/ấp; kiểm tra phần địa chỉ đầy đủ trước khi gửi. Các lỗi hiện ngay dưới trường nhập. Luồng này chưa tạo tài khoản hay phát sinh thanh toán.
+
+### Tiếp nhận và từ chối yêu cầu đăng ký
+
+Sau khi tiếp nhận/lưu xác minh thành công, popup hiển thị mã hồ sơ và trạng thái Đang xác minh. Nút tiếp nhận ban đầu được ẩn, kể cả sau khi tải lại; bản đã lưu và ghi chú xuất hiện trong Thông tin đã xác minh. Dùng Chỉnh sửa bản xác minh nếu cần sửa, sau đó Lưu thay đổi xác minh hoặc Hủy chỉnh sửa. Khi đang sửa, cần lưu hoặc hủy trước khi phê duyệt. Từ chối yêu cầu vẫn cần lý do; chỉ sau khi API lưu thành công mới hiện popup và ẩn các thao tác xử lý. Lỗi API không hiển thị thành công và vẫn giữ dữ liệu để kiểm tra/thử lại.
+
+### Quản lý hợp đồng từ doanh nghiệp sử dụng
+
+Trong Doanh nghiệp sử dụng, cột Hợp đồng cho biết tổng số và tối đa hai hợp đồng gần nhất, kèm trạng thái pháp lý và thời hạn. Bấm số hợp đồng để mở chi tiết. Bấm Toàn bộ hợp đồng & lịch sử để xem các hợp đồng còn lại, thêm mới hoặc gia hạn tại hồ sơ đúng doanh nghiệp. Doanh nghiệp chưa có hợp đồng có đường Thêm hợp đồng ngay trong cột. Không còn mục Hợp đồng riêng trên menu chính của Platform Admin.

@@ -1,3 +1,5 @@
+import { tenantContractSummary } from "./tenant-contract-summary";
+import { vietnamDay } from "./subscription-terms";
 import { Injectable, Logger } from '@nestjs/common';
 import { type Page, toPage } from '@pbl6/service-kit';
 import { conflict, notFound } from '../common/errors';
@@ -20,7 +22,9 @@ export class TenantsService {
 
   async list(query: ListTenantsQueryDto): Promise<Page<TenantResponse>> {
     const [rows, total] = await this.tenants.list(query);
-    return toPage(rows.map(row => ({ ...toTenantResponse(row), effectivePlan: row.subscriptionPeriods[0]?.planName ?? null,
+    const day = new Date(vietnamDay());
+    return toPage(rows.map(row => ({ ...toTenantResponse(row), contractSummary: tenantContractSummary(row.contracts, row._count.contracts, day),
+      effectivePlan: row.subscriptionPeriods[0]?.planName ?? null,
       subscriptionEndsExclusive: row.subscriptionPeriods[0]?.endsExclusive.toISOString().slice(0, 10) ?? null })), total, query);
   }
 
