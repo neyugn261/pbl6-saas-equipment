@@ -13,6 +13,14 @@ Applicant bắt buộc: `legalName`, `taxCode`, `address`, `contactName`, `email
 
 Lỗi validation theo error envelope dùng chung; 422 khi gói không còn cung cấp hoặc nội dung không phải văn bản thuần; 409 khi cùng key khác payload; 429 quá 5 POST/10 phút/IP ingress; 413 vượt 32 KiB JSON form. Không có public GET danh sách, chi tiết hoặc tra cứu theo reference. Không công khai việc MST/email đã tồn tại.
 
+### Quy tắc form công khai (13/12/2026)
+
+- Chọn gói: ba thông số `estimatedEquipment`, `estimatedUsers`, `estimatedBranches` cố định theo giới hạn trong catalogue. API điền thông số còn thiếu từ gói đang active; nếu thông số gửi lên khác catalogue thì trả `422 PLAN_CHANGED` để người dùng tải lại và chọn lại. Khi không chọn gói, ba số dự kiến vẫn tùy chọn và có thể nhập. Không nhận giá do trình duyệt gán. Idempotency replay đã nhận vẫn trả cùng mã dù catalogue thay đổi sau đó.
+- Public POST kiểm tra MST Việt Nam 10 hoặc 13 chữ số (chấp nhận `10 số-3 số`). Điện thoại trong nước: 10–11 chữ số bắt đầu bằng 0; quốc tế: dấu `+` và 8–15 chữ số, không bắt đầu bằng 0. Có thể nhập dấu cách, ngoặc, gạch ngang; API chuẩn hóa các dấu phân cách. Đây là kiểm tra định dạng, không xác thực chủ thuê bao hay MST thực sự tồn tại. DTO xác minh nội bộ giữ tương thích dữ liệu cũ.
+- Web chọn Tỉnh/Thành phố và Phường/Xã/Đặc khu theo danh mục hai cấp; đổi tỉnh xóa lựa chọn cấp xã. Chi tiết số nhà/đường/thôn/ấp tối đa 300 ký tự. Web ghép thành `address` (tối đa 500 ký tự) để gửi qua contract hiện có; không bổ sung mã địa giới hay bảng DB trong đợt này. API hiện lưu địa chỉ dạng văn bản, không xác thực mã địa giới độc lập.
+- Danh mục 34 tỉnh và 3.321 đơn vị cấp xã là snapshot cộng đồng có giấy phép MIT, đóng gói cùng web. Nguồn/commit/ngày tải nằm ở `apps/web/public/data/vietnam-divisions-SOURCE.txt`; giấy phép kèm cùng thư mục. Cập nhật danh mục có kiểm tra riêng, không tự tải nguồn bên ngoài khi khách nhập form.
+- Web kiểm tra email, số điện thoại, MST, độ dài văn bản, địa chỉ, số nguyên dự kiến, ngày triển khai hợp lệ từ hôm nay (giờ Việt Nam) và đồng ý xử lý dữ liệu. Lỗi hiển thị theo trường. Tạo lại lượt gửi chỉ sau lỗi xác định; lỗi mạng vẫn khóa nội dung và thử lại cùng payload/key.
+
 ## Platform Admin
 
 Tất cả route sau yêu cầu PLATFORM_STAFF + permission hiện hành; service kiểm tra Platform Admin. `tenant:read` cho GET và `tenant:manage` cho mutation.

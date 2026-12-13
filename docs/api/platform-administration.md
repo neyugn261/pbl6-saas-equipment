@@ -35,3 +35,7 @@ Identity GET `/platform/provisioning/admins`: q, status, tenantId, page/pageSize
 - Organization `20261211150000_platform_subscriptions`: catalogue, period, audit; additive, không backfill giá/quota/primary.
 - Identity `20261211150000_platform_audit`: audit append-only ở tầng API.
 - Chi tiết ownership/lock/rounding: [ADR 0031](../decisions/0031-platform-subscriptions-and-audit.md).
+
+### Hợp đồng trong danh sách doanh nghiệp (13/12/2026)
+
+GET /tenants bổ sung contractSummary với total là số hợp đồng pháp lý ở revision current, và recent là tối đa 2 hợp đồng theo signedOn giảm dần, number tăng dần, revision giảm dần. Mỗi mục chỉ có id, number, revision, startsOn, endsOn và status pháp lý (UPCOMING/ACTIVE/EXPIRED/TERMINATED); ngày hết hạn pháp lý có tính cả ngày cuối theo giờ Việt Nam, độc lập với hạn kỳ thương mại. Dữ liệu lấy trong truy vấn danh sách cùng DB Organization, không gọi API riêng cho từng dòng và không trả PDF hay nội dung hợp đồng đầy đủ. Danh sách không có hợp đồng trả total=0/recent=[]; field vắng mặt phải được UI coi là chưa đọc được. Menu hợp đồng riêng đã gộp vào cột của Doanh nghiệp sử dụng; các route hợp đồng hiện hành vẫn giữ để tương thích liên kết và bộ lọc cũ.
