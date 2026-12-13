@@ -1278,6 +1278,30 @@ components:
         plan: { type: string, description: Informational only }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        contractSummary:
+          allOf:
+            - $ref: '#/components/schemas/TenantContractSummary'
+          readOnly: true
+          description: Included on GET /tenants only; current legal revisions, not commercial subscription periods.
+    TenantContractSummary:
+      type: object
+      required: [total, recent]
+      properties:
+        total: { type: integer, minimum: 0, description: Number of legal contracts at their current revision }
+        recent:
+          type: array
+          maxItems: 2
+          description: Latest signedOn descending, number ascending and revision descending; current revisions only.
+          items:
+            type: object
+            required: [id, number, revision, startsOn, endsOn, status]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: string }
+              revision: { type: integer, minimum: 1 }
+              startsOn: { type: string, format: date }
+              endsOn: { type: string, format: date }
+              status: { type: string, enum: [UPCOMING, ACTIVE, EXPIRED, TERMINATED] }
     CreateTenant:
       type: object
       additionalProperties: false
