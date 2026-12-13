@@ -61,6 +61,15 @@ export class ApplicantDto {
   plannedStart?: string;
 }
 export class PublicRequestDto extends ApplicantDto {
+  @Matches(/^(?:\d{10}|\d{10}-?\d{3})$/)
+  declare taxCode: string;
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/[ ()-]/g, '') : value)
+  @Matches(/^(?:0\d{9,10}|\+[1-9]\d{7,14})$/)
+  declare phone: string;
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/[ ()-]/g, '') : value)
+  @Matches(/^(?:0\d{9,10}|\+[1-9]\d{7,14})$/)
+  declare companyPhone?: string;
   @IsBoolean() @IsIn([true]) consent: boolean;
   @IsOptional() @Length(0, 0) website?: string;
 }

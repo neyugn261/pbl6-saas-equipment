@@ -61,6 +61,7 @@ export default function ServiceManagerShell({
   const section = navigation.find(
     (item) =>
       location.pathname === item.path ||
+      (platform && location.pathname === "/admin/contracts" && item.path === "/admin/tenants") ||
       location.pathname.startsWith(`${item.path}/`) ||
       (item.path === "/app/equipment" && ["/app/equipment-handovers/", "/app/equipment-registrations/"].some(path => location.pathname.startsWith(path))),
   );

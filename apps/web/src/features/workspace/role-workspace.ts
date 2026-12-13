@@ -79,7 +79,6 @@ const equipment: WorkspaceRole[] = [...staff, "INVENTORY_STAFF"];
 const links: NavigationItem[] = [
   { path: '/admin/registration-requests', label: 'Yêu cầu đăng ký', group: 'Quản lý kinh doanh', icon: 'ClipboardList', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/plans', label: 'Gói thuê bao', group: 'Quản lý kinh doanh', icon: 'Layers', roles: ['PLATFORM_ADMIN'] },
-  { path: '/admin/contracts', label: 'Hợp đồng', group: 'Quản lý kinh doanh', icon: 'FileText', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/usage', label: 'Mức sử dụng', group: 'Quản trị nền tảng', icon: 'BarChart3', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/tenant-admins', label: 'Quản trị viên doanh nghiệp', group: 'Quản trị nền tảng', icon: 'Users', roles: ['PLATFORM_ADMIN'] },
   { path: '/app/public-qr-inquiries', label: 'Báo lỗi QR chờ xác minh', group: 'Công việc dịch vụ', icon: 'ClipboardList', roles: ['SERVICE_MANAGER'] },

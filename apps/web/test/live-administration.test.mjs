@@ -32,6 +32,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './administration-ui': administration,
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
+    './tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
     './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
     './StaffInvitations': { __esModule: true, default: 'staff-invitations' },
     './UserManagement': { __esModule: true, default: 'user-management' },
@@ -159,7 +160,8 @@ test('saving registration verification updates the detail in place and shows suc
   await settle()
   const updated = renderEditor()
   assert.deepEqual(calls.map(call => call.method), ['PATCH'])
-  assert.equal(nodes(updated, node => node.props?.role === 'status' && node.props.children === 'Đã xác minh thành công!').length, 1)
+  assert.equal(nodes(updated, node => node.type?.name === 'AdminDialog' && node.props.title === 'Tiếp nhận yêu cầu thành công').length, 1)
+  assert.equal(nodes(updated, node => node.type === 'button' && node.props.children === 'Tiếp nhận / lưu xác minh').length, 0)
   assert.ok(nodes(updated, node => node.type === 'strong').some(node => node.props.children === 'Đang xác minh'))
 })
 
@@ -196,8 +198,9 @@ test('rejecting a registration opens a styled reason dialog and submits without 
   assert.equal(calls.length, 1, JSON.stringify(tree))
   assert.deepEqual(calls.map(call => call.method), ['POST'])
   assert.equal(calls[0].body.reason, 'Thông tin doanh nghiệp không chính xác.')
-  assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog').length, 0)
-  assert.ok(nodes(tree, node => node.props?.role === 'status' && node.props.children === 'Yêu cầu đã được từ chối.').length)
+  assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog' && node.props.title === 'Từ chối yêu cầu đăng ký').length, 0)
+  assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog' && node.props.title === 'Từ chối yêu cầu thành công').length, 1)
+  assert.equal(nodes(tree, node => node.type === 'button' && ['Tiếp nhận / lưu xác minh', 'Từ chối yêu cầu'].includes(node.props.children)).length, 0)
   assert.ok(nodes(tree, node => node.type === 'strong').some(node => node.props.children === 'Đã từ chối'))
 })
 
@@ -572,4 +575,62 @@ test('double submit before React rerenders sends only one tenant creation', asyn
   assert.equal(calls, 1)
   resolve(Response.json({ id: 'created' }))
   await settle()
+})
+
+test('saved verification stays received on reopen and supports explicit edit/save/cancel with the latest version', async () => {
+  const calls=[], record={...subscriptionRequest(),status:'PROCESSING',version:5,verified:{...subscriptionRequest().original},notes:'Đã liên hệ.'}
+  const context=setup((_url,options)=>{const body=JSON.parse(options.body);calls.push(body);return Response.json({...record,version:6,verified:body.verified,notes:body.notes})})
+  const requests=loadRegistrationRequests(context,record), editor=nodes(requests.renderDetail(),n=>n.type?.name==='RequestEditor')[0], render=()=>requests.renderEditor(editor)
+  let tree=render()
+  assert.equal(nodes(tree,n=>n.type==='button'&&n.props.children==='Tiếp nhận / lưu xác minh').length,0)
+  assert.equal(nodes(tree,n=>n.props?.name==='verified-legalName').length,0)
+  nodes(tree,n=>n.type==='button'&&n.props.children==='Chỉnh sửa bản xác minh')[0].props.onClick();tree=render()
+  nodes(tree,n=>n.props?.name==='verified-legalName')[0].props.onChange('Tên chưa lưu');tree=render()
+  assert.equal(nodes(tree,n=>n.type==='button'&&n.props.children==='Phê duyệt và cấp quyền')[0].props.disabled,true)
+  nodes(tree,n=>n.type==='button'&&n.props.children==='Hủy chỉnh sửa')[0].props.onClick();tree=render()
+  nodes(tree,n=>n.type==='button'&&n.props.children==='Chỉnh sửa bản xác minh')[0].props.onClick();tree=render()
+  assert.equal(nodes(tree,n=>n.props?.name==='verified-legalName')[0].props.value,record.verified.legalName)
+  nodes(tree,n=>n.props?.name==='verified-legalName')[0].props.onChange('Tên đã xác minh');tree=render()
+  nodes(tree,n=>n.type==='button'&&n.props.children==='Lưu thay đổi xác minh')[0].props.onClick();await settle();tree=render()
+  assert.equal(calls.length,1);assert.equal(calls[0].version,5);assert.equal(calls[0].verified.legalName,'Tên đã xác minh')
+  const dialog=nodes(tree,n=>n.type?.name==='AdminDialog'&&n.props.title==='Lưu thay đổi xác minh thành công')[0];assert.ok(dialog)
+  nodes(dialog.props.children,n=>n.type==='button'&&n.props.children==='Đã hiểu')[0].props.onClick();tree=render()
+  assert.equal(nodes(tree,n=>n.type?.name==='AdminDialog').length,0)
+  assert.equal(nodes(tree,n=>n.type==='button'&&n.props.children==='Tiếp nhận / lưu xác minh').length,0)
+})
+test('failed verification leaves the receive action available and never opens a success dialog', async () => {
+  const record=subscriptionRequest(),context=setup(async()=>Response.json({message:'Xung đột phiên bản'},{status:409}))
+  const requests=loadRegistrationRequests(context,record),editor=nodes(requests.renderDetail(),n=>n.type?.name==='RequestEditor')[0],render=()=>requests.renderEditor(editor)
+  nodes(render(),n=>n.type==='button'&&n.props.children==='Tiếp nhận / lưu xác minh')[0].props.onClick();await settle();const tree=render()
+  assert.equal(nodes(tree,n=>n.type?.name==='AdminDialog').length,0)
+  assert.equal(nodes(tree,n=>n.type==='button'&&n.props.children==='Tiếp nhận / lưu xác minh').length,1)
+})
+test('a rejected record remains terminal on reopen, without receive, edit or rejection actions',()=>{
+  const record={...subscriptionRequest(),status:'REJECTED',reason:'Không phù hợp.',version:2},context=setup(async()=>Response.json(record))
+  const requests=loadRegistrationRequests(context,record),editor=nodes(requests.renderDetail(),n=>n.type?.name==='RequestEditor')[0],tree=requests.renderEditor(editor)
+  assert.equal(nodes(tree,n=>n.type==='button'&&['Tiếp nhận / lưu xác minh','Chỉnh sửa bản xác minh','Từ chối yêu cầu'].includes(n.props.children)).length,0)
+  assert.equal(nodes(tree,n=>n.type?.name==='AdminDialog').length,0)
+})
+test('failed rejection retains its reason dialog without opening a success dialog',async()=>{
+  const record=subscriptionRequest(),context=setup(async()=>Response.json({message:'Không lưu được'},{status:500}))
+  const requests=loadRegistrationRequests(context,record),editor=nodes(requests.renderDetail(),n=>n.type?.name==='RequestEditor')[0],render=()=>requests.renderEditor(editor)
+  nodes(render(),n=>n.type==='button'&&n.props.children==='Từ chối yêu cầu')[0].props.onClick()
+  let tree=render(),dialog=nodes(tree,n=>n.type?.name==='AdminDialog')[0]
+  nodes(dialog.props.children,n=>n.type==='textarea')[0].props.onChange({target:{value:'Lý do cần giữ lại'}});tree=render();dialog=nodes(tree,n=>n.type?.name==='AdminDialog')[0]
+  nodes(dialog.props.children,n=>n.type==='button'&&n.props.children==='Xác nhận từ chối')[0].props.onClick();await settle();tree=render()
+  assert.equal(nodes(tree,n=>n.type?.name==='AdminDialog'&&n.props.title==='Từ chối yêu cầu thành công').length,0)
+  dialog=nodes(tree,n=>n.type?.name==='AdminDialog'&&n.props.title==='Từ chối yêu cầu đăng ký')[0];assert.ok(dialog)
+  assert.equal(nodes(dialog.props.children,n=>n.type==='textarea')[0].props.value,'Lý do cần giữ lại')
+})
+test('tenant list embeds contract counts and details without per-tenant reads or false empty states',async()=>{
+  const calls=[],recent=[{id:'contract-1',number:'HD-001',revision:2,status:'ACTIVE',startsOn:'2026-01-01',endsOn:'2026-12-31'},{id:'contract-2',number:'HD-002',revision:1,status:'UPCOMING',startsOn:'2027-01-01',endsOn:'2027-12-31'}]
+  const tenant=(id,summary)=>({id,name:id,code:id,plan:'BASIC',status:'ACTIVE',createdAt:'2026-01-01',contractSummary:summary})
+  const {host,pages}=setup(async url=>{calls.push(url);return Response.json({items:[tenant('tenant-a',{total:3,recent}),tenant('tenant-b',{total:0,recent:[]}),tenant('tenant-c',undefined)],total:3,page:1,pageSize:20})})
+  host.render(pages.TenantListPage);await settle();const tree=host.render(pages.TenantListPage)
+  assert.equal(calls.length,1);assert.ok(calls[0].includes('/tenants?'))
+  assert.ok(nodes(tree,n=>n.type==='th'&&n.props.children==='Hợp đồng').length)
+  assert.ok(nodes(tree,n=>n.type==='link'&&n.props.to==='/admin/tenants/tenant-a/contracts/contract-1').length)
+  assert.ok(nodes(tree,n=>n.type==='link'&&n.props.to==='/admin/tenants/tenant-a#section=contracts').length)
+  assert.ok(strings(tree).includes('Chưa có hợp đồng'));assert.ok(strings(tree).includes('Chưa tải được thông tin hợp đồng'))
+  assert.equal(nodes(tree,n=>n.type==='link'&&n.props.to==='/admin/contracts').length,0)
 })

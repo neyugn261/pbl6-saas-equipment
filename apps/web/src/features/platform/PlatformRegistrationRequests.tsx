@@ -326,10 +326,12 @@ function RequestEditor({
     [reason, setReason] = useState(""),
     [uncertain, setUncertain] = useState(false),
     [notice, setNotice] = useState(""),
+    [editingVerification, editVerification] = useState(false),
     action = useMutation(),
     pending = useRef<object | null>(null);
   const terminal = ["APPROVED", "REJECTED"].includes(row.status),
-    locked = action.busy || uncertain;
+    locked = action.busy || uncertain,
+    hasVerification = row.status === "PROCESSING" && !!row.verified;
   const verified = Object.fromEntries(
     Object.entries(draft).filter(
       ([key, value]) => requiredFields.has(key) || value !== "",
@@ -349,8 +351,27 @@ function RequestEditor({
         },
       );
       setRow(updated);
-      setNotice("Yêu cầu đã được từ chối.");
+      setNotice("Từ chối yêu cầu thành công");
       closeRejection();
+    });
+  }
+  function restoreVerification() {
+    setDraft(Object.fromEntries(applicantKeys.filter(key => (row.verified ?? row.original)[key] !== undefined)
+      .map(key => [key, (row.verified ?? row.original)[key]])));
+    setNotes(row.notes ?? "");
+    editVerification(false);
+  }
+  async function saveVerification() {
+    setNotice("");
+    await action.run(async () => {
+      const updated = await api.organization<RequestRecord>(`${base}/${row.id}`, {
+        method: "PATCH", body: { version: row.version, verified, notes },
+      });
+      setRow(updated);
+      setDraft(updated.verified ?? draft);
+      setNotes(updated.notes ?? "");
+      editVerification(false);
+      setNotice(hasVerification ? "Lưu thay đổi xác minh thành công" : "Tiếp nhận yêu cầu thành công");
     });
   }
   async function approve(body: object) {
@@ -438,6 +459,7 @@ function RequestEditor({
                   value: String(row.verified?.[key] ?? "Chưa cung cấp"),
                 }))}
               />
+              {row.notes && <p className="platform-verification-notes"><strong>Ghi chú xác minh:</strong> {row.notes}</p>}
             </ServiceCard>
           )}
           <ServiceCard title="Trạng thái xử lý">
@@ -457,11 +479,7 @@ function RequestEditor({
             />
             {row.reason && <p>Lý do đóng: {row.reason}</p>}
             {!rejecting && <Feedback action={action} />}
-            {terminal && notice && (
-              <p className="live-success" role="status">
-                {notice}
-              </p>
-            )}
+
             {row.status === "APPROVED" && (
               <>
                 <p>
@@ -577,6 +595,11 @@ function RequestEditor({
             }}
           >
             <fieldset disabled={locked}>
+              {hasVerification && !editingVerification && <div className="platform-verification-saved">
+                <span className="platform-verification-check" aria-hidden="true">✓</span>
+                <div><strong>Đã tiếp nhận và lưu bản xác minh</strong><p>Hồ sơ đang ở bước xác minh / thỏa thuận. Thông tin đã lưu nằm trong mục “Thông tin đã xác minh”.</p></div>
+              </div>}
+              {(!hasVerification || editingVerification) && <div className="platform-verification-fields">
               <div className="ws-form-grid">
                 {editable.map(([key, label]) => (
                   <Field
@@ -603,27 +626,15 @@ function RequestEditor({
                   maxLength={2000}
                 />
               </label>
+
+              </div>}
               <div className="ws-actions">
-                <button
-                  className="ws-button ws-button--secondary"
-                  type="button"
-                  onClick={() => {
-                    setNotice("");
-                    void action.run(async () => {
-                      const updated = await api.organization<RequestRecord>(
-                        `${base}/${row.id}`,
-                        {
-                          method: "PATCH",
-                          body: { version: row.version, verified, notes },
-                        },
-                      );
-                      setRow(updated);
-                      setNotice("Đã xác minh thành công!");
-                    });
-                  }}
-                >
-                  Tiếp nhận / lưu xác minh
-                </button>
+                {(!hasVerification || editingVerification) && <button
+                  className="ws-button ws-button--secondary" type="button"
+                  onClick={() => void saveVerification()}
+                >{hasVerification ? "Lưu thay đổi xác minh" : "Tiếp nhận / lưu xác minh"}</button>}
+                {hasVerification && !editingVerification && <button className="ws-button ws-button--secondary" type="button" onClick={() => editVerification(true)}>Chỉnh sửa bản xác minh</button>}
+                {hasVerification && editingVerification && <button className="ws-button ws-button--secondary" type="button" onClick={restoreVerification}>Hủy chỉnh sửa</button>}
                 <button
                   className="ws-button ws-button--secondary"
                   type="button"
@@ -636,11 +647,7 @@ function RequestEditor({
                   Từ chối yêu cầu
                 </button>
               </div>
-              {notice && !terminal && (
-                <p className="live-success" role="status">
-                  {notice}
-                </p>
-              )}
+
               <hr />
               <h3>Điều khoản đã thống nhất</h3>
               <p>
@@ -692,7 +699,8 @@ function RequestEditor({
                 Hai bên đã thống nhất và ký hợp đồng bên ngoài; điều khoản ghi
                 nhận đúng thỏa thuận.
               </label>
-              <button className="ws-button" type="submit">
+              {editingVerification && <p className="admin-dialog-context">Lưu hoặc hủy chỉnh sửa bản xác minh trước khi phê duyệt.</p>}
+              <button className="ws-button" type="submit" disabled={editingVerification}>
                 Phê duyệt và cấp quyền
               </button>
             </fieldset>
@@ -717,6 +725,16 @@ function RequestEditor({
           </form>
         </ServiceCard>
       )}
+      {notice && <AdminDialog title={notice} close={() => setNotice("")} className="platform-request-success-dialog">
+        <div className="platform-request-success">
+          <span className="platform-request-success-icon" aria-hidden="true">✓</span>
+          <p>Hồ sơ <strong>{row.reference}</strong> · <strong>{row.legalName}</strong></p>
+          <span className="platform-state">{requestStates[row.status]}</span>
+          <p>{row.status === "REJECTED" ? "Lý do từ chối đã được lưu. Hồ sơ đã đóng và không còn thao tác tiếp nhận, xác minh hoặc phê duyệt." : "Bản xác minh đã được lưu. Hồ sơ tiếp tục ở bước xác minh / thỏa thuận, chưa phê duyệt hay cấp tài khoản."}</p>
+          {row.status === "REJECTED" && row.reason && <blockquote>{row.reason}</blockquote>}
+          <button type="button" className="ws-button" onClick={() => setNotice("")}>Đã hiểu</button>
+        </div>
+      </AdminDialog>}
       {rejecting && (
         <AdminDialog
           title="Từ chối yêu cầu đăng ký"

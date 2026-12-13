@@ -14,15 +14,17 @@ export type PublicPlan = Pick<
 >;
 export class PublicApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 const fieldLabels: Record<string, string> = {
   legalName: "Tên pháp lý",
   displayName: "Tên hiển thị",
-  taxCode: "Mã số thuế (5–30 ký tự)",
+  taxCode: "Mã số thuế (10 hoặc 13 chữ số)",
   address: "Địa chỉ",
   industry: "Lĩnh vực",
   companyEmail: "Email doanh nghiệp",
@@ -30,7 +32,7 @@ const fieldLabels: Record<string, string> = {
   contactName: "Họ tên liên hệ",
   contactPosition: "Chức vụ",
   email: "Email liên hệ",
-  phone: "Điện thoại liên hệ (7–30 ký tự)",
+  phone: "Điện thoại liên hệ",
   adminName: "Họ tên quản trị viên",
   adminEmail: "Email quản trị viên",
   interestedPlanId: "Gói quan tâm",
@@ -56,7 +58,7 @@ export async function publicRequest<T>(
       response.status,
       body.code === "VALIDATION_FAILED" && Array.isArray(body.details)
         ? `Vui lòng kiểm tra: ${[...new Set(body.details.map((s: unknown) => fieldLabels[String(s).split(" ")[0]] ?? "Thông tin nhập"))].join(", ")}.`
-        : (body.message ?? "Chưa thể kết nối. Vui lòng thử lại."),
+        : (body.message ?? "Chưa thể kết nối. Vui lòng thử lại."), body.code,
     );
   return body as T;
 }
