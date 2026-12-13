@@ -41,6 +41,14 @@ const serviceQueues = [
     to: "/app/service-requests",
   },
   {
+    key: "accepted",
+    label: "Đã tiếp nhận — kiểm tra điều phối",
+    area: "requestsLive",
+    path: "/service-requests",
+    status: "ACCEPTED",
+    to: "/app/service-requests",
+  },
+  {
     key: "dispatch",
     label: "Lệnh chờ phân công",
     area: "workorders",
@@ -144,6 +152,7 @@ function ServiceQueue({
                         <Link
                           className="ws-text-link"
                           to={`${queue.to}/${row.id}`}
+                          state={{ returnTo: '/app/dashboard?tab=services' }}
                         >
                           {value(row.requestNo ?? row.workOrderNo, "Mở hồ sơ")}
                         </Link>
@@ -164,8 +173,9 @@ function ServiceQueue({
                         <Link
                           className="ws-text-link"
                           to={`${queue.to}/${row.id}`}
+                          state={{ returnTo: '/app/dashboard?tab=services' }}
                         >
-                          Xem chi tiết
+                          {queue.area === 'requestsLive' ? 'Xử lý yêu cầu' : 'Xem chi tiết'}
                         </Link>
                       </td>
                     </tr>
