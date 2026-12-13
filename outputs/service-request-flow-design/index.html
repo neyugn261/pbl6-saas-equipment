@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Servio · Thiết kế luồng xử lý yêu cầu</title>
+  <link rel="stylesheet" href="design.css">
+  <script src="design.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung xử lý</a>
+  <div class="prototype-bar" aria-label="Điều khiển bản mẫu">
+    <div class="prototype-label"><span class="live-dot"></span><strong>BẢN THIẾT KẾ</strong><span>Dữ liệu minh họa · Không ghi dữ liệu thật</span></div>
+    <div class="prototype-tools">
+      <label>Tình huống<select id="scenario" aria-label="Tình huống minh họa"></select></label>
+      <label>Góc nhìn<select id="role" aria-label="Góc nhìn minh họa"><option value="manager">Quản lý dịch vụ</option><option value="customer">Đại diện khách hàng</option><option value="technician">Kỹ thuật viên</option></select></label>
+      <button id="reset" type="button" class="tool-reset" title="Đặt lại tình huống">Đặt lại</button>
+    </div>
+  </div>
+  <header class="topbar">
+    <a href="#list" class="brand" aria-label="Servio, danh sách yêu cầu"><span class="brand-icon">s</span>servio<span class="brand-divider"></span><span class="brand-area">DỊCH VỤ KỸ THUẬT</span></a>
+    <div class="account"><span class="avatar" id="avatar">MA</span><span><strong id="account-name">Minh Anh</strong><small id="account-role">Quản lý dịch vụ · Chi nhánh Đà Nẵng</small></span></div>
+  </header>
+  <nav class="section-nav" aria-label="Điều hướng bản mẫu"><span>Bàn làm việc</span><a href="#list" aria-current="page">Yêu cầu dịch vụ</a><span>Lệnh công việc</span><span>Khách hàng & thiết bị</span></nav>
+  <div id="scenario-note" class="scenario-note" aria-live="polite"></div>
+  <main id="main" tabindex="-1"></main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <footer class="prototype-footer">Bản mẫu tương tác · 11/12/2026 <span>Đổi tình huống hoặc góc nhìn ở thanh trên để xem từng nhánh.</span><a href="../../docs/plans/2026-12-11-service-request-guided-workspace.md">Đặc tả luồng và điều kiện triển khai ↗</a></footer>
+</body>
+</html>

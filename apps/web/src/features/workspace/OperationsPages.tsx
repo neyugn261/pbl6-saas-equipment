@@ -1597,6 +1597,8 @@ export function WorkspaceRequestsPage() {
     query = useListQuery(),
     customer = profile?.userType === "CUSTOMER";
   const base = customer ? "/portal/requests" : "/app/service-requests";
+  const manager = profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER');
+  const returnState = manager ? { returnTo: `${base}?${query.params}` } : undefined;
   const params = new URLSearchParams({
     page: String(query.page),
     pageSize: "20",
@@ -1662,7 +1664,14 @@ export function WorkspaceRequestsPage() {
       )}
       <section className="ws-card">
         <div className="ws-tabs" role="group" aria-label="Nhóm yêu cầu">
-          {[
+          {(manager ? [
+            { name: 'Tất cả', status: '' },
+            { name: 'Cần xử lý', status: 'NEW,REVIEWING,COST_REJECTED' },
+            { name: 'Đã tiếp nhận', status: 'ACCEPTED' },
+            { name: 'Chờ khách hàng', status: 'AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL' },
+            { name: 'Đang thực hiện', status: 'PROCESSING' },
+            { name: 'Chờ xác nhận', status: 'RESOLVED' },
+          ] : [
             { name: "Tất cả", status: "" },
             {
               name: customer ? "Cần bổ sung" : "Mới tiếp nhận",
@@ -1671,7 +1680,7 @@ export function WorkspaceRequestsPage() {
             { name: "Chờ duyệt chi phí", status: "AWAITING_CUSTOMER_APPROVAL" },
             { name: "Đang xử lý", status: "PROCESSING" },
             { name: "Đã xử lý", status: "RESOLVED" },
-          ].map((tab) => (
+          ]).map((tab) => (
             <button
               key={tab.name}
 
@@ -1758,7 +1767,7 @@ export function WorkspaceRequestsPage() {
                   return (
                   <tr key={String(row.id)}>
                     <td data-label="Yêu cầu">
-                      <Link className="ws-text-link ws-request-number" to={`${base}/${row.id}`}>
+                      <Link className="ws-text-link ws-request-number" to={`${base}/${row.id}`} state={returnState}>
                         {value(row.requestNo)}
                       </Link>
                       <strong className="ws-request-title">{title}</strong>
@@ -1809,12 +1818,13 @@ export function WorkspaceRequestsPage() {
                     </td>
                     <td data-label="Thao tác">
                       <Link
-                        className="row-icon-action"
+                        className={manager ? 'ws-text-link' : 'row-icon-action'}
                         to={`${base}/${row.id}`}
-                        title="Xem chi tiết"
-                        aria-label={`Xem chi tiết yêu cầu ${value(row.requestNo)}`}
+                        state={returnState}
+                        title={manager ? 'Xử lý yêu cầu' : 'Xem chi tiết'}
+                        aria-label={`${manager ? 'Xử lý' : 'Xem chi tiết'} yêu cầu ${value(row.requestNo)}`}
                       >
-                        <Eye size={17} aria-hidden="true" />
+                        {manager ? 'Xử lý yêu cầu' : <Eye size={17} aria-hidden="true" />}
                       </Link>
                     </td>
                   </tr>

@@ -600,6 +600,9 @@ export default function ServiceManagerWorkOrder() {
                 </strong>
               </div>
             </div>
+            {profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER') && (
+              <ManagerOrderActions key={`${id}:${revision}`} order={row} id={id} refresh={refresh} />
+            )}
             {row.status !== "CANCELLED" && (
               <ServiceProgress status={row.status} />
             )}
@@ -661,12 +664,12 @@ export default function ServiceManagerWorkOrder() {
                             xác nhận.
                           </p>
                         </ServiceCard>
-                        <ManagerOrderActions
+                        {!(profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER')) && <ManagerOrderActions
                           key={`${id}:${revision}`}
                           order={row}
                           id={id}
                           refresh={refresh}
-                        />
+                        />}
                       </div>
                       <aside className="sd-stack">
                         <ServiceCard title="Thiết bị & khách hàng">

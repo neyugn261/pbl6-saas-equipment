@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "28 scenarios, 3 roles, width 1440: render, at most one main action, no document overflow",
+    "28 scenarios, 3 roles, width 390: render, at most one main action, no document overflow",
+    "Warranty full journey: review → assessment → accept → dispatch → technician → report → customer closes",
+    "Paid journey: exclusion → quote draft → preview → send → customer approval → dispatch",
+    "Customer information reply resumes review",
+    "Inspection completion returns to coverage, no request closure",
+    "Quote edits retain quantity, scope, validity and exact displayed total",
+    "Rescheduling updates the existing order summary",
+    "Partial outcome and customer reopening return to reassessment when required"
+  ],
+  "errors": [],
+  "scope": "Interactive prototype with in-memory sample data; no business API calls or production changes.",
+  "date": "2026-12-11"
+}

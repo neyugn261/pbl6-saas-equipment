@@ -3,6 +3,7 @@ import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect'
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
 import { BranchAllocationPage } from "./features/workspace/BranchManagement";
 import ServiceManagerWorkOrder from "./features/workspace/ServiceManagerWorkOrder";
+import { isServiceManager } from './features/workspace/service-request/workspace-types';
 import ServiceManagerShell from "./features/workspace/ServiceManagerShell";
 import WorkspaceRouteBoundary from "./features/workspace/WorkspaceRouteBoundary";
 import {
@@ -65,6 +66,7 @@ import { NotificationInbox } from "./features/notifications/NotificationInbox";
 import { TenantContractDetailPage } from "./routes/TenantContracts";
 import { AttachmentsPanel } from "./features/attachments/AttachmentsPanel";
 const WorkOrderReportsPage = lazy(() => import('./features/reports/WorkOrderReports').then(module => ({ default: module.WorkOrderReportsPage })));
+const ServiceManagerRequestPage = lazy(() => import('./features/workspace/service-request/ServiceManagerRequestPage'));
 
 import {
   login,
@@ -754,6 +756,10 @@ function RequestActivity({
       )}
     </div>
   );
+}
+function RequestDetailRoute() {
+  const { profile } = useSession();
+  return isServiceManager(profile) ? <ServiceManagerRequestPage /> : <RequestDetailPage />;
 }
 function RequestDetailPage() {
   const entry = useLocation();
@@ -1576,7 +1582,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
     {
       path: "/app/service-requests/:id",
-      element: <RequestDetailPage />,
+      element: <RequestDetailRoute />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER", "DISPATCHER", "TECHNICIAN"],
     },
     {
@@ -1964,7 +1970,7 @@ function Authenticated() {
           path="/requests/:id"
           element={
             <Gate roles={menu[2].roles}>
-              <RequestDetailPage />
+              <RequestDetailRoute />
             </Gate>
           }
         />
