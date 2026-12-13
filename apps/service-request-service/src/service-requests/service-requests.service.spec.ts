@@ -187,7 +187,7 @@ describe('ServiceRequestsService', () => {
     const row = serviceRequest();
     const prisma = {
       serviceRequest: {
-        findMany: jest.fn().mockResolvedValue([row]),
+        findMany: jest.fn().mockImplementation(async ({ select }) => select ? [] : [row]),
         count: jest.fn().mockResolvedValue(1),
         groupBy: jest.fn().mockResolvedValue([
           { status: 'NEW', _count: { _all: 1 } },
@@ -209,7 +209,7 @@ describe('ServiceRequestsService', () => {
     await service.list(principal('CUSTOMER'), query);
     const listedWhere = (
       prisma.serviceRequest.findMany as jest.Mock
-    ).mock.calls[0][0].where;
+    ).mock.calls.find(([args]) => !args.select)![0].where;
     const result = await service.summary(principal('CUSTOMER'), query);
     const summaryWhere = (
       prisma.serviceRequest.groupBy as jest.Mock
@@ -242,6 +242,26 @@ describe('ServiceRequestsService', () => {
         COST_REJECTED: 0,
       },
     });
+  });
+
+  it.each([
+    ['2026-12-13T16:59:59.999Z', '2026-12-13', false],
+    ['2026-12-13T17:00:00.000Z', '2026-12-14', true],
+  ])('checks expiration at Vietnam midnight (%s)', (instant, today, expired) => {
+    const service = new ServiceRequestsService(
+      {} as PrismaService, new FakeAssetClient(), new FakeInventoryClient(),
+    ) as unknown as {
+      todayInVietnam(): string;
+      estimateHasExpired(estimate: { status: string; validUntil: Date | null }): boolean;
+    };
+    jest.useFakeTimers().setSystemTime(new Date(instant as string));
+    try {
+      expect(service.todayInVietnam()).toBe(today);
+      const estimate = { status: 'SENT', validUntil: new Date('2026-12-13T00:00:00.000Z') };
+      expect(service.estimateHasExpired(estimate)).toBe(expired);
+      expect(service.estimateHasExpired({ ...estimate, status: 'APPROVED' })).toBe(false);
+      expect(service.estimateHasExpired({ status: 'SENT', validUntil: null })).toBe(false);
+    } finally { jest.useRealTimers(); }
   });
 
   it('returns a customer-safe report projection and rejects tenant-staff access', async () => {

@@ -1,5 +1,10 @@
 # M2 Service Request — audit, hardening và bàn giao
 
+> **Cập nhật 2026-12-13:** Điểm kẹt báo giá EXPIRED đã có quyết định
+> [ADR 0033](../decisions/0033-expired-estimate-recovery.md) và
+> [báo cáo triển khai/kiểm tra](2026-12-13-expired-estimate-recovery.md).
+> Các nhận định EXPIRED bên dưới mô tả baseline cũ.
+
 > **Cập nhật 2026-10-28:** Các mục 1–7 là snapshot audit ngày 26/10, giữ lại
 > để truy vết và không đại diện cho checkout hiện tại. Xem [mục 8](#8-follow-up-2026-10-28)
 > và [tài liệu quyết định lifecycle](m2-work-order-lifecycle-decision.md) cho
