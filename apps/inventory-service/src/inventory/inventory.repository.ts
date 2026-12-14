@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
@@ -96,6 +96,48 @@ export interface OperationContext {
   executedBy?: string;
 }
 const maxQuantity = new Prisma.Decimal('9999999999.99');
+
+type ReceiptLine = WarehouseReceiptInput['lines'][number];
+
+function newReceiptPart(line: ReceiptLine) {
+  const { name, unit, ...details } = line;
+  if (!name || !unit)
+    throw invalid('RECEIPT_PART_DETAILS_REQUIRED', 'Nhập tên và đơn vị cho phụ tùng mới.');
+  assertFractionalUnit(unit, details.allowFractional);
+  const { sku, allowFractional, description, groupName, manufacturer, manufacturerCode,
+    specifications, compatibleModels, trackingMode, trackExpiry } = details;
+  return { sku, name, unit, allowFractional, description, groupName, manufacturer,
+    manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry };
+}
+
+function validateReceiptPart(line: ReceiptLine, part: { status: string; unit: string; allowFractional: boolean }) {
+  if (part.status !== 'ACTIVE')
+    throw invalid('INACTIVE_INVENTORY', 'Phụ tùng không còn hoạt động.');
+  if ((line.unit && line.unit !== inventoryUnit(part.unit)) ||
+      (line.allowFractional !== undefined && line.allowFractional !== part.allowFractional))
+    throw invalid('RECEIPT_PART_UNIT_MISMATCH', 'Đơn vị hoặc cách đếm khác danh mục.');
+  if (!part.allowFractional && !new Prisma.Decimal(line.quantity).isInteger())
+    throw invalid('WHOLE_QUANTITY_REQUIRED', 'Phụ tùng này yêu cầu số lượng nguyên.');
+}
+
+function stockTrace(
+  part: { trackingMode?: string; trackExpiry?: boolean },
+  row: Pick<ReceiptLine, 'serialNumber' | 'lotNumber' | 'expiresOn'>,
+  quantity: Prisma.Decimal,
+) {
+  const mode = part.trackingMode ?? 'NONE';
+  if (mode === 'NONE' && !part.trackExpiry) {
+    if (row.lotNumber || row.serialNumber || row.expiresOn)
+      throw invalid('TRACKING_NOT_ENABLED', 'Danh mục chưa bật theo dõi lô/serial/hạn dùng.');
+    return;
+  }
+  const trace = mode === 'SERIAL' ? row.serialNumber : mode === 'LOT' ? row.lotNumber : row.expiresOn;
+  if (!trace || (part.trackExpiry && !row.expiresOn))
+    throw invalid('TRACE_REQUIRED', 'Mặt hàng yêu cầu lô/serial/hạn dùng.');
+  if (mode === 'SERIAL' && !quantity.eq(1))
+    throw invalid('SERIAL_QUANTITY', 'Mỗi serial có số lượng 1.');
+  return trace;
+}
 
 @Injectable()
 export class InventoryRepository {
@@ -285,6 +327,18 @@ export class InventoryRepository {
       return after;
     });
   }
+  async stockGroups(tenantId: string, warehouseId: string) {
+    const rows = await this.db.part.groupBy({
+      by: ['groupName'],
+      where: {
+        tenantId,
+        groupName: { not: null },
+        stocks: { some: { tenantId, warehouseId } },
+      },
+    });
+    return rows.flatMap(({ groupName }) => groupName?.trim() ? [groupName] : []);
+  }
+
   async stocks(
     tenantId: string,
     q: InventoryQuery,
@@ -954,6 +1008,61 @@ export class InventoryRepository {
       { timeout: 15000, maxWait: 15000 },
     );
   }
+  async previewReceipt(tenantId: string, request: WarehouseReceiptInput & { warehouseId: string }) {
+    const { lines, warehouseId } = request;
+    const skus = lines.flatMap(line => line.sku ? [line.sku] : []);
+    const traces = lines.flatMap(line => [line.serialNumber, line.lotNumber, line.expiresOn]
+      .filter((value): value is string => Boolean(value)));
+    const parts = await this.db.part.findMany({
+      where: { tenantId, sku: { in: skus } },
+      include: {
+        stocks: { where: { warehouseId }, select: { quantity: true } },
+        batches: {
+          where: { traceCode: { in: traces } },
+          select: { warehouseId: true, traceCode: true, expiresOn: true },
+        },
+      },
+    });
+    const existingParts = new Map(parts.map(part => [part.sku, part]));
+    const declaredParts = new Map(lines.filter(line => line.sku).map(line => [line.sku, line]));
+    const quantities = new Map<string, Prisma.Decimal>();
+    const receivedTraces = new Map<string, { expiresOn?: string }>();
+
+    return { rows: lines.map((line, index) => {
+      const identity = line.sku ? `sku:${line.sku}` : `row:${index}`;
+      try {
+        const existing = line.sku ? existingParts.get(line.sku) : undefined;
+        const part = existing ?? {
+          ...newReceiptPart(declaredParts.get(line.sku) ?? line),
+          status: 'ACTIVE',
+        };
+        validateReceiptPart(line, { ...part, allowFractional: part.allowFractional ?? false });
+        const quantity = new Prisma.Decimal(line.quantity);
+        const trace = stockTrace(part, line, quantity);
+        const balance = (quantities.get(identity) ?? existing?.stocks[0]?.quantity ?? new Prisma.Decimal(0)).plus(quantity);
+        if (balance.gt(maxQuantity))
+          throw invalid('STOCK_CAPACITY_EXCEEDED', 'Số lượng sau khi nhập vượt giới hạn tồn kho.');
+        if (trace) {
+          const traceKey = JSON.stringify([identity, trace]);
+          const incoming = receivedTraces.get(traceKey);
+          const matching = existing?.batches.filter(batch => batch.traceCode === trace);
+          if (part.trackingMode === 'SERIAL' && (incoming || matching?.length))
+            throw invalid('DUPLICATE_SERIAL', 'Serial đã xuất hiện trong file hoặc đã được tiếp nhận.');
+          const stored = matching?.find(batch => batch.warehouseId === warehouseId);
+          if ((stored && stored.expiresOn?.toISOString().slice(0, 10) !== line.expiresOn) ||
+              (incoming && incoming.expiresOn !== line.expiresOn))
+            throw invalid('EXPIRY_MISMATCH', 'Hạn dùng khác với lô/serial đã ghi nhận.');
+          receivedTraces.set(traceKey, { expiresOn: line.expiresOn });
+        }
+        quantities.set(identity, balance);
+        return { status: existing ? 'EXISTING' : 'NEW', name: part.name, unit: part.unit };
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const payload = error.getResponse() as { message: string };
+        return { status: 'INVALID', message: payload.message };
+      }
+    }) };
+  }
   receiveBatch(
     tenantId: string,
     actorId: string,
@@ -979,16 +1088,14 @@ export class InventoryRepository {
       const known = new Set(catalog.map((part) => part.sku));
       const newParts = [...new Map(lines.filter(line => !known.has(line.sku!)).map(line=>[line.sku,line])).values()].filter((line) => !known.has(line.sku!))
         .sort((a, b) => a.sku! < b.sku! ? -1 : a.sku! > b.sku! ? 1 : 0)
-        .map(({ sku, name, unit, allowFractional, description, groupName, manufacturer, manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry }) => {
-          if (!name || !unit)
-            throw invalid('RECEIPT_PART_DETAILS_REQUIRED', `${sku}: nhập tên và đơn vị cho phụ tùng mới.`);
-          assertFractionalUnit(unit, allowFractional);
-          return { tenantId, sku: sku!, name, unit, allowFractional, description, groupName, manufacturer, manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry };
-        });
+        .map(line => ({ ...newReceiptPart(line), tenantId, sku: line.sku! }));
+      const createdPartIds: string[] = [];
       if (newParts.length) {
         const created = await tx.part.createManyAndReturn({ data: newParts, skipDuplicates: true });
-        for (const part of created)
+        for (const part of created) {
+          createdPartIds.push(part.id);
           await this.audit(tx, tenantId, actorId, 'PART', part.id, 'CREATE', null, part);
+        }
       }
 
       // Acquire all Part locks before the first move takes the Warehouse lock.
@@ -1000,13 +1107,8 @@ export class InventoryRepository {
       const movements: Prisma.InputJsonValue[] = [];
       for (const line of lines) {
         const part = bySku.get(line.sku!);
-        if (!part || part.status !== 'ACTIVE')
-          throw invalid('INACTIVE_INVENTORY', `${line.sku}: phụ tùng không còn hoạt động.`);
-        if ((line.unit && line.unit !== inventoryUnit(part.unit)) ||
-            (line.allowFractional !== undefined && line.allowFractional !== part.allowFractional))
-          throw invalid('RECEIPT_PART_UNIT_MISMATCH', `${line.sku}: đơn vị hoặc cách đếm khác danh mục.`);
-        if (!part.allowFractional && !new Prisma.Decimal(line.quantity).isInteger())
-          throw invalid('WHOLE_QUANTITY_REQUIRED', `${line.sku}: phụ tùng này yêu cầu số lượng nguyên.`);
+        if (!part) throw invalid('INACTIVE_INVENTORY', 'Phụ tùng không còn hoạt động.');
+        validateReceiptPart(line, part);
         movements.push(await this.move(tx, {
           tenantId, actorId, key, operation: 'RECEIVE',
           request: {
@@ -1019,7 +1121,7 @@ export class InventoryRepository {
           },
         }));
       }
-      const response = { count: movements.length, receivedOn: request.receivedOn, movements };
+      const response = { count: movements.length, receivedOn: request.receivedOn, createdPartIds, movements };
       await tx.inventoryOperation.create({
         data: {
           tenantId, actorId, key, operation, fingerprint: hash,
@@ -1276,10 +1378,8 @@ export class InventoryRepository {
       const original=await tx.stockTransaction.findUniqueOrThrow({where:{id:r.relatedTransactionId}});
       r.lotNumber=original.lotNumber??undefined;r.serialNumber=original.serialNumber??undefined;r.expiresOn=original.expiresOn?.toISOString().slice(0,10);
     }
-    const trace=part.trackingMode==='SERIAL'?r.serialNumber:part.trackingMode==='LOT'?r.lotNumber:part.trackExpiry?r.expiresOn:undefined;
-    if(part.trackingMode!=='NONE'||part.trackExpiry) {
-      if(!trace || (part.trackExpiry&&!r.expiresOn))throw invalid('TRACE_REQUIRED','Mặt hàng yêu cầu lô/serial/hạn dùng.');
-      if(part.trackingMode==='SERIAL' && !quantity.eq(1))throw invalid('SERIAL_QUANTITY','Mỗi serial có số lượng 1.');
+    const trace = stockTrace(part, r, quantity);
+    if (trace) {
       if((type==='ISSUE'||(type==='ADJUST_OUT'&&!['LOSS','DAMAGE','COUNT_VARIANCE','CORRECTION'].includes(r.reasonCode??''))) && r.expiresOn && r.expiresOn<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}))throw conflict('EXPIRED_PART','Hàng đã hết hạn, không được cấp.');
       if(type==='RECEIVE'&&part.trackingMode==='SERIAL'&&!r.transferId && await tx.stockBatch.count({where:{tenantId:ctx.tenantId,partId:part.id,traceCode:trace}}))throw conflict('DUPLICATE_SERIAL','Serial đã được tiếp nhận; dùng luồng trả/chuyển kho.');
       const batch=await tx.stockBatch.upsert({where:{warehouseId_partId_traceCode:{warehouseId:r.warehouseId,partId:r.partId,traceCode:trace}},create:{tenantId:ctx.tenantId,warehouseId:r.warehouseId,partId:r.partId,traceCode:trace,expiresOn:r.expiresOn?new Date(r.expiresOn):null},update:{}});
@@ -1289,7 +1389,7 @@ export class InventoryRepository {
       const quarantine=quarantined?batch.quarantine.plus(quantity):type==='SCRAP'||type==='RELEASE'?batch.quarantine.minus(quantity):batch.quarantine;
       if(good.lt(batch.quantityHeld)||quarantine.lt(0))throw conflict('INSUFFICIENT_BATCH','Lô/serial không đủ số lượng.');
       await tx.stockBatch.update({where:{id:batch.id},data:{quantity:good,quarantine}});
-    } else if(r.lotNumber||r.serialNumber||r.expiresOn)throw invalid('TRACKING_NOT_ENABLED','Danh mục chưa bật theo dõi lô/serial/hạn dùng.');
+    }
     const quarantinedReturn = type === 'RETURN' && r.condition !== 'GOOD';
     const after =
       type === 'ISSUE' || type === 'ADJUST_OUT'

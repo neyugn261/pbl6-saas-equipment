@@ -289,6 +289,20 @@ paths:
               },
           }
         "404": { $ref: "#/components/responses/NotFound" }
+  /warehouses/{warehouseId}/stock-groups:
+    get:
+      summary: List distinct groups of parts stocked at the selected warehouse
+      x-permissions: [inventory:read]
+      parameters:
+        - { name: warehouseId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Group names from stock records in this warehouse
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /stocks:
     get:
       summary: Stock list; quantity is changed only through transactions
@@ -314,11 +328,43 @@ paths:
                   { schema: { $ref: "#/components/schemas/StockPage" } },
               },
           }
+  /warehouses/{warehouseId}/receipts/preview:
+    post:
+      summary: Check a warehouse receipt before submitting it
+      description: Returns one result per input line in order. The check reads warehouse and catalog data without writing stock or catalog records. Submit the receipt separately to record it.
+      x-permissions: [inventory:manage]
+      parameters:
+        - { name: warehouseId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        $ref: "#/paths/~1warehouses~1{warehouseId}~1receipts/post/requestBody"
+      responses:
+        "200":
+          description: Receipt line checks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [status]
+                      properties:
+                        status: { type: string, enum: [NEW, EXISTING, INVALID] }
+                        name: { type: string }
+                        unit: { type: string }
+                        message: { type: string }
+        "400": { description: Invalid request or missing receipt information }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: Inactive warehouse or invalid receipt data }
   /warehouses/{warehouseId}/receipts:
     post:
       summary: Receive one or more SKUs into a warehouse
       description: |
-        Receives 1–100 distinct SKUs atomically with a stock ledger entry for each line.
+        Receives 1–100 lines atomically with a stock ledger entry for each line.
         The warehouse must be active and accessible to the caller. An unknown SKU
         requires name and unit and is created in the tenant catalog as part of the
         receipt. Existing SKUs keep their catalog metadata. If supplied, unit and

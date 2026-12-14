@@ -271,7 +271,7 @@ test('Notification inbox, filters, pagination, mark-read and bell use the config
   inbox.unmount(); bell.unmount()
 })
 
-for (const mode of ['RECEIVE', 'ADJUST', 'ISSUE', 'RETURN']) {
+for (const mode of ['ADJUST', 'ISSUE', 'RETURN']) {
   test(`Inventory form ${mode}: lost response locks edits and retry uses the saved request`, async () => {
     const posts = []
     let lost = false

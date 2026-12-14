@@ -2,6 +2,7 @@ import {
   parseCsvFile,
   parseXlsxWorkbook,
   excelDate,
+  workbookSourceRow,
 } from "../equipment/spreadsheet";
 
 export const receiptColumns = [
@@ -146,7 +147,7 @@ export async function readWarehouseReceipt(file: File) {
   const receivedOn = metadata.receivedOn
     ? excelDate(metadata.receivedOn)
     : undefined;
-  if (!rows.length) throw new Error("Tệp chưa có dòng phụ tùng.");
+  if (!rows?.length) throw new Error("Tệp chưa có dòng phụ tùng.");
   if (rows.length > receiptLimit)
     throw new Error(`Một lô tối đa ${receiptLimit} dòng.`);
   const headers = Object.keys(rows[0]);
@@ -158,9 +159,11 @@ export async function readWarehouseReceipt(file: File) {
     throw new Error("Cột không khớp mẫu. Hai cột bắt buộc là sku và quantity.");
 
   const lines: ReceiptLine[] = [];
-  const errors: string[] = [];
+  const rowNumbers: number[] = [];
+  const errors: { row: number; sku?: string; message: string }[] = [];
   const seen = new Set<string>();
   for (const [index, row] of rows.entries()) {
+    const sourceRow = workbookSourceRow(row, index);
     try {
       const item = receiptLine(row);
       const identity = JSON.stringify([item.sku, item.lotNumber ?? '', item.serialNumber ?? '', item.expiresOn ?? '', item.shelf ?? '', item.level ?? '', item.bin ?? '']);
@@ -172,14 +175,18 @@ export async function readWarehouseReceipt(file: File) {
       if (item.sku)
         seen.add(identity);
       lines.push(item);
+      rowNumbers.push(sourceRow);
     } catch (error) {
-      errors.push(
-        `Mục ${index + 1}: ${error instanceof Error ? error.message : "Dữ liệu chưa hợp lệ."}`,
-      );
+      errors.push({
+        row: sourceRow,
+        sku: row.sku,
+        message: error instanceof Error ? error.message : "Dữ liệu chưa hợp lệ.",
+      });
     }
   }
   return {
     lines,
+    rowNumbers,
     errors,
     receivedOn,
     documentReference: metadata.documentReference,

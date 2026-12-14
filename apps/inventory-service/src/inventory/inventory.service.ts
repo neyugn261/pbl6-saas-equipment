@@ -43,6 +43,7 @@ import type {
   StockMutation,
   WarehouseInput,
   WarehouseReceiptInput,
+  ReceiptLine,
   WarehousePatch,
   ConfirmUseInput,
   ReverseUseInput,
@@ -53,6 +54,15 @@ import { requireRequestableWorkOrder } from '../part-requests/requests.policy';
 
 type FulfillmentLink = Required<Pick<RequestBusinessContext, 'partRequestId' | 'partRequestLineId' | 'requestVersion' | 'custodianUserId' | 'handoverReference'>>;
 type ReceiptLink = Required<Pick<RequestBusinessContext, 'returnRequestId' | 'requestVersion'>>;
+
+function assertDistinctReceiptLines(lines: ReceiptLine[]) {
+  const identities = lines.flatMap(line => line.sku === undefined ? [] : [
+    JSON.stringify([line.sku, line.lotNumber ?? '', line.serialNumber ?? '',
+      line.expiresOn ?? '', line.shelf?.trim() ?? '', line.level?.trim() ?? '', line.bin?.trim() ?? '']),
+  ]);
+  if (new Set(identities).size !== identities.length)
+    throw invalid('DUPLICATE_RECEIPT_SKU', 'Gộp số lượng của cùng mã, lô và vị trí vào một dòng. Có thể nhập cùng phụ tùng ở các vị trí khác nhau.');
+}
 
 @Injectable()
 export class InventoryService {
@@ -163,6 +173,10 @@ export class InventoryService {
   async warehouse(p: Principal, id: string) {
     return json(await this.scopedWarehouse(p, id));
   }
+  async stockGroups(p: Principal, id: string) {
+    const warehouse = await this.scopedWarehouse(p, id.toLowerCase());
+    return this.repo.stockGroups(this.tenant(p), warehouse.id);
+  }
   private requireAdmin(p: Principal) {
     if (!p.roles.includes('TENANT_ADMIN')) throw new ForbiddenException({ code: 'TENANT_ADMIN_REQUIRED', message: 'Chỉ Tenant Admin quản trị kho.' });
   }
@@ -239,23 +253,40 @@ export class InventoryService {
       )
     ).response;
   }
-  async receiveBatch(p: Principal, key: string, warehouseId: string, input: WarehouseReceiptInput) {
+  private async prepareReceipt(p: Principal, warehouseId: string, input: WarehouseReceiptInput) {
     warehouseId = warehouseId.toLowerCase();
-    await this.scopedWarehouse(p, warehouseId);
+    const warehouse = await this.scopedWarehouse(p, warehouseId);
     this.requireReceiptReference(input);
     if (!input.receivedOn) throw invalid('RECEIVED_ON_REQUIRED', 'Nhập ngày thực nhập của phiếu.');
     if (input.receivedOn > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })) throw invalid('FUTURE_RECEIPT_DATE', 'Ngày thực nhập không được ở tương lai.');
     for (const line of input.lines) await this.validateModels(p, line.compatibleModels);
-    const lines = input.lines.map((line,index) => ({
+    const lines = input.lines.map((line) => ({
       ...line,
-      sku: line.sku ?? `PT-${fingerprint(this.key(key),{index}).slice(0,12).toUpperCase()}`,
       quantity: decimal(line.quantity, true).toFixed(2),
       ...(line.unit === undefined ? {} : { unit: inventoryUnit(line.unit) }),
     }));
-    if (new Set(lines.map(line => JSON.stringify([line.sku, line.lotNumber ?? '', line.serialNumber ?? '', line.expiresOn ?? '', line.shelf?.trim() ?? '', line.level?.trim() ?? '', line.bin?.trim() ?? '']))).size !== lines.length)
-      throw invalid('DUPLICATE_RECEIPT_SKU', 'Gộp số lượng của cùng mã, lô và vị trí vào một dòng. Có thể nhập cùng phụ tùng ở các vị trí khác nhau.');
-    return this.repo.receiveBatch(this.tenant(p), p.userId, this.key(key), {
-      warehouseId, receivedOn: input.receivedOn, note: input.note, documentReference: input.documentReference, lines,
+    return { warehouse, request: {
+      warehouseId, receivedOn: input.receivedOn, note: input.note,
+      documentReference: input.documentReference, lines,
+    } };
+  }
+  async previewReceipt(p: Principal, warehouseId: string, input: WarehouseReceiptInput) {
+    const { warehouse, request } = await this.prepareReceipt(p, warehouseId, input);
+    if (warehouse.status !== 'ACTIVE')
+      throw invalid('INACTIVE_WAREHOUSE', 'Kho đã ngừng hoạt động.');
+    assertDistinctReceiptLines(request.lines);
+    return this.repo.previewReceipt(this.tenant(p), request);
+  }
+  async receiveBatch(p: Principal, key: string, warehouseId: string, input: WarehouseReceiptInput) {
+    const { request } = await this.prepareReceipt(p, warehouseId, input);
+    const operationKey = this.key(key);
+    const lines = request.lines.map((line, index) => ({
+      ...line,
+      sku: line.sku ?? `PT-${fingerprint(operationKey, { index }).slice(0,12).toUpperCase()}`,
+    }));
+    assertDistinctReceiptLines(lines);
+    return this.repo.receiveBatch(this.tenant(p), p.userId, operationKey, {
+      ...request, lines,
     });
   }
   private requireReceiptReference(input: { documentReference?: string; note?: string }) {

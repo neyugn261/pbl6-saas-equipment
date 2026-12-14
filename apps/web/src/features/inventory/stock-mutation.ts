@@ -80,7 +80,7 @@ export class StockMutation {
     this.intent = null
   }
 
-  async execute(request?: StockRequest) {
+  async execute<T = unknown>(request?: StockRequest) {
     this.assertSession()
     if (this.storageError) throw new Error(this.storageError)
     if (this.running) throw new Error('Đang xử lý giao dịch kho.')
@@ -102,10 +102,11 @@ export class StockMutation {
     if (!intent) throw new Error('Không có giao dịch đang chờ để thử lại.')
     this.running = true
     try {
-      await api.inventory(intent.path, {
+      const response = await api.inventory<T>(intent.path, {
         method: 'POST', headers: { 'Idempotency-Key': intent.key }, body: { ...intent.body },
       })
       this.clear(intent.key)
+      return response
     } catch (cause) {
       this.assertSession()
       // A first, explicit rejection permits correction. Once the outcome was
