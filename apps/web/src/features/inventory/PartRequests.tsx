@@ -272,6 +272,10 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
     <div className={embedded ? "inventory-page part-request-page inventory-embedded-queue" : "m2-page inventory-page part-request-page"}>
       {embedded ? <header className="inventory-queue-heading"><div><h2>Phiếu cần xử lý</h2><p>Chọn phiếu để xem lượng đã cấp, thực nhận và phần còn chờ.</p></div><Link className="ws-text-link" to={queue}>Mở trang phiếu phụ tùng →</Link></header> : <PageHeading title="Phiếu phụ tùng" description="Theo dõi phiếu xin cấp và đề nghị trả kho theo lệnh công việc." />}
       <section className="m1-card inventory-card" aria-label="Danh sách phiếu">
+      <header className="inventory-section-heading">
+        <h2>Danh sách phiếu</h2>
+        {state.data && <p>{state.data.total.toLocaleString("vi-VN")} phiếu phù hợp</p>}
+      </header>
       <div className="ws-toolbar inventory-toolbar part-request-toolbar">
         <label className="ws-label">
           Loại phiếu
@@ -326,8 +330,8 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
       )}
       <DataState {...state} retry={reload}>
         {state.data?.items.length ? (
-          <div className="ws-table-wrap">
-            <table className="ws-table">
+          <div className="inventory-table-scroll" role="region" aria-label="Bảng danh sách phiếu" tabIndex={0}>
+            <table className="inventory-list-table inventory-request-table">
               <thead><tr><th>Mã phiếu</th><th>Lệnh công việc</th><th>Lý do</th><th>Tiến độ</th><th>Trạng thái</th><th>Ngày tạo</th></tr></thead>
               <tbody>
                 {state.data.items.map((item) => {

@@ -124,6 +124,11 @@ export class InventoryController {
   ) {
     return this.service.warehouse(p, id);
   }
+  @Get('warehouses/:id/stock-groups')
+  @RequirePermissions('inventory:read')
+  stockGroups(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.stockGroups(p, id);
+  }
   @Post('warehouses')
   @RequirePermissions('inventory:read')
   createWarehouse(@CurrentUser() p: Principal, @Body() input: WarehouseInput) {
@@ -142,6 +147,16 @@ export class InventoryController {
   @RequirePermissions('inventory:read')
   stocks(@CurrentUser() p: Principal, @Query() q: StockQuery) {
     return this.service.stocks(p, q);
+  }
+  @Post('warehouses/:id/receipts/preview')
+  @HttpCode(200)
+  @RequirePermissions('inventory:manage')
+  previewReceipt(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: WarehouseReceiptInput,
+  ) {
+    return this.service.previewReceipt(p, id, input);
   }
   @Post('warehouses/:id/receipts')
   @RequirePermissions('inventory:manage')

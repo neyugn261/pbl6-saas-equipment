@@ -149,7 +149,7 @@ export function WarehouseDesk({
   return (
     <DataState {...desk} retry={() => setRefresh((v) => v + 1)}>
       <div
-        className="inventory-preview-stats inventory-live-stats"
+        className="equipment-summary inventory-live-stats"
         aria-label="Tổng quan việc tại kho"
       >
         {items.map((item) =>
@@ -159,8 +159,8 @@ export function WarehouseDesk({
               to={item.href}
               className={
                 item.value
-                  ? "inventory-metric inventory-metric--attention"
-                  : "inventory-metric"
+                  ? "equipment-summary__card inventory-metric inventory-metric--attention"
+                  : "equipment-summary__card inventory-metric"
               }
             >
               <item.icon size={17} aria-hidden="true" />
@@ -177,8 +177,8 @@ export function WarehouseDesk({
               onClick={item.action}
               className={
                 item.value
-                  ? "inventory-metric inventory-metric--attention"
-                  : "inventory-metric"
+                  ? "equipment-summary__card inventory-metric inventory-metric--attention"
+                  : "equipment-summary__card inventory-metric"
               }
             >
               <item.icon size={17} aria-hidden="true" />

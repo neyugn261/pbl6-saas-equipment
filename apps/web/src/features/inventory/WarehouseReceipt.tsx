@@ -1,22 +1,145 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { FileUp, PackagePlus } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Download, FileUp } from "lucide-react";
 import { Link } from "react-router-dom";
+import { api } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
-import {
-  downloadBlob,
-  makeXlsxWorkbook,
-  makeCsv,
-} from "../equipment/spreadsheet";
-import { InventoryDialog, RequiredMark } from "./InventoryDialog";
-import { ReceiptPartPicker, type ReceiptPart } from "./ReceiptPartPicker";
+import { ExcelImportReview, type ExcelReviewRow } from "../equipment/ExcelImportReview";
+import { downloadBlob, makeXlsxWorkbook } from "../equipment/spreadsheet";
+import "../equipment/excel-import.css";
+import { InventoryDialog } from "./InventoryDialog";
 import { StockMutation } from "./stock-mutation";
-import {
-  readWarehouseReceipt,
-  receiptColumns,
-  receiptLimit,
-  receiptLine,
-  type ReceiptLine,
-} from "./warehouse-receipt-data";
+import { readWarehouseReceipt, receiptColumns, receiptLimit } from "./warehouse-receipt-data";
+
+type ReceiptResponse = {
+  count: number;
+  receivedOn: string;
+  createdPartIds?: string[];
+  movements: {
+    id: string;
+    partId: string;
+    partSnapshot: { sku: string; name: string; unit: string };
+    quantity: string;
+    shelf?: string | null;
+    level?: string | null;
+    bin?: string | null;
+  }[];
+};
+
+type ReceiptFile = Awaited<ReturnType<typeof readWarehouseReceipt>> & { name: string };
+type ReceiptPreview = { rows: {
+  status: "NEW" | "EXISTING" | "INVALID";
+  name?: string;
+  unit?: string;
+  message?: string;
+}[] };
+
+function receiptBody(file: ReceiptFile) {
+  return {
+    receivedOn: file.receivedOn,
+    documentReference: file.documentReference?.trim() || undefined,
+    note: file.note?.trim() || undefined,
+    lines: file.lines.map((line) => ({ ...line, sku: line.sku || undefined })),
+  };
+}
+
+const today = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+const dateLabel = (value: string) => value.split("-").reverse().join("/");
+
+function downloadTemplate() {
+  const bytes = makeXlsxWorkbook([
+    {
+      name: "Thông tin phiếu",
+      headers: ["field", "value"],
+      rows: [
+        { field: "receivedOn", value: today() },
+        { field: "documentReference", value: "" },
+        { field: "note", value: "" },
+      ],
+    },
+    { name: "Phụ tùng", headers: receiptColumns, rows: [] },
+  ]);
+  downloadBlob(
+    new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    "mau-nhap-phu-tung.xlsx",
+  );
+}
+
+function receiptFileError(file: ReceiptFile) {
+  const date = file.receivedOn ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date || date > today())
+    return "Trong sheet Thông tin phiếu, điền ngày thực nhập (receivedOn) theo dạng YYYY-MM-DD và không ở tương lai.";
+  if (!file.documentReference?.trim() && !file.note?.trim())
+    return "Trong sheet Thông tin phiếu, điền số chứng từ (documentReference) hoặc ghi chú (note).";
+  if ((file.documentReference?.trim().length ?? 0) > 150 || (file.note?.trim().length ?? 0) > 2000)
+    return "Số chứng từ tối đa 150 ký tự. Ghi chú tối đa 2.000 ký tự.";
+  return "";
+}
+
+function ReceiptResult({ result, file }: { result: ReceiptResponse; file?: ReceiptFile }) {
+  const distinctParts = new Set(result.movements.map((row) => row.partId)).size;
+  const created = result.createdPartIds ? new Set(result.createdPartIds) : null;
+  return (
+    <section className="warehouse-receipt-result" aria-label="Kết quả nhập phụ tùng">
+      <p role="status">
+        <strong>Đã nhập {result.count} dòng phụ tùng</strong>
+        {file && <> từ {file.name}</>} · Ngày thực nhập {dateLabel(result.receivedOn)}
+      </p>
+      <div className="inventory-table-scroll" role="region" aria-label="Thống kê kết quả" tabIndex={0}>
+        <table className="inventory-list-table warehouse-receipt-summary">
+          <caption>Thống kê kết quả</caption>
+          <thead><tr><th scope="col">Kết quả</th><th scope="col">Số lượng</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Dòng đã nhập</th><td>{result.count}</td></tr>
+            {created ? (
+              <>
+                <tr><th scope="row">Mã phụ tùng tạo mới</th><td>{created.size}</td></tr>
+                <tr><th scope="row">Mã phụ tùng đã có được nhập thêm</th><td>{distinctParts - created.size}</td></tr>
+              </>
+            ) : <tr><th scope="row">Mã phụ tùng đã nhập</th><td>{distinctParts}</td></tr>}
+            {file && <tr><th scope="row">Dòng lỗi chưa nhập</th><td>{file.errors.length}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="inventory-table-scroll" role="region" aria-label="Chi tiết phụ tùng đã nhập" tabIndex={0}>
+        <table className="inventory-list-table warehouse-receipt-lines">
+          <caption>Chi tiết phụ tùng đã nhập</caption>
+          <thead>
+            <tr>
+              <th scope="col">Phụ tùng</th>
+              <th scope="col">Số lượng</th>
+              <th scope="col">Vị trí (kệ / tầng / ô)</th>
+              {created && <th scope="col">Kết quả</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {result.movements.map((row) => (
+              <tr key={row.id}>
+                <td>{row.partSnapshot.name}<small>{row.partSnapshot.sku}</small></td>
+                <td>{Number(row.quantity).toLocaleString("vi-VN")} {row.partSnapshot.unit}</td>
+                <td>{[row.shelf, row.level, row.bin].filter(Boolean).join(" / ") || "—"}</td>
+                {created && <td>{created.has(row.partId) ? "Tạo mã mới" : "Bổ sung tồn kho"}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {file && file.errors.length > 0 && <ReceiptErrors errors={file.errors} />}
+    </section>
+  );
+}
+
+function ReceiptErrors({ errors }: { errors: ReceiptFile["errors"] }) {
+  return (
+    <details className="warehouse-receipt-errors" open>
+      <summary>{errors.length} dòng lỗi chưa nhập</summary>
+      <ul>{errors.map(({ row, message }) => <li key={row}>Dòng {row}: {message}</li>)}</ul>
+    </details>
+  );
+}
 
 export function WarehouseReceipt({
   warehouse,
@@ -28,931 +151,220 @@ export function WarehouseReceipt({
   const { profile } = useSession();
   const generation = getSessionGeneration();
   const scope = `${profile?.tenantId}:${profile?.id}`;
-  const mutation = useMemo(
-    () => new StockMutation(scope, generation, "receipts"),
-    [scope, generation],
-  );
+  const mutation = useMemo(() => new StockMutation(scope, generation, "receipts"), [scope, generation]);
   const path = `/warehouses/${warehouse.id}/receipts`;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const lock = useRef(false);
-  const referenceHintId = useId();
-  const [method, setMethod] = useState<"manual" | "file">("manual");
-  const [step, setStep] = useState<1 | 2>(1);
-  const [tracking, setTracking] = useState("NONE");
-  const [expiry, setExpiry] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState("");
-  const [selected, setSelected] = useState<ReceiptPart | null>(null);
-  const [newPart, setNewPart] = useState(false);
-  const [file, setFile] = useState<{
-    name: string;
-    lines: ReceiptLine[];
-    errors: string[];
-  }>();
-  const [receivedOn, setReceivedOn] = useState(() =>
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }),
-  );
-  const [reference, setReference] = useState("");
-  const [note, setNote] = useState("");
-  const [excludeErrors, setExcludeErrors] = useState(false);
-  const [review, setReview] = useState<{
-    lines: Array<Omit<ReceiptLine, "sku"> & { sku?: string }>;
-    receivedOn: string;
-    documentReference?: string;
-    note?: string;
-  } | null>(null);
   const pending = mutation.pending;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const working = useRef(false);
+  const [file, setFile] = useState<File>();
+  const [review, setReview] = useState<{
+    file: ReceiptFile;
+    body: ReturnType<typeof receiptBody>;
+    details: ExcelReviewRow[];
+    valid: boolean;
+  }>();
+  const [excludeErrors, setExcludeErrors] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ReceiptResponse>();
+  const busy = reading || saving;
+  const skipped = review?.file.errors.length ?? 0;
+  const canSubmit = Boolean(review?.valid && (!skipped || excludeErrors));
 
-  function open(next: "manual" | "file") {
-    setReview(null);
-    setStep(1);
-    setTracking("NONE");
-    setExpiry(false);
-    setMethod(next);
-    setOpened(true);
-    setSelected(null);
-    setNewPart(false);
+  function openImport() {
     setFile(undefined);
+    setReview(undefined);
+    setExcludeErrors(false);
     setError("");
-    setResult("");
-    setReference("");
-    setNote("");
-    setReceivedOn(
-      new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }),
-    );
+    setResult(undefined);
     dialog.current?.showModal();
   }
 
-  async function loadFile(source?: File) {
-    setFile(undefined);
+  function selectFile(source: File) {
+    if (working.current) return;
+    setReview(undefined);
     setExcludeErrors(false);
     setError("");
-    if (!source) return;
+    if (!source.name.toLowerCase().endsWith(".xlsx")) {
+      setFile(undefined);
+      setError("Chọn tệp Excel (.xlsx) theo mẫu nhập phụ tùng.");
+      return;
+    }
+    setFile(source);
+  }
+
+  async function checkFile() {
+    if (!file || working.current || pending) return;
+    working.current = true;
     setReading(true);
+    setError("");
+    setReview(undefined);
+    setExcludeErrors(false);
     try {
-      const parsed = await readWarehouseReceipt(source);
-      setFile({ name: source.name, ...parsed });
-      if (parsed.receivedOn) setReceivedOn(parsed.receivedOn);
-      if (parsed.documentReference) setReference(parsed.documentReference);
-      if (parsed.note) setNote(parsed.note);
+      const parsed = { name: file.name, ...await readWarehouseReceipt(file) };
+      if (getSessionGeneration() !== generation) return;
+      const invalidReference = receiptFileError(parsed);
+      if (invalidReference) throw new Error(invalidReference);
+      const body = receiptBody(parsed);
+      if (new TextEncoder().encode(JSON.stringify(body)).byteLength > 100 * 1024)
+        throw new Error("Dữ liệu vượt 100 KB. Chia file thành các lô nhỏ hơn.");
+      const preview = body.lines.length
+        ? await api.inventory<ReceiptPreview>(`${path}/preview`, { method: "POST", body })
+        : { rows: [] };
+      if (getSessionGeneration() !== generation) return;
+      const details = preview.rows.map((item, index) => {
+        const line = parsed.lines[index];
+        const status = item.status === "EXISTING" ? "Bổ sung tồn kho" : item.status === "NEW" ? "Tạo mã mới" : "Cần sửa";
+        return {
+          row: parsed.rowNumbers[index],
+          label: [line.sku || "Mã tự sinh", item.name ?? line.name].filter(Boolean).join(" · "),
+          details: `${line.quantity} ${item.unit ?? line.unit ?? ""} · ${[line.shelf, line.level, line.bin].filter(Boolean).join(" / ")}`,
+          status,
+          issues: item.status === "INVALID" ? [item.message ?? "Kiểm tra thông tin phụ tùng."] : undefined,
+        };
+      });
+      const valid = details.length > 0 && details.every((row) => !row.issues);
+      details.push(...parsed.errors.map((issue) => ({
+        row: issue.row,
+        label: issue.sku || "Phụ tùng",
+        details: "",
+        status: "Cần sửa",
+        issues: [issue.message],
+      })));
+      setReview({ file: parsed, body, valid, details: details.sort((a, b) => a.row - b.row) });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không đọc được tệp.");
+      if (getSessionGeneration() === generation)
+        setError(cause instanceof Error ? cause.message : "Không đọc được tệp.");
     } finally {
+      working.current = false;
       setReading(false);
     }
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (review) {
-      await execute(review);
-      return;
-    }
-    if (step === 1) {
-      setError("");
-      if (!reference.trim() && !note.trim()) {
-        setError("Nhập mã chứng từ hoặc ghi chú làm căn cứ nhập hàng.");
-        return;
-      }
-      if (
-        !receivedOn ||
-        receivedOn >
-          new Date().toLocaleDateString("en-CA", {
-            timeZone: "Asia/Ho_Chi_Minh",
-          })
-      ) {
-        setError("Kiểm tra ngày thực nhập của phiếu.");
-        return;
-      }
-      setStep(2);
-      return;
-    }
-    const values = Object.fromEntries(
-      new FormData(event.currentTarget),
-    ) as Record<string, string>;
-    const documentReference = reference.trim();
+  async function save() {
+    if (working.current || result || (pending && pending.path !== path)) return;
+    const body = !pending && canSubmit ? review?.body : undefined;
+    if (!pending && !body) return;
+    working.current = true;
+    setSaving(true);
     setError("");
     try {
-      if (method === "manual" && !newPart && !selected)
-        throw new Error("Chọn phụ tùng từ kết quả tìm kiếm.");
-      if (!documentReference && !note)
-        throw new Error("Nhập mã chứng từ hoặc ghi chú.");
-      const lines =
-        method === "manual"
-          ? [receiptLine(selected ? { ...values, sku: selected.sku } : values)]
-          : file?.lines.map((line) =>
-              receiptLine(
-                Object.fromEntries(
-                  Object.entries(line).map(([k, v]) => [k, String(v)]),
-                ),
-              ),
-            );
-      if (
-        !lines?.length ||
-        (method === "file" && file?.errors.length && !excludeErrors)
-      )
-        throw new Error("Kiểm tra và sửa dữ liệu trong tệp trước khi nhập.");
-      if (
-        selected &&
-        method === "manual" &&
-        !selected.allowFractional &&
-        !Number.isInteger(Number(lines[0].quantity))
-      )
-        throw new Error("Phụ tùng này yêu cầu số lượng nguyên.");
-      if (
-        !receivedOn ||
-        receivedOn >
-          new Date().toLocaleDateString("en-CA", {
-            timeZone: "Asia/Ho_Chi_Minh",
-          })
-      )
-        throw new Error("Ngày thực nhập phải hợp lệ và không ở tương lai.");
-      const body = {
-        receivedOn,
-        lines: lines.map((l) => ({
-          ...l,
-          ...(!l.sku ? { sku: undefined } : {}),
-        })),
-        ...(documentReference ? { documentReference } : {}),
-        ...(note || (excludeErrors && file?.errors.length)
-          ? {
-              note: [
-                note,
-                excludeErrors && file?.errors.length
-                  ? `Đã tách ${file.errors.length} dòng lỗi khỏi lần nhập này; chưa ghi tồn các dòng lỗi.`
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            }
-          : {}),
-      };
-      if (
-        new TextEncoder().encode(JSON.stringify(body)).byteLength >
-        100 * 1024
-      )
-        throw new Error(
-          "Dữ liệu nhập vượt giới hạn 100 KB của API. Chia file thành các lô nhỏ hơn.",
-        );
-      setReview(body);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể nhập kho.");
-    }
-  }
-
-  async function execute(body?: {
-    lines: Array<Omit<ReceiptLine, "sku"> & { sku?: string }>;
-    receivedOn: string;
-    documentReference?: string;
-    note?: string;
-  }) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const count =
-        body?.lines.length ??
-        (Array.isArray(pending?.body.lines) ? pending.body.lines.length : 0);
-      await mutation.execute(
-        body
-          ? { mode: "RECEIVE_BATCH", path, label: warehouse.name, body }
-          : undefined,
+      const response = await mutation.execute<ReceiptResponse>(
+        body ? { mode: "RECEIVE_BATCH", path, label: warehouse.name, body } : undefined,
       );
-      setResult(`Đã nhập ${count} dòng phụ tùng vào ${warehouse.name}.`);
-      onSaved();
-      dialog.current?.close();
+      if (response && generation === getSessionGeneration()) {
+        setResult(response);
+        onSaved();
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể nhập kho.");
+      if (generation === getSessionGeneration())
+        setError(cause instanceof Error ? cause.message : "Không thể nhập phụ tùng.");
     } finally {
-      lock.current = false;
-      setBusy(false);
+      working.current = false;
+      setSaving(false);
     }
   }
 
-  const pendingWarehouse = pending?.path.split("/")[2];
   return (
     <div className="warehouse-receipt-actions">
       <div className="ws-actions">
-        <button
-          type="button"
-          className="ws-button"
-          aria-haspopup="dialog"
-          disabled={
-            warehouse.status !== "ACTIVE" ||
-            Boolean(pending) ||
-            !!mutation.storageError
-          }
-          onClick={() => open("file")}
-        >
-          <FileUp size={16} aria-hidden="true" /> Nhập từ file
-        </button>
-        <button
-          type="button"
-          className="ws-button ws-button--secondary"
-          aria-haspopup="dialog"
-          disabled={
-            warehouse.status !== "ACTIVE" ||
-            Boolean(pending) ||
-            !!mutation.storageError
-          }
-          onClick={() => open("manual")}
-        >
-          <PackagePlus size={16} aria-hidden="true" /> Nhập phụ tùng, linh kiện
+        <button type="button" className="ws-button" aria-haspopup="dialog"
+          disabled={warehouse.status !== "ACTIVE" || Boolean(pending) || !!mutation.storageError}
+          onClick={openImport}>
+          <FileUp size={16} aria-hidden="true" /> Nhập phụ tùng từ file
         </button>
       </div>
-      {result && (
-        <p role="status" className="inventory-feedback">
-          {result}
-        </p>
-      )}
-      {mutation.storageError && (
-        <p role="alert" className="m1-error">
-          {mutation.storageError}
-        </p>
-      )}
+      {mutation.storageError && <p role="alert" className="m1-error">{mutation.storageError}</p>}
       {pending && (
         <div className="warehouse-receipt-recovery">
-          <p role="status">
-            Đang chờ xác nhận lần nhập vào {pending.label ?? "kho"}.
-          </p>
+          <p role="status">Đang chờ xác nhận lần nhập vào {pending.label ?? "kho"}.</p>
           {pending.path === path ? (
-            <button
-              type="button"
-              className="ws-button ws-button--secondary"
-              disabled={busy}
-              onClick={() => void execute()}
-            >
+            <button type="button" className="ws-button ws-button--secondary" disabled={busy}
+              aria-haspopup="dialog" onClick={() => {
+                dialog.current?.showModal();
+                void save();
+              }}>
               Xác nhận lại giao dịch
             </button>
           ) : (
-            <Link
-              className="ws-text-link"
-              to={`/app/inventory/warehouses/${pendingWarehouse}`}
-            >
+            <Link className="ws-text-link" to={`/app/inventory/warehouses/${pending.path.split("/")[2]}`}>
               Mở kho cần xác nhận
             </Link>
           )}
-          {error && (
-            <p className="m1-error" role="alert">
-              {error}
-            </p>
-          )}
         </div>
       )}
-      <InventoryDialog
-        dialogRef={dialog}
-        title={
-          method === "file" ? "Nhập phụ tùng từ file" : "Nhập phụ tùng, linh kiện"
-        }
-        context={warehouse.name}
-        wide={method === "file" || !!review}
-        busy={busy || reading}
-        onClose={() => {
-          if (dialog.current?.open) return;
-          setOpened(false);
-          setError("");
-        }}
-      >
-        {opened && (
-          <form
-            className="inventory-dialog-form"
-            onSubmit={(event) => void save(event)}
-          >
-            <div className="inventory-dialog-body">
-              <ol className="inventory-steps" aria-label="Tiến trình nhập kho">
-                {["Thông tin phiếu", "Đối chiếu phụ tùng", "Xác nhận nhập"].map(
-                  (label, index) => (
-                    <li
-                      key={label}
-                      className={
-                        index + 1 < (review ? 3 : step) ? "is-complete" : ""
-                      }
-                      aria-current={
-                        index + 1 === (review ? 3 : step) ? "step" : undefined
-                      }
-                    >
-                      <span>
-                        {index + 1 < (review ? 3 : step) ? "✓" : index + 1}
-                      </span>
-                      {label}
-                    </li>
-                  ),
-                )}
-              </ol>
-              <fieldset
-                className="warehouse-receipt-reference inventory-receipt-step"
-                hidden={step !== 1 || !!review}
-                disabled={busy || Boolean(pending) || step !== 1 || !!review}
-                aria-describedby={referenceHintId}
-              >
-                <legend>Thông tin phiếu nhập</legend>
-                <p className="inventory-muted">
-                  Hàng nhận vào nhiều ngày cần tách thành các phiếu riêng.
+      <InventoryDialog dialogRef={dialog} title="Nhập phụ tùng từ file" context={warehouse.name}
+        wide busy={busy} onClose={() => setError("")}>
+        <form className="inventory-dialog-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (pending || review?.valid) void save();
+          else void checkFile();
+        }}>
+          <div className="excel-import-body">
+            {result ? <ReceiptResult result={result} file={review?.file} /> : pending ? (
+              <p className="excel-import-intro">Xác nhận lại phiếu nhập đang chờ để kiểm tra kết quả.</p>
+            ) : (
+              <>
+                <p className="excel-import-intro">
+                  Điền ngày thực nhập và số chứng từ hoặc ghi chú ở sheet Thông tin phiếu.
+                  Ở sheet Phụ tùng, mã đã có được nhập thêm vào tồn kho. Mã mới cần tên và đơn vị.
                 </p>
-                <div className="ws-form-grid">
-                  <label className="ws-label">
-                    Ngày thực nhập <RequiredMark />
-                    <input
-                      type="date"
-                      required
-                      value={receivedOn}
-                      onChange={(e) => setReceivedOn(e.target.value)}
-                      max={new Date().toLocaleDateString("en-CA", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                      })}
-                    />
-                  </label>
-                  <label className="ws-label">
-                    Mã chứng từ
-                    <input
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      maxLength={150}
-                      placeholder="VD NK-2026-001"
-                    />
-                  </label>
-                </div>
-                <label className="ws-label">
-                  Ghi chú
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    rows={3}
-                    maxLength={2000}
-                    placeholder="Nguồn hàng, người giao hoặc căn cứ tiếp nhận…"
-                  />
+                <label className="excel-import-file">
+                  <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    aria-label="Chọn file Excel phụ tùng" disabled={busy}
+                    onChange={(event) => {
+                      const source = event.target.files?.[0];
+                      event.target.value = "";
+                      if (source) selectFile(source);
+                    }}/>
+                  <span className="ws-button ws-button--secondary" aria-hidden="true">{file ? "Đổi tệp" : "Chọn tệp"}</span>
+                  <span className="excel-import-file-info">
+                    <strong>{file?.name || "File Excel phụ tùng (.xlsx)"}</strong>
+                    <small>Tối đa 2 MB và {receiptLimit} dòng</small>
+                  </span>
                 </label>
-                <p id={referenceHintId} className="inventory-muted">
-                  Điền mã chứng từ hoặc ghi chú để tra lại căn cứ nhập hàng.
-                </p>
-                {method === "file" && (
-                  <button
-                    type="button"
-                    className="ws-text-link inventory-inline-button"
-                    onClick={() => {
-                      setStep(2);
-                      setError("");
-                    }}
-                  >
-                    Đã có thông tin phiếu trong XLSX? Chọn file trước →
+                <div className="excel-import-downloads">
+                  <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={downloadTemplate}>
+                    <Download size={16} aria-hidden="true" /> Tải mẫu Excel
                   </button>
-                )}
-              </fieldset>
-              {step === 2 && !review && (
-                <aside className="inventory-receipt-context">
-                  <strong>{warehouse.name}</strong>
-                  <span>
-                    Ngày thực nhập:{" "}
-                    {new Date(receivedOn).toLocaleDateString("vi-VN", {
-                      timeZone: "UTC",
-                    })}
-                  </span>
-                  <span>
-                    {reference
-                      ? `Chứng từ ${reference}`
-                      : note.trim()
-                        ? "Căn cứ theo ghi chú"
-                        : "Chưa có mã chứng từ hoặc ghi chú"}
-                  </span>
-                  <button
-                    type="button"
-                    className="inventory-inline-button ws-text-link"
-                    onClick={() => setStep(1)}
-                  >
-                    Sửa thông tin phiếu
-                  </button>
-                </aside>
-              )}
-              {review && (
-                <section className="inventory-receipt-confirm">
-                  <header>
-                    <h3>Kiểm tra phiếu trước khi ghi tồn</h3>
-                    <p>
-                      Nhập {review.lines.length} dòng vào{" "}
-                      <strong>{warehouse.name}</strong>. Thời điểm ghi hệ thống
-                      được lưu riêng.
-                    </p>
-                  </header>
-                  <dl className="inventory-review-facts">
-                    <div>
-                      <dt>Ngày thực nhập</dt>
-                      <dd>
-                        {new Date(review.receivedOn).toLocaleDateString(
-                          "vi-VN",
-                          { timeZone: "UTC" },
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Chứng từ</dt>
-                      <dd>{review.documentReference || "Theo ghi chú"}</dd>
-                    </div>
-                  </dl>
-                  {review.note && (
-                    <p className="inventory-review-note">{review.note}</p>
-                  )}
-                  <div className="ws-table-wrap">
-                    <table className="ws-table">
-                      <thead>
-                        <tr>
-                          <th>Phụ tùng</th>
-                          <th>Số lượng</th>
-                          <th>Vị trí nhận</th>
-                          <th>Truy vết</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {review.lines.map((line, index) => (
-                          <tr key={index}>
-                            <td data-label="Phụ tùng">
-                              <strong>
-                                {line.name || selected?.name || line.sku}
-                              </strong>
-                              <small>
-                                {line.sku || "Mã được sinh khi xác nhận"}
-                              </small>
-                            </td>
-                            <td data-label="Số lượng">
-                              {line.quantity} {line.unit || selected?.unit}
-                            </td>
-                            <td data-label="Vị trí">
-                              {[line.shelf, line.level, line.bin]
-                                .filter(Boolean)
-                                .join(" / ")}
-                            </td>
-                            <td data-label="Truy vết">
-                              {line.serialNumber ||
-                                line.lotNumber ||
-                                "Theo số lượng"}
-                              {line.expiresOn && (
-                                <small>Hạn dùng: {line.expiresOn}</small>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <a className="ws-button ws-button--secondary"
+                    href={`${import.meta.env.BASE_URL}templates/SERVIO-Nhap-phu-tung-demo.xlsx`} download>
+                    <Download size={16} aria-hidden="true" /> Tải Excel demo
+                  </a>
+                </div>
+                {review && (
+                  <div className="warehouse-receipt-preview">
+                    <ExcelImportReview rows={review.details} />
+                    {!review.valid && <p>Sửa các dòng lỗi rồi chọn lại file để nhập kho.</p>}
+                    {review.valid && skipped > 0 && (
+                      <label className="warehouse-receipt-check">
+                        <input type="checkbox" checked={excludeErrors} onChange={(event) => setExcludeErrors(event.target.checked)} />
+                        Chỉ nhập {review.body.lines.length} dòng hợp lệ, bỏ qua {skipped} dòng lỗi.
+                      </label>
+                    )}
                   </div>
-                </section>
-              )}
-              <fieldset
-                className="inventory-dialog-content"
-                hidden={step !== 2 || !!review}
-                disabled={
-                  busy || Boolean(pending) || Boolean(review) || step !== 2
-                }
-              >
-                {method === "manual" ? (
-                  <>
-                    {!newPart && (
-                      <ReceiptPartPicker
-                        selected={selected}
-                        onSelect={setSelected}
-                        disabled={busy || Boolean(pending)}
-                      />
-                    )}
-                    <label className="warehouse-receipt-check">
-                      <input
-                        type="checkbox"
-                        checked={newPart}
-                        onChange={(event) => {
-                          setNewPart(event.target.checked);
-                          setSelected(null);
-                        }}
-                      />
-                      Khai báo phụ tùng mới
-                    </label>
-                    <div className="ws-form-grid">
-                      {newPart && (
-                        <label className="ws-label">
-                          <span>Mã phụ tùng (tự sinh nếu để trống)</span>
-                          <input
-                            name="sku"
-                            maxLength={100}
-                            placeholder="Để trống để hệ thống sinh mã"
-                          />
-                        </label>
-                      )}
-                      <label className="ws-label">
-                        <span>
-                          Số lượng nhập <RequiredMark />
-                        </span>
-                        <input
-                          name="quantity"
-                          required
-                          inputMode="decimal"
-                          placeholder="VD 12 hoặc 2,5"
-                        />
-                      </label>
-                    </div>
-                    <div className="ws-form-grid">
-                      <label className="ws-label">
-                        Kệ <RequiredMark />
-                        <input
-                          name="shelf"
-                          required
-                          maxLength={50}
-                          placeholder="A03"
-                        />
-                      </label>
-                      <label className="ws-label">
-                        Tầng <RequiredMark />
-                        <input
-                          name="level"
-                          required
-                          maxLength={50}
-                          placeholder="02"
-                        />
-                      </label>
-                      <label className="ws-label">
-                        Ô/ngăn
-                        <input name="bin" maxLength={50} />
-                      </label>
-                    </div>
-                    <div className="ws-form-grid">
-                      {(newPart ? tracking : selected?.trackingMode) ===
-                        "LOT" && (
-                        <label className="ws-label">
-                          Mã lô <RequiredMark />
-                          <input name="lotNumber" required maxLength={100} />
-                        </label>
-                      )}
-                      {(newPart ? tracking : selected?.trackingMode) ===
-                        "SERIAL" && (
-                        <label className="ws-label">
-                          Serial <RequiredMark />
-                          <input name="serialNumber" required maxLength={100} />
-                        </label>
-                      )}
-                      {(newPart ? expiry : selected?.trackExpiry) && (
-                        <label className="ws-label">
-                          Hạn dùng <RequiredMark />
-                          <input type="date" name="expiresOn" required />
-                        </label>
-                      )}
-                    </div>
-                    {newPart && (
-                      <>
-                        <div className="ws-form-grid">
-                          <label className="ws-label">
-                            <span>
-                              Tên phụ tùng <RequiredMark />
-                            </span>
-                            <input
-                              name="name"
-                              required
-                              maxLength={200}
-                              placeholder="VD Vòng bi 6204"
-                            />
-                          </label>
-                          <label className="ws-label">
-                            <span>
-                              Đơn vị tính <RequiredMark />
-                            </span>
-                            <input
-                              name="unit"
-                              required
-                              maxLength={30}
-                              placeholder="VD cái, bộ, m"
-                            />
-                          </label>
-                        </div>
-                        <label className="warehouse-receipt-check">
-                          <input
-                            type="checkbox"
-                            name="allowFractional"
-                            value="true"
-                          />{" "}
-                          Cho phép số lượng lẻ
-                        </label>
-                        <div className="ws-form-grid">
-                          <label className="ws-label">
-                            Nhóm phụ tùng
-                            <input name="groupName" maxLength={100} />
-                          </label>
-                          <label className="ws-label">
-                            Hãng sản xuất
-                            <input name="manufacturer" maxLength={150} />
-                          </label>
-                          <label className="ws-label">
-                            Mã hãng
-                            <input name="manufacturerCode" maxLength={100} />
-                          </label>
-                          <label className="ws-label">
-                            Thông số
-                            <input name="specifications" maxLength={4000} />
-                          </label>
-                        </div>
-                        <div className="ws-form-grid">
-                          <label className="ws-label">
-                            Theo dõi phụ tùng
-                            <select
-                              name="trackingMode"
-                              value={tracking}
-                              onChange={(e) => setTracking(e.target.value)}
-                            >
-                              <option value="NONE">Mã + số lượng</option>
-                              <option value="LOT">Theo lô</option>
-                              <option value="SERIAL">Theo từng serial</option>
-                            </select>
-                          </label>
-                          <label className="warehouse-receipt-check">
-                            <input
-                              type="checkbox"
-                              name="trackExpiry"
-                              value="true"
-                              checked={expiry}
-                              onChange={(e) => setExpiry(e.target.checked)}
-                            />{" "}
-                            Quản lý hạn dùng
-                          </label>
-                        </div>
-                        <label className="ws-label">
-                          Mô tả{" "}
-                          <textarea
-                            name="description"
-                            maxLength={4000}
-                            rows={2}
-                            placeholder="VD Vòng bi dùng cho động cơ bơm"
-                          />
-                        </label>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="warehouse-receipt-file inventory-file-picker">
-                      <label className="ws-label">
-                        <span>
-                          File nhập kho <RequiredMark />
-                        </span>
-                        <input
-                          type="file"
-                          required
-                          accept=".csv,.xlsx"
-                          disabled={reading}
-                          onChange={(event) =>
-                            void loadFile(event.target.files?.[0])
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="ws-button ws-button--secondary"
-                        onClick={() => {
-                          const bytes = makeXlsxWorkbook([
-                            {
-                              name: "Thông tin phiếu",
-                              headers: ["field", "value"],
-                              rows: [
-                                { field: "receivedOn", value: receivedOn },
-                                {
-                                  field: "documentReference",
-                                  value: reference,
-                                },
-                                { field: "note", value: note },
-                              ],
-                            },
-                            {
-                              name: "Phụ tùng",
-                              headers: receiptColumns,
-                              rows: [],
-                            },
-                          ]);
-                          downloadBlob(
-                            new Blob([bytes], {
-                              type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            }),
-                            "mau-nhap-phu-tung.xlsx",
-                          );
-                        }}
-                      >
-                        Tải mẫu XLSX
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-button ws-button--secondary"
-                        onClick={() =>
-                          downloadBlob(
-                            new Blob([makeCsv(receiptColumns, [])], {
-                              type: "text/csv;charset=utf-8",
-                            }),
-                            "mau-nhap-phu-tung.csv",
-                          )
-                        }
-                      >
-                        Tải mẫu CSV
-                      </button>
-                    </div>
-                    <p className="inventory-muted">
-                      CSV hoặc XLSX, tối đa {receiptLimit} dòng và 2 MB. Mỗi
-                      dòng là một mã + lô/serial. Điền tên và đơn vị cho mã mới;
-                      đặt cột mã ở dạng văn bản để giữ số 0 đầu. Thông tin phiếu
-                      trong XLSX sẽ được nạp lại từ file.
-                    </p>
-                    {reading && <p role="status">Đang đọc tệp…</p>}
-                    {file && (
-                      <div className="warehouse-receipt-preview">
-                        <p>
-                          <strong>{file.name}</strong> · {file.lines.length}{" "}
-                          dòng đọc được
-                        </p>
-                        {file.errors.length > 0 && (
-                          <>
-                            <ul className="m1-error" role="alert">
-                              {file.errors.map((message) => (
-                                <li key={message}>{message}</li>
-                              ))}
-                            </ul>
-                            <label className="warehouse-receipt-check">
-                              <input
-                                type="checkbox"
-                                checked={excludeErrors}
-                                onChange={(e) =>
-                                  setExcludeErrors(e.target.checked)
-                                }
-                              />
-                              Tách {file.errors.length} dòng lỗi khỏi phiếu này;
-                              các dòng này chưa được nhập và cần xử lý tiếp.
-                            </label>
-                          </>
-                        )}
-                        {file.lines.length > 0 && (
-                          <div className="m2-inventory-table">
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>Mã phụ tùng</th>
-                                  <th>Tên phụ tùng</th>
-                                  <th>Số lượng</th>
-                                  <th>Kệ / tầng</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {file.lines.map((line, index) => (
-                                  <tr key={`${index}`}>
-                                    <td>{line.sku || "Tự sinh"}</td>
-                                    <td>{line.name || "Theo danh mục"}</td>
-                                    <td>
-                                      <input
-                                        aria-label={`Số lượng dòng ${index + 1}`}
-                                        inputMode="decimal"
-                                        value={line.quantity}
-                                        onChange={(e) =>
-                                          setFile((prev) =>
-                                            prev
-                                              ? {
-                                                  ...prev,
-                                                  lines: prev.lines.map(
-                                                    (v, i) =>
-                                                      i === index
-                                                        ? {
-                                                            ...v,
-                                                            quantity:
-                                                              e.target.value,
-                                                          }
-                                                        : v,
-                                                  ),
-                                                }
-                                              : prev,
-                                          )
-                                        }
-                                      />
-                                      {line.unit}
-                                    </td>
-                                    <td>
-                                      <input
-                                        aria-label={`Kệ dòng ${index + 1}`}
-                                        placeholder="Kệ"
-                                        value={line.shelf ?? ""}
-                                        onChange={(e) =>
-                                          setFile((prev) =>
-                                            prev
-                                              ? {
-                                                  ...prev,
-                                                  lines: prev.lines.map(
-                                                    (v, i) =>
-                                                      i === index
-                                                        ? {
-                                                            ...v,
-                                                            shelf:
-                                                              e.target.value,
-                                                          }
-                                                        : v,
-                                                  ),
-                                                }
-                                              : prev,
-                                          )
-                                        }
-                                      />
-                                      <input
-                                        aria-label={`Tầng dòng ${index + 1}`}
-                                        placeholder="Tầng"
-                                        value={line.level ?? ""}
-                                        onChange={(e) =>
-                                          setFile((prev) =>
-                                            prev
-                                              ? {
-                                                  ...prev,
-                                                  lines: prev.lines.map(
-                                                    (v, i) =>
-                                                      i === index
-                                                        ? {
-                                                            ...v,
-                                                            level:
-                                                              e.target.value,
-                                                          }
-                                                        : v,
-                                                  ),
-                                                }
-                                              : prev,
-                                          )
-                                        }
-                                      />
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
                 )}
-              </fieldset>
-            </div>
-            <div className="inventory-dialog-bottom">
-              {error && (
-                <p role="alert" className="m1-error">
-                  {error}
-                </p>
-              )}
-              <footer className="ws-actions inventory-dialog-footer">
-                <button
-                  type="button"
-                  className="ws-button ws-button--secondary"
-                  disabled={busy || reading}
-                  onClick={() => dialog.current?.close()}
-                >
-                  Hủy
-                </button>
-                {(step === 2 || review) && (
-                  <button
-                    type="button"
-                    className="ws-button ws-button--secondary"
-                    disabled={busy || reading || !!pending}
-                    onClick={() => {
-                      if (review) setReview(null);
-                      else setStep(1);
-                      setError("");
-                    }}
-                  >
-                    Quay lại {review ? "đối chiếu" : "thông tin phiếu"}
-                  </button>
-                )}
-                {pending?.path === path ? (
-                  <button
-                    type="button"
-                    className="ws-button"
-                    disabled={busy}
-                    onClick={() => void execute()}
-                  >
-                    Xác nhận lại giao dịch
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="ws-button"
-                    disabled={
-                      busy ||
-                      reading ||
-                      !!pending ||
-                      (!review &&
-                        step === 2 &&
-                        ((method === "manual" && !newPart && !selected) ||
-                          (method === "file" &&
-                            (!file?.lines.length ||
-                              (file.errors.length > 0 && !excludeErrors)))))
-                    }
-                  >
-                    {busy
-                      ? "Đang nhập…"
-                      : review
-                        ? `Xác nhận nhập ${review.lines.length} dòng`
-                        : step === 1
-                          ? "Tiếp tục chọn phụ tùng"
-                          : "Xem phiếu trước khi nhập"}
-                  </button>
-                )}
-              </footer>
-            </div>
-          </form>
-        )}
+              </>
+            )}
+            {busy && <p role="status">{reading ? "Đang đọc và kiểm tra file…" : "Đang ghi nhận phiếu nhập…"}</p>}
+            {error && <p role="alert" className="m1-error">{error}</p>}
+          </div>
+          <footer className="excel-import-footer">
+            <button type="button" className="ws-button ws-button--secondary" disabled={busy}
+              onClick={() => dialog.current?.close()}>
+              {result || pending ? "Đóng" : "Hủy"}
+            </button>
+            {!result && (
+              <button type="submit" className="ws-button"
+                disabled={busy || (!pending && (!file || (!!review?.valid && !canSubmit)))}>
+                {saving ? "Đang nhập…" : pending ? "Xác nhận lại giao dịch"
+                  : reading ? "Đang kiểm tra…" : review?.valid
+                    ? `Xác nhận ${review.body.lines.length} dòng hợp lệ` : "Kiểm tra danh sách"}
+              </button>
+            )}
+          </footer>
+        </form>
       </InventoryDialog>
     </div>
   );

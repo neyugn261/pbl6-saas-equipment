@@ -3,7 +3,7 @@ import { positionLabel, type StockPosition } from "./stock-position-data";
 import { WarehouseDesk, WarehouseAssignmentPanel, WarehouseSupport, WarehouseTabs, QuarantinePanel, StockLocationActions } from "./WarehouseOperations";
 import { PartCatalogDetails } from "./PartCatalogDetails";
 import { PartRequestQueue } from "./PartRequests";
-import { RefreshCw, MapPin, Package } from "lucide-react";
+import { RefreshCw, MapPin, Package, Eye } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -57,6 +57,8 @@ type Warehouse = {
   status: "ACTIVE" | "INACTIVE";
 };
 type Branch = { id: string; code: string; name: string; status: string };
+type CatalogOption = { id: string; name: string };
+type StockModelOption = CatalogOption & { modelCode: string };
 type WorkOrderOption = { id: string; workOrderNo: string; status: string };
 type Stock = {
   id: string;
@@ -185,34 +187,6 @@ function PageStatus({
     );
   return <>{children}</>;
 }
-
-function Pager({
-  page,
-  total,
-  onPage,
-}: {
-  page: number;
-  total: number;
-  onPage: (page: number) => void;
-}) {
-  return (
-    <div className="registration-pagination">
-      <span>
-        Trang {page} · {total} kết quả
-      </span>
-      <button disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        Trước
-      </button>
-      <button
-        disabled={page * pageSize >= total}
-        onClick={() => onPage(page + 1)}
-      >
-        Sau
-      </button>
-    </div>
-  );
-}
-
 
 export function InventoryPartPage() {
   const { id, warehouseId } = useParams();
@@ -439,6 +413,10 @@ export function InventoryWarehousesPage() {
       )}
       <WarehouseAssignmentPanel onSaved={reload} />
       <section className="m1-card inventory-card" aria-label="Danh sách kho">
+        <header className="inventory-section-heading">
+          <h2>Danh sách kho</h2>
+          {state.data && <p>{state.data.total.toLocaleString("vi-VN")} kho phù hợp</p>}
+        </header>
         <div className="ws-toolbar inventory-toolbar">
           <label className="ws-label">Trạng thái
             <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
@@ -448,8 +426,8 @@ export function InventoryWarehousesPage() {
         </div>
         <DataState {...state} retry={reload}>
           {state.data?.items.length ? (
-            <div className="ws-table-wrap">
-              <table className="ws-table">
+            <div className="inventory-table-scroll" role="region" aria-label="Bảng danh sách kho" tabIndex={0}>
+              <table className="inventory-list-table">
                 <thead><tr><th>Kho</th><th>Chi nhánh</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
                 <tbody>
                   {state.data.items.map((warehouse) => (
@@ -476,6 +454,38 @@ export function InventoryWarehousePage() {
   return <WarehouseStock key={warehouseId} warehouseId={warehouseId ?? ""} />;
 }
 
+function useStockModelOptions(manufacturerId: string, categoryId: string, revision: number) {
+  const generation = getSessionGeneration();
+  const key = JSON.stringify([generation, manufacturerId, categoryId, revision]);
+  const enabled = Boolean(manufacturerId && categoryId);
+  const [state, setState] = useState<{ key: string; items: StockModelOption[]; error?: boolean }>();
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    const current = () => active && getSessionGeneration() === generation;
+    async function load() {
+      const items = new Map<string, StockModelOption>();
+      const query = new URLSearchParams({ manufacturerId, categoryId, pageSize: "100" });
+      try {
+        for (let page = 1; current(); page++) {
+          query.set("page", String(page));
+          const result = await api.assetM2<Page<StockModelOption>>(`/equipment-models?${query}`);
+          for (const item of result.items) items.set(item.id, item);
+          if (!result.items.length || page * result.pageSize >= result.total) break;
+        }
+        if (current()) setState({ key, items: [...items.values()] });
+      } catch {
+        if (current()) setState({ key, items: [], error: true });
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [enabled, generation, key, manufacturerId, categoryId]);
+  return state?.key === key
+    ? { items: state.items, error: Boolean(state.error), loading: false }
+    : { items: [], error: false, loading: enabled };
+}
+
 function WarehouseStock({ warehouseId }: { warehouseId: string }) {
   const { profile } = useSession();
   const canManage = isManager(profile?.roles ?? []);
@@ -488,29 +498,54 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
   const allowedTabs = ["stock", "requests", "support", ...(profile?.roles.includes("TENANT_ADMIN") ? ["assignment"] : [])];
   const tab = allowedTabs.includes(requestedTab) ? requestedTab : "stock";
   const setTab = (value: string) => setNavigation(previous => {const next = new URLSearchParams(previous);next.set("tab",value);next.delete("page");return next;});
-  const [groupName,setGroup]=useState("");
-  const [model,setModel]=useState("");
-  const [shelf,setShelf]=useState("");
-  const models=useWorkspaceData<Page<{id:string;name:string;modelCode:string}>>("assetM2","/equipment-models?pageSize=100",revision);
+  const [groupName, setGroup] = useState("");
+  const [manufacturerId, setManufacturer] = useState("");
+  const [categoryId, setCategory] = useState("");
+  const [model, setModel] = useState("");
   const [lowStock, setLowStock] = useState("");
   const id = encodeURIComponent(warehouseId);
   const warehouse = useWorkspaceData<Warehouse>("inventory", `/warehouses/${id}`, warehouseRevision);
+  const showStock = tab === "stock" && Boolean(warehouse.data);
+  const groups = useWorkspaceData<string[]>("inventory", showStock ? `/warehouses/${id}/stock-groups` : null, revision);
+  const manufacturers = useWorkspaceData<CatalogOption[]>("assetM2", showStock ? "/equipment-catalog/manufacturers" : null, revision);
+  const categoriesQuery = new URLSearchParams({ manufacturerId });
+  const categories = useWorkspaceData<CatalogOption[]>("assetM2",
+    showStock && manufacturerId ? `/equipment-catalog/categories?${categoriesQuery}` : null, revision);
+  const modelOptions = useStockModelOptions(showStock ? manufacturerId : "", categoryId, revision);
+  const models = useWorkspaceData<Page<StockModelOption>>("assetM2", showStock ? "/equipment-models?pageSize=100" : null, revision);
+  const modelCodes = new Map([...(models.data?.items ?? []), ...modelOptions.items]
+    .map(({ id, modelCode }) => [id, modelCode]));
+  const groupOptions = [...new Set([...(groups.data ?? []), ...(groupName ? [groupName] : [])])]
+    .sort((a, b) => a.localeCompare(b, "vi"));
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), warehouseId });
   if (query) params.set("q", query);
   if(groupName)params.set("groupName",groupName);
   if(model)params.set("compatibleModelId",model);
-  if(shelf)params.set("shelf",shelf);
   if (lowStock) params.set("lowStock", lowStock);
   const stock = usePage<Stock>(warehouse.data ? `/stocks?${params}` : null, revision);
   const reload = () => setRevision((value) => value + 1);
   const title = warehouse.data?.name ?? "Chi tiết kho";
+  const filtered = Boolean(query || groupName || model || lowStock);
 
   return (
     <div className="m2-page inventory-page inventory-warehouse-page">
       <header className="ws-heading page-title-header">
-        <div><PageTitle title={title} back={{ to: warehousesPath, label: "Về danh sách kho" }} /><p className="inventory-warehouse-context"><Package size={14} aria-hidden="true" />{warehouse.data?.code ?? "Đang tải kho"}<span>·</span><MapPin size={14} aria-hidden="true" />{warehouse.data?.branchName ?? warehouse.data?.address ?? "Kho phụ tùng"}</p></div>
+        <div className="inventory-warehouse-identity">
+          <div className="inventory-warehouse-title">
+            <PageTitle title={title} back={{ to: warehousesPath, label: "Về danh sách kho" }} />
+            {warehouse.data && <StatusBadge status={warehouse.data.status} />}
+          </div>
+          {warehouse.data && (
+            <p className="inventory-warehouse-context">
+              <Package size={14} aria-hidden="true" />{warehouse.data.code}
+              {(warehouse.data.branchName || warehouse.data.address) && (
+                <> <span aria-hidden="true">·</span><MapPin size={14} aria-hidden="true" />{warehouse.data.branchName || warehouse.data.address}</>
+              )}
+            </p>
+          )}
+        </div>
         {warehouse.data && canManage && (
-          <div className="page-title-actions"><button className="ws-button ws-button--secondary" type="button" onClick={() => {reload();setWarehouseRevision(v=>v+1);}}><RefreshCw size={15} aria-hidden="true"/>Làm mới</button><WarehouseReceipt warehouse={warehouse.data} onSaved={() => { setPage(1); reload(); }} /></div>
+          <div className="page-title-actions"><button className="ws-button ws-button--secondary" type="button" onClick={() => {reload();setWarehouseRevision(v=>v+1);}}><RefreshCw size={15} aria-hidden="true"/>Làm mới</button><WarehouseReceipt key={warehouse.data.id} warehouse={warehouse.data} onSaved={() => { setPage(1); reload(); }} /></div>
         )}
       </header>
       {canManage && warehouse.data && <WarehouseDesk warehouseId={warehouseId} revision={revision} onRequests={kind=>setNavigation(previous=>{const next=new URLSearchParams(previous);next.set("tab","requests");next.set("kind",kind);next.set("status","OPEN");next.delete("page");return next;})} onSupport={() => setTab("support")} onQuarantine={() => setTab("requests")} onLowStock={() => {setTab("stock");setLowStock("true");setPage(1);}}/>}
@@ -520,54 +555,110 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
       {tab==="assignment"&&<WarehouseAssignmentPanel warehouseId={warehouseId}/>}
       {tab==="requests"&&<PartRequestQueue embedded/>}
       {tab==="stock"&&<DataState {...warehouse} retry={() => setWarehouseRevision((value) => value + 1)}>
-        {warehouse.data && (
-          <section className="m1-card inventory-card" aria-label="Phụ tùng trong kho">
-            <header className="inventory-section-heading">
-              <h2>Phụ tùng trong kho</h2>
-              <StatusBadge status={warehouse.data.status} />
-            </header>
-            <TableToolbar query={query} onQuery={(value) => { setQuery(value); setPage(1); }} onReset={() => {setQuery("");setGroup("");setModel("");setShelf("");setLowStock("");setPage(1);}} placeholder="Mã, tên, mã hãng hoặc thông số…">
-              <label>Nhóm phụ tùng<input value={groupName} onChange={e=>{setGroup(e.target.value);setPage(1);}} placeholder="VD Bộ nguồn"/></label>
-              <label>Model tương thích<select value={model} onChange={e=>{setModel(e.target.value);setPage(1);}}><option value="">Tất cả</option>{models.data?.items.map(m=><option key={m.id} value={m.id}>{m.modelCode} · {m.name}</option>)}</select></label>
-              <label>Kệ<input value={shelf} onChange={e=>{setShelf(e.target.value);setPage(1);}} placeholder="A03"/></label>
-              <label>Mức tồn
-                <select value={lowStock} onChange={(event) => { setLowStock(event.target.value); setPage(1); }}>
-                  <option value="">Tất cả</option><option value="true">Dưới ngưỡng</option><option value="false">Đủ tồn tối thiểu</option>
+        {warehouse.data && <>
+          <section className="m1-card inventory-card inventory-stock-filters" aria-label="Tìm và lọc phụ tùng">
+            <h2>Tìm và lọc phụ tùng</h2>
+            <TableToolbar
+              query={query}
+              onQuery={(value) => { setQuery(value); setPage(1); }}
+              onReset={() => {
+                setQuery(""); setGroup(""); setManufacturer(""); setCategory(""); setModel(""); setLowStock(""); setPage(1);
+              }}
+              placeholder="Mã, tên, mã hãng hoặc thông số…"
+            >
+              <label>Nhóm phụ tùng
+                <select value={groupName} disabled={groups.loading || Boolean(groups.error)}
+                  onChange={(event) => { setGroup(event.target.value); setPage(1); }}>
+                  <option value="">{groups.loading ? "Đang tải nhóm…" : groups.error ? "Chưa tải được nhóm" : "Tất cả nhóm"}</option>
+                  {groupOptions.map((group) => <option key={group} value={group}>{group}</option>)}
                 </select>
               </label>
+              <label>Mức tồn
+                <select value={lowStock} onChange={(event) => { setLowStock(event.target.value); setPage(1); }}>
+                  <option value="">Tất cả</option>
+                  <option value="true">Dưới ngưỡng</option>
+                  <option value="false">Đủ tồn tối thiểu</option>
+                </select>
+              </label>
+              <fieldset className="inventory-stock-model-filters">
+                <legend>Model tương thích</legend>
+                <label>Hãng sản xuất
+                  <select value={manufacturerId} disabled={manufacturers.loading || Boolean(manufacturers.error)}
+                    onChange={(event) => {
+                      setManufacturer(event.target.value); setCategory(""); setModel(""); setPage(1);
+                    }}>
+                    <option value="">{manufacturers.loading ? "Đang tải hãng…" : manufacturers.error ? "Chưa tải được hãng" : "Chọn hãng"}</option>
+                    {manufacturers.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label>Loại thiết bị
+                  <select value={categoryId} disabled={!manufacturerId || categories.loading || Boolean(categories.error)}
+                    onChange={(event) => { setCategory(event.target.value); setModel(""); setPage(1); }}>
+                    <option value="">{categories.loading ? "Đang tải loại…" : categories.error ? "Chưa tải được loại" : "Chọn loại thiết bị"}</option>
+                    {categories.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label>Model
+                  <select value={model} disabled={!manufacturerId || !categoryId || !modelOptions.items.length}
+                    onChange={(event) => { setModel(event.target.value); setPage(1); }}>
+                    <option value="">{modelOptions.loading ? "Đang tải model…"
+                      : modelOptions.error ? "Chưa tải được model"
+                        : manufacturerId && categoryId && !modelOptions.items.length ? "Không có model" : "Chọn model"}</option>
+                    {modelOptions.items.map((item) => <option key={item.id} value={item.id}>{item.modelCode} · {item.name}</option>)}
+                  </select>
+                </label>
+              </fieldset>
             </TableToolbar>
+          </section>
+          <section className="m1-card inventory-card" aria-label="Phụ tùng trong kho">
+            <header className="inventory-section-heading">
+              <div>
+                <h2>Phụ tùng trong kho</h2>
+                {stock.data && <p>{stock.data.total.toLocaleString("vi-VN")} mặt hàng phù hợp</p>}
+              </div>
+            </header>
             <DataState {...stock} retry={reload}>
               {stock.data?.items.length ? (
-                <div className="ws-table-wrap">
-                  <table className="ws-table">
-                    <thead><tr><th>Phụ tùng</th><th>Tương thích</th><th>Đơn vị</th><th>Có thể cấp</th><th>Đang giữ</th><th>Kệ / tầng</th><th>Nhập gần nhất</th><th>Cách ly</th><th>Tối thiểu</th><th>Cảnh báo</th></tr></thead>
+                <div className="inventory-table-scroll" role="region" aria-label="Bảng tồn kho" tabIndex={0}>
+                  <table className="inventory-list-table inventory-stock-table">
+                    <thead><tr><th>Phụ tùng</th><th>Tương thích</th><th>Đơn vị</th><th className="inventory-number">Có thể cấp</th><th className="inventory-number">Đang giữ</th><th>Kệ / tầng</th><th>Nhập gần nhất</th><th className="inventory-number">Cách ly</th><th className="inventory-number">Tối thiểu</th><th>Cảnh báo</th><th scope="col" className="inventory-row-actions">Thao tác</th></tr></thead>
                     <tbody>
                       {stock.data.items.map((row) => (
                         <tr key={row.partId}>
                           <td data-label="Phụ tùng">
                             <Link className="ws-text-link" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}>{row.part.name}</Link>
                             <small>{row.part.sku}</small>
+                            {row.part.groupName && <small>{row.part.groupName}</small>}
                           </td>
-                          <td data-label="Tương thích">{row.part.compatibleModels?.length ? models.data?.items.filter(m=>row.part.compatibleModels?.includes(m.id)).map(m=>m.modelCode).join(", ") || `${row.part.compatibleModels.length} model đã liên kết` : "Chưa xác minh"}</td>
+                          <td data-label="Tương thích">{row.part.compatibleModels?.length
+                            ? row.part.compatibleModels.map((id) => modelCodes.get(id)).filter(Boolean).join(", ") ||
+                              `${row.part.compatibleModels.length} model đã liên kết`
+                            : "Chưa xác minh"}</td>
                           <td data-label="Đơn vị">{row.part.unit}</td>
-                          <td data-label="Khả dụng"><strong>{quantityText(row.quantityAvailable ?? row.quantity)}</strong></td>
-                          <td data-label="Đang giữ">{quantityText(row.quantityHeld??"0")}</td><td data-label="Kệ / tầng">{<PositionSummary positions={row.positions}/>}</td><td data-label="Nhập gần nhất">{row.lastReceivedOn?new Date(row.lastReceivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}):"Chưa có ngày thực nhập"}</td>
-                          <td data-label="Cách ly">{quantityText(row.quantityQuarantined)}</td>
-                          <td data-label="Tối thiểu">{quantityText(row.minQuantity)}</td>
+                          <td data-label="Có thể cấp" className="inventory-number"><strong>{quantityText(row.quantityAvailable ?? row.quantity)}</strong></td>
+                          <td data-label="Đang giữ" className="inventory-number">{quantityText(row.quantityHeld??"0")}</td><td data-label="Kệ / tầng">{<PositionSummary positions={row.positions}/>}</td><td data-label="Nhập gần nhất">{row.lastReceivedOn?new Date(row.lastReceivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}):"Chưa có ngày thực nhập"}</td>
+                          <td data-label="Cách ly" className="inventory-number">{quantityText(row.quantityQuarantined)}</td>
+                          <td data-label="Tối thiểu" className="inventory-number">{quantityText(row.minQuantity)}</td>
                           <td data-label="Cảnh báo"><StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"} label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)}` : "Đủ"} /></td>
+                          <td className="inventory-row-actions">
+                            <Link className="row-icon-action" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}
+                              aria-label={`Xem chi tiết ${row.part.name}`} title="Xem chi tiết phụ tùng">
+                              <Eye size={15} aria-hidden="true" />
+                            </Link>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <EmptyState title={query || lowStock || groupName || model || shelf ? "Không có phụ tùng phù hợp" : "Kho chưa có phụ tùng"}
-                  description={query || lowStock || groupName || model || shelf ? "Thử từ khóa, vị trí hoặc thiết bị tương thích khác; có thể xóa bộ lọc để xem lại toàn kho." : "Phụ tùng sẽ xuất hiện sau lần nhập kho đầu tiên."} />
+                <EmptyState title={filtered ? "Không có phụ tùng phù hợp" : "Kho chưa có phụ tùng"}
+                  description={filtered ? "Thử từ khóa khác hoặc xóa bộ lọc để xem toàn kho." : "Phụ tùng sẽ xuất hiện sau lần nhập kho đầu tiên."} />
               )}
               <Pagination page={page} total={stock.data?.total} onChange={setPage} />
             </DataState>
           </section>
-        )}
+        </>}
       </DataState>}
     </div>
   );
@@ -583,8 +674,8 @@ export function InventoryTransactionsPage({
   const [page, setPage] = useState(1);
   const [type, setType] = useState("");
   const [formMode, setFormMode] = useState<
-    "RECEIVE" | "ADJUST" | "ISSUE" | "RETURN"
-  >("RECEIVE");
+    "ADJUST" | "ISSUE" | "RETURN"
+  >("ADJUST");
   const sessionGeneration = getSessionGeneration();
   const mutationScope = JSON.stringify([profile?.tenantId, profile?.id]);
   const mutation = useMemo(
@@ -632,8 +723,6 @@ export function InventoryTransactionsPage({
     partId: "",
     quantity: "",
     note: "",
-    receivedOn:new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Ho_Chi_Minh"}),
-    documentReference: "",
     direction: "ADJUST_IN",
     reasonCode: "COUNT_VARIANCE",
     relatedTransactionId: "",
@@ -795,14 +884,6 @@ export function InventoryTransactionsPage({
       return;
     }
     if (
-      formMode === "RECEIVE" &&
-      !form.documentReference.trim() &&
-      !form.note.trim()
-    ) {
-      setError("Nhập số chứng từ hoặc ghi chú giải thích cho phiếu nhập.");
-      return;
-    }
-    if (
       formMode === "ADJUST" &&
       form.reasonCode === "CORRECTION" &&
       !form.relatedTransactionId.trim()
@@ -811,22 +892,7 @@ export function InventoryTransactionsPage({
       return;
     }
     let request: StockRequest;
-    if (formMode === "RECEIVE") {
-      request = {
-        mode: formMode,
-        path: "/stock-transactions/receive",
-        body: {
-          warehouseId: form.warehouseId,
-          partId: form.partId,
-          quantity,
-          receivedOn:form.receivedOn,
-          ...(form.documentReference.trim()
-            ? { documentReference: form.documentReference.trim() }
-            : {}),
-          ...(form.note.trim() ? { note: form.note.trim() } : {}),
-        },
-      };
-    } else if (formMode === "ADJUST") {
+    if (formMode === "ADJUST") {
       request = {
         mode: formMode,
         path: "/stock-transactions/adjust",
@@ -885,7 +951,6 @@ export function InventoryTransactionsPage({
         ...value,
         quantity: "",
         note: "",
-        documentReference: "",
         relatedTransactionId: "",
       }));
       setRevision((value) => value + 1);
@@ -920,7 +985,6 @@ export function InventoryTransactionsPage({
           ...value,
           quantity: "",
           note: "",
-          documentReference: "",
           relatedTransactionId: "",
         }));
       setRevision((value) => value + 1);
@@ -935,7 +999,7 @@ export function InventoryTransactionsPage({
   }
 
   return (
-    <div className="m2-page">
+    <div className="m2-page inventory-page inventory-transactions-page">
       <PageHeading title="Giao dịch kho" description="Theo dõi nhập, xuất, trả và điều chỉnh; đối soát các giao dịch chưa xác định kết quả." actions={canManage && <button type="button" className="ws-button" aria-expanded={showTransactionForm} disabled={formLocked} onClick={() => setFormExpanded(value => !value)}>Thêm giao dịch</button>}/>
       {error && (
         <p role="alert" className="m1-error">
@@ -968,10 +1032,9 @@ export function InventoryTransactionsPage({
           </button>
         </section>
       )}
-      {showTransactionForm && <fieldset disabled={formLocked} className="inventory-mutation-fields">
-        <button type="button" disabled={formLocked} onClick={() => setFormExpanded(false)}>Hủy</button>
-        {canManage && (
-          <label>
+      {showTransactionForm && <fieldset disabled={formLocked} className="inventory-mutation-fields inventory-transaction-form">
+        <div className="inventory-transaction-form__toolbar">
+          <label className="ws-label">
             Thao tác
             <select
               value={formMode}
@@ -980,7 +1043,6 @@ export function InventoryTransactionsPage({
                 setError("");
               }}
             >
-              <option value="RECEIVE">Nhập kho</option>
               <option value="ADJUST">Điều chỉnh</option>
               {canIssue && (
                 <>
@@ -990,7 +1052,8 @@ export function InventoryTransactionsPage({
               )}
             </select>
           </label>
-        )}
+          <button type="button" className="ws-button ws-button--secondary" disabled={formLocked} onClick={() => setFormExpanded(false)}>Hủy</button>
+        </div>
         {canManage &&
           formMode !== "RETURN" &&
           (formMode !== "ISSUE" || canIssue) && (
@@ -1066,21 +1129,6 @@ export function InventoryTransactionsPage({
                   }
                 />
               </label>
-              {formMode === "RECEIVE" && (<><label>Ngày thực nhập<input type="date" required value={form.receivedOn} onChange={e=>setForm({...form,receivedOn:e.target.value})}/></label>
-                <label>
-                  Số chứng từ
-                  <input
-                    maxLength={150}
-                    value={form.documentReference}
-                    onChange={(event) =>
-                      setForm({
-                        ...form,
-                        documentReference: event.target.value,
-                      })
-                    }
-                  />
-                </label></>
-              )}
               {formMode === "ADJUST" && (
                 <>
                   <label>
@@ -1168,10 +1216,7 @@ export function InventoryTransactionsPage({
               <label>
                 Ghi chú
                 <input
-                  required={
-                    formMode === "ADJUST" ||
-                    (formMode === "RECEIVE" && !form.documentReference.trim())
-                  }
+                  required={formMode === "ADJUST"}
                   maxLength={2000}
                   value={form.note}
                   onChange={(event) =>
@@ -1180,6 +1225,8 @@ export function InventoryTransactionsPage({
                 />
               </label>
               <button
+                type="submit"
+                className="ws-button"
                 disabled={
                   busy ||
                   (formMode === "ISSUE" &&
@@ -1221,7 +1268,7 @@ export function InventoryTransactionsPage({
                     ))}
                   </select>
                 </label>
-                <button disabled={busy}>Tải phụ tùng đã xuất</button>
+                <button type="submit" className="ws-button ws-button--secondary" disabled={busy}>Tải phụ tùng đã xuất</button>
               </form>
               {usageState.error &&
                 usageState.workOrderId === workOrderId &&
@@ -1285,6 +1332,8 @@ export function InventoryTransactionsPage({
                         />
                       </label>
                       <button
+                        type="submit"
+                        className="ws-button"
                         disabled={busy || isZero(usage.quantityOutstanding)}
                       >
                         Ghi nhận trả
@@ -1297,12 +1346,13 @@ export function InventoryTransactionsPage({
           </section>
         )}
       </fieldset>}
-      <section className="m1-card m1-section-card">
-        <div className="m1-section-header">
+      <section className="m1-card inventory-card" aria-label="Lịch sử thẻ kho">
+        <header className="inventory-section-heading">
           <h2>Lịch sử thẻ kho</h2>
-        </div>
-        <div className="m1-section-body">
-          <label>
+          {ledger.data && <p>{ledger.data.total.toLocaleString("vi-VN")} giao dịch phù hợp</p>}
+        </header>
+        <div className="ws-toolbar inventory-toolbar">
+          <label className="ws-label">
             Loại giao dịch
             <select
               value={type}
@@ -1327,63 +1377,63 @@ export function InventoryTransactionsPage({
               ))}
             </select>
           </label>
-          <PageStatus loading={ledger.loading} error={ledger.error}>
-            {ledger.data && (
-              <>
-                <div className="m2-inventory-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Ngày thực nhập</th><th>Ghi hệ thống</th>
-                        <th>Loại</th>
-                        <th>Số lượng</th>
-                        <th>Kho</th>
-                        <th>Phụ tùng</th>
-                        <th>Vị trí nhập / lấy hàng</th>
-                        <th>Tham chiếu</th>
-                        <th>Ghi chú</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {ledger.data.items.map((row) => (
-                        <tr key={row.id}>
-                          <td>{row.receivedOn ? new Date(row.receivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}) : "Chưa được ghi nhận"}</td><td>{date(row.createdAt)}</td>
-                          <td>{stockLabels[row.type] ?? row.type}</td>
-                          <td>{quantityText(row.quantity)}</td>
-                          <td>
-                            {displayName(
-                              "warehouse",
-                              row.warehouse,
-                              row.warehouseSnapshot,
-                            )}
-                          </td>
-                          <td>
-                            {displayName("part", row.part, row.partSnapshot)}
-                          </td>
-                          <td>{row.positionChanges?.length ? <ul className="inventory-position-summary">{row.positionChanges.map((p,i) => <li key={`${p.positionId}:${i}`}>{positionLabel(p)}{p.traceCode && ` · ${p.traceCode}`}<small>Hàng tốt: {quantityText(p.quantityDelta)} · Cách ly: {quantityText(p.quarantineDelta)}</small></li>)}</ul> : "Chưa có dữ liệu vị trí"}</td>
-                          <td>
-                            {!row.referenceId
-                              ? "Chưa có tham chiếu"
-                              : row.referenceType === "WORK_ORDER"
-                                ? recordLabel(
-                                    workOrders.find((order) => order.id === row.referenceId)?.workOrderNo,
-                                    undefined,
-                                    "Lệnh công việc liên quan",
-                                  )
-                                : "Hồ sơ liên quan"}
-                          </td>
-                          <td>{row.note ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!ledger.data.items.length && <p>Chưa có giao dịch phù hợp.</p>}
-                <Pager page={page} total={ledger.data.total} onPage={setPage} />
-              </>
-            )}
-          </PageStatus>
         </div>
+        <PageStatus loading={ledger.loading} error={ledger.error}>
+          {ledger.data && (
+            <>
+              <div className="inventory-table-scroll" role="region" aria-label="Bảng lịch sử thẻ kho" tabIndex={0}>
+                <table className="inventory-list-table inventory-ledger-table">
+                  <thead>
+                    <tr>
+                      <th>Ngày thực nhập</th><th>Ghi hệ thống</th>
+                      <th>Loại</th>
+                      <th className="inventory-number">Số lượng</th>
+                      <th>Kho</th>
+                      <th>Phụ tùng</th>
+                      <th>Vị trí nhập / lấy hàng</th>
+                      <th>Tham chiếu</th>
+                      <th>Ghi chú</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledger.data.items.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.receivedOn ? new Date(row.receivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}) : "Chưa được ghi nhận"}</td><td>{date(row.createdAt)}</td>
+                        <td>{stockLabels[row.type] ?? row.type}</td>
+                        <td className="inventory-number">{quantityText(row.quantity)}</td>
+                        <td>
+                          {displayName(
+                            "warehouse",
+                            row.warehouse,
+                            row.warehouseSnapshot,
+                          )}
+                        </td>
+                        <td>
+                          {displayName("part", row.part, row.partSnapshot)}
+                        </td>
+                        <td>{row.positionChanges?.length ? <ul className="inventory-position-summary">{row.positionChanges.map((p,i) => <li key={`${p.positionId}:${i}`}>{positionLabel(p)}{p.traceCode && ` · ${p.traceCode}`}<small>Hàng tốt: {quantityText(p.quantityDelta)} · Cách ly: {quantityText(p.quarantineDelta)}</small></li>)}</ul> : "Chưa có dữ liệu vị trí"}</td>
+                        <td>
+                          {!row.referenceId
+                            ? "Chưa có tham chiếu"
+                            : row.referenceType === "WORK_ORDER"
+                              ? recordLabel(
+                                  workOrders.find((order) => order.id === row.referenceId)?.workOrderNo,
+                                  undefined,
+                                  "Lệnh công việc liên quan",
+                                )
+                              : "Hồ sơ liên quan"}
+                        </td>
+                        <td>{row.note ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!ledger.data.items.length && <EmptyState title="Chưa có giao dịch phù hợp" description="Chọn loại giao dịch khác để xem kết quả." />}
+              <Pagination page={page} total={ledger.data.total} pageSize={pageSize} onChange={setPage} />
+            </>
+          )}
+        </PageStatus>
       </section>
       <section className="m1-card m1-section-card">
         <div className="m1-section-header">

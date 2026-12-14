@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import type { useMutation } from './administration-form'
 import { PageTitle, type PageTitleBack } from '../components/PageTitle'
@@ -46,30 +46,41 @@ export function State({
     </div>
   ) : null
 }
-export function AdminDialog({ title, children, close, busy = false, className, beforeClose }: {
+export function AdminDialog({ title, children, close, busy = false, className, beforeClose, description, dialogRef }: {
   beforeClose?: () => boolean
+  description?: string
+  dialogRef?: RefObject<HTMLDialogElement | null>
   title: string
   children: ReactNode
   close: () => void
   busy?: boolean
   className?: string
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const internalRef = useRef<HTMLDialogElement>(null)
+  const dialog = dialogRef ?? internalRef
   const titleId = useId()
+  const descriptionId = useId()
   useEffect(() => {
-    const element = dialog.current
+    if (dialogRef) return
+    const element = internalRef.current
     if (element && !element.open) element.showModal()
-  }, [])
+  }, [dialogRef])
   return (
     <dialog
       ref={dialog}
       className={['registration-modal-card', 'admin-dialog', className].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onCancel={event => { if (busy || (beforeClose && !beforeClose())) event.preventDefault() }}
       onClose={close}
     >
       <header className="registration-modal-header">
-        <h2 id={titleId}>{title}</h2>
+        {description ? (
+          <div>
+            <h2 id={titleId}>{title}</h2>
+            <p id={descriptionId} className="admin-dialog-context">{description}</p>
+          </div>
+        ) : <h2 id={titleId}>{title}</h2>}
         <button type="button" className="registration-modal-close" disabled={busy} aria-label="Đóng"
           onClick={() => { if (!beforeClose || beforeClose()) dialog.current?.close() }}>
           <X size={18} aria-hidden="true" />
