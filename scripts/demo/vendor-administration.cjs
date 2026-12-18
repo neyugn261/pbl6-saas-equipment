@@ -21,6 +21,7 @@ async function seedStaffInvitationBranches(runtime, admin) {
 }
 
 async function seedAdministrationCases(runtime, admin, customer, receivingActor) {
+  assert.ok(receivingActor, "Missing Service Manager session for demo equipment handovers");
   const api = (...args) => runtime.api(...args);
   const model = models.find((row) => row.modelCode === models[1].modelCode);
   async function equipment(assetCode, site) {

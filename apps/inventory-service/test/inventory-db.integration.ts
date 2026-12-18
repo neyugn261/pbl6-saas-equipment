@@ -235,6 +235,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
       });
       await tx.workOrderPart.deleteMany({ where: { tenantId } });
       await tx.stockTransaction.deleteMany({ where: { tenantId } });
+      await tx.stockPosition.deleteMany({ where: { tenantId } });
+      await tx.stockBatch.deleteMany({ where: { tenantId } });
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
       await tx.inventoryOperation.deleteMany({ where: { tenantId } });
@@ -315,6 +317,30 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     expect(groups.body).toEqual(['Phụ kiện']);
     await api('get', groupsPath, undefined, undefined, foreignToken).expect(404);
     expect(await db.stockTransaction.count({ where: { tenantId, warehouseId } })).toBe(2);
+  });
+
+  it('keeps historical issue prices when a later Excel receipt changes the same SKU', async () => {
+    const path = `/warehouses/${warehouseId}/receipts`;
+    const receipt = (name: string, standardPrice: string) => ({
+      documentReference: 'PN-' + standardPrice,
+      lines: [{ sku: 'FILTER', name, standardPrice, quantity: '3' }],
+    });
+    await api('post', path, receipt('Filter', '100'), randomUUID()).expect(201);
+    await issue('1').expect(201);
+    const key = randomUUID();
+    const next = receipt('Filter 2', '150');
+    const saved = await api('post', path, next, key).expect(201);
+    expect(saved.body.updatedPartIds).toEqual([partId]);
+    await api('post', path, next, key).expect(201);
+    await issue('1').expect(201);
+    const usages = await db.workOrderPart.findMany({ where: { tenantId, partId }, orderBy: { createdAt: 'asc' } });
+    expect(usages.map(row => row.partSnapshot)).toEqual([
+      expect.objectContaining({ name: 'Filter', standardPrice: '100.00' }),
+      expect.objectContaining({ name: 'Filter 2', standardPrice: '150.00' }),
+    ]);
+    const changes = await db.inventoryAudit.findMany({ where: { tenantId, entityId: partId, action: 'UPDATE' } });
+    expect(changes).toHaveLength(2);
+    expect((await stock()).quantity.toFixed(2)).toBe('4.00');
   });
 
   it('rolls back parts and stock when a later receipt row is invalid', async () => {
@@ -911,6 +937,10 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     expect(returned.quantityReturned).toBe('2.00');
     expect((await stock()).quantity.toFixed(2)).toBe('0.00');
     expect((await stock()).quantityQuarantined.toFixed(2)).toBe('2.00');
+    const quarantinedPath = `/stocks?warehouseId=${warehouseId}&quarantined=true`;
+    const quarantined = (await api('get', quarantinedPath).expect(200)).body;
+    expect(quarantined.total).toBe(1);
+    expect(quarantined.items[0]).toMatchObject({ partId, quantityQuarantined: '2.00' });
     await issue('1').expect(409);
     const ret = await db.stockTransaction.findFirstOrThrow({
       where: { tenantId, type: 'RETURN' },
@@ -951,6 +981,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     ).expect(409);
     expect((await stock()).quantity.toFixed(2)).toBe('1.00');
     expect((await stock()).quantityQuarantined.toFixed(2)).toBe('0.00');
+    expect((await api('get', quarantinedPath).expect(200)).body.total).toBe(0);
   });
   it('keeps pending-inspection stock unavailable after WO closure and blocks release from an inactive catalog', async () => {
     await receive('1').expect(201);

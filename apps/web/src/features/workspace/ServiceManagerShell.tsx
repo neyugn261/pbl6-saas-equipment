@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { logout, useSession } from "../../auth/session";
 import { NotificationBell } from "../notifications/NotificationInbox";
+import { useWorkspaceData } from "./workspace-data";
 import { navigationFor, primaryRole, roleNames } from "./role-workspace";
 
 const groupNames: Record<string, string> = {
@@ -26,6 +27,17 @@ export default function ServiceManagerShell({
   const { profile, clear } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
+  const companyPath = profile?.userType === "TENANT_STAFF"
+    ? "/staff/me/company"
+    : profile?.userType === "CUSTOMER" && profile.customerId
+      ? `/customers/${profile.customerId}`
+      : null;
+  const assigned = profile?.userType === "TENANT_STAFF" &&
+    profile.roles.includes("INVENTORY_STAFF") && !profile.roles.includes("TENANT_ADMIN");
+  const company = useWorkspaceData<{ name: string }>("organization", companyPath);
+  const warehouses = useWorkspaceData<{ items: { name: string }[] }>(
+    "inventory", assigned ? "/warehouses?page=1&pageSize=1" : null,
+  );
   if (!profile) return null;
   const navigation = navigationFor(profile.roles);
   const role = primaryRole(profile.roles);
@@ -95,14 +107,13 @@ export default function ServiceManagerShell({
           </span>
           <strong>servio</strong>
         </Link>
-        <div className="workshop-context">
-          <strong>{workspaceLabel}</strong>
+        <div className={platform ? "workshop-context" : "workshop-context workshop-company"}>
+          <strong>{platform ? workspaceLabel : company.data?.name ||
+            (company.loading ? "Đang tải tên công ty…" : "Chưa tải được tên công ty")}</strong>
           <small>
-            {platform
-              ? "Phạm vi nền tảng"
-              : customer
-                ? "Phạm vi khách hàng đã đăng nhập"
-                : "Phạm vi doanh nghiệp đã đăng nhập"}
+            {platform ? "Phạm vi nền tảng" : workspaceLabel}
+            {assigned && ` · ${warehouses.data?.items[0]?.name ||
+              (warehouses.loading ? "Đang tải kho…" : warehouses.error ? "Chưa tải được kho" : "Chưa được phân kho")}`}
           </small>
         </div>
         <div className="workshop-account">

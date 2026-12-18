@@ -93,6 +93,30 @@ describe('Notification event projections and fan-out (notification_test_db)', ()
     });
   }
 
+  it('routes restock submissions and discrepancies to admin and decisions to the requesting staff once',async()=>{
+    const admin=randomUUID(),run=randomUUID(),warehouseId=randomUUID();
+    bootstrapRunIds.push(run);
+    await recipientSnapshot(admin,'TENANT_STAFF','TENANT_ADMIN','1',null,'ACTIVE',null);
+    await recipientSnapshot(users.inventory,'TENANT_STAFF','INVENTORY_STAFF','1',null,'ACTIVE',null);
+    await projections.applyBootstrapCompleted(envelope(Events.NotificationRecipientBootstrapCompleted,{
+      bootstrapRunId:run,expectedUsers:0,startedAt:new Date().toISOString(),completedAt:new Date().toISOString(),
+    },run,new Date().toISOString()));
+    try {
+      for(const action of ['SUBMITTED','WAITING','DISCREPANCY']){
+        const recipientId=action==='WAITING'?users.inventory:null;
+        const event=envelope(Events.RestockChanged,{action,recipientId,warehouseId,code:'DXBS-01'},randomUUID(),new Date().toISOString());
+        await events.handle(event);
+        await events.handle(event);
+        expect(await db.notification.findMany({where:{sourceEventId:event.eventId}})).toMatchObject([{
+          userId:recipientId??admin,payload:{resourceType:'RESTOCK',resourceId:warehouseId},
+        }]);
+      }
+    } finally {
+      await db.recipientSnapshot.deleteMany({where:{userId:{in:[admin,users.inventory]}}});
+      await db.recipientBootstrapRun.delete({where:{bootstrapRunId:run}});
+    }
+  });
+
   it('notifies only Tenant Admin once for an imported customer who needs a representative', async () => {
     const admin = randomUUID();
     const linkedCustomerId = randomUUID();
@@ -454,6 +478,24 @@ describe('Notification event projections and fan-out (notification_test_db)', ()
         }),
       ).toBeTruthy();
     }
+
+    const documentId = randomUUID();
+    const support = envelope(
+      Events.WarehouseSupportChanged,
+      {
+        documentId, transferNo: 'CK-DEMO/1', action: 'ship', warehouseName: 'Kho HCM',
+        partSku: 'CC-5A', recipientId: users.inventory, branchId: null,
+      },
+      documentId,
+      '2026-11-02T00:00:29.000Z',
+    );
+    await events.handle(support);
+    await events.handle(support);
+    expect(await db.notification.findMany({ where: { sourceEventId: support.eventId } }))
+      .toMatchObject([{
+        userId: users.inventory, title: 'Đã xuất kho, chờ nhận hàng',
+        payload: { resourceType: 'WAREHOUSE_SUPPORT', resourceId: documentId },
+      }]);
 
     const lowStock = envelope(
       Events.LowStockDetected,

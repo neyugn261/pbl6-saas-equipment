@@ -1,6 +1,6 @@
 import { WarehouseSupport, LegacyRequestWarehouse } from "./WarehouseOperations";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
 import { StatusBadge } from "../../components/Badges";
@@ -615,8 +615,16 @@ export function PartRequestDetail() {
 
 function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
   const { profile } = useSession();
+  const deskPage = useLocation().state?.inventoryDeskPage;
   const [query] = useSearchParams();
   const queueQuery = query.toString();
+  const fromDesk = profile?.roles.includes("INVENTORY_STAFF") && Number.isSafeInteger(deskPage) && deskPage > 0;
+  const back = fromDesk
+    ? {
+      to: `/dashboard?tab=parts&queue=${kind === "return-requests" ? "return" : "issue"}${deskPage > 1 ? `&page=${deskPage}` : ""}`,
+      label: "Về Bàn làm việc",
+    }
+    : { to: queue + (queueQuery ? `?${queueQuery}` : ""), label: "Về hàng chờ phiếu phụ tùng" };
   const [revision, setRevision] = useState(0);
   const [decision, setDecision] = useState<keyof typeof decisions>();
   const [lineId, setLineId] = useState<string>();
@@ -650,7 +658,7 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
       <header className="ws-heading page-title-header">
         <PageTitle
           title={[kind === "part-requests" ? "Phiếu xin cấp" : "Đề nghị trả kho", item?.requestNo].filter(Boolean).join(" ")}
-          back={{ to: queue + (queueQuery ? `?${queueQuery}` : ""), label: "Về hàng chờ phiếu phụ tùng" }}
+          back={back}
         />
         <div className="page-title-actions">
           <button type="button" className="ws-button ws-button--secondary" disabled={operation.busy} onClick={reload}>

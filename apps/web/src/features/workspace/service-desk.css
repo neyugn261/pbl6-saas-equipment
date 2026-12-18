@@ -2,6 +2,12 @@
   display: grid;
   gap: 24px;
 }
+.workshop-shell .service-desk-warehouse {
+  margin: 6px 0 0;
+  color: var(--shop-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .workshop-shell .service-desk-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

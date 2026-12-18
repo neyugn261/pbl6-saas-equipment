@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
+import InventoryStaffDashboard from "./InventoryStaffDashboard";
 import RequestFollowUpQueue from "./RequestFollowUpQueue";
 import {
   PlatformAdministrationDashboard,
@@ -47,7 +48,8 @@ type Metric = {
   to: string;
 };
 const page = "page=1&pageSize=4";
-const metrics: Record<WorkspaceRole, Metric[]> = {
+type StandardRole = Exclude<WorkspaceRole, "INVENTORY_STAFF">;
+const metrics: Record<StandardRole, Metric[]> = {
   PLATFORM_ADMIN: [
     {
       label: "Doanh nghiệp sử dụng",
@@ -184,29 +186,6 @@ const metrics: Record<WorkspaceRole, Metric[]> = {
       to: "/app/work-orders?status=COMPLETED",
     },
   ],
-  INVENTORY_STAFF: [
-    {
-      label: "Thao tác chờ đồng bộ",
-      description: "Kiểm tra kết quả ghi kho trước khi thao tác lại",
-      area: "inventory",
-      path: `/inventory-operations?${page}&reservationPending=true`,
-      to: "/app/inventory/transactions",
-    },
-    {
-      label: "Tồn dưới ngưỡng",
-      description: "Số cặp phụ tùng/kho đang thiếu",
-      area: "inventory",
-      path: `/stocks?${page}&lowStock=true`,
-      to: "/app/inventory/warehouses",
-    },
-    {
-      label: "Kho phụ tùng",
-      description: "Các kho thuộc doanh nghiệp",
-      area: "inventory",
-      path: `/warehouses?${page}`,
-      to: "/app/inventory/warehouses",
-    },
-  ],
   CUSTOMER_ADMIN: [
     {
       label: "Bàn giao chờ xác nhận",
@@ -328,6 +307,7 @@ export default function RoleDashboard() {
   if (!profile) return null;
   const role = primaryRole(profile.roles);
   if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
+  if (role === "INVENTORY_STAFF") return <InventoryStaffDashboard />;
   if (role === "TENANT_ADMIN")
     return ["model-setup", "planning", "services"].includes(params.get("tab") ?? "") ? (
       <ServiceManagerDashboard />
@@ -337,16 +317,15 @@ export default function RoleDashboard() {
   return role === "SERVICE_MANAGER" ? (
     <ServiceManagerDashboard />
   ) : (
-    <StandardDashboard />
+    <StandardDashboard role={role} />
   );
 }
 
-function StandardDashboard() {
+function StandardDashboard({ role }: { role: StandardRole }) {
   const { profile } = useSession(),
     [revision, refresh] = useState(0),
     [focusIndex, setFocusIndex] = useState(0);
-  const role = primaryRole(profile?.roles ?? []),
-    config = roleDescriptions[role],
+  const config = roleDescriptions[role],
     cards = metrics[role],
     focus = cards[focusIndex] ?? cards[0];
   const state = useWorkspaceData<Page<Row>>(focus.area, focus.path, revision);

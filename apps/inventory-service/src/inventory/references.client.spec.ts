@@ -21,6 +21,16 @@ describe('Inventory forwarded references and reservation gate', () => {
     );
   });
   afterEach(() => fetchMock.mockRestore());
+  it('resolves compatible models across pages with only the selected filters', async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ items: [{ id }], pageSize: 1, total: 2 }))
+      .mockResolvedValueOnce(Response.json({ items: [{ id: requestId }], pageSize: 1, total: 2 }));
+    await expect(client.matchingModelIds(p, undefined, id)).resolves.toEqual([id, requestId]);
+    const url = new URL(String(fetchMock.mock.calls[1][0]));
+    expect(url.searchParams.get('page')).toBe('2');
+    expect(url.searchParams.get('categoryId')).toBe(id);
+    expect(url.searchParams.has('manufacturerId')).toBe(false);
+  });
   it('uses the real internal reservation route and forwards caller JWT', async () => {
     fetchMock.mockResolvedValue(
       new Response(

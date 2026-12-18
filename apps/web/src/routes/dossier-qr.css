@@ -2,12 +2,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 20px;
+  padding: 20px;
+  margin: 0;
+}
+.dossier-qr > div {
+  flex: 1 1 190px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dossier-qr h2 { margin: 0 0 8px; font-size: 15px; }
+.dossier-qr p { color: var(--shop-muted); font-size: 13px; margin: 8px 0; }
+.dossier-qr .ws-text-link {
+  font-size: 13px;
 }
 
 .dossier-qr img {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--shop-line);
 }
 
 .dossier-qr-frame {

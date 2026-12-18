@@ -1,6 +1,7 @@
-import { PositionSummary } from "./StockPositions";
+import { useStockModelOptions, type StockModelOption } from "./stock-model-options";
+import { PositionBalances, PositionSummary } from "./StockPositions";
 import { positionLabel, type StockPosition } from "./stock-position-data";
-import { WarehouseDesk, WarehouseAssignmentPanel, WarehouseSupport, WarehouseTabs, QuarantinePanel, StockLocationActions } from "./WarehouseOperations";
+import { WarehouseAssignmentPanel, WarehouseSupport, WarehouseTabs, QuarantinePanel } from "./WarehouseOperations";
 import { PartCatalogDetails } from "./PartCatalogDetails";
 import { PartRequestQueue } from "./PartRequests";
 import { RefreshCw, MapPin, Package, Eye } from "lucide-react";
@@ -12,7 +13,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import { StatusBadge } from "../../components/Badges";
 import { PageTitle } from "../../components/PageTitle";
@@ -27,10 +28,12 @@ import {
   stockLabels,
 } from "../workspace/ui-values";
 import "./inventory-parts.css";
+import { partFieldLabels, priceText } from "./prices";
 import { PartPricing, type Prices } from './PartPricing';
+import { RestockPanel, type Picked, type Restock } from "./RestockPanel";
 import { WarehouseReceipt } from "./WarehouseReceipt";
 import { InventoryDialog, RequiredMark } from "./InventoryDialog";
-import { ServiceCard, ServiceFacts } from "../workspace/ServiceDetailUI";
+import { ServiceCard, ServiceFacts, ServiceHeader, ServiceSections } from "../workspace/ServiceDetailUI";
 import { useWorkspaceData } from "../workspace/workspace-data";
 import { DataState, EmptyState, PageHeading, Pagination } from '../workspace/WorkspaceUI';
 import TableToolbar from '../workspace/TableToolbar';
@@ -58,7 +61,7 @@ type Warehouse = {
 };
 type Branch = { id: string; code: string; name: string; status: string };
 type CatalogOption = { id: string; name: string };
-type StockModelOption = CatalogOption & { modelCode: string };
+
 type WorkOrderOption = { id: string; workOrderNo: string; status: string };
 type Stock = {
   id: string;
@@ -193,62 +196,223 @@ export function InventoryPartPage() {
   const { profile } = useSession();
   const canManage = isManager(profile?.roles ?? []);
   const [revision, setRevision] = useState(0);
-  const reload = () => setRevision(value => value + 1);
-  const stock = usePage<Stock>(id && warehouseId
-    ? `/stocks?page=1&pageSize=1&partId=${encodeURIComponent(id)}&warehouseId=${encodeURIComponent(warehouseId)}`
-    : null, revision);
+  const reload = () => setRevision((value) => value + 1);
+  const stock = usePage<Stock>(
+    id && warehouseId
+      ? `/stocks?page=1&pageSize=1&partId=${encodeURIComponent(id)}&warehouseId=${encodeURIComponent(warehouseId)}`
+      : null,
+    revision,
+  );
   const row = stock.data?.items[0];
   const part = row?.part;
+  const compatibleModels = useStockModelOptions(Boolean(part && (canManage || part.compatibleModels?.length)), revision);
   const partDetails = useWorkspaceData<Part>("inventory", part ? `/parts/${part.id}` : null, revision);
 
+  const [thresholdOpen, setThresholdOpen] = useState(false);
   return (
-    <div className="m2-page inventory-page inventory-part-detail">
-      <header className="ws-heading page-title-header">
-        <PageTitle title={part?.name ?? "Chi tiết phụ tùng"} back={{ to: `${warehousesPath}/${warehouseId}`, label: "Về kho" }} />
-      </header>
+    <div className="m2-page sd-page inventory-page inventory-part-detail">
+      <ServiceHeader
+        back={`${warehousesPath}/${warehouseId}?tab=stock`}
+        backLabel="Về tồn kho"
+        code={part?.sku}
+        title={part?.name ?? "Chi tiết phụ tùng"}
+        description={row?.warehouse.name}
+        actions={
+          part && (
+            <>
+              <StatusBadge status={part.status} />
+              {canManage && (
+                <button
+                  type="button"
+                  className="ws-button"
+                  aria-haspopup="dialog"
+                  onClick={() => setThresholdOpen(true)}
+                >
+                  Cập nhật mức tồn
+                </button>
+              )}
+            </>
+          )
+        }
+      />
       <DataState {...stock} retry={reload}>
         {row && part ? (
-          <div className="inventory-part-layout">
-            <ServiceCard title="Thông tin phụ tùng" actions={<StatusBadge status={part.status} />}>
-              <div className="inventory-part-identity">
-                <ServiceFacts items={[
-                  { label: "Mã phụ tùng (SKU)", value: part.sku },
-                  { label: "Kho", value: row.warehouse.name },
-                  { label: "Đơn vị tính", value: part.unit },
-                  { label: "Cho phép số lượng lẻ", value: part.allowFractional ? "Có" : "Không" },
-                  ...(part.description ? [{ label: "Mô tả", value: part.description }] : []),
-                ]} />
-              </div>
-            </ServiceCard>
-            <ServiceCard title="Tồn kho" actions={
-              <StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"}
-                label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)} ${part.unit}` : "Đủ tồn"} />
-            }>
-              <div className="inventory-part-balances">
-                <ServiceFacts items={[
-                  { label: "Có thể cấp", value: `${quantityText(row.quantityAvailable ?? row.quantity)} ${part.unit}` },
-                  { label: "Đang giữ", value: `${quantityText(row.quantityHeld ?? "0")} ${part.unit}` },
-                  { label: "Cách ly", value: `${quantityText(row.quantityQuarantined)} ${part.unit}` },
-                  { label: "Mức tối thiểu", value: `${quantityText(row.minQuantity)} ${part.unit}` },
-                  { label: "Vị trí", value: row.positions?.length ? [...new Set(row.positions.map(positionLabel))].join("; ") : "Chưa có vị trí có hàng" },
-                  { label: "Ngày nhập gần nhất", value: row.lastReceivedOn ? new Date(row.lastReceivedOn).toLocaleDateString("vi-VN", {timeZone:"UTC"}) : "Chưa có dữ liệu" },
-                ]} />
-              </div>
-              {canManage && <MinimumQuantityForm key={row.minQuantity} warehouseId={row.warehouseId} partId={row.partId}
-                initial={quantityEntry(row.minQuantity)} onSaved={reload} />}
-            </ServiceCard>
-            <PartCatalogDetails key={`${part.id}:${revision}`} part={part} canManage={canManage} onSaved={reload}/>
-            {<StockLocationActions stockId={row.id} manage={canManage} warehouseId={row.warehouseId} partId={row.partId} quantity={row.quantity} trackingMode={part.trackingMode} trackExpiry={part.trackExpiry} shelf={row.shelf} level={row.level} bin={row.bin} onSaved={reload}/>}
-            {canManage&&<div className="inventory-part-support"><WarehouseSupport warehouseId={row.warehouseId} partId={row.partId} onSaved={reload}/></div>}
-            <div className="inventory-part-pricing">
-              <DataState {...partDetails} retry={reload}>
-                {partDetails.data && <PartPricing key={partDetails.data.pricingVersion} part={partDetails.data} canManage={canManage} onSaved={reload} />}
-              </DataState>
-            </div>
-          </div>
-        ) : <EmptyState title="Không tìm thấy phụ tùng trong kho" description="Chọn phụ tùng từ danh sách tồn của kho." />}
+          <>
+            {canManage && thresholdOpen && (
+              <MinimumQuantityForm
+                warehouseId={row.warehouseId}
+                partId={row.partId}
+                context={`${part.sku} · ${row.warehouse.name} · ${part.unit}`}
+                initial={quantityEntry(row.minQuantity)}
+                close={() => setThresholdOpen(false)}
+                onSaved={() => {
+                  setThresholdOpen(false);
+                  reload();
+                }}
+              />
+            )}
+            <ServiceSections
+              key={row.id}
+              items={[
+                {
+                  key: "overview",
+                  label: "Thông tin & tồn kho",
+                  content: (
+                    <div className="inventory-part-layout">
+                      <div className="sd-stack">
+                        <PartCatalogDetails models={compatibleModels} part={part} />
+                      </div>
+                      <div className="sd-stack">
+                        <ServiceCard
+                          title="Tồn kho"
+                          actions={
+                            <StatusBadge
+                              status={row.isLowStock ? "NEW" : "ACTIVE"}
+                              label={
+                                row.isLowStock
+                                  ? `Thiếu ${quantityText(row.shortageQuantity)} ${part.unit}`
+                                  : "Đủ tồn"
+                              }
+                            />
+                          }
+                        >
+                          <div className="inventory-part-balances">
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Có thể cấp",
+                                  value: `${quantityText(row.quantityAvailable ?? row.quantity)} ${part.unit}`,
+                                },
+                                {
+                                  label: "Đang giữ",
+                                  value: `${quantityText(row.quantityHeld ?? "0")} ${part.unit}`,
+                                },
+                                {
+                                  label: "Cách ly",
+                                  value: `${quantityText(row.quantityQuarantined)} ${part.unit}`,
+                                },
+                                {
+                                  label: "Mức tối thiểu",
+                                  value: `${quantityText(row.minQuantity)} ${part.unit}`,
+                                },
+                                {
+                                  label: "Ngày nhập gần nhất",
+                                  value: row.lastReceivedOn
+                                    ? new Date(row.lastReceivedOn).toLocaleDateString("vi-VN", {
+                                        timeZone: "UTC",
+                                      })
+                                    : "Chưa có dữ liệu",
+                                },
+                              ]}
+                            />
+                            <PositionBalances positions={row.positions} unit={part.unit} />
+                          </div>
+                        </ServiceCard>
+                        <DataState {...partDetails} retry={reload}>
+                          {partDetails.data && (
+                            <PartPricing part={partDetails.data} canManage={canManage} />
+                          )}
+                        </DataState>
+                      </div>
+                    </div>
+                  ),
+                },
+                ...(canManage
+                  ? [
+                      {
+                        key: "audit",
+                        label: "Lịch sử thay đổi",
+                        content: <PartHistory partId={part.id} modelOptions={compatibleModels.items} />,
+                      },
+                      {
+                        key: "support",
+                        label: "Hỗ trợ liên kho",
+                        content: (
+                          <WarehouseSupport
+                            warehouseId={row.warehouseId}
+                            partId={row.partId}
+                            onSaved={reload}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </>
+        ) : (
+          <EmptyState
+            title="Không tìm thấy phụ tùng trong kho"
+            description="Chọn phụ tùng từ danh sách tồn của kho."
+          />
+        )}
       </DataState>
     </div>
+  );
+}
+
+type PartAudit = {
+  id: string;
+  actorName?: string;
+  action: string;
+  createdAt: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
+function PartHistory({partId, modelOptions}: {partId: string; modelOptions: StockModelOption[]}) {
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const history = usePage<PartAudit>(`/inventory-audit?entityType=PART&entityId=${partId}&page=${page}&pageSize=${pageSize}`, revision);
+  const codes = new Map(modelOptions.map(item => [item.id, item.modelCode]));
+  function display(field: string, value: unknown) {
+    if (value == null || value === "") return "Chưa có";
+    if (Array.isArray(value)) return value.map(id => codes.get(id) ?? "Model ngoài danh mục").join(", ") || "Chưa có";
+    if (field === "costPrice" || field === "standardPrice") return priceText(String(value));
+    return String(value);
+  }
+  return (
+    <ServiceCard title="Lịch sử thay đổi phụ tùng" flushBody>
+      <DataState {...history} retry={() => setRevision(v => v + 1)}>
+        {history.data?.items.length ? (
+          <>
+            <div className="inventory-table-scroll" role="region" aria-label="Nhật ký phụ tùng" tabIndex={0}>
+              <table className="inventory-list-table inventory-audit-table">
+                <thead><tr>{["Thời gian", "Người thực hiện", "Thao tác", "Thông tin", "Trước", "Sau"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+                <tbody>
+                  {history.data.items.flatMap(record => {
+                    const fields = Object.keys(partFieldLabels).filter(key =>
+                      JSON.stringify(record.before?.[key]) !== JSON.stringify(record.after?.[key]) &&
+                      (record.before?.[key] != null || record.after?.[key] != null));
+                    const action = record.action === "CREATE" ? "Tạo mới" : record.action === "PRICING_UPDATED" ? "Cập nhật giá" : "Cập nhật";
+                    return (fields.length ? fields : [""]).map((key, index) => (
+                      <tr key={record.id + key}>
+                        {!index && <>
+                          <td rowSpan={fields.length || 1}>
+                            <time dateTime={record.createdAt}>
+                              {new Date(record.createdAt).toLocaleDateString("vi-VN")}
+                              <small>{new Date(record.createdAt).toLocaleTimeString("vi-VN")}</small>
+                            </time>
+                          </td>
+                          <td rowSpan={fields.length || 1}>{record.actorName || "Chưa có tên"}</td>
+                          <td rowSpan={fields.length || 1}>{action}
+                            {record.after?.receiptReference != null && <small>{String(record.after.receiptReference)}</small>}
+                          </td>
+                        </>}
+                        <td>{partFieldLabels[key] ?? "Hồ sơ"}</td>
+                        <td>{key ? display(key, record.before?.[key]) : "—"}</td>
+                        <td><strong>{key ? display(key, record.after?.[key]) : "—"}</strong></td>
+                      </tr>
+                    ));
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={page} total={history.data.total} onChange={setPage} />
+          </>
+        ) : <EmptyState title="Chưa có thay đổi" description="Các lần cập nhật phụ tùng sẽ hiển thị tại đây." />}
+      </DataState>
+    </ServiceCard>
   );
 }
 
@@ -256,11 +420,15 @@ function MinimumQuantityForm({
   warehouseId,
   partId,
   initial,
+  context,
+  close,
   onSaved,
 }: {
   warehouseId: string;
   partId: string;
   initial: string;
+  context: string;
+  close: () => void;
   onSaved: () => void;
 }) {
   const sessionGeneration = getSessionGeneration();
@@ -268,60 +436,77 @@ function MinimumQuantityForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <form
-      className="inventory-threshold-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (getSessionGeneration() !== sessionGeneration) return;
-        setBusy(true);
-        setError("");
-        try {
-          await api.inventory(`/warehouses/${warehouseId}/stocks/${partId}`, {
-            method: "PUT",
-            body: { minQuantity: value.trim().replace(",", ".") },
-          });
+    <InventoryDialog title="Cập nhật mức tồn tối thiểu" context={context} busy={busy} onClose={close}>
+      <form
+        className="inventory-dialog-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
           if (getSessionGeneration() !== sessionGeneration) return;
-          onSaved();
-        } catch (cause) {
-          if (getSessionGeneration() !== sessionGeneration) return;
-          setError(message(cause));
-          if (cause instanceof ApiError && cause.status === 409) onSaved();
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <label className="ws-label">
-        <span>Mức tồn tối thiểu mới <RequiredMark /></span>
-        <input
-          required
-          inputMode="decimal"
-          pattern="[0-9]+([.,][0-9]{1,2})?"
-          value={value}
-          disabled={busy}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </label>
-      <button type="submit" className="ws-button ws-button--secondary" disabled={busy}>
-        {busy ? "Đang lưu…" : "Cập nhật cảnh báo"}
-      </button>
-      {error && (
-        <p role="alert" className="m1-error">
-          {error}
-        </p>
-      )}
-    </form>
+          setBusy(true);
+          setError("");
+          try {
+            await api.inventory(`/warehouses/${warehouseId}/stocks/${partId}`, {
+              method: "PUT",
+              body: { minQuantity: value.trim().replace(",", ".") },
+            });
+            if (getSessionGeneration() !== sessionGeneration) return;
+            onSaved();
+          } catch (cause) {
+            if (getSessionGeneration() !== sessionGeneration) return;
+            setError(message(cause));
+            if (cause instanceof ApiError && cause.status === 409) onSaved();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="inventory-dialog-body">
+          <div className="inventory-dialog-content">
+            <label className="ws-label">
+              <span>
+                Mức tồn tối thiểu mới <RequiredMark />
+              </span>
+              <input
+                required
+                inputMode="decimal"
+                pattern="[0-9]+([.,][0-9]{1,2})?"
+                value={value}
+                disabled={busy}
+                onChange={(event) => setValue(event.target.value)}
+              />
+              <small>Ví dụ: nhập 5 để cảnh báo khi số lượng có thể cấp dưới 5.</small>
+            </label>
+            {error && (
+              <p role="alert" className="m1-error">
+                {error}
+              </p>
+            )}
+          </div>
+        </div>
+        <footer className="ws-actions inventory-dialog-footer">
+          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>
+            Hủy
+          </button>
+          <button type="submit" className="ws-button" disabled={busy}>
+            {busy ? "Đang lưu…" : "Lưu"}
+          </button>
+        </footer>
+      </form>
+    </InventoryDialog>
   );
 }
 
-
 const warehousesPath = "/app/inventory/warehouses";
+const usesAssignedWarehouse = (roles: string[]) =>
+  roles.includes("INVENTORY_STAFF") && !roles.includes("TENANT_ADMIN");
 
 export function InventoryWarehousesPage() {
   const { profile } = useSession();
   const createDialog = useRef<HTMLDialogElement>(null);
   const createLock = useRef(false);
   const canManage = profile?.roles.includes("TENANT_ADMIN");
+  const [navigation] = useSearchParams();
+  const assignedOnly = usesAssignedWarehouse(profile?.roles ?? []);
   const [revision, setRevision] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [page, setPage] = useState(1);
@@ -330,7 +515,9 @@ export function InventoryWarehousesPage() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ branchId: "", code: "", name: "", address: "" });
   const state = usePage<Warehouse>(
-    `/warehouses?page=${page}&pageSize=${pageSize}${status ? `&status=${status}` : ""}`,
+    assignedOnly
+      ? "/warehouses?page=1&pageSize=1"
+      : `/warehouses?page=${page}&pageSize=${pageSize}${status ? `&status=${status}` : ""}`,
     revision,
   );
   const branches = useWorkspaceData<Page<Branch>>("organization", showCreate ? "/branches?page=1&pageSize=100" : null, revision);
@@ -362,6 +549,25 @@ export function InventoryWarehousesPage() {
       createLock.current = false;
       setBusy(false);
     }
+  }
+
+  if (assignedOnly) {
+    const warehouse = state.data?.items[0];
+    if (warehouse && state.data?.total === 1) {
+      const documentId = navigation.get("documentId");
+      const support = navigation.get("tab") === "support" && documentId
+        ? `?tab=support&documentId=${encodeURIComponent(documentId)}` : "";
+      return <Navigate replace to={`${warehousesPath}/${warehouse.id}${support}`} />;
+    }
+    return (
+      <div className="m2-page inventory-page">
+        <PageHeading title="Kho và tồn kho" />
+        <DataState {...state} retry={reload}>
+          <EmptyState title="Chưa xác định được kho phụ trách"
+            description="Liên hệ quản trị viên để kiểm tra phân công kho của bạn." />
+        </DataState>
+      </div>
+    );
   }
 
   return (
@@ -454,38 +660,6 @@ export function InventoryWarehousePage() {
   return <WarehouseStock key={warehouseId} warehouseId={warehouseId ?? ""} />;
 }
 
-function useStockModelOptions(manufacturerId: string, categoryId: string, revision: number) {
-  const generation = getSessionGeneration();
-  const key = JSON.stringify([generation, manufacturerId, categoryId, revision]);
-  const enabled = Boolean(manufacturerId && categoryId);
-  const [state, setState] = useState<{ key: string; items: StockModelOption[]; error?: boolean }>();
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    const current = () => active && getSessionGeneration() === generation;
-    async function load() {
-      const items = new Map<string, StockModelOption>();
-      const query = new URLSearchParams({ manufacturerId, categoryId, pageSize: "100" });
-      try {
-        for (let page = 1; current(); page++) {
-          query.set("page", String(page));
-          const result = await api.assetM2<Page<StockModelOption>>(`/equipment-models?${query}`);
-          for (const item of result.items) items.set(item.id, item);
-          if (!result.items.length || page * result.pageSize >= result.total) break;
-        }
-        if (current()) setState({ key, items: [...items.values()] });
-      } catch {
-        if (current()) setState({ key, items: [], error: true });
-      }
-    }
-    void load();
-    return () => { active = false; };
-  }, [enabled, generation, key, manufacturerId, categoryId]);
-  return state?.key === key
-    ? { items: state.items, error: Boolean(state.error), loading: false }
-    : { items: [], error: false, loading: enabled };
-}
-
 function WarehouseStock({ warehouseId }: { warehouseId: string }) {
   const { profile } = useSession();
   const canManage = isManager(profile?.roles ?? []);
@@ -495,44 +669,86 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
   const [query, setQuery] = useState("");
   const [navigation, setNavigation] = useSearchParams();
   const requestedTab = navigation.get("tab") ?? "stock";
-  const allowedTabs = ["stock", "requests", "support", ...(profile?.roles.includes("TENANT_ADMIN") ? ["assignment"] : [])];
+  const admin=!!profile?.roles.includes("TENANT_ADMIN");
+  const {state:desk}=useLocation();
+  const [picked,setPicked]=useState<Picked[]>(()=>desk?.warehouseId===warehouseId&&Array.isArray(desk.restockSelection)?desk.restockSelection:[]);
+  const allowedTabs = [...(canManage||admin?["restock"]:[]),"stock", "requests", "support", ...(canManage ? ["quarantine"] : []),
+    ...(profile?.roles.includes("TENANT_ADMIN") ? ["assignment"] : [])];
   const tab = allowedTabs.includes(requestedTab) ? requestedTab : "stock";
-  const setTab = (value: string) => setNavigation(previous => {const next = new URLSearchParams(previous);next.set("tab",value);next.delete("page");return next;});
+  const requestedQueue = navigation.get("supportQueue");
+  const supportQueue = requestedQueue === "approval" || requestedQueue === "dispatch" ||
+    requestedQueue === "incoming" || requestedQueue === "waiting" || requestedQueue === "open"
+    ? requestedQueue : "";
+  const documentId = navigation.get("documentId") || undefined;
+  const requestedLowStock = navigation.get("lowStock");
+  const lowStock = requestedLowStock === "true" || requestedLowStock === "false" ? requestedLowStock : "";
+  function setTab(value: string, filters: Record<string, string> = {}) {
+    setNavigation((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const key of ["page", "kind", "status", "workOrderId", "supportQueue", "documentId", "partId", "lowStock", "code"]) next.delete(key);
+      next.set("tab", value);
+      for (const [key, filter] of Object.entries(filters)) next.set(key, filter);
+      return next;
+    });
+  }
   const [groupName, setGroup] = useState("");
   const [manufacturerId, setManufacturer] = useState("");
   const [categoryId, setCategory] = useState("");
   const [model, setModel] = useState("");
-  const [lowStock, setLowStock] = useState("");
   const id = encodeURIComponent(warehouseId);
   const warehouse = useWorkspaceData<Warehouse>("inventory", `/warehouses/${id}`, warehouseRevision);
+  const restocks=useWorkspaceData<Restock[]>("inventory",warehouse.data&&(canManage||admin)&&(tab==="stock"||tab==="restock")?`/warehouses/${id}/restocks${tab==="stock"?"/open":""}`:null,revision);
+  const proposals=Array.isArray(restocks.data)?restocks.data:[];
   const showStock = tab === "stock" && Boolean(warehouse.data);
   const groups = useWorkspaceData<string[]>("inventory", showStock ? `/warehouses/${id}/stock-groups` : null, revision);
   const manufacturers = useWorkspaceData<CatalogOption[]>("assetM2", showStock ? "/equipment-catalog/manufacturers" : null, revision);
-  const categoriesQuery = new URLSearchParams({ manufacturerId });
+  const categoriesQuery = manufacturerId ? `?manufacturerId=${encodeURIComponent(manufacturerId)}` : "";
   const categories = useWorkspaceData<CatalogOption[]>("assetM2",
-    showStock && manufacturerId ? `/equipment-catalog/categories?${categoriesQuery}` : null, revision);
-  const modelOptions = useStockModelOptions(showStock ? manufacturerId : "", categoryId, revision);
-  const models = useWorkspaceData<Page<StockModelOption>>("assetM2", showStock ? "/equipment-models?pageSize=100" : null, revision);
-  const modelCodes = new Map([...(models.data?.items ?? []), ...modelOptions.items]
-    .map(({ id, modelCode }) => [id, modelCode]));
+    showStock ? `/equipment-catalog/categories${categoriesQuery}` : null, revision);
+  const modelOptions = useStockModelOptions(showStock, revision);
+  const matchingModels = modelOptions.items.filter(item =>
+    (!manufacturerId || item.manufacturerId === manufacturerId) && (!categoryId || item.categoryId === categoryId));
+  const modelCodes = new Map(modelOptions.items.map(({ id, modelCode }) => [id, modelCode]));
   const groupOptions = [...new Set([...(groups.data ?? []), ...(groupName ? [groupName] : [])])]
     .sort((a, b) => a.localeCompare(b, "vi"));
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), warehouseId });
   if (query) params.set("q", query);
   if(groupName)params.set("groupName",groupName);
-  if(model)params.set("compatibleModelId",model);
+  if (model) params.set("compatibleModelId", model);
+  else {
+    if (manufacturerId) params.set("manufacturerId", manufacturerId);
+    if (categoryId) params.set("categoryId", categoryId);
+  }
   if (lowStock) params.set("lowStock", lowStock);
-  const stock = usePage<Stock>(warehouse.data ? `/stocks?${params}` : null, revision);
+  const stock = usePage<Stock>(showStock ? `/stocks?${params}` : null, revision);
   const reload = () => setRevision((value) => value + 1);
   const title = warehouse.data?.name ?? "Chi tiết kho";
-  const filtered = Boolean(query || groupName || model || lowStock);
+  const filtered = Boolean(query || groupName || manufacturerId || categoryId || model || lowStock);
+  function setLowStock(value: string) {
+    setNavigation((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set("lowStock", value);
+      else next.delete("lowStock");
+      return next;
+    });
+    setPage(1);
+  }
+  function resetStockFilters() {
+    setQuery("");
+    setGroup("");
+    setManufacturer("");
+    setCategory("");
+    setModel("");
+    setLowStock("");
+  }
 
   return (
     <div className="m2-page inventory-page inventory-warehouse-page">
       <header className="ws-heading page-title-header">
         <div className="inventory-warehouse-identity">
           <div className="inventory-warehouse-title">
-            <PageTitle title={title} back={{ to: warehousesPath, label: "Về danh sách kho" }} />
+            <PageTitle title={title} back={usesAssignedWarehouse(profile?.roles ?? [])
+              ? undefined : { to: warehousesPath, label: "Về danh sách kho" }} />
             {warehouse.data && <StatusBadge status={warehouse.data.status} />}
           </div>
           {warehouse.data && (
@@ -544,14 +760,29 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
             </p>
           )}
         </div>
-        {warehouse.data && canManage && (
-          <div className="page-title-actions"><button className="ws-button ws-button--secondary" type="button" onClick={() => {reload();setWarehouseRevision(v=>v+1);}}><RefreshCw size={15} aria-hidden="true"/>Làm mới</button><WarehouseReceipt key={warehouse.data.id} warehouse={warehouse.data} onSaved={() => { setPage(1); reload(); }} /></div>
+        {warehouse.data && canManage && tab === "stock" && (
+          <div className="page-title-actions">
+            <button className="ws-button ws-button--secondary" type="button"
+              onClick={() => { reload(); setWarehouseRevision((value) => value + 1); }}>
+              <RefreshCw size={15} aria-hidden="true" /> Làm mới
+            </button>
+            <WarehouseReceipt key={warehouse.data.id} warehouse={warehouse.data} requests={proposals}
+              onSaved={() => { setPage(1); reload(); }} />
+          </div>
         )}
       </header>
-      {canManage && warehouse.data && <WarehouseDesk warehouseId={warehouseId} revision={revision} onRequests={kind=>setNavigation(previous=>{const next=new URLSearchParams(previous);next.set("tab","requests");next.set("kind",kind);next.set("status","OPEN");next.delete("page");return next;})} onSupport={() => setTab("support")} onQuarantine={() => setTab("requests")} onLowStock={() => {setTab("stock");setLowStock("true");setPage(1);}}/>}
-      <WarehouseTabs active={tab} showAssignment={profile?.roles.includes("TENANT_ADMIN")} onSelect={value => {setTab(value);reload();}} />
-      {tab==="requests"&&canManage&&<QuarantinePanel warehouseId={warehouseId}/>}
-      {tab==="support"&&<WarehouseSupport warehouseId={warehouseId} onSaved={reload}/>}
+      <WarehouseTabs showRestock={canManage||admin} active={tab} showAssignment={profile?.roles.includes("TENANT_ADMIN")}
+        showQuarantine={canManage} onSelect={value => { setPage(1); setTab(value); reload(); }} />
+      {tab==="restock" && warehouse.data && <>
+        <RestockPanel initialCode={navigation.get("code")} warehouse={warehouse.data}
+          rows={proposals} loading={restocks.loading} loadError={restocks.error}
+          admin={admin} picked={picked} clear={()=>setPicked([])} refresh={reload}/>
+      </>}
+      {tab === "quarantine" && <QuarantinePanel key={navigation.get("partId") || "all"} warehouseId={warehouseId}
+        partId={navigation.get("partId") || undefined} onClearPart={() => setTab("quarantine")} />}
+      {tab === "support" && <WarehouseSupport key={documentId || "all"} warehouseId={warehouseId}
+        documentId={documentId} onSaved={reload}
+        queueFilter={{ value: supportQueue, onChange: value => setTab("support", value ? { supportQueue: value } : {}) }} />}
       {tab==="assignment"&&<WarehouseAssignmentPanel warehouseId={warehouseId}/>}
       {tab==="requests"&&<PartRequestQueue embedded/>}
       {tab==="stock"&&<DataState {...warehouse} retry={() => setWarehouseRevision((value) => value + 1)}>
@@ -561,9 +792,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
             <TableToolbar
               query={query}
               onQuery={(value) => { setQuery(value); setPage(1); }}
-              onReset={() => {
-                setQuery(""); setGroup(""); setManufacturer(""); setCategory(""); setModel(""); setLowStock(""); setPage(1);
-              }}
+              onReset={resetStockFilters}
               placeholder="Mã, tên, mã hãng hoặc thông số…"
             >
               <label>Nhóm phụ tùng
@@ -574,7 +803,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                 </select>
               </label>
               <label>Mức tồn
-                <select value={lowStock} onChange={(event) => { setLowStock(event.target.value); setPage(1); }}>
+                <select value={lowStock} onChange={(event) => setLowStock(event.target.value)}>
                   <option value="">Tất cả</option>
                   <option value="true">Dưới ngưỡng</option>
                   <option value="false">Đủ tồn tối thiểu</option>
@@ -585,26 +814,35 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                 <label>Hãng sản xuất
                   <select value={manufacturerId} disabled={manufacturers.loading || Boolean(manufacturers.error)}
                     onChange={(event) => {
-                      setManufacturer(event.target.value); setCategory(""); setModel(""); setPage(1);
+                      const brand = event.target.value;
+                      setManufacturer(brand);
+                      if (brand && !modelOptions.items.some(item => item.manufacturerId === brand && item.categoryId === categoryId)) setCategory("");
+                      if (brand && !modelOptions.items.some(item => item.id === model && item.manufacturerId === brand)) setModel("");
+                      setPage(1);
                     }}>
-                    <option value="">{manufacturers.loading ? "Đang tải hãng…" : manufacturers.error ? "Chưa tải được hãng" : "Chọn hãng"}</option>
+                    <option value="">{manufacturers.loading ? "Đang tải hãng…" : manufacturers.error ? "Chưa tải được hãng" : "Tất cả hãng"}</option>
                     {manufacturers.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
                 <label>Loại thiết bị
-                  <select value={categoryId} disabled={!manufacturerId || categories.loading || Boolean(categories.error)}
-                    onChange={(event) => { setCategory(event.target.value); setModel(""); setPage(1); }}>
-                    <option value="">{categories.loading ? "Đang tải loại…" : categories.error ? "Chưa tải được loại" : "Chọn loại thiết bị"}</option>
+                  <select value={categoryId} disabled={categories.loading || Boolean(categories.error)}
+                    onChange={(event) => {
+                      const category = event.target.value;
+                      setCategory(category);
+                      if (category && !modelOptions.items.some(item => item.id === model && item.categoryId === category)) setModel("");
+                      setPage(1);
+                    }}>
+                    <option value="">{categories.loading ? "Đang tải loại…" : categories.error ? "Chưa tải được loại" : "Tất cả loại thiết bị"}</option>
                     {categories.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
                 <label>Model
-                  <select value={model} disabled={!manufacturerId || !categoryId || !modelOptions.items.length}
+                  <select value={model} disabled={!matchingModels.length}
                     onChange={(event) => { setModel(event.target.value); setPage(1); }}>
                     <option value="">{modelOptions.loading ? "Đang tải model…"
                       : modelOptions.error ? "Chưa tải được model"
-                        : manufacturerId && categoryId && !modelOptions.items.length ? "Không có model" : "Chọn model"}</option>
-                    {modelOptions.items.map((item) => <option key={item.id} value={item.id}>{item.modelCode} · {item.name}</option>)}
+                        : !matchingModels.length ? "Không có model" : "Tất cả model"}</option>
+                    {matchingModels.map((item) => <option key={item.id} value={item.id}>{item.modelCode} · {item.name}</option>)}
                   </select>
                 </label>
               </fieldset>
@@ -616,6 +854,16 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                 <h2>Phụ tùng trong kho</h2>
                 {stock.data && <p>{stock.data.total.toLocaleString("vi-VN")} mặt hàng phù hợp</p>}
               </div>
+              {canManage && !admin && (
+                <div className="restock-tools">
+                  {picked.length > 0 && (
+                    <button type="button" className="ws-text-link" onClick={() => setPicked([])}>Bỏ chọn</button>
+                  )}
+                  <button className="ws-button" type="button" onClick={() => setTab("restock")}>
+                    Đề xuất bổ sung{picked.length > 0 && ` (${picked.length})`}
+                  </button>
+                </div>
+              )}
             </header>
             <DataState {...stock} retry={reload}>
               {stock.data?.items.length ? (
@@ -626,9 +874,22 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                       {stock.data.items.map((row) => (
                         <tr key={row.partId}>
                           <td data-label="Phụ tùng">
-                            <Link className="ws-text-link" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}>{row.part.name}</Link>
-                            <small>{row.part.sku}</small>
-                            {row.part.groupName && <small>{row.part.groupName}</small>}
+                            <div className="inventory-stock-part">
+                              {canManage && !admin && (
+                                <label className="inventory-stock-choice">
+                                  <input type="checkbox" aria-label={"Đề xuất " + row.part.name}
+                                    checked={picked.some(l => l.partId === row.partId)}
+                                    onChange={e => setPicked(e.target.checked
+                                      ? [...picked, { part: row.part, partId: row.partId, quantity: Number(row.shortageQuantity) > 0 ? row.shortageQuantity : "1" }]
+                                      : picked.filter(l => l.partId !== row.partId))} />
+                                </label>
+                              )}
+                              <div>
+                                <Link className="ws-text-link" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}>{row.part.name}</Link>
+                                <small>{row.part.sku}</small>
+                                {row.part.groupName && <small>{row.part.groupName}</small>}
+                              </div>
+                            </div>
                           </td>
                           <td data-label="Tương thích">{row.part.compatibleModels?.length
                             ? row.part.compatibleModels.map((id) => modelCodes.get(id)).filter(Boolean).join(", ") ||
@@ -639,7 +900,11 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                           <td data-label="Đang giữ" className="inventory-number">{quantityText(row.quantityHeld??"0")}</td><td data-label="Kệ / tầng">{<PositionSummary positions={row.positions}/>}</td><td data-label="Nhập gần nhất">{row.lastReceivedOn?new Date(row.lastReceivedOn).toLocaleDateString("vi-VN",{timeZone:"UTC"}):"Chưa có ngày thực nhập"}</td>
                           <td data-label="Cách ly" className="inventory-number">{quantityText(row.quantityQuarantined)}</td>
                           <td data-label="Tối thiểu" className="inventory-number">{quantityText(row.minQuantity)}</td>
-                          <td data-label="Cảnh báo"><StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"} label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)}` : "Đủ"} /></td>
+                          <td data-label="Cảnh báo"><StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"} label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)}` : "Đủ"} />
+                            {proposals.filter(p=>["DRAFT","SUBMITTED","RETURNED","WAITING"].includes(p.status)).map(p=>{
+                              const line=p.lines.find(l=>l.partId===row.partId);
+                              return line&&(line.approved===null||Number(line.approved)>0)?<small key={p.id}>{p.code} · {p.status==="WAITING"?"Chờ nhập "+Math.max(0,-Number(line.difference)):p.status==="SUBMITTED"?"Chờ duyệt":p.status==="RETURNED"?"Cần sửa":"Nháp"}</small>:null;
+                            })}</td>
                           <td className="inventory-row-actions">
                             <Link className="row-icon-action" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}
                               aria-label={`Xem chi tiết ${row.part.name}`} title="Xem chi tiết phụ tùng">

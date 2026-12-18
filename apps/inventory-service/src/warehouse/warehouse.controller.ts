@@ -21,10 +21,9 @@ import { WarehouseOperationsService } from './warehouse.service';
 import { WarehouseScopeGuard } from './warehouse-scope';
 import {
   AssignmentInput,
-  LocationInput,
-  PositionMoveInput,
+  PositionQuery,
   SupportDocumentInput,
-  StockCountInput,
+  SupportDocumentQuery,
   SupportAction,
   SupportInput,
   SupportQuery,
@@ -60,11 +59,9 @@ export class WarehouseOperationsController {
   ) {
     return this.service.assignmentHistory(p, q);
   }
-  @Get('support-availability') availability(
-    @CurrentUser() p: Principal,
-    @Query() q: SupportQuery,
-  ) {
-    return this.service.availability(p, q);
+  @Get('support-warehouses')
+  supportWarehouses(@CurrentUser() p: Principal) {
+    return this.service.supportWarehouses(p);
   }
   @Post('warehouse-support') @RequirePermissions('inventory:issue') create(
     @CurrentUser() p: Principal,
@@ -96,9 +93,17 @@ export class WarehouseOperationsController {
   }
   @Get('warehouse-support-documents') documents(
     @CurrentUser() p: Principal,
-    @Query() q: SupportQuery,
+    @Query() q: SupportDocumentQuery,
   ) {
     return this.service.documents(p, q);
+  }
+  @Get('warehouses/:warehouseId/check-position')
+  checkPosition(
+    @CurrentUser() p: Principal,
+    @Param('warehouseId', ParseUUIDPipe) warehouseId: string,
+    @Query() query: PositionQuery,
+  ) {
+    return this.service.checkPosition(p, warehouseId, query);
   }
   @Get('warehouses/:warehouseId/parts/:partId/positions') positions(
     @CurrentUser() p: Principal,
@@ -106,17 +111,6 @@ export class WarehouseOperationsController {
     @Param('partId', ParseUUIDPipe) part: string,
   ) {
     return this.service.positions(p, w, part);
-  }
-  @Post('warehouses/:warehouseId/parts/:partId/position-moves')
-  @RequirePermissions('inventory:manage')
-  positionMove(
-    @CurrentUser() p: Principal,
-    @Headers('idempotency-key') key: string,
-    @Param('warehouseId', ParseUUIDPipe) w: string,
-    @Param('partId', ParseUUIDPipe) part: string,
-    @Body() b: PositionMoveInput,
-  ) {
-    return this.service.positionMove(p, key, w, part, b);
   }
   @Post('warehouse-support/:id/:action') action(
     @CurrentUser() p: Principal,
@@ -139,26 +133,5 @@ export class WarehouseOperationsController {
     @Param('warehouseId', ParseUUIDPipe) w: string,
   ) {
     return this.service.desk(p, w);
-  }
-  @Put('warehouses/:warehouseId/parts/:partId/location')
-  @RequirePermissions('inventory:manage')
-  location(
-    @CurrentUser() p: Principal,
-    @Param('warehouseId', ParseUUIDPipe) w: string,
-    @Param('partId', ParseUUIDPipe) part: string,
-    @Body() b: LocationInput,
-  ) {
-    return this.service.location(p, w, part, b);
-  }
-  @Post('warehouses/:warehouseId/parts/:partId/count')
-  @RequirePermissions('inventory:manage')
-  count(
-    @CurrentUser() p: Principal,
-    @Headers('idempotency-key') key: string,
-    @Param('warehouseId', ParseUUIDPipe) w: string,
-    @Param('partId', ParseUUIDPipe) part: string,
-    @Body() b: StockCountInput,
-  ) {
-    return this.service.count(p, key, w, part, b);
   }
 }

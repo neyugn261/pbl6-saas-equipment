@@ -14,7 +14,7 @@ function validIntent(value: unknown): value is Intent {
   const item = value as Partial<Intent>
   const paths = {
     INSPECT: /^\/stock-transactions\/[\da-f-]{36}\/inspect$/i,
-    SUPPORT: /^(?:\/warehouse-support-documents|\/warehouse-support(?:\/[\da-f-]{36}\/(?:approve|reject|cancel|ship|receive|resolve|report|return|confirm-source|confirm-destination))?|\/warehouses\/[\da-f-]{36}\/parts\/[\da-f-]{36}\/(?:position-moves|count))$/i,
+    SUPPORT: /^(?:\/warehouse-support-documents|\/warehouse-support(?:\/[\da-f-]{36}\/(?:approve|reject|cancel|ship|receive|resolve|report|return|confirm-source|confirm-destination))?)$/i,
     RECEIVE: /^\/stock-transactions\/receive$/,
     RECEIVE_BATCH: /^\/warehouses\/[\da-f-]{36}\/receipts$/i,
     ADJUST: /^\/stock-transactions\/adjust$/,

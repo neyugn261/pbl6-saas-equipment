@@ -111,7 +111,7 @@ Lệnh reset xóa dữ liệu ứng dụng trong đúng tám `<service>_db`, gi�
 
 ## Kiểm tra
 
-`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 16 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
+`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 17 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
 
 Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành địa chỉ LAN mà điện thoại truy cập được. Seed uploader tự tạo ticket cho origin nội bộ; backend thông thường vẫn ký URL theo `.env` và không sửa host của URL đã ký.
 
@@ -139,3 +139,7 @@ Dropdown vị trí, danh sách thiết bị, hồ sơ thiết bị và vị trí
 Bộ seed mới dùng [danh mục và gói dịch vụ theo model](model-service-catalogue.md). Số đếm 8 kế hoạch mô tả bộ mới tạo đầy đủ; hai kế hoạch demo lịch tự động có giới hạn 4 lần, sáu kế hoạch còn lại đến từ việc mapping gói của các lô. Không tự chuyển cam kết lịch sử của người dùng sang gói mới.
 
 Các mẫu nhập luồng cũ đã được loại bỏ. Bộ demo thao tác mới tải trực tiếp từ UI: file 01 có 3 model mới và 1 model trùng; file 02 có 6 thiết bị của khách hàng cũ và mới. Xem [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md) để biết các mã gói cần tạo và kết quả kỳ vọng.
+
+### Demo hỗ trợ liên kho
+
+Sau khi chạy `pnpm demo:seed`, dùng hai phiên trình duyệt riêng với mã doanh nghiệp `MP` và mật khẩu `SEED_DEMO_PASSWORD`. Đăng nhập `inventory@demo.local` tại Kho HCM, chọn phụ tùng còn tồn ở Đà Nẵng (ví dụ `LOC-01` trong dữ liệu ban đầu) và gửi phiếu hỗ trợ đến Kho Đà Nẵng. Đăng nhập `inventory.dn@demo.local` tại Kho Đà Nẵng để xử lý phiếu, sau đó về phiên Kho HCM để xác nhận nhận hàng.

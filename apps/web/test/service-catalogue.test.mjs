@@ -77,10 +77,12 @@ test("model catalogue rejects duplicate models and missing input sheet", () => {
 });
 
 test("catalogue drilldown preserves mapped filters, all tabs reset them, and model detail keeps a return URL", () => {
+  const env = { DEV: false };
+  const roles = ["SERVICE_MANAGER"];
   const h = hooks(),
     tab = webTab(async () => {
       throw Error("Unexpected fetch");
-    });
+    }, env);
   let params = new URLSearchParams();
   const paths = [];
   let summaryState = { loading: false, error: "", value: { manufacturers: 501, categories: 702, models: 1300 } };
@@ -117,7 +119,7 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
     "../features/workspace/TableToolbar": { default: "toolbar" },
     "../features/workspace/ServiceDetailUI": { ServiceCard: "card" },
     "../auth/session": {
-      useSession: () => ({ profile: { roles: ["SERVICE_MANAGER"] } }),
+      useSession: () => ({ profile: { roles } }),
     },
     "./registration-data": {
       useDirectory: (_area, path) => {
@@ -147,12 +149,21 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
       ServiceCatalogueImportDialog: "import-dialog",
     },
     "./ServiceModelDetail": { ServiceModelDetail: "model-detail" },
+    "./DemoPackageButton": { DemoPackageButton: "demo-packages" },
     "./equipment-registration.css": {},
     "./service-catalogue.css": {},
   }).ServiceCataloguePage;
   const render = () => h.render(Component),
     link = (text) =>
       nodes(render(), (n) => n.type === "a" && n.props.children === text)[0];
+  const demoButtons = () => nodes(render().props.actions, n => n.type === "demo-packages").length;
+  assert.equal(demoButtons(), 0);
+  env.DEV = true;
+  assert.equal(demoButtons(), 1);
+  roles[0] = "TENANT_ADMIN";
+  assert.equal(demoButtons(), 0);
+  roles[0] = "SERVICE_MANAGER";
+  env.DEV = false;
   const visit = (url) => {
     params = new URLSearchParams(url.split("?")[1]);
   };

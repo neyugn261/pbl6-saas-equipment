@@ -6,7 +6,9 @@ import { StatusBadge } from "../../components/Badges";
 import { useSession } from "../../auth/session";
 import type { Page } from "../../types/domain";
 import { DirectoryPagination } from "../../routes/registration-shared";
+import { DemoPackageButton } from "../../routes/DemoPackageButton";
 import { ServiceCard } from "./ServiceDetailUI";
+import { DeskNavigation, type DeskMetric } from "./DeskNavigation";
 import TableToolbar from "./TableToolbar";
 import { DataState } from "./WorkspaceUI";
 import {
@@ -226,9 +228,17 @@ export function ModelSetupQueue({
       description="Model đã có bảo hành nhưng chưa có gói bảo trì hoạt động. Model có 0 thiết bị vẫn có thể cấu hình gói."
       flushBody
       actions={
-        <Link className="ws-text-link" to="/app/service-catalogue?view=models">
-          Tất cả model <ArrowRight size={14} />
-        </Link>
+        <div className="sd-header-actions">
+          {import.meta.env.DEV && canCreate && (
+            <DemoPackageButton onCreated={() => {
+              setPage(1);
+              refresh();
+            }} />
+          )}
+          <Link className="ws-text-link" to="/app/service-catalogue?view=models">
+            Tất cả model <ArrowRight size={14} />
+          </Link>
+        </div>
       }
     >
       <TableToolbar
@@ -349,14 +359,7 @@ export default function ServiceManagerDashboard() {
     revision,
   );
   const serviceStates = [requests, orders, pausedOrders, results];
-  const metrics: {
-    key: (typeof tabs)[number]["key"];
-    label: string;
-    unit: string;
-    state: { loading: boolean; error?: string };
-    count?: number;
-    to: string;
-  }[] = [
+  const metrics: DeskMetric[] = [
     {
       key: "model-setup",
       label: "Model cần gói bảo trì",
@@ -392,73 +395,7 @@ export default function ServiceManagerDashboard() {
       <header className="page-title-header">
         <PageTitle title="Bàn làm việc" />
       </header>
-      <div className="service-desk-metrics" aria-label="Công việc còn lại">
-        {metrics.map((item) => {
-          const ready =
-            !item.state.loading &&
-            !item.state.error &&
-            item.count !== undefined;
-          return (
-            <Link
-              key={item.key}
-              to={item.to}
-              className="service-desk-metric"
-              aria-current={tab === item.key ? "page" : undefined}
-              data-pending={ready && item.count! > 0 ? "true" : undefined}
-            >
-              <span className="service-desk-metric-label">{item.label}</span>
-              <strong
-                className="service-desk-count"
-                aria-live="polite"
-                aria-label={
-                  ready ? `${item.count} ${item.unit} còn lại` : undefined
-                }
-              >
-                {item.state.loading ? "…" : ready ? item.count : "—"}
-              </strong>
-              <small>
-                {item.state.loading
-                  ? "Đang tải số việc…"
-                  : !ready
-                    ? "Chưa tải được số liệu"
-                    : item.count === 0
-                      ? "Không còn việc chờ"
-                      : "Mở danh sách để xử lý"}
-                <ArrowRight size={14} aria-hidden="true" />
-              </small>
-            </Link>
-          );
-        })}
-      </div>
-      <nav
-        className="service-desk-tabs"
-        aria-label="Công việc trên Bàn làm việc"
-      >
-        {metrics.map((item) => {
-          const ready =
-            !item.state.loading &&
-            !item.state.error &&
-            item.count !== undefined;
-          return (
-            <Link
-              key={item.key}
-              to={item.to}
-              aria-current={tab === item.key ? "page" : undefined}
-            >
-              {item.label}
-              <span
-                className="service-desk-tab-count"
-                data-pending={ready && item.count! > 0 ? "true" : undefined}
-                aria-label={
-                  ready ? `${item.count} ${item.unit} còn lại` : undefined
-                }
-              >
-                {item.state.loading ? "…" : ready ? item.count : "—"}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
+      <DeskNavigation metrics={metrics} active={tab} />
       {tab === "model-setup" && (
         <ModelSetupQueue revision={revision} refresh={refresh} />
       )}

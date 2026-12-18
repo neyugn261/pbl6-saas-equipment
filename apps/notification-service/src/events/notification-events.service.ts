@@ -36,8 +36,19 @@ export const NOTIFICATION_BUSINESS_EVENTS = [
   Events.WorkOrderAssigned,
   Events.WorkOrderCompletedV2,
   Events.WorkOrderCancelledV2,
+  Events.WarehouseSupportChanged,
+  Events.RestockChanged,
   Events.LowStockDetected,
 ] as const;
+
+const supportTitles = new Map([
+  ['request', 'Yêu cầu hỗ trợ kho mới'],
+  ['approve', 'Đã duyệt hỗ trợ phụ tùng'],
+  ['reject', 'Đã từ chối hỗ trợ phụ tùng'],
+  ['cancel', 'Đã hủy yêu cầu hỗ trợ'],
+  ['ship', 'Đã xuất kho, chờ nhận hàng'],
+  ['receive', 'Kho nhận đã nhận đủ hàng'],
+]);
 
 const RETRY_POLICY = {
   maxAttempts: 10,
@@ -133,6 +144,24 @@ type PendingPayload = { branchId?: string | null } & (
       serviceRequestId: string | null;
       maintenanceTaskId: string | null;
       cancelServiceRequest: boolean;
+    }
+  | {
+      kind: 'WAREHOUSE_SUPPORT';
+      occurredAt: string;
+      documentId: string;
+      recipientId: string;
+      transferNo: string;
+      action: string;
+      warehouseName: string;
+      partSku: string | null;
+    }
+  | {
+      kind: 'RESTOCK';
+      occurredAt: string;
+      warehouseId: string;
+      code: string;
+      action: string;
+      recipientId: string | null;
     }
   | {
       kind: 'LOW_STOCK_DETECTED';
@@ -1017,6 +1046,40 @@ export class NotificationEventsService {
         };
         break;
       }
+      case 'WAREHOUSE_SUPPORT': {
+        const staff = await tx.recipientSnapshot.findUnique({
+          where: { userId: payload.recipientId },
+        });
+        if (!staff) return { kind: 'WAIT', reason: 'WAITING_FOR_WAREHOUSE_STAFF' };
+        if (this.hasRole(staff, 'INVENTORY_STAFF', row.tenantId)) {
+          this.add(recipients, { userId: staff.userId, customerId: null });
+        }
+        rendered = {
+          title: supportTitles.get(payload.action)!,
+          body: [payload.warehouseName, payload.transferNo, payload.partSku].filter(Boolean).join(' · '),
+          resourceType: 'WAREHOUSE_SUPPORT',
+          resourceId: payload.documentId,
+        };
+        break;
+      }
+      case 'RESTOCK': {
+        if (payload.action === 'SUBMITTED' || payload.action === 'DISCREPANCY') {
+          await this.addStaffByRoles(tx, row.tenantId, ['TENANT_ADMIN'], recipients);
+          if (!recipients.size) return {kind:'WAIT',reason:'WAITING_FOR_TENANT_ADMIN_RECIPIENT'};
+        } else if (payload.recipientId) {
+          const staff = await tx.recipientSnapshot.findUnique({where:{userId:payload.recipientId}});
+          if (!staff) return {kind:'WAIT',reason:'WAITING_FOR_WAREHOUSE_STAFF'};
+          if (this.hasRole(staff,'INVENTORY_STAFF',row.tenantId))
+            this.add(recipients,{userId:staff.userId,customerId:null});
+        }
+        const titles: Record<string,string> = {
+          SUBMITTED:'Đề xuất bổ sung phụ tùng chờ duyệt', WAITING:'Đề xuất đã duyệt, chờ phụ tùng',
+          REJECTED:'Đề xuất bổ sung bị từ chối', RETURNED:'Đề xuất cần chỉnh sửa',
+          DISCREPANCY:'Hoàn tất phiếu có chênh lệch',
+        };
+        rendered = {title: titles[payload.action],body: 'Phiếu ' + payload.code,resourceType:'RESTOCK',resourceId:payload.warehouseId};
+        break;
+      }
       case 'LOW_STOCK_DETECTED': {
         await this.addStaffByRoles(
           tx,
@@ -1453,6 +1516,11 @@ export class NotificationEventsService {
         cancelServiceRequest: envelope.payload.cancelServiceRequest,
       };
     }
+    if (isEvent(envelope, Events.WarehouseSupportChanged)) {
+      return { ...envelope.payload, kind: 'WAREHOUSE_SUPPORT', occurredAt: envelope.occurredAt };
+    }
+    if (isEvent(envelope, Events.RestockChanged))
+      return { ...envelope.payload, kind:'RESTOCK', occurredAt:envelope.occurredAt };
     if (isEvent(envelope, Events.LowStockDetected)) {
       return {
         kind: 'LOW_STOCK_DETECTED',
@@ -1796,6 +1864,26 @@ export class NotificationEventsService {
             cancelServiceRequest: raw.cancelServiceRequest,
           };
         }
+        return undefined;
+      case 'WAREHOUSE_SUPPORT':
+        if (
+          hasOnlyKeys('kind', 'occurredAt', 'recipientId', 'documentId', 'transferNo', 'action', 'warehouseName', 'partSku') &&
+          uuid(raw.recipientId) && uuid(raw.documentId) && text(raw.transferNo, 40) &&
+          text(raw.warehouseName, 200) && oneOf(raw.action, [...supportTitles.keys()]) &&
+          (raw.partSku === null || text(raw.partSku, 100))
+        ) {
+          return {
+            kind, occurredAt, branchId, recipientId: raw.recipientId,
+            documentId: raw.documentId, transferNo: raw.transferNo, action: raw.action,
+            warehouseName: raw.warehouseName, partSku: raw.partSku,
+          };
+        }
+        return undefined;
+      case 'RESTOCK':
+        if (hasOnlyKeys('kind','occurredAt','warehouseId','code','action','recipientId') &&
+            uuid(raw.warehouseId) && text(raw.code,40) && (raw.recipientId === null || uuid(raw.recipientId)) &&
+            oneOf(raw.action,['SUBMITTED','WAITING','RETURNED','REJECTED','DISCREPANCY']))
+          return {kind,occurredAt,branchId,warehouseId:raw.warehouseId,code:raw.code,action:raw.action,recipientId:raw.recipientId};
         return undefined;
       case 'LOW_STOCK_DETECTED':
         if (

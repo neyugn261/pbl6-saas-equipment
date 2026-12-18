@@ -8,10 +8,99 @@ const text = (n) =>
       ? text(n.props?.children)
       : String(n ?? "");
 
-function setup() {
+test("inventory desk prioritizes pending work and opens the matching assigned-warehouse lists", () => {
+  const h = hooks();
+  const tab = webTab();
+  const warehouse = { id: "warehouse-1", code: "KHO-01", name: "Kho phụ tùng" };
+  const counts = { openRequests: 0, openReturns: 3, supportToFollow: 4, pendingApprovals: 0, pendingDispatches: 1, incomingTransfers: 2, waitingTransfers: 1,
+    lowStockParts: 0, quarantinedParts: 1 };
+  const part = { id: "stock-1", partId: "part-1", quantityAvailable: "0", minQuantity: "0",
+    quantityQuarantined: "1", part: { name: "Bo mạch", sku: "BM-01", unit: "cái" } };
+  let params = new URLSearchParams();
+  let assigned = true;
+  const reads = [];
+  const navigation = tab.load("features/workspace/DeskNavigation.tsx", {
+    "react/jsx-runtime": h.jsx,
+    "react-router-dom": { Link: "a" },
+    "lucide-react": { ArrowRight: "arrow" },
+  });
+  const jsx = (type, props) => type === navigation.DeskNavigation ? type(props) : { type, props };
+  const { default: InventoryDesk } = tab.load("features/workspace/InventoryStaffDashboard.tsx", {
+    react: h.react,
+    "react/jsx-runtime": { ...h.jsx, jsx, jsxs: jsx },
+    "react-router-dom": { Link: "a", useSearchParams: () => [params, (next) => { params = new URLSearchParams(next); }] },
+    "lucide-react": { ArrowRight: "arrow" },
+    "../../components/PageTitle": { PageTitle: "page-title" },
+    "../../routes/registration-shared": { DirectoryPagination: "pagination" },
+    "./DeskNavigation": navigation,
+    "./ServiceDetailUI": { ServiceCard: "card" },
+    "./WorkspaceUI": { DataState: "data-state", EmptyState: "empty-state" },
+    "./service-desk.css": {},
+    "./ui-values": { quantityText: String },
+    "./workspace-data": { useWorkspaceData: (_area, path) => {
+      if (!path) return { loading: false };
+      const [endpoint, query] = path.split("?");
+      const filter = new URLSearchParams(query);
+      reads.push({ endpoint, filter });
+      const data = {
+        "/warehouses": { items: assigned ? [warehouse] : [] },
+        "/warehouses/warehouse-1/desk": counts,
+        "/part-requests": { items: [], total: 0 },
+        "/return-requests": { items: [{ id: "return-1", requestNo: "PT-01", reason: "Trả phần dư", workOrderNo: "WO-474" }], total: 3 },
+        "/warehouse-support-documents": filter.get("queue") === "incoming"
+          ? { items: [{ id: "transfer-1", documentNo: "LK-01", lines: [{ destination: warehouse }] }], total: 1 }
+          : { items: [], total: 0 },
+        "/stocks": { items: [part], total: 1 },
+      }[endpoint];
+      return { loading: false, data };
+    } },
+  });
+  let tree = h.render(InventoryDesk);
+  const metrics = nodes(tree, (n) => n.props.className === "service-desk-metric");
+  const navigationTabs = nodes(tree, (n) => n.props.className === "service-desk-tabs")[0];
+  assert.equal(nodes(tree, (n) => n.type === "page-title")[0].props.title, "Bàn làm việc");
+  assert.deepEqual(metrics.map((n) => n.props.to), nodes(navigationTabs, (n) => n.type === "a").map((n) => n.props.to));
+  assert.deepEqual(metrics.map((n) => nodes(n, (child) => child.type === "strong")[0].props.children), [3, 4, 1]);
+  assert.equal(reads.at(-1).endpoint, "/return-requests");
+  assert.equal(reads.at(-1).filter.get("status"), "OPEN");
+  assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/requests/return-requests/return-1?kind=return&status=OPEN").length);
+
+  params = new URLSearchParams("tab=support&page=2");
+  tree = h.render(InventoryDesk);
+  assert.match(text(tree), /Trang này không còn mục cần xử lý/);
+  const filter = () => nodes(tree, n => n.type === "select")[0];
+  assert.equal(filter().props.value, "dispatch");
+  assert.deepEqual(nodes(filter(), n => n.type === "option").map(text), [
+    "Chờ duyệt (0)", "Chờ xuất kho (1)", "Chờ nhận hàng (2)", "Đang chờ kho khác (1)",
+  ]);
+  for (const queue of ["approval", "dispatch", "waiting", "incoming"]) {
+    filter().props.onChange({ target: { value: queue } });
+    tree = h.render(InventoryDesk);
+    assert.equal(filter().props.value, queue);
+    assert.equal(reads.at(-1).filter.get("queue"), queue);
+    assert.equal(reads.at(-1).filter.get("page"), "1");
+  }
+  assert.equal(reads.at(-1).filter.get("warehouseId"), warehouse.id);
+  assert.equal(reads.at(-1).filter.get("queue"), "incoming");
+  assert.equal(reads.at(-1).filter.get("page"), "1");
+  assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/warehouses/warehouse-1?tab=support&supportQueue=incoming&documentId=transfer-1").length);
+
+  params = new URLSearchParams("tab=stock");
+  tree = h.render(InventoryDesk);
+  assert.equal(reads.at(-1).filter.get("quarantined"), "true");
+  assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/warehouses/warehouse-1?tab=quarantine&partId=part-1").length);
+
+  assigned = false;
+  reads.length = 0;
+  tree = h.render(InventoryDesk);
+  assert.equal(nodes(tree, (n) => n.type === "empty-state")[0].props.title, "Chưa có kho được phân công");
+  assert.deepEqual(reads.map(({ endpoint }) => endpoint), ["/warehouses"]);
+});
+
+function setup(env = {}) {
   const tab = webTab(async () => {
       throw Error("Unexpected fetch");
-    }),
+    }, env),
     h = hooks();
   let params = new URLSearchParams("tab=model-setup"),
     role = "SERVICE_MANAGER",
@@ -26,9 +115,16 @@ function setup() {
     category: "Tivi",
     equipmentCount: 0,
   };
+  const navigation = tab.load("features/workspace/DeskNavigation.tsx", {
+    "react/jsx-runtime": h.jsx,
+    "react-router-dom": { Link: "a" },
+    "lucide-react": { ArrowRight: "arrow" },
+  });
+  const jsx = (type, props) => type === navigation.DeskNavigation
+    ? type(props) : { type, props };
   const mod = tab.load("features/workspace/ServiceManagerDashboard.tsx", {
     react: h.react,
-    "react/jsx-runtime": h.jsx,
+    "react/jsx-runtime": { ...h.jsx, jsx, jsxs: jsx },
     "react-router-dom": { Link: "a", useSearchParams: () => [params] },
     "lucide-react": {
       ArrowRight: "arrow",
@@ -41,6 +137,8 @@ function setup() {
       useSession: () => ({ profile: { roles: [role] } }),
     },
     "../../routes/registration-shared": { DirectoryPagination: "pagination" },
+    "../../routes/DemoPackageButton": { DemoPackageButton: "demo-packages" },
+    "./DeskNavigation": navigation,
     "./ServiceDetailUI": { ServiceCard: "card" },
     "./TableToolbar": { default: "toolbar" },
     "./WorkspaceUI": { DataState: "data-state" },
@@ -102,6 +200,24 @@ function setup() {
     },
   };
 }
+test("model queue offers demo packages only to dev service managers and refreshes after creation", () => {
+  const env = { DEV: false };
+  const f = setup(env);
+  let refreshed = 0;
+  const button = () => {
+    const card = f.h.render(f.mod.ModelSetupQueue, {
+      revision: 0, refresh: () => refreshed++,
+    });
+    return nodes(card.props.actions, (n) => n.type === "demo-packages")[0];
+  };
+  assert.equal(button(), undefined);
+  env.DEV = true;
+  button().props.onCreated();
+  assert.equal(refreshed, 1);
+  f.setRole("TENANT_ADMIN");
+  assert.equal(button(), undefined);
+});
+
 test("dashboard notification deep link selects model setup and avoids the legacy decision desk", () => {
   const f = setup(),
     tree = f.render();

@@ -12,7 +12,7 @@ import {
 import { requireTenantId, type Principal } from '@pbl6/auth';
 import { DisplayNameLookup, type Page } from '@pbl6/service-kit';
 import { isUUID } from 'class-validator';
-import type { InventoryOperation } from '../generated/prisma/client.js';
+import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import {
   InventoryRepository,
   type Movement,
@@ -221,8 +221,12 @@ export class InventoryService {
       await this.activeBranch(existing.branchId, p);
     return json(await this.repo.updateWarehouse(tenantId, id, input, p.userId));
   }
-  stocks(p: Principal, q: InventoryQuery) {
-    return this.repo.stocks(this.tenant(p), q, staffBranchId(p), assignedWarehouseId(p));
+  async stocks(p: Principal, q: InventoryQuery) {
+    const tenantId = this.tenant(p);
+    const modelIds = q.manufacturerId || q.categoryId
+      ? await this.refs.matchingModelIds(p, q.manufacturerId, q.categoryId)
+      : undefined;
+    return this.repo.stocks(tenantId, q, staffBranchId(p), assignedWarehouseId(p), modelIds);
   }
   ledger(p: Principal, q: InventoryQuery) {
     return this.repo.ledger(this.tenant(p), q, staffBranchId(p), assignedWarehouseId(p));
@@ -259,26 +263,74 @@ export class InventoryService {
     this.requireReceiptReference(input);
     if (!input.receivedOn) throw invalid('RECEIVED_ON_REQUIRED', 'Nhập ngày thực nhập của phiếu.');
     if (input.receivedOn > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })) throw invalid('FUTURE_RECEIPT_DATE', 'Ngày thực nhập không được ở tương lai.');
-    for (const line of input.lines) await this.validateModels(p, line.compatibleModels);
-    const lines = input.lines.map((line) => ({
-      ...line,
-      quantity: decimal(line.quantity, true).toFixed(2),
-      ...(line.unit === undefined ? {} : { unit: inventoryUnit(line.unit) }),
-    }));
-    return { warehouse, request: {
-      warehouseId, receivedOn: input.receivedOn, note: input.note,
+    const catalog = input.lines.some(line => line.compatibleModelCodes?.length)
+      ? await this.refs.modelCatalog(p) : [];
+    const byCode = new Map<string, Set<string>>();
+    for (const item of catalog) {
+      const keys = [item.modelCode];
+      if (item.manufacturerCode) keys.push(`${item.manufacturerCode}:${item.modelCode}`);
+      for (const key of keys) {
+        const ids = byCode.get(key) ?? new Set<string>();
+        byCode.set(key, ids.add(item.id));
+      }
+    }
+    const lineErrors = new Map<number, string>();
+    const lines = input.lines.map((line, index) => {
+      const codes = [...new Set(line.compatibleModelCodes?.map(code => code.trim()))];
+      const missing = codes.filter(code => !byCode.has(code));
+      const ambiguous = codes.filter(code => (byCode.get(code)?.size ?? 0) > 1);
+      if (codes.length && line.compatibleModels?.length)
+        lineErrors.set(index, 'Chỉ dùng một trong hai cột mã model hoặc ID model.');
+      else if (missing.length)
+        lineErrors.set(index, `Mã model không tồn tại: ${missing.join(', ')}.`);
+      else if (ambiguous.length)
+        lineErrors.set(index, `Mã model trùng giữa các hãng: ${ambiguous.join(', ')}. Nhập MÃ_HÃNG:MÃ_MODEL.`);
+      return {
+        ...line,
+        ...(codes.length && !lineErrors.has(index)
+          ? { compatibleModels: [...new Set(codes.map(code => [...byCode.get(code)!][0]))] } : {}),
+        quantity: decimal(line.quantity, true).toFixed(2),
+        ...(line.unit === undefined ? {} : { unit: inventoryUnit(line.unit) }),
+      };
+    });
+    await this.validateModels(p, [...new Set(input.lines.flatMap(line => line.compatibleModels ?? []))]);
+    // Several positions may share a SKU. Reject contradictory catalogue values before writing any of them.
+    const declarations = new Map<string, Map<string, string>>();
+    const conflicts = new Set<string>();
+    for (const [index, line] of lines.entries()) {
+      if (!line.sku || lineErrors.has(index)) continue;
+      const fields = declarations.get(line.sku) ?? new Map<string, string>();
+      declarations.set(line.sku, fields);
+      for (const key of ['name', 'unit', 'allowFractional', 'description', 'manufacturer', 'manufacturerCode',
+        'specifications', 'groupName', 'standardPrice', 'costPrice', 'compatibleModels', 'trackingMode', 'trackExpiry'] as const) {
+        const raw = line[key];
+        if (raw === undefined) continue;
+        const value = Array.isArray(raw) ? [...new Set(raw)].sort().join(',') :
+          key === 'standardPrice' || key === 'costPrice' ? new Prisma.Decimal(String(raw)).toFixed(2) : String(raw).trim();
+        if (fields.has(key) && fields.get(key) !== value) conflicts.add(line.sku);
+        fields.set(key, value);
+      }
+    }
+    lines.forEach((line, index) => {
+      if (line.sku && conflicts.has(line.sku) && !lineErrors.has(index))
+        lineErrors.set(index, 'Các dòng cùng mã phụ tùng có thông tin hoặc đơn giá khác nhau.');
+    });
+    return { warehouse, lineErrors, request: {
+      warehouseId, ...(input.restockId ? {restockId:input.restockId} : {}), receivedOn: input.receivedOn, note: input.note,
       documentReference: input.documentReference, lines,
     } };
   }
   async previewReceipt(p: Principal, warehouseId: string, input: WarehouseReceiptInput) {
-    const { warehouse, request } = await this.prepareReceipt(p, warehouseId, input);
+    const { warehouse, request, lineErrors } = await this.prepareReceipt(p, warehouseId, input);
     if (warehouse.status !== 'ACTIVE')
       throw invalid('INACTIVE_WAREHOUSE', 'Kho đã ngừng hoạt động.');
     assertDistinctReceiptLines(request.lines);
-    return this.repo.previewReceipt(this.tenant(p), request);
+    return this.repo.previewReceipt(this.tenant(p), request, lineErrors);
   }
   async receiveBatch(p: Principal, key: string, warehouseId: string, input: WarehouseReceiptInput) {
-    const { request } = await this.prepareReceipt(p, warehouseId, input);
+    const { request, lineErrors } = await this.prepareReceipt(p, warehouseId, input);
+    const firstError = lineErrors.values().next().value;
+    if (firstError) throw invalid('INVALID_RECEIPT_LINE', firstError);
     const operationKey = this.key(key);
     const lines = request.lines.map((line, index) => ({
       ...line,
@@ -354,8 +406,14 @@ export class InventoryService {
     if (!cached) await this.scopedWorkOrder(usage.workOrderId, p);
     return (await this.repo.transact(ctx)).response;
   }
-  auditHistory(p: Principal, q: AuditQuery) {
-    return this.repo.auditHistory(this.tenant(p), q, staffBranchId(p), assignedWarehouseId(p));
+  async auditHistory(p: Principal, q: AuditQuery) {
+    const history = await this.repo.auditHistory(this.tenant(p), q, staffBranchId(p), assignedWarehouseId(p));
+    if (q.entityType !== 'PART') return history;
+    const page = history as unknown as Page<{ actorId: string }>;
+    const actors = await this.names?.lookup('users', page.items.map(row => row.actorId), p).catch(() => undefined);
+    return { ...page, items: page.items.map(row => ({
+      ...row, actorName: actors?.get(row.actorId.toLowerCase())?.name ?? null,
+    })) };
   }
   async inspect(p: Principal, key: string, id: string, input: InspectionInput) {
     const original = await this.repo.transaction(this.tenant(p), id);

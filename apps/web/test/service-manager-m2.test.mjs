@@ -99,6 +99,9 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
   };
   const ui = { ...detailUI(tab, h), ServiceSections: ({items})=>h.jsx.jsx('sections',{children:items.map(item=>item.content)}) };
   const mod = tab.load("routes/M2Pages.tsx", {
+    './administration-ui': { AdminDialog: 'admin-dialog' },
+    './equipment-registration.css': {},
+    'lucide-react': { Eye: 'icon' },
     react: h.react,
     "react/jsx-runtime": h.jsx,
     "react-router-dom": {
@@ -218,6 +221,24 @@ test("equipment dossier keeps partial failures visible, translates missing field
   );
   assert.equal(visible.includes("(JSON)"), false);
 });
+test("equipment service tables render each row once with a named action and preserve the work order context", async () => {
+  const s = setup("DossierPage", {
+    ...dossier,
+    requests: available({ items: [{ id: "r", requestNo: "YC-01", status: "NEW" }], total: 1 }),
+    workOrders: available({ items: [{ id: "w", workOrderNo: "LC-02", status: "ASSIGNED" }], total: 1 }),
+  });
+  s.render();
+  await settle();
+  const tree = s.render();
+  assert.equal(nodes(tree, n => n.type === "table").length, 2);
+  for (const [code, path] of [["YC-01", "/app/service-requests/r"], ["LC-02", "/app/work-orders/w?equipmentId=record"]]) {
+    assert.equal(nodes(tree, n => n.type === "a" && text(n) === code).length, 1);
+    const [action] = nodes(tree, n => n.type === "a" && n.props.title === "Xem chi tiết " + code);
+    assert.equal(action.props["aria-label"], action.props.title);
+    assert.equal(action.props.to, path);
+  }
+});
+
 test("maintenance replacement remains pending, links recorded orders and never presents provisional ID as a created order", async () => {
   const s = setup("MaintenanceRecordPage", dossier, "task");
   s.render();

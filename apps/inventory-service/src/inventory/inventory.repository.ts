@@ -1,10 +1,11 @@
+import { verifyLinkedReceipt } from './restock-policy';
 import { randomUUID } from 'node:crypto';
 import { HttpException, Injectable } from '@nestjs/common';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
-import { movePositions } from './stock-positions';
+import { movePositions, occupiedPosition } from './stock-positions';
 import type {
   InventoryQuery,
   PartInput,
@@ -16,6 +17,8 @@ import type {
   AuditQuery,
 } from './dto';
 import {
+  snapshotPart,
+  servicePartIdentity,
   assertFractionalUnit,
   conflict,
   canonical,
@@ -99,6 +102,42 @@ const maxQuantity = new Prisma.Decimal('9999999999.99');
 
 type ReceiptLine = WarehouseReceiptInput['lines'][number];
 
+const receiptFields = ['name', 'description', 'groupName', 'manufacturer', 'manufacturerCode', 'specifications'] as const;
+
+type ReceiptCatalog = Partial<Record<typeof receiptFields[number], string | null>> & {
+  standardPrice?: Prisma.Decimal | null;
+  costPrice?: Prisma.Decimal | null;
+  compatibleModels?: string[];
+};
+
+function receiptChanges(part: ReceiptCatalog, line: ReceiptLine) {
+  const changes: ReceiptCatalog & { name?: string } = {};
+  for (const field of receiptFields) {
+    const value = line[field]?.trim();
+    if (value && value !== part[field]) changes[field] = value;
+  }
+  for (const field of ['standardPrice', 'costPrice'] as const) {
+    const value = line[field];
+    if (value !== undefined && !part[field]?.equals(value)) changes[field] = new Prisma.Decimal(value);
+  }
+  if (line.compatibleModels?.length) {
+    const ids = [...new Set(line.compatibleModels)];
+    const previous = new Set(part.compatibleModels);
+    if (ids.length !== previous.size || ids.some(id => !previous.has(id))) changes.compatibleModels = ids;
+  }
+  return changes;
+}
+
+function receiptDeclarations(lines: ReceiptLine[], errors = new Map<number, string>()) {
+  const result = new Map<string, ReceiptLine>();
+  lines.forEach((line, index) => {
+    if (!line.sku || errors.has(index)) return;
+    const provided = Object.fromEntries(Object.entries(line).filter(([, value]) => value !== undefined));
+    result.set(line.sku, { ...(result.get(line.sku) ?? line), ...provided });
+  });
+  return result;
+}
+
 function newReceiptPart(line: ReceiptLine) {
   const { name, unit, ...details } = line;
   if (!name || !unit)
@@ -107,15 +146,19 @@ function newReceiptPart(line: ReceiptLine) {
   const { sku, allowFractional, description, groupName, manufacturer, manufacturerCode,
     specifications, compatibleModels, trackingMode, trackExpiry } = details;
   return { sku, name, unit, allowFractional, description, groupName, manufacturer,
+    standardPrice: line.standardPrice, costPrice: line.costPrice,
     manufacturerCode, specifications, compatibleModels, trackingMode, trackExpiry };
 }
 
-function validateReceiptPart(line: ReceiptLine, part: { status: string; unit: string; allowFractional: boolean }) {
+function validateReceiptPart(line: ReceiptLine, part: { status: string; unit: string; allowFractional: boolean; trackingMode?: string; trackExpiry?: boolean }) {
   if (part.status !== 'ACTIVE')
     throw invalid('INACTIVE_INVENTORY', 'Phụ tùng không còn hoạt động.');
   if ((line.unit && line.unit !== inventoryUnit(part.unit)) ||
       (line.allowFractional !== undefined && line.allowFractional !== part.allowFractional))
     throw invalid('RECEIPT_PART_UNIT_MISMATCH', 'Đơn vị hoặc cách đếm khác danh mục.');
+  if ((line.trackingMode !== undefined && line.trackingMode !== (part.trackingMode ?? 'NONE')) ||
+      (line.trackExpiry !== undefined && line.trackExpiry !== (part.trackExpiry ?? false)))
+    throw invalid('RECEIPT_TRACKING_MISMATCH', 'Cách theo dõi lô, sê-ri hoặc hạn dùng khác danh mục.');
   if (!part.allowFractional && !new Prisma.Decimal(line.quantity).isInteger())
     throw invalid('WHOLE_QUANTITY_REQUIRED', 'Phụ tùng này yêu cầu số lượng nguyên.');
 }
@@ -162,6 +205,19 @@ export class InventoryRepository {
           }
         : {}),
     };
+    if (q.sort === 'name') {
+      // Database locales vary across installations. Sort the labels before slicing the page.
+      const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'accent' });
+      return this.db.$transaction(async (tx) => {
+        const labels = await tx.part.findMany({ where, select: { id: true, name: true } });
+        labels.sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
+        const { skip, take } = toSkipTake(q);
+        const ids = labels.slice(skip, skip + take).map(row => row.id);
+        const rows = await tx.part.findMany({ where: { tenantId, id: { in: ids } } });
+        const byId = new Map(rows.map(row => [row.id, row]));
+        return json(toPage(ids.map(id => byId.get(id)!), labels.length, q));
+      }, { isolationLevel: 'RepeatableRead' });
+    }
     const [items, total] = await this.db.$transaction(
       [
         this.db.part.findMany({
@@ -344,7 +400,12 @@ export class InventoryRepository {
     q: InventoryQuery,
     branchId: string | null = null,
     warehouseId?: string,
+    modelIds?: string[],
   ) {
+    const compatibleIds = q.compatibleModelId
+      ? [q.compatibleModelId].filter(id => !modelIds || modelIds.includes(id))
+      : modelIds;
+    if (compatibleIds?.length === 0) return json(toPage([], 0, q));
     const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'});
     const filtered=q.lowStock===undefined?null:await this.db.$queryRaw<{id:string}[]>`SELECT s.id FROM stocks s WHERE s.tenant_id=${tenantId}::uuid AND ((s.quantity-s.quantity_held-COALESCE((SELECT SUM(b.quantity-b.quantity_held) FROM stock_batches b WHERE b.tenant_id=s.tenant_id AND b.warehouse_id=s.warehouse_id AND b.part_id=s.part_id AND b.expires_on<${date}::date),0))<s.min_quantity)=${q.lowStock==='true'}`;
     const where: Prisma.StockWhereInput = {
@@ -353,6 +414,8 @@ export class InventoryRepository {
       tenantId,
       warehouseId: warehouseId ?? q.warehouseId,
       partId: q.partId,
+      ...(q.quarantined === 'true' ? { quantityQuarantined: { gt: 0 } } : {}),
+      ...(q.quarantined === 'false' ? { quantityQuarantined: 0 } : {}),
       ...(q.shelf ? { positions: { some: { shelf: q.shelf, OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }] } } } : {}),
       ...(q.q ? { part: { OR: [
         { sku: { contains: q.q, mode: 'insensitive' } },
@@ -362,7 +425,7 @@ export class InventoryRepository {
       ] } } : {}),
       AND: [
         ...(q.groupName ? [{ part: { groupName: q.groupName } }] : []),
-        ...(q.compatibleModelId ? [{ part: { compatibleModels: { has: q.compatibleModelId } } }] : []),
+        ...(compatibleIds ? [{ part: { compatibleModels: { hasSome: compatibleIds } } }] : []),
       ],
 
     };
@@ -584,7 +647,7 @@ export class InventoryRepository {
           ? row.quantity
           : new Prisma.Decimal(0),
       quantity: row.quantity,
-      part: row.usage.partSnapshot,
+      part: servicePartIdentity(row.usage.partSnapshot),
       reason:
         row.kind === 'CONFIRM'
           ? row.customerReason
@@ -1008,7 +1071,8 @@ export class InventoryRepository {
       { timeout: 15000, maxWait: 15000 },
     );
   }
-  async previewReceipt(tenantId: string, request: WarehouseReceiptInput & { warehouseId: string }) {
+  async previewReceipt(tenantId: string, request: WarehouseReceiptInput & { warehouseId: string }, lineErrors = new Map<number, string>()) {
+    if (request.restockId) await verifyLinkedReceipt(this.db, tenantId, request);
     const { lines, warehouseId } = request;
     const skus = lines.flatMap(line => line.sku ? [line.sku] : []);
     const traces = lines.flatMap(line => [line.serialNumber, line.lotNumber, line.expiresOn]
@@ -1024,16 +1088,17 @@ export class InventoryRepository {
       },
     });
     const existingParts = new Map(parts.map(part => [part.sku, part]));
-    const declaredParts = new Map(lines.filter(line => line.sku).map(line => [line.sku, line]));
+    const declaredParts = receiptDeclarations(lines, lineErrors);
     const quantities = new Map<string, Prisma.Decimal>();
     const receivedTraces = new Map<string, { expiresOn?: string }>();
 
     return { rows: lines.map((line, index) => {
+      if (lineErrors.has(index)) return { status: 'INVALID', message: lineErrors.get(index)! };
       const identity = line.sku ? `sku:${line.sku}` : `row:${index}`;
       try {
         const existing = line.sku ? existingParts.get(line.sku) : undefined;
         const part = existing ?? {
-          ...newReceiptPart(declaredParts.get(line.sku) ?? line),
+          ...newReceiptPart(line.sku ? declaredParts.get(line.sku) ?? line : line),
           status: 'ACTIVE',
         };
         validateReceiptPart(line, { ...part, allowFractional: part.allowFractional ?? false });
@@ -1055,7 +1120,9 @@ export class InventoryRepository {
           receivedTraces.set(traceKey, { expiresOn: line.expiresOn });
         }
         quantities.set(identity, balance);
-        return { status: existing ? 'EXISTING' : 'NEW', name: part.name, unit: part.unit };
+        const changes = existing ? receiptChanges(existing, line) : {};
+        return { status: existing ? 'EXISTING' : 'NEW', name: changes.name ?? part.name, unit: part.unit,
+          ...(Object.keys(changes).length ? { changedFields: Object.keys(changes) } : {}) };
       } catch (error) {
         if (!(error instanceof HttpException)) throw error;
         const payload = error.getResponse() as { message: string };
@@ -1082,11 +1149,16 @@ export class InventoryRepository {
         return existing.response;
       }
 
+      if (request.restockId) {
+        await tx.$queryRaw`SELECT id FROM restock_requests WHERE id=${request.restockId}::uuid AND tenant_id=${tenantId}::uuid AND warehouse_id=${request.warehouseId}::uuid FOR UPDATE`;
+        await verifyLinkedReceipt(tx, tenantId, request);
+      }
       const lines = request.lines;
       const skus = lines.map((line) => line.sku!);
       const catalog = await tx.part.findMany({ where: { tenantId, sku: { in: skus } }, select: { sku: true } });
       const known = new Set(catalog.map((part) => part.sku));
-      const newParts = [...new Map(lines.filter(line => !known.has(line.sku!)).map(line=>[line.sku,line])).values()].filter((line) => !known.has(line.sku!))
+      const declarations = receiptDeclarations(lines);
+      const newParts = [...declarations.values()].filter(line => !known.has(line.sku!))
         .sort((a, b) => a.sku! < b.sku! ? -1 : a.sku! > b.sku! ? 1 : 0)
         .map(line => ({ ...newReceiptPart(line), tenantId, sku: line.sku! }));
       const createdPartIds: string[] = [];
@@ -1104,7 +1176,22 @@ export class InventoryRepository {
         AND sku IN (${Prisma.join(skus)}) ORDER BY id FOR UPDATE`;
       const parts = await tx.part.findMany({ where: { tenantId, sku: { in: skus } } });
       const bySku = new Map(parts.map((part) => [part.sku, part]));
+      const updatedPartIds: string[] = [];
       const movements: Prisma.InputJsonValue[] = [];
+      for (const part of parts) {
+        const changes = receiptChanges(part, declarations.get(part.sku)!);
+        if (!Object.keys(changes).length) continue;
+        const priceChanged = changes.standardPrice !== undefined || changes.costPrice !== undefined;
+        const updated = await tx.part.update({
+          where: { tenantId, id: part.id },
+          data: { ...changes, ...(priceChanged ? { pricingVersion: { increment: 1 } } : {}) },
+        });
+        await this.audit(tx, tenantId, actorId, 'PART', part.id, 'UPDATE', part, {
+          ...updated, receiptReference: request.documentReference, receivedOn: request.receivedOn,
+        });
+        updatedPartIds.push(part.id);
+        bySku.set(part.sku, updated);
+      }
       for (const line of lines) {
         const part = bySku.get(line.sku!);
         if (!part) throw invalid('INACTIVE_INVENTORY', 'Phụ tùng không còn hoạt động.');
@@ -1121,10 +1208,14 @@ export class InventoryRepository {
           },
         }));
       }
-      const response = { count: movements.length, receivedOn: request.receivedOn, createdPartIds, movements };
+      // An open completion form must be reviewed again after another receipt.
+      if (request.restockId) await tx.restockRequest.update({
+        where:{tenantId,id:request.restockId},data:{version:{increment:1}},
+      });
+      const response = { count: movements.length, receivedOn: request.receivedOn, createdPartIds, updatedPartIds, movements };
       await tx.inventoryOperation.create({
         data: {
-          tenantId, actorId, key, operation, fingerprint: hash,
+          tenantId, actorId, key, operation, fingerprint: hash, restockId: request.restockId,
           request: json(request), state: 'COMMITTED', response, httpStatus: 201,
         },
       });
@@ -1266,6 +1357,11 @@ export class InventoryRepository {
       ctx.operation === 'RETURN' ||
         (ctx.operation === 'INSPECT' && r.disposition === 'SCRAP'),
     );
+    // Recheck under the warehouse lock in case another receipt took this slot.
+    if (ctx.operation === 'RECEIVE' && r.transferId) {
+      const message = await occupiedPosition(tx, ctx.tenantId, r.warehouseId, r);
+      if (message) throw conflict('POSITION_OCCUPIED', message);
+    }
     if (ctx.operation === 'RECEIVE' && r.receivedOn && (!stock.lastReceivedOn || r.receivedOn > stock.lastReceivedOn.toISOString().slice(0,10)))
       await tx.stock.update({ where: { id: stock.id }, data: { lastReceivedOn: new Date(r.receivedOn) } });
     const quantity = new Prisma.Decimal(r.quantity);
@@ -1412,12 +1508,7 @@ export class InventoryRepository {
       where: { id: stock.id },
       data: { quantityQuarantined: quarantineAfter },
     });
-    const partSnapshot = {
-      sku: part.sku,
-      name: part.name,
-      unit: part.unit,
-      allowFractional: part.allowFractional,
-    };
+    const partSnapshot = snapshotPart(part);
     const warehouseSnapshot = {
       code: warehouse.code,
       name: warehouse.name,

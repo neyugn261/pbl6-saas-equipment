@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
-import { conflict, decimal, json, notFound } from '../inventory/policy';
+import { conflict, decimal, json, notFound, snapshotPart } from '../inventory/policy';
 import type { WorkOrderReference } from '../inventory/references.client';
 import type {
   CreatePartRequestInput,
@@ -210,12 +210,7 @@ export class InventoryRequestsRepository {
               return {
                 partId: part.id,
                 quantityRequested: quantity,
-                partSnapshot: {
-                  sku: part.sku,
-                  name: part.name,
-                  unit: part.unit,
-                  allowFractional: part.allowFractional,
-                },
+                partSnapshot: snapshotPart(part),
               };
             }),
           },

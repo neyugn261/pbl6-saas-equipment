@@ -201,3 +201,7 @@ See [ownership and handoff](seller-workbook-handoff.md) for the producer evidenc
 scoped entitlement REST projection, consumer/ack dependencies and owner reviews.
 The real RabbitMQ acceptance subscriber is a test fixture, not a durable Maintenance
 consumer. Nguyên reviews the shared catalog; Khương owns the planner/ack integration.
+
+## RestockChanged.v1
+
+Inventory Service ghi outbox cùng giao dịch chuyển trạng thái RestockRequest. Aggregate ID là ID phiếu. Payload gồm warehouseId, code, action và recipientId. SUBMITTED và DISCREPANCY gửi đến Tenant Admin của doanh nghiệp. WAITING, RETURNED và REJECTED gửi tới nhân viên kho tạo phiếu. Notification Service kiểm tra người nhận và xử lý lặp theo event ID. Liên kết RESTOCK mở danh sách đề xuất trong kho, quyền đọc vẫn kiểm tra tại Inventory Service. Xem [hướng dẫn đề xuất bổ sung](../user-guide/restock.md).

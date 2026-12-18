@@ -14,7 +14,7 @@ export function InventoryDialog({
   onClose,
   children,
 }: {
-  dialogRef: RefObject<HTMLDialogElement | null>;
+  dialogRef?: RefObject<HTMLDialogElement | null>;
   title: string;
   context?: string;
   wide?: boolean;

@@ -536,10 +536,10 @@ body:has(.workshop-shell) {
 .workshop-shell :is(.ws-toolbar, .m2-filters) {
   background: var(--shop-paper);
 }
-.workshop-shell :is(.ws-table, .m1-card table, .m2-inventory-table table) {
+.workshop-shell :is(.ws-table, .inventory-list-table, .m1-card table, .m2-inventory-table table) {
   background: var(--shop-paper);
 }
-.workshop-shell :is(.ws-table, .m1-card, .m2-inventory-table) th {
+.workshop-shell :is(.ws-table, .inventory-list-table, .m1-card, .m2-inventory-table) th {
   background: var(--shop-soft);
   color: var(--shop-muted);
   border-color: var(--shop-line);
@@ -548,11 +548,11 @@ body:has(.workshop-shell) {
   letter-spacing: 0.3px;
   white-space: normal;
 }
-.workshop-shell :is(.ws-table, .m1-card, .m2-inventory-table) td {
+.workshop-shell :is(.ws-table, .inventory-list-table, .m1-card, .m2-inventory-table) td {
   color: var(--shop-ink);
   border-color: var(--shop-line);
 }
-.workshop-shell :is(.ws-table, .m1-card, .m2-inventory-table) tbody tr:hover {
+.workshop-shell :is(.ws-table, .inventory-list-table, .m1-card, .m2-inventory-table) tbody tr:hover {
   background: #f2f4ee;
 }
 .workshop-shell :is(.ws-table td strong, .ws-empty h3) {
@@ -1585,49 +1585,9 @@ body:has(.workshop-shell) {
 }
 
 /* Casebook equipment passport stays visible while switching record sections. */
-.workshop-equipment-passport {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
-  gap: 24px;
-  padding: 24px;
-  background: var(--shop-paper);
-  border: 1px solid var(--shop-line);
-  border-top: 4px solid var(--shop-accent);
-  margin: 0 0 24px;
-}
-.workshop-equipment-passport h2 {
-  font-size: 23px;
-  margin: 9px 0;
-  font-weight: 600;
-}
-.workshop-equipment-passport p {
-  margin: 5px 0;
-  font-size: 13px;
-  color: var(--shop-muted);
-}
-.workshop-equipment-passport strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-.workshop-equipment-passport dl {
-  display: grid;
-  gap: 12px;
-  border-left: 1px solid var(--shop-line);
-  margin: 0;
-  padding-left: 24px;
-}
-.workshop-equipment-passport dt {
-  color: var(--shop-muted);
-  font-size: 11px;
-}
-.workshop-equipment-passport dd {
-  margin: 3px 0 0;
-  font-size: 13px;
-  font-weight: 550;
-}
 
 @media (max-width: 1280px) {
-  .workshop-context {
+  .workshop-context:not(.workshop-company) {
     display: none;
   }
 }
@@ -1662,15 +1622,6 @@ body:has(.workshop-shell) {
   .workshop-queue-items {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .workshop-equipment-passport {
-    grid-template-columns: 1fr;
-  }
-  .workshop-equipment-passport dl {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-left: 0;
-    border-top: 1px solid var(--shop-line);
-    padding: 17px 0 0;
   }
 }
 @media (max-width: 640px) {
@@ -1716,12 +1667,6 @@ body:has(.workshop-shell) {
   }
   .workshop-signals strong {
     font-size: 26px;
-  }
-  .workshop-equipment-passport {
-    padding: 18px;
-  }
-  .workshop-equipment-passport dl {
-    grid-template-columns: 1fr;
   }
   .workshop-shell .sd-progress {
     flex-wrap: wrap;
@@ -1932,7 +1877,7 @@ body:has(.workshop-shell) {
 .ws-request-table .ws-request-result { margin-top: 7px; color: #874a1b; }
 .ws-request-table time { display: block; margin-bottom: 6px; color: var(--shop-ink); font-size: 12px; line-height: 1.6; }
 .registration-directory .model-row-actions .model-row-action,
-.workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table) .row-icon-action {
+.workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table, .dossier-records) .row-icon-action {
   display: inline-grid;
   flex: none;
   width: 34px;
@@ -1945,7 +1890,7 @@ body:has(.workshop-shell) {
   color: var(--shop-muted);
 }
 .registration-directory .model-row-actions .model-row-action:hover:not(:disabled),
-.workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table) .row-icon-action:hover {
+.workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table, .dossier-records) .row-icon-action:hover {
   background: var(--shop-soft);
   color: var(--shop-accent);
 }
@@ -1963,10 +1908,10 @@ body:has(.workshop-shell) {
   :is(.ws-request-table, .ws-workorder-table, .ws-technician-table, .technician-order-table) colgroup { display: none; }
   .ws-request-table td[data-label="Bên xử lý / Bước tiếp theo"],
   .ws-workorder-table td[data-label="Trạng thái / Bước tiếp"] { grid-column: 1 / -1; }
-  .workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table) .row-icon-action,
+  .workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table, .dossier-records) .row-icon-action,
   .ws-workorder-table .ws-order-detail,
   .workshop-shell .ws-technician-detail { min-height: 44px; }
-  .workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table) .row-icon-action { width: 44px; }
+  .workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table, .dossier-records) .row-icon-action { width: 44px; }
 }
 .management-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; min-width: 0; }
 .technician-directory-filters { padding: 18px 22px; border-bottom: 1px solid var(--shop-line); }
@@ -2529,6 +2474,149 @@ body:has(.workshop-shell) {
   .maintenance-history-advanced { padding: 12px; }
 }
 /* Equipment dossier uses the shared service cards and facts. */
+.equipment-dossier .sd-card > header {
+  flex-wrap: wrap;
+}
+.equipment-dossier-profile > .sd-stack > .sd-card:first-child > header {
+  min-height: 64px;
+  padding-block: 12px;
+}
+.equipment-dossier .sd-header h1 {
+  overflow-wrap: anywhere;
+}
+.equipment-dossier .sd-card-body--flush {
+  padding: 0;
+}
+.equipment-dossier .sd-card-body--flush .equipment-section-link {
+  display: flex;
+  margin: 0;
+  padding: 12px 20px;
+}
+.dossier-records {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.dossier-records table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 480px;
+  text-align: left;
+}
+.dossier-records :is(th, td) {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--shop-line);
+  vertical-align: middle;
+}
+.dossier-records th {
+  background: var(--shop-soft);
+  color: var(--shop-muted);
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+}
+.dossier-records tr:last-child td { border-bottom: 0; }
+.dossier-records :is(th, td):not(:first-child) { white-space: nowrap; }
+.dossier-records :is(th, td):last-child {
+  min-width: 96px;
+  width: 96px;
+  text-align: center;
+}
+.workshop-shell dialog.admin-dialog.dossier-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  overflow: hidden;
+  max-height: calc(100dvh - 24px);
+  padding: 0 !important;
+}
+.workshop-shell dialog.dossier-dialog--profile {
+  width: min(780px, calc(100% - 24px));
+  max-width: none;
+}
+.dossier-dialog .registration-modal-header {
+  flex: none;
+  margin: 0;
+  padding: 16px 20px;
+}
+.dossier-dialog .admin-dialog-context {
+  color: var(--shop-muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+.dossier-dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dossier-editor-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dossier-dialog .dossier-editor-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  padding: 20px;
+}
+.dossier-dialog--profile .dossier-editor-body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dossier-editor-body > label:first-child { grid-column: 1 / -1; }
+.dossier-editor-body label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--shop-ink);
+}
+.dossier-editor-body :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.dossier-editor-body small { color: var(--shop-muted); font-size: 12px; }
+.dossier-editor-body .sd-specs {
+  padding: 14px;
+  border-color: var(--shop-line);
+  border-radius: var(--shop-radius);
+}
+.workshop-shell .dossier-editor-body button.dossier-remove { color: var(--shop-hover); }
+.dossier-dialog form > .m1-error {
+  padding: 8px 20px;
+  max-height: 20dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.dossier-dialog .admin-form-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--shop-line);
+}
+@media (max-width: 960px) {
+  .equipment-dossier .sd-section-panel > .equipment-services { grid-template-columns: minmax(0, 1fr); }
+  .equipment-dossier .sd-section-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0;
+  }
+  .equipment-dossier .sd-section-nav button { flex: none; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .dossier-dialog--profile .dossier-editor-body,
+  .dossier-editor-body .sd-spec-row { grid-template-columns: minmax(0, 1fr); }
+  .dossier-editor-body .sd-spec-row {
+    border-bottom: 1px solid var(--shop-line);
+    padding-bottom: 12px;
+  }
+  .dossier-editor-body .dossier-remove { justify-self: end; }
+}
+
 .equipment-dossier-profile {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -2536,7 +2624,6 @@ body:has(.workshop-shell) {
   gap: 20px;
 }
 .equipment-dossier-profile > .sd-stack { min-width: 0; }
-.equipment-dossier .workshop-equipment-passport > dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
 .equipment-dossier .sd-card-body { font-size: 13px; }
 .equipment-dossier .sd-card-body > p { margin: 0 0 12px; line-height: 1.7; }
 .equipment-dossier .sd-card-body > p:last-child { margin-bottom: 0; }
@@ -2605,8 +2692,7 @@ body:has(.workshop-shell) {
   .equipment-dossier-profile { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
-  .equipment-dossier .sd-facts:not(.sd-business-values),
-  .equipment-dossier .workshop-equipment-passport > dl { grid-template-columns: minmax(0, 1fr); }
+  .equipment-dossier .sd-facts:not(.sd-business-values) { grid-template-columns: minmax(0, 1fr); }
 }
 .equipment-services.m2-grid { align-items: start; }
 .equipment-maintenance { min-width: 0; }
@@ -2791,3 +2877,19 @@ body:has(.workshop-shell) {
   }
 }
 .workshop-form-fields{border:0;padding:0;margin:0;min-width:0}
+
+.workshop-company {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 2px;
+}
+.workshop-company strong { font-size: 14px; }
+.workshop-company small { font-size: 12px; }
+@media (max-width: 900px) {
+  .workshop-company {
+    order: 3;
+    flex: 1 0 100%;
+    padding-left: 0;
+    border-left: 0;
+  }
+}

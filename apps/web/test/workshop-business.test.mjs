@@ -354,6 +354,7 @@ test("customer dashboard switches focus to named equipment records and uses the 
       ),
       "../../auth/session": session,
       "./ServiceManagerDashboard": { default: "ServiceManagerDashboard" },
+      "./InventoryStaffDashboard": { default: "InventoryStaffDashboard" },
       "../../routes/AdministrationDashboard": {
         PlatformAdministrationDashboard: "platform-admin-dashboard",
         TenantAdministrationDashboard: "tenant-admin-dashboard",

@@ -16,7 +16,7 @@ type Notification = {
   eventType: string
   title: string
   body: string
-  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | 'MODEL_CATALOGUE' | null
+  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | 'MODEL_CATALOGUE' | 'WAREHOUSE_SUPPORT' | 'RESTOCK' | null
   resourceId: string | null
   link?: { to: string; label: string; category: string }
   createdAt: string
@@ -78,11 +78,15 @@ function resourcePath(item: Notification, customer: boolean): string | null {
   if (item.resourceType === 'SERVICE_REQUEST') return `${customer ? '/portal/requests' : '/app/service-requests'}/${item.resourceId}`
   if (item.resourceType === 'WORK_ORDER') return customer ? null : `/app/work-orders/${item.resourceId}`
   if (item.resourceType === 'EQUIPMENT') return `${customer ? '/portal/equipment' : '/app/equipment'}/${item.resourceId}`
+  if (item.resourceType === 'RESTOCK') return customer ? null : `/app/inventory/warehouses/${encodeURIComponent(item.resourceId)}?tab=restock`
+  if (item.resourceType === 'WAREHOUSE_SUPPORT') return customer ? null : `/app/inventory/warehouses?tab=support&documentId=${encodeURIComponent(item.resourceId)}`
   if (item.resourceType === 'STOCK') return customer ? null : '/app/inventory/warehouses'
   return null
 }
 
 const resourceLabel: Record<NonNullable<Notification['resourceType']>, string> = {
+  RESTOCK: 'Đề xuất bổ sung',
+  WAREHOUSE_SUPPORT: 'Hỗ trợ liên kho',
   MODEL_CATALOGUE: 'Model cần gói bảo trì',
   CUSTOMER_ACCOUNT: 'Tài khoản đại diện',
   SERVICE_REQUEST: 'Yêu cầu dịch vụ',

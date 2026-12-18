@@ -24,11 +24,17 @@ export const receiptColumns = [
   "expiresOn",
   "trackingMode",
   "trackExpiry",
+  "compatibleModelCodes",
+  "standardPrice",
+  "costPrice",
 ];
 export const receiptLimit = 100;
 export const receiptFileLimit = 2 * 1024 * 1024;
 
 export type ReceiptLine = {
+  compatibleModelCodes?: string[];
+  standardPrice?: string;
+  costPrice?: string;
   sku: string;
   lotNumber?: string;
   serialNumber?: string;
@@ -50,6 +56,18 @@ export type ReceiptLine = {
 };
 
 export function receiptLine(values: Record<string, string>): ReceiptLine {
+  const prices: Pick<ReceiptLine, "standardPrice" | "costPrice"> = {};
+  for (const field of ["standardPrice", "costPrice"] as const) {
+    const value = values[field]?.trim().replace(",", ".");
+    if (!value) continue;
+    if (!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(value))
+      throw new Error(`Cột ${field} phải là giá không âm, tối đa 12 chữ số nguyên và 2 chữ số thập phân.`);
+    prices[field] = value;
+  }
+  const codes = values.compatibleModelCodes?.trim();
+  const compatibleModelCodes = [...new Set(codes?.split(/[,;\n]/).map(code => code.trim()).filter(Boolean))];
+  if (codes && (!compatibleModelCodes.length || compatibleModelCodes.length > 100 || compatibleModelCodes.some(code => code.length > 151)))
+    throw new Error("Nhập tối đa 100 mã model, mỗi mã gồm cả tiền tố hãng dài tối đa 151 ký tự.");
   const sku = values.sku?.trim();
   const quantity = values.quantity?.trim().replace(",", ".");
   const name = values.name?.trim();
@@ -67,7 +85,7 @@ export function receiptLine(values: Record<string, string>): ReceiptLine {
       "Số lượng phải lớn hơn 0, tối đa 10 chữ số nguyên và 2 chữ số thập phân.",
     );
   if (
-    Boolean(name) !== Boolean(unit) ||
+    (!sku && Boolean(name) !== Boolean(unit)) ||
     (name?.length ?? 0) > 200 ||
     (unit?.length ?? 0) > 30
   )
@@ -115,16 +133,18 @@ export function receiptLine(values: Record<string, string>): ReceiptLine {
       .filter((k) => values[k]?.trim())
       .map((k) => [k, values[k].trim()]),
   );
-  if (!details.shelf || !details.level)
-    throw new Error("Nhập kệ và tầng lưu phụ tùng.");
+
   return {
     ...(values.trackExpiry
       ? { trackExpiry: yes.includes(values.trackExpiry.trim().toLowerCase()) }
       : {}),
     ...details,
+    ...prices,
+    ...(compatibleModelCodes.length ? { compatibleModelCodes } : {}),
     sku: sku ?? "",
     quantity,
-    ...(name && unit ? { name, unit } : {}),
+    ...(name ? { name } : {}),
+    ...(unit ? { unit } : {}),
     ...(allowFractional === undefined ? {} : { allowFractional }),
     ...(description ? { description } : {}),
   };
@@ -168,7 +188,7 @@ export async function readWarehouseReceipt(file: File) {
       const item = receiptLine(row);
       const identity = JSON.stringify([item.sku, item.lotNumber ?? '', item.serialNumber ?? '', item.expiresOn ?? '', item.shelf ?? '', item.level ?? '', item.bin ?? '']);
       if (
-        item.sku &&
+        item.sku && item.shelf && item.level &&
         seen.has(identity)
       )
         throw new Error(`Mã ${item.sku} trùng lô và vị trí. Gộp số lượng vào một dòng.`);
@@ -186,9 +206,11 @@ export async function readWarehouseReceipt(file: File) {
   }
   return {
     lines,
+    sourceRows: new Map(rows.map((row, index) => [workbookSourceRow(row, index), row])),
     rowNumbers,
     errors,
     receivedOn,
+    restockCode: metadata.restockCode?.trim(),
     documentReference: metadata.documentReference,
     note: metadata.note,
   };
