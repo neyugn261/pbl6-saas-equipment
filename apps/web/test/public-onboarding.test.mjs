@@ -126,3 +126,32 @@ test('address lookup distinguishes failed loads from empty options, retries and 
   fail=false;result.retry();h.render(useVietnamDivisions);await settle();result=h.render(useVietnamDivisions);assert.equal(result.error,'');assert.equal(result.divisions.length,2)
   assert.ok(calls.every(row=>row.url==='/data/vietnam-divisions.json'&&row.options.credentials==='omit'))
 })
+test('catalogue distinguishes an empty database from HTTP/proxy and invalid payload failures',async()=>{
+  for(const response of [
+    new Response('Proxy connection refused',{status:502}),
+    new Response('<!doctype html><title>web</title>',{headers:{'Content-Type':'text/html'}}),
+    Response.json({items:[],total:0,pageSize:0}),
+    Response.json({items:null,total:1,pageSize:100}),
+  ]){
+    const s=setup(async()=>response.clone())
+    s.host.render(s.data.usePublicPlans);await settle()
+    const result=s.host.render(s.data.usePublicPlans)
+    assert.equal(result.plans,null);assert.ok(result.error)
+    assert.doesNotMatch(result.error,/doctype|TypeError|refused|127\.0\.0\.1/)
+  }
+  const s=setup(async()=>Response.json({items:[],total:0,pageSize:100}))
+  s.host.render(s.data.usePublicPlans);await settle()
+  const result=s.host.render(s.data.usePublicPlans)
+  assert.equal(result.plans.length,0);assert.equal(result.error,'')
+})
+
+test('catalogue can recover after the backend starts without logging in or reloading the form',async()=>{
+  let ready=false,calls=0
+  const s=setup(async()=>{calls++;if(!ready)throw new TypeError('Network unavailable')
+    return Response.json({items:[{id:'p',name:'Basic',monthlyPrice:499000}],total:1,pageSize:100})})
+  s.host.render(s.data.usePublicPlans);await settle()
+  let result=s.host.render(s.data.usePublicPlans);assert.ok(result.error);assert.equal(result.plans,null)
+  ready=true;result.retry();s.host.render(s.data.usePublicPlans);await settle()
+  result=s.host.render(s.data.usePublicPlans)
+  assert.equal(result.error,'');assert.equal(result.plans.length,1);assert.equal(calls,2)
+})

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>QA màu homepage — sáng và tối kế thừa</title>
+  <link rel="stylesheet" href="../../src/sample.css" />
+  <link rel="stylesheet" href="../../src/features/public/public.css" />
+  <style>
+    #root { width: 100%; text-align: left; }
+    .qa-host { padding: 16px; }
+    .qa-host > p { padding: 12px; background: #222; color: white; }
+    .qa-host .public-site { padding: 24px; min-height: auto; }
+  </style>
+</head>
+<body>
+  <main id="root">
+    <div class="qa-host" data-theme="light" style="--text-h:#08060d;--text:#6b6375">
+      <p>Sáng kế thừa</p>
+      <section class="public-site">
+        <h1>Thiết bị được chăm sóc. <span>Niềm tin được giữ lại.</span></h1>
+        <h2>Một nền tảng. Các mức quy mô linh hoạt.</h2>
+        <h3>Basic</h3>
+        <p>499.000 đ / tháng — danh mục minh họa kiểm thử màu.</p>
+        <a class="public-button" href="/">Về homepage</a>
+      </section>
+    </div>
+    <div class="qa-host" data-theme="dark" style="--text-h:#f3f4f6;--text:#9ca3af">
+      <p>Tối kế thừa</p>
+      <section class="public-site">
+        <h1>Thiết bị được chăm sóc. <span>Niềm tin được giữ lại.</span></h1>
+        <h2>Một nền tảng. Các mức quy mô linh hoạt.</h2>
+        <h3>Basic</h3>
+        <p>499.000 đ / tháng — danh mục minh họa kiểm thử màu.</p>
+        <a class="public-button" href="/">Về homepage</a>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

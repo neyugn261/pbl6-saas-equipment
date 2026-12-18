@@ -1,5 +1,5 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { AllowUserTypes, RequirePermissions } from '@pbl6/auth';
+import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
+import { AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsISO8601, IsUUID } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,11 +16,28 @@ export class PlatformUsageController {
   @Get()
   async counts(@Query() query: UsageQuery) {
     // Physical instances only. Catalogue/staging and retired machines do not occupy quota.
-    const groups = await this.db.equipment.groupBy({ by: ['tenantId'], where: {
-      tenantId: { in: query.tenantIds }, status: { not: 'RETIRED' },
+    return usageCounts(this.db, query.tenantIds, query.asOf);
+  }
+}
+
+
+async function usageCounts(db: PrismaService, tenantIds: string[], asOf: string) {
+    const groups = await db.equipment.groupBy({ by: ['tenantId'], where: {
+      tenantId: { in: tenantIds }, status: { not: 'RETIRED' },
       OR: [{ registration: null }, { registration: { status: { in: ['COMPLETED', 'PENDING_MAINTENANCE'] } } }],
     }, _count: { id: true } });
-    return { asOf: query.asOf, readAt: new Date(), items: query.tenantIds.map(tenantId => ({ tenantId,
+    return { asOf: asOf, readAt: new Date(), items: tenantIds.map(tenantId => ({ tenantId,
       total: groups.find(g => g.tenantId === tenantId)?._count.id ?? 0 })) };
+}
+
+@Controller('subscription/usage-counts')
+@AllowUserTypes('TENANT_STAFF')
+@RequirePermissions('user:manage')
+export class TenantUsageController {
+  constructor(private readonly db: PrismaService) {}
+  @Get()
+  counts(@CurrentUser() actor: Principal) {
+    if (!actor.tenantId || !actor.roles.includes('TENANT_ADMIN')) throw new ForbiddenException();
+    return usageCounts(this.db, [actor.tenantId], new Date().toISOString());
   }
 }

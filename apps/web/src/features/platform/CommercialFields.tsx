@@ -30,11 +30,7 @@ export default function CommercialFields({
     ends = exclusiveEnd(start, Number(months));
   return (
     <div className="ws-full">
-      <h3>Điều khoản thuê bao Servio</h3>
-      <p>
-        Snapshot giá và quota được lưu khi ký; catalogue thay đổi không sửa các
-        kỳ đã ký.
-      </p>
+      <h3>Điều khoản thuê bao</h3>
       <div className="platform-toolbar">
         <label>
           Tìm gói
@@ -95,14 +91,14 @@ export default function CommercialFields({
       )}
       {plan && (
         <p>
-          Quota: {plan.equipmentLimit.toLocaleString("vi-VN")} thiết bị ·{" "}
+          Hạn mức: {plan.equipmentLimit.toLocaleString("vi-VN")} thiết bị ·{" "}
           {plan.userLimit} tài khoản · {plan.branchLimit} chi nhánh. Phí niêm
           yết: {money(plan.monthlyPrice)} / tháng.
         </p>
       )}
       <div className="ws-form-grid">
         <label>
-          Đơn giá tháng thỏa thuận (VND)
+          Đơn giá tháng (VND)
           <input
             name="monthlyPrice"
             type="number"
@@ -147,7 +143,7 @@ export default function CommercialFields({
         <label>
           Kỳ chính
           <select name="primary" defaultValue="true">
-            <option value="true">Kỳ chính (MRR / quota)</option>
+            <option value="true">Kỳ thuê bao chính</option>
             <option value="false">Không phải kỳ chính</option>
           </select>
         </label>
@@ -170,12 +166,9 @@ export default function CommercialFields({
       <p role="status">
         Giá trị kỳ dự kiến:{" "}
         {total === null || !price ? "Chưa đủ dữ liệu hợp lệ" : money(total)}.
-        Kết quả lưu từ server là chính thức.
       </p>
       <p>
-        Ngày cuối kỳ = ngày bắt đầu cộng số tháng lịch (clamp ngày cuối tháng
-        đích) trừ một ngày. Đơn giá, tháng và giảm giá không gồm VAT/phí phát
-        sinh.
+        Chưa bao gồm VAT và phí phát sinh.
       </p>
     </div>
   );

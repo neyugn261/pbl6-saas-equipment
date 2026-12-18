@@ -2,6 +2,12 @@
 
 ## Platform Admin
 
+Đăng nhập tại **/platform/login** bằng email và mật khẩu quản trị nền tảng. Không nhập mã doanh nghiệp và không có ô chọn loại tài khoản. Sau khi đăng nhập, trang tổng quan nằm ở **/admin/dashboard**. Đăng xuất hoặc hết phiên sẽ quay về đúng cửa đăng nhập quản trị.
+
+Giao diện quản trị dùng cùng tông cam đất và nền trung tính với khu vực nghiệp vụ. Trang đăng nhập là một form gọn ở giữa, không có nội dung giới thiệu nền tảng. Trong hồ sơ đăng ký, hai xác nhận trước khi phê duyệt được trình bày theo hàng ngang: ô chọn và nội dung cùng dòng; vẫn phải xác nhận đủ trước khi phê duyệt.
+
+Nhân viên và khách hàng của doanh nghiệp tiếp tục dùng **/login**, nhập mã doanh nghiệp + email + mật khẩu. Hai khu vực giữ phiên độc lập: có thể mở đồng thời, đăng xuất bên này không đăng xuất bên kia. Khi mở liên kết của khu vực khác trong cùng tab, trang tải lại để khôi phục đúng phiên.
+
 Trong hồ sơ từng doanh nghiệp:
 
 - **Tổng quan / Mức sử dụng** chỉ hiển thị thuê bao và số đếm thiết bị, tài khoản nội bộ, chi nhánh. Platform Admin không có tab tra cứu khách hàng/nhân viên/serial xuyên tenant.
@@ -62,7 +68,7 @@ Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Ser
 
 | Đăng nhập | Mở | Tình huống |
 |---|---|---|
-| `platform.admin@pbl6.local`, để trống mã doanh nghiệp | **Bàn làm việc nền tảng → Doanh nghiệp chờ kích hoạt** | **Thiết bị Thành Đạt** (`TD-TECH`) có hồ sơ đầy đủ và đại diện đang chờ kích hoạt. Mở tab **Quản trị viên** để xem hoặc gửi lại lời mời. |
+| `platform.admin@pbl6.local`, tại `/platform/login` | **Bàn làm việc nền tảng → Doanh nghiệp chờ kích hoạt** | **Thiết bị Thành Đạt** (`TD-TECH`) có hồ sơ đầy đủ và đại diện đang chờ kích hoạt. Mở tab **Quản trị viên** để xem hoặc gửi lại lời mời. |
 | Cùng tài khoản Platform Admin | **Hợp đồng sắp hết hạn** | `TD-001` còn 21 ngày ở lần seed đầu, có bản gia hạn và PDF đính kèm. `TD-002`, `TD-003` và `TD-004` nằm trong các bộ lọc chưa hiệu lực, hết hạn và chấm dứt. Minh Phát có thêm hợp đồng `PBL6-DEMO-MP`. |
 | `tenant.admin@demo.local`, mã `MP` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
 | Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu cần phân bổ** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
@@ -103,7 +109,9 @@ Platform Admin mở **Quản lý kinh doanh → Yêu cầu đăng ký**, tra c�
 
 Nếu bước lời mời lỗi, dùng **Thử lại / đối soát lời mời** hoặc mở tab Quản trị viên của doanh nghiệp để xử lý. Không tạo lại doanh nghiệp/hợp đồng. Đã xếp hàng hoặc đã đối soát tài khoản không đồng nghĩa email đã gửi hoặc người nhận đã kích hoạt.
 
-Trang `/login` dùng giao diện đồng bộ homepage: nhân viên/khách hàng nhập mã doanh nghiệp được cấp; Platform Admin chọn **Tài khoản nền tảng**. Xác thực và điều hướng vẫn theo role hiện hành.
+Trang `/login` dành cho nhân viên/khách hàng, dùng giao diện đồng bộ homepage và yêu cầu mã doanh nghiệp được cấp. Platform Admin có trang `/platform/login` riêng với giao diện quản trị và chỉ nhập email/mật khẩu. Không còn ô **Tài khoản nền tảng**. Kiểm tra loại tài khoản, role và phạm vi dữ liệu vẫn được thực hiện ở backend.
+
+Từ trang quản trị, **Quên mật khẩu?** mở `/platform/forgot-password`, giữ nhận diện giao diện và đường về `/platform/login`. Các liên kết kích hoạt/khôi phục đã gửi trước đây vẫn dùng được; màn hình khôi phục chung có thêm đường đăng nhập nền tảng sau khi hoàn tất. Lần đầu dùng bản mới, Platform Admin cần đăng nhập lại ở địa chỉ riêng; không tự chuyển phiên cũ vốn lưu chung với doanh nghiệp.
 
 [API và giới hạn](../api/public-subscription-onboarding.md) · [Báo cáo kiểm thử và phần cần nghiệm thu](../reports/platform-admin-ui-public-onboarding-handoff.md)
 
@@ -118,3 +126,7 @@ Sau khi tiếp nhận/lưu xác minh thành công, popup hiển thị mã hồ s
 ### Quản lý hợp đồng từ doanh nghiệp sử dụng
 
 Trong Doanh nghiệp sử dụng, cột Hợp đồng cho biết tổng số và tối đa hai hợp đồng gần nhất, kèm trạng thái pháp lý và thời hạn. Bấm số hợp đồng để mở chi tiết. Bấm Toàn bộ hợp đồng & lịch sử để xem các hợp đồng còn lại, thêm mới hoặc gia hạn tại hồ sơ đúng doanh nghiệp. Doanh nghiệp chưa có hợp đồng có đường Thêm hợp đồng ngay trong cột. Không còn mục Hợp đồng riêng trên menu chính của Platform Admin.
+
+## Đề xuất nâng cấp khi chạm hạn mức
+
+Tenant Admin dùng `/app/subscription`; Platform Admin tiếp nhận tại `/admin/upgrade-requests`. Chỉ Basic/Standard có kỳ hiệu lực và đã chạm hạn mức mới gửi được. Xem [quy trình và lưu ý demo](subscription-upgrades.md).

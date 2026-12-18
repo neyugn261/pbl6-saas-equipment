@@ -1,3 +1,4 @@
+import { SubscriptionUpgradeNotice, PlatformUpgradeQueue } from '../features/platform/SubscriptionUpgrade';
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, Wrench, type LucideIcon } from 'lucide-react'
@@ -53,6 +54,7 @@ export function PlatformAdministrationDashboard() {
     <Link className="ws-button" to="/admin/tenants/new"><Plus size={16} /> Thêm doanh nghiệp</Link>
   }>
     <PlatformMetrics />
+    <PlatformUpgradeQueue />
     <ServiceCard title="Đăng ký cần tiếp nhận / xác minh" actions={<Link className="ws-text-link" to="/admin/registration-requests">Xem toàn bộ {requests.value ? `(${requests.value.total})` : ''} →</Link>}>
       <State {...requests} retry={reload}/>{requests.value&&(requests.value.items.length?<ul className="admin-work-list">{requests.value.items.map(row=><li key={row.id}><div><Link to={`/admin/registration-requests/${row.id}`}>{row.legalName}</Link><small>{row.reference}</small></div><span className="platform-state">{row.status==='PENDING'?'Chờ tiếp nhận':'Đang xác minh'}</span></li>)}</ul>:<p>Không có đăng ký đang chờ xử lý.</p>)}
     </ServiceCard>
@@ -167,6 +169,7 @@ export function TenantAdministrationDashboard() {
   return <Screen title="Bàn làm việc quản trị doanh nghiệp" actions={
     <Link className="ws-button ws-button--secondary" to="/app/inventory/warehouses"><Warehouse size={16} /> Quản lý kho</Link>
   }>
+    <SubscriptionUpgradeNotice />
     <nav className="admin-queues" aria-label="Việc quản trị doanh nghiệp">
       <QueueLink to="/app/dashboard?queue=customers" label="Khách cần tài khoản" total={customers.value?.length} icon={UserRoundPlus} selected={queue === 'customers'} />
       <QueueLink to="/app/dashboard?queue=staff" label="Nhân viên chưa gán chi nhánh" total={staff.value?.length} icon={Users} selected={queue === 'staff'} />

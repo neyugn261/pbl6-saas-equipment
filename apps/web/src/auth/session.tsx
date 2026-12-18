@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { identityBase } from '../api/config'
+import { acceptsProfile, profileArea, refreshKeyForArea, sessionAreaForPath, type SessionArea } from './entry'
 
 export interface Profile {
   id: string
@@ -23,7 +24,10 @@ interface Tokens {
   refreshToken: string
 }
 const base = identityBase
-const key = 'pbl6.session.refresh'
+// Each document owns one area. Crossing areas reloads before rendering private UI.
+const area = sessionAreaForPath(window.location?.pathname)
+const key = refreshKeyForArea(area)
+export const getSessionArea = () => area
 let accessToken = ''
 let sessionGeneration = 0
 export const getSessionGeneration = () => sessionGeneration
@@ -40,9 +44,9 @@ async function revoke(refreshToken: string) {
   }).catch(() => undefined)
 }
 let refreshPromise: Promise<string> | null = null
-function store(tokens: Tokens) {
-  accessToken = tokens.accessToken
-  sessionStorage.setItem(key, tokens.refreshToken)
+function store(tokens: Tokens, target: SessionArea = area) {
+  if (target === area) accessToken = tokens.accessToken
+  sessionStorage.setItem(refreshKeyForArea(target), tokens.refreshToken)
 }
 export function clearTokens() {
   invalidatePlatformCache()
@@ -50,7 +54,7 @@ export function clearTokens() {
   refreshPromise = null
   for (let i = sessionStorage.length - 1; i >= 0; i--) {
     const item = sessionStorage.key(i)
-    if (item?.startsWith('pbl6.registration.')) sessionStorage.removeItem(item)
+    if (area === 'business' && item?.startsWith('pbl6.registration.')) sessionStorage.removeItem(item)
   }
   accessToken = ''
   sessionStorage.removeItem(key)
@@ -97,6 +101,7 @@ export async function login(input: {
   try {
     return await me()
   } catch (error) {
+    await revoke(result.refreshToken)
     if (epoch === sessionGeneration) clearTokens()
     throw error
   }
@@ -105,21 +110,25 @@ export async function activate(input: {
   token: string
   password: string
 }): Promise<Profile> {
-  clearTokens()
   const epoch = sessionGeneration
-  const result = await json<Tokens & { user: Profile }>('/users/activate', {
+  const result = await json<Tokens>('/users/activate', {
     method: 'POST',
     body: JSON.stringify(input),
   })
-  if (epoch !== sessionGeneration) {
-    await revoke(result.refreshToken)
-    assertGeneration(epoch)
-  }
-  store(result)
   try {
-    return await me()
+    assertGeneration(epoch)
+    const profile = await json<Profile>('/auth/me', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + result.accessToken },
+    })
+    assertGeneration(epoch)
+    const target = profileArea(profile)
+    if (!acceptsProfile(target, profile)) throw new Error('Tài khoản chưa có quyền truy cập khu vực này.')
+    if (target === area) clearTokens()
+    store(result, target)
+    return profile
   } catch (error) {
-    if (epoch === sessionGeneration) clearTokens()
+    await revoke(result.refreshToken)
     throw error
   }
 }
@@ -157,6 +166,10 @@ export async function me(): Promise<Profile> {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   assertGeneration(epoch)
+  if (!acceptsProfile(area, profile))
+    throw new Error(area === 'platform'
+      ? 'Tài khoản này không có quyền quản trị nền tảng Servio.'
+      : 'Tài khoản này không thuộc khu vực doanh nghiệp. Hãy dùng trang đăng nhập phù hợp.')
   return profile
 }
 export async function restoreSession(): Promise<Profile | null> {
@@ -166,7 +179,7 @@ export async function restoreSession(): Promise<Profile | null> {
     await refresh()
     return await me()
   } catch {
-    if (epoch === sessionGeneration) clearTokens()
+    if (epoch === sessionGeneration) await logout()
     return null
   }
 }

@@ -302,11 +302,40 @@
 .platform-request-grid > div {
   min-width: 0;
 }
-.platform-confirmation {
+[data-workspace-role="PLATFORM_ADMIN"] .platform-confirmations {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--shop-line);
+}
+[data-workspace-role="PLATFORM_ADMIN"] .live-form label.platform-confirmation {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 10px;
-  margin: 16px 0;
+  margin: 0;
+  color: var(--shop-ink);
+  line-height: 24px;
+  font-size: 13px;
+  cursor: pointer;
+}
+[data-workspace-role="PLATFORM_ADMIN"] .live-form .platform-confirmation > input[type="checkbox"] {
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  max-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--shop-accent);
+}
+[data-workspace-role="PLATFORM_ADMIN"] .platform-confirmation > span {
+  flex: 1;
+  min-width: 0;
 }
 .platform-rejection {
   display: grid;

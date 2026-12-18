@@ -11,7 +11,7 @@ type Counts = { readAt: string; items: Count[] };
 @Injectable()
 export class PlatformUsageService {
   constructor(private readonly db: PrismaService, private readonly config: ConfigService) {}
-  async read(query: PlatformListDto, accessToken: string) {
+  async read(query: PlatformListDto, accessToken: string, tenantSelf = false) {
     const asOf = new Date(), day = new Date(vietnamDay(asOf));
     const tenants = await this.db.tenant.findMany({ where: { deletedAt: null, id: query.tenantId, status: query.status,
       ...(query.q ? { OR: ['code', 'name', 'taxCode'].map(key => ({ [key]: { contains: query.q, mode: 'insensitive' } })) } : {}),
@@ -33,8 +33,8 @@ export class PlatformUsageService {
         const baseUrl = this.config.get<string>(source === 'identity' ? 'IDENTITY_SERVICE_URL' : 'ASSET_SERVICE_URL');
         try {
           if (!baseUrl) throw new Error('Missing service URL');
-          const result = await new ServiceHttpClient({ name: source, baseUrl, timeoutMs: 5000 }).get<Counts>('/platform/usage-counts', {
-            accessToken, query: { tenantIds: batch.join(','), asOf: asOf.toISOString() },
+          const result = await new ServiceHttpClient({ name: source, baseUrl, timeoutMs: 5000 }).get<Counts>(tenantSelf ? '/subscription/usage-counts' : '/platform/usage-counts', {
+            accessToken, query: tenantSelf ? undefined : { tenantIds: batch.join(','), asOf: asOf.toISOString() },
           });
           const target = source === 'identity' ? identity : asset;
           for (const row of result.items) {

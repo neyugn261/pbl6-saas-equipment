@@ -34,7 +34,7 @@ body:has(.workshop-shell) {
   min-height: 100vh;
   color: var(--shop-ink);
   background: var(--shop-canvas);
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.6;
   overflow-wrap: anywhere;

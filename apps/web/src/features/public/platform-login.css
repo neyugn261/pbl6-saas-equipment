@@ -1,0 +1,137 @@
+body:has(.platform-auth) {
+  margin: 0;
+  padding: 0;
+  background: #eeefea;
+}
+/* Match the operational Workshop palette; no marketing layout in the admin entry. */
+.platform-auth {
+  --shop-canvas: #eeefea;
+  --shop-paper: #fcfcf9;
+  --shop-soft: #e5e9e2;
+  --shop-ink: #242e2d;
+  --shop-muted: #596762;
+  --shop-line: #cdd4cb;
+  --shop-accent: #a74b26;
+  --shop-hover: #873b1c;
+  --public-brand: var(--shop-accent);
+  --public-ink: var(--shop-ink);
+  --public-muted: var(--shop-muted);
+  --public-line: var(--shop-line);
+  background: var(--shop-canvas);
+  color: var(--shop-ink);
+  font-family: var(--font-ui);
+  min-height: 100svh;
+}
+.platform-auth-layout {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100svh;
+  margin: 0;
+  padding: 40px 24px;
+  background: transparent;
+}
+.platform-auth-form-surface {
+  width: min(100%, 420px);
+  min-width: 0;
+  padding: 32px;
+  border: 1px solid var(--shop-line);
+  border-radius: 12px;
+  background: var(--shop-paper);
+  box-shadow: 0 8px 28px rgb(36 46 45 / 5%);
+}
+.platform-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 24px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.platform-auth-mark {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  flex: none;
+  border-radius: 7px;
+  background: var(--shop-accent);
+  color: white;
+}
+.platform-auth-brand strong { font-size: 25px; font-weight: 650; letter-spacing: -1px; line-height: 1; }
+.platform-auth-label {
+  margin-left: auto;
+  padding: 4px 9px;
+  border: 1px solid var(--shop-line);
+  border-radius: 5px;
+  background: var(--shop-soft);
+  color: var(--shop-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.platform-auth .public-auth-form h1 {
+  margin: 0 0 26px;
+  font-size: 24px;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  font-weight: 650;
+}
+.platform-auth .public-auth-fields { gap: 18px; }
+.platform-auth .public-auth-fields > label, .platform-auth .password-field { gap: 7px; font-size: 13px; }
+.platform-auth .public-auth-fields input:not([type="checkbox"]) {
+  height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--shop-line);
+  border-radius: 6px;
+  background: white;
+  color: var(--shop-ink);
+}
+.platform-auth .public-auth-fields .password-field__control > .password-field__input { padding-inline-end: 46px; }
+.platform-auth .public-auth-fields .password-field__control > .password-field__toggle {
+  width: 36px;
+  height: 36px;
+  inset-block: 4px;
+  inset-inline-end: 4px;
+  color: var(--shop-muted);
+}
+.platform-auth .public-auth-fields .public-auth-submit {
+  min-height: 44px;
+  margin-top: 4px;
+  border-radius: 6px;
+  background: var(--shop-accent);
+  border-color: var(--shop-accent);
+  gap: 10px;
+  font-size: 13px;
+}
+.platform-auth .public-button:hover { background: var(--shop-hover); border-color: var(--shop-hover); transform: none; }
+.platform-auth .public-auth-forgot { padding: 2px 0; font-size: 12px; }
+.platform-auth .public-auth-forgot:hover { text-decoration: underline; text-underline-offset: 3px; }
+.platform-auth .public-auth-form .m1-error { margin-bottom: 20px; font-size: 12px; line-height: 1.6; }
+.platform-auth :is(input, button, a) { transition: border-color 140ms, background-color 140ms; }
+.platform-auth .public-auth-fields input:focus-visible { outline: 2px solid var(--shop-accent); outline-offset: 2px; }
+.platform-auth-recovery { display: grid; gap: 18px; }
+.platform-auth-recovery > .m1-eyebrow { color: var(--shop-muted); font-size: 10px; letter-spacing: .08em; }
+.platform-auth-recovery :is(h1, h2) { margin: 0; font-size: 24px; line-height: 1.3; letter-spacing: -.025em; }
+.platform-auth-recovery h2 { font-size: 15px; letter-spacing: 0; }
+.platform-auth-recovery .password-recovery__intro { color: var(--shop-muted); font-size: 13px; }
+.platform-auth-recovery .password-recovery__step { display: grid; gap: 14px; }
+.platform-auth-recovery .password-recovery__step--reset { padding-top: 20px; border-top: 1px solid var(--shop-line); }
+.platform-auth-recovery .password-form { display: grid; gap: 16px; }
+.platform-auth-recovery label { display: grid; gap: 7px; color: var(--shop-ink); font-size: 13px; }
+.platform-auth-recovery input { min-width: 0; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--shop-line); border-radius: 6px; background: white; color: var(--shop-ink); }
+.platform-auth-recovery button[type="submit"] { min-height: 44px; border: 1px solid var(--shop-accent); border-radius: 6px; background: var(--shop-accent); color: white; font-size: 13px; padding: 10px 16px; }
+.platform-auth-recovery button[type="submit"]:hover { background: var(--shop-hover); }
+.platform-auth-recovery .m1-error { padding: 12px; border: 1px solid #e8b9a7; border-radius: 6px; background: #fdf0eb; color: #8d381f; font-size: 12px; overflow-wrap: anywhere; }
+.platform-auth-recovery .password-recovery__step > p { color: var(--shop-muted); font-size: 12px; }
+.platform-auth-recovery button:disabled { cursor: wait; opacity: .65; }
+@media (max-width: 480px) {
+  .platform-auth-layout { padding: 24px 16px; }
+  .platform-auth-form-surface { padding: 26px 22px; }
+}
+@media (max-height: 560px) {
+  .platform-auth-layout { place-items: start center; padding-block: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-auth :is(input, button, a) { transition: none; }
+}

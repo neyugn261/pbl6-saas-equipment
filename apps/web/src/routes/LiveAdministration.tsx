@@ -266,13 +266,13 @@ export function TenantCreatePage() {
                     name="code"
                     label="Mã doanh nghiệp"
                     example="AN-PHU"
-                    hint="Dùng để đăng nhập. Nhập 2–50 ký tự gồm chữ in hoa, số hoặc dấu gạch ngang."
+                    hint="2–50 ký tự: chữ in hoa, số hoặc dấu gạch ngang."
                     required
                     max={50}
                     pattern="[A-Z0-9][A-Z0-9\-]{1,49}"
                   />
                   <TenantProfileFields group="legal" />
-                  <Field name="plan" label="Gói dịch vụ" example="BASIC" hint="Mặc định BASIC nếu để trống." max={50} />
+                  <Field name="plan" label="Gói dịch vụ" example="BASIC" placeholder="BASIC" max={50} />
                 </fieldset>
               </div>
               <div className="admin-form-section tenant-form-contact">
@@ -391,8 +391,8 @@ function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tena
             <div className="ws-form-grid">
               <Field name="name" label="Tên hiển thị" value={draft?.name ?? tenant.name}
                 readOnly={!draft} onChange={draft ? value => updateField('name', value) : undefined} required={!!draft} />
-              <Field name="plan" label="Gói dịch vụ" value={draft?.plan ?? tenant.plan}
-                readOnly hint="Thông tin legacy. Gói hiệu lực lấy từ kỳ thuê bao đã ký." max={50} />
+              <Field name="plan" label="Gói ghi nhận ban đầu" value={draft?.plan ?? tenant.plan}
+                readOnly max={50} />
               <TenantProfileFields tenant={tenant} draft={draft} onChange={updateField} group="legal" />
             </div>
           </div>
@@ -911,6 +911,7 @@ export function PortalBranchDetailPage() {
   )
 }
 export function UnavailablePage({ type }: { type: 'audit' | 'settings' }) {
+  const { profile } = useSession()
   return (
     <Screen title={type === 'audit' ? 'Nhật ký kiểm toán' : 'Cài đặt'}>
       <section className="m1-card">
@@ -920,7 +921,7 @@ export function UnavailablePage({ type }: { type: 'audit' | 'settings' }) {
             ? 'Nhật ký quản trị chưa có trang tra cứu trong phiên bản hiện tại.'
             : 'Phiên bản hiện tại chưa hỗ trợ thay đổi cấu hình tại đây.'}
         </p>
-        <Link to="/dashboard">Về tổng quan</Link>
+        <Link to={profile?.userType === "PLATFORM_STAFF" ? "/admin/dashboard" : "/dashboard"}>Về tổng quan</Link>
       </section>
     </Screen>
   )

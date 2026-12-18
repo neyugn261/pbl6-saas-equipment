@@ -57,7 +57,7 @@ Mật khẩu của tài khoản seed là giá trị `SEED_DEMO_PASSWORD` dùng k
 
 | Vai trò | Email | Mã doanh nghiệp / phạm vi |
 | --- | --- | --- |
-| Platform Admin | `platform.admin@pbl6.local` | Bỏ trống mã doanh nghiệp |
+| Platform Admin | `platform.admin@pbl6.local` | Mở `/platform/login`; chỉ nhập email và mật khẩu |
 | Tenant Admin | `tenant.admin@demo.local` | `MP`, toàn doanh nghiệp |
 | Service Manager | `service.manager@demo.local` | `MP`, HCM; dùng cho kịch bản nhập file |
 | Service Manager | `service.manager.dn@demo.local` | `MP`, Đà Nẵng |

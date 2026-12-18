@@ -1,3 +1,4 @@
+import { TenantSubscriptionPage, PlatformUpgradeRequestsPage } from './features/platform/SubscriptionUpgrade';
 import QuickDispatch from './features/workspace/QuickDispatch';
 import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
@@ -51,10 +52,10 @@ import { Boxes, Building2, ChevronRight, Search } from "lucide-react";
 import { api, ApiError } from "./api/client";
 import { creators, has, home, menu } from "./auth/access";
 import { PriorityBadge, StatusBadge } from "./components/Badges";
-import { PasswordField } from "./components/PasswordField";
 import ActivatePage from "./routes/ActivatePage";
 import { ForgotPasswordPage, ReissuedPasswordPage } from "./routes/PasswordPages";
-import LoginExperience from './features/public/LoginExperience';
+import LoginPage from './features/public/LoginPage';
+import { loginPathForArea, sessionAreaForPath } from './auth/entry';
 import DashboardPage from "./features/workspace/RoleDashboard";
 import DemoPage from "./routes/DemoPage";
 
@@ -69,7 +70,7 @@ const WorkOrderReportsPage = lazy(() => import('./features/reports/WorkOrderRepo
 const ServiceManagerRequestPage = lazy(() => import('./features/workspace/service-request/ServiceManagerRequestPage'));
 
 import {
-  login,
+  getSessionArea,
   restoreSession,
   getSessionGeneration,
   SessionProvider,
@@ -316,7 +317,7 @@ function Gate({ roles, children }: { roles: string[]; children: ReactNode }) {
   return profile && has(profile.roles, roles) ? (
     children
   ) : (
-    <Navigate to="/403" replace />
+    <Navigate to={getSessionArea() === "platform" ? "/admin/403" : "/403"} replace />
   );
 }
 function WorkOrderPage() {
@@ -340,106 +341,13 @@ function InventoryTransactionsRoute() {
   );
 }
 
-function LoginPage() {
-  const { profile, setProfile } = useSession();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const requestedNext = new URLSearchParams(location.search).get("next");
-  const next =
-    requestedNext?.startsWith("/portal/qr/") && !requestedNext.startsWith("//")
-      ? requestedNext
-      : null;
-  const [tenantCode, setTenantCode] = useState("MP");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [platform, setPlatform] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const loginPending=useRef(false);
-  if (profile) return <Navigate to={next ?? home(profile.roles)} replace />;
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if(loginPending.current)return;
-    loginPending.current=true;
-    setBusy(true);
-    setError(null);
-    try {
-      const user = await login({
-        email,
-        password,
-        ...(platform ? {} : { tenantCode }),
-      });
-      setProfile(user);
-      navigate(next ?? home(user.roles), { replace: true });
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      loginPending.current=false;
-      setBusy(false);
-    }
-  }
-  return (
-    <LoginExperience>
-      <form className="public-auth-form" onSubmit={submit}>
-        <span className="public-eyebrow">CHÀO MỪNG TRỞ LẠI</span>
-        <h1>Đăng nhập</h1>
-        <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>
-        {error ? <Problem error={error} /> : null}
-        <fieldset className="public-auth-fields" disabled={busy}><label className="public-auth-scope">
-          <input
-            type="checkbox"
-            checked={platform}
-            onChange={(event) => setPlatform(event.target.checked)}
-          />{" "}
-          Tài khoản nền tảng
-        </label>
-        {!platform && (
-          <label>
-            <span id="login-tenant-label">Mã doanh nghiệp</span>
-            <input
-              required
-              name="tenantCode" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={50} placeholder="Mã do doanh nghiệp cung cấp"
-              aria-labelledby="login-tenant-label" aria-describedby="login-tenant-hint"
-              value={tenantCode}
-              onChange={(event) => setTenantCode(event.target.value)}
-            />
-            <small id="login-tenant-hint">Dành cho nhân viên và khách hàng của doanh nghiệp. Không phải mã số thuế.</small>
-          </label>
-        )}
-        <label>
-          Email
-          <input
-            required
-            type="email"
-            name="email" autoComplete="username" autoCapitalize="off" spellCheck={false} maxLength={254} placeholder="ban@doanhnghiep.vn"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-        <PasswordField
-          label="Mật khẩu"
-          required
-          name="password" maxLength={128}
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {platform&&<small>Tài khoản quản trị Servio không cần mã doanh nghiệp.</small>}
-        <button className="public-button public-auth-submit" type="submit" disabled={busy}>
-          {busy ? "Đang đăng nhập…" : "Đăng nhập"}
-          <ChevronRight size={17} aria-hidden="true"/>
-        </button>
-        <Link className="public-auth-forgot" to="/forgot-password">Quên mật khẩu?</Link></fieldset>
-      </form>
-    </LoginExperience>
-  );
-}
 function Layout({ children }: { children: ReactNode }) {
   const { profile } = useSession();
   const location = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [location.pathname]);
+    if (profile?.userType === "PLATFORM_STAFF") document.title = "Servio Admin";
+  }, [location.pathname, profile?.userType]);
   return profile ? (
     <ServiceManagerShell>
       <WorkspaceRouteBoundary>
@@ -1716,6 +1624,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: tenantRoles,
     },
     { path: "/admin", element: <DashboardPage />, roles: ["PLATFORM_ADMIN"] },
+    { path: "/admin/dashboard", element: <DashboardPage />, roles: ["PLATFORM_ADMIN"] },
     {
       path: "/admin/tenants",
       element: <TenantListPage />,
@@ -1759,6 +1668,8 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     { path: '/admin/contracts', element: <PlatformContractsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/registration-requests', element: <RegistrationRequestsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/registration-requests/:id', element: <RegistrationRequestDetail />, roles: ['PLATFORM_ADMIN'] },
+    { path: '/app/subscription', element: <TenantSubscriptionPage />, roles: ['TENANT_ADMIN'] },
+    { path: '/admin/upgrade-requests', element: <PlatformUpgradeRequestsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
@@ -1889,15 +1800,15 @@ function Authenticated() {
   const { profile } = useSession();
   const location = useLocation();
   if (!profile) {
-    const target = location.pathname.startsWith("/portal/qr/")
-      ? `/login?next=${encodeURIComponent(location.pathname)}`
-      : "/login";
+    const target = loginPathForArea(getSessionArea()) +
+      "?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={target} replace />;
   }
   return (
     <Layout key={getSessionGeneration()}>
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/admin/403" element={<Message code="403" title="Không có quyền truy cập" />} />
         <Route path="/demo" element={<DemoPage />} />
         {workspaceRoutes.map((item) => (
           <Route
@@ -2025,6 +1936,9 @@ function Content() {
   ) : (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/platform/login" element={<LoginPage area="platform" />} />
+      <Route path="/platform/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/platform/activate" element={<ActivatePage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-reissued-password" element={<ReissuedPasswordPage />} />
       {WorkshopDesignStudio && (
@@ -2044,6 +1958,13 @@ function Content() {
   );
 }
 export default function App() {
+  const location = useLocation();
+  const crossing = sessionAreaForPath(location.pathname) !== getSessionArea();
+  useEffect(() => {
+    // A fresh document selects the matching token store before any private route mounts.
+    if (crossing) window.location.replace(location.pathname + location.search + location.hash);
+  }, [crossing, location.pathname, location.search, location.hash]);
+  if (crossing) return <Loading />;
   return (
     <SessionProvider>
       <Suspense fallback={<Loading />}><Routes>

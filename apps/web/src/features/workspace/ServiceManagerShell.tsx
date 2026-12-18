@@ -10,12 +10,18 @@ import { logout, useSession } from "../../auth/session";
 import { NotificationBell } from "../notifications/NotificationInbox";
 import { useWorkspaceData } from "./workspace-data";
 import { navigationFor, primaryRole, roleNames } from "./role-workspace";
+import "../platform/platform-shell.css";
 
 const groupNames: Record<string, string> = {
   "Công việc dịch vụ": "Dịch vụ kỹ thuật",
   "Khách hàng & thiết bị": "Khách hàng & thiết bị",
   "Kho phụ tùng": "Kho phụ tùng",
   "Tiện ích": "Tiện ích",
+};
+
+const platformGroupNames: Record<string, string> = {
+  "Quản lý kinh doanh": "Doanh nghiệp & thuê bao",
+  "Quản trị nền tảng": "Quản trị",
 };
 
 /** All links still come from the role catalogue, including combined roles. */
@@ -48,10 +54,11 @@ export default function ServiceManagerShell({
     : customer
       ? "Dịch vụ thiết bị của bạn"
       : roleNames[role];
+  const homePath = platform ? "/admin/dashboard" : "/dashboard";
   const homeLabel = customer
     ? "Dịch vụ của tôi"
     : platform
-      ? "Tổng quan nền tảng"
+      ? "Tổng quan"
       : "Bàn làm việc";
   const profilePath = platform
     ? "/admin/profile"
@@ -82,6 +89,7 @@ export default function ServiceManagerShell({
     "/dashboard",
     "/app/dashboard",
     "/admin",
+    "/admin/dashboard",
     "/portal",
   ].includes(location.pathname);
   const activeGroup = section?.group ?? groups[0];
@@ -99,7 +107,7 @@ export default function ServiceManagerShell({
       <header className="workshop-top">
         <Link
           className="workshop-brand"
-          to="/dashboard"
+          to={homePath}
           aria-label={`Servio — ${homeLabel}`}
         >
           <span>
@@ -110,11 +118,11 @@ export default function ServiceManagerShell({
         <div className={platform ? "workshop-context" : "workshop-context workshop-company"}>
           <strong>{platform ? workspaceLabel : company.data?.name ||
             (company.loading ? "Đang tải tên công ty…" : "Chưa tải được tên công ty")}</strong>
-          <small>
-            {platform ? "Phạm vi nền tảng" : workspaceLabel}
+          {!platform && <small>
+            {workspaceLabel}
             {assigned && ` · ${warehouses.data?.items[0]?.name ||
               (warehouses.loading ? "Đang tải kho…" : warehouses.error ? "Chưa tải được kho" : "Chưa được phân kho")}`}
-          </small>
+          </small>}
         </div>
         <div className="workshop-account">
           <NotificationBell href={notificationPath} />
@@ -128,13 +136,13 @@ export default function ServiceManagerShell({
             </span>
             <span>
               <strong>{profile.fullName}</strong>
-              <small>
+              {!platform && <small>
                 {profile.roles
                   .map(
                     (role) => roleNames[role as keyof typeof roleNames] ?? role,
                   )
                   .join(", ")}
-              </small>
+              </small>}
             </span>
           </Link>
           <button
@@ -144,7 +152,7 @@ export default function ServiceManagerShell({
             onClick={async () => {
               await logout();
               clear();
-              navigate("/login");
+              navigate(platform ? "/platform/login" : "/login");
             }}
           >
             <LogOut size={16} aria-hidden="true" />
@@ -153,7 +161,7 @@ export default function ServiceManagerShell({
         </div>
       </header>
       <nav className="workshop-navigation" aria-label="Điều hướng chính">
-        <Link to="/dashboard" aria-current={dashboard ? "page" : undefined}>
+        <Link to={homePath} aria-current={dashboard ? "page" : undefined}>
           {homeLabel}
         </Link>
         {groups.map((group) => (
@@ -164,7 +172,7 @@ export default function ServiceManagerShell({
               !dashboard && activeGroup === group ? "true" : undefined
             }
           >
-            {groupNames[group] ?? group}
+            {platform ? (platformGroupNames[group] ?? group) : (groupNames[group] ?? group)}
           </Link>
         ))}
       </nav>
@@ -177,11 +185,11 @@ export default function ServiceManagerShell({
       </nav>}
       <main id="workshop-main" className="sm-workspace workshop-main">
         <nav className="workshop-breadcrumbs" aria-label="Đường dẫn">
-          <Link to="/dashboard">{homeLabel}</Link>
+          <Link to={homePath}>{homeLabel}</Link>
           {!dashboard && (
             <>
               <ChevronRight size={13} aria-hidden="true" />
-              <Link to={section?.path ?? "/dashboard"}>
+              <Link to={section?.path ?? homePath}>
                 {section?.label ?? "Không gian làm việc"}
               </Link>
               {section && location.pathname !== section.path && (
@@ -201,12 +209,12 @@ export default function ServiceManagerShell({
         </nav>
         <div key={profile.id}>{children}</div>
       </main>
-      <footer className="workshop-footer">
+      {!platform && <footer className="workshop-footer">
         <span>Servio / {workspaceLabel}</span>
         <Link to={footerPath}>
           {footerLabel} <ArrowUpRight size={13} aria-hidden="true" />
         </Link>
-      </footer>
+      </footer>}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { StatusBadge } from "../../components/Badges";
+import { PlatformFilters } from "./PlatformFilters";
 import { useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -77,7 +79,6 @@ export function RegistrationRequestsPage() {
   return (
     <Screen
       title="Yêu cầu đăng ký"
-      description="Tiếp nhận nhu cầu thuê Servio, xác minh thỏa thuận và cấp quyền có kiểm soát."
       actions={
         <button
           className="ws-button ws-button--secondary"
@@ -97,8 +98,31 @@ export function RegistrationRequestsPage() {
           ))}
         </div>
       )}
-      <ServiceCard title="Hồ sơ doanh nghiệp gửi đến">
-        <div className="platform-toolbar">
+      <ServiceCard flushBody title="Hồ sơ doanh nghiệp gửi đến">
+        <PlatformFilters
+          reset={() => setParams({})}
+          count={[from, to].filter(Boolean).length}
+          advanced={
+            <>
+              <label>
+                Gửi từ ngày · giờ VN
+                <input
+                  type="date"
+                  value={from}
+                  onChange={(e) => filter("from", e.target.value)}
+                />
+              </label>
+              <label>
+                Đến hết ngày
+                <input
+                  type="date"
+                  value={to}
+                  onChange={(e) => filter("to", e.target.value)}
+                />
+              </label>
+            </>
+          }
+        >
           <label>
             Tìm tên / MST / liên hệ / email
             <input
@@ -128,29 +152,7 @@ export function RegistrationRequestsPage() {
             selected={params.get("planId") ?? ""}
             onChange={(v) => filter("planId", v)}
           />
-          <label>
-            Gửi từ ngày · giờ VN
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => filter("from", e.target.value)}
-            />
-          </label>
-          <label>
-            Đến hết ngày
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => filter("to", e.target.value)}
-            />
-          </label>
-          <button
-            className="ws-button ws-button--secondary"
-            onClick={() => setParams({})}
-          >
-            Xóa bộ lọc
-          </button>
-        </div>
+        </PlatformFilters>
         {invalid && (
           <p role="alert">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</p>
         )}
@@ -159,7 +161,7 @@ export function RegistrationRequestsPage() {
           <>
             {data.value.items.length ? (
               <div className="ws-table-wrap">
-                <table className="ws-table">
+                <table className="ws-table platform-actions-table">
                   <thead>
                     <tr>
                       <th>Mã yêu cầu</th>
@@ -168,7 +170,7 @@ export function RegistrationRequestsPage() {
                       <th>Gói quan tâm</th>
                       <th>Ngày gửi</th>
                       <th>Trạng thái</th>
-                      <th />
+                      <th>Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -186,13 +188,17 @@ export function RegistrationRequestsPage() {
                         <td>{r.interestedPlanName ?? "Cần tư vấn"}</td>
                         <td>{vnDate(r.createdAt)}</td>
                         <td>
-                          <span className="platform-state">
-                            {requestStates[r.status]}
-                          </span>
+                          <StatusBadge
+                            status={r.status}
+                            label={requestStates[r.status]}
+                          />
                         </td>
                         <td>
-                          <Link to={`/admin/registration-requests/${r.id}`}>
-                            Xem chi tiết →
+                          <Link
+                            className="ws-button ws-button--secondary"
+                            to={`/admin/registration-requests/${r.id}`}
+                          >
+                            Xem chi tiết
                           </Link>
                         </td>
                       </tr>
@@ -282,7 +288,6 @@ export function RegistrationRequestDetail() {
           ? `${data.value.reference} · ${data.value.legalName}`
           : "Hồ sơ đăng ký"
       }
-      description="Xác minh trước khi cấp doanh nghiệp, hợp đồng và lời mời."
       back={{ to: "/admin/registration-requests", label: "Về yêu cầu đăng ký" }}
       actions={
         <button
@@ -316,7 +321,8 @@ function RequestEditor({
       Object.fromEntries(
         applicantKeys
           .filter(
-            (k) => (initialRow.verified ?? initialRow.original)[k] !== undefined,
+            (k) =>
+              (initialRow.verified ?? initialRow.original)[k] !== undefined,
           )
           .map((k) => [k, (initialRow.verified ?? initialRow.original)[k]]),
       ),
@@ -327,6 +333,7 @@ function RequestEditor({
     [uncertain, setUncertain] = useState(false),
     [notice, setNotice] = useState(""),
     [editingVerification, editVerification] = useState(false),
+    [verifying, setVerifying] = useState(false),
     action = useMutation(),
     pending = useRef<object | null>(null);
   const terminal = ["APPROVED", "REJECTED"].includes(row.status),
@@ -356,23 +363,39 @@ function RequestEditor({
     });
   }
   function restoreVerification() {
-    setDraft(Object.fromEntries(applicantKeys.filter(key => (row.verified ?? row.original)[key] !== undefined)
-      .map(key => [key, (row.verified ?? row.original)[key]])));
+    setDraft(
+      Object.fromEntries(
+        applicantKeys
+          .filter((key) => (row.verified ?? row.original)[key] !== undefined)
+          .map((key) => [key, (row.verified ?? row.original)[key]]),
+      ),
+    );
     setNotes(row.notes ?? "");
     editVerification(false);
   }
   async function saveVerification() {
     setNotice("");
-    await action.run(async () => {
-      const updated = await api.organization<RequestRecord>(`${base}/${row.id}`, {
-        method: "PATCH", body: { version: row.version, verified, notes },
-      });
-      setRow(updated);
-      setDraft(updated.verified ?? draft);
-      setNotes(updated.notes ?? "");
-      editVerification(false);
-      setNotice(hasVerification ? "Lưu thay đổi xác minh thành công" : "Tiếp nhận yêu cầu thành công");
-    });
+    setVerifying(true);
+    await action
+      .run(async () => {
+        const updated = await api.organization<RequestRecord>(
+          `${base}/${row.id}`,
+          {
+            method: "PATCH",
+            body: { version: row.version, verified, notes },
+          },
+        );
+        setRow(updated);
+        setDraft(updated.verified ?? draft);
+        setNotes(updated.notes ?? "");
+        editVerification(false);
+        setNotice(
+          hasVerification
+            ? "Lưu thay đổi xác minh thành công"
+            : "Tiếp nhận yêu cầu thành công",
+        );
+      })
+      .finally(() => setVerifying(false));
   }
   async function approve(body: object) {
     pending.current = body;
@@ -416,7 +439,7 @@ function RequestEditor({
             {i + 1}. {s}
           </span>
         ))}
-        <strong>{requestStates[row.status]}</strong>
+        <StatusBadge status={row.status} label={requestStates[row.status]} />
       </div>
       <div className="platform-request-grid">
         <div>
@@ -427,7 +450,6 @@ function RequestEditor({
                 value: String(row.original[key] ?? "Chưa cung cấp"),
               }))}
             />
-            <p>Thông tin gốc được giữ nguyên, tách khỏi dữ liệu đã xác minh.</p>
           </ServiceCard>
           <ServiceCard title="Nhu cầu sử dụng">
             <ServiceFacts
@@ -459,7 +481,11 @@ function RequestEditor({
                   value: String(row.verified?.[key] ?? "Chưa cung cấp"),
                 }))}
               />
-              {row.notes && <p className="platform-verification-notes"><strong>Ghi chú xác minh:</strong> {row.notes}</p>}
+              {row.notes && (
+                <p className="platform-verification-notes">
+                  <strong>Ghi chú xác minh:</strong> {row.notes}
+                </p>
+              )}
             </ServiceCard>
           )}
           <ServiceCard title="Trạng thái xử lý">
@@ -482,9 +508,7 @@ function RequestEditor({
 
             {row.status === "APPROVED" && (
               <>
-                <p>
-                  Tenant và hợp đồng đã được tạo. Bước lời mời được xử lý riêng.
-                </p>
+                <p>Đã tạo doanh nghiệp và hợp đồng.</p>
                 <div className="ws-actions">
                   <Link
                     className="ws-button ws-button--secondary"
@@ -501,7 +525,7 @@ function RequestEditor({
                 </div>
                 <p>
                   {row.invitationState === "QUEUED"
-                    ? "Đã đối soát tài khoản / tiếp nhận lời mời. Xem trạng thái gửi thư và kích hoạt tại tab Quản trị viên."
+                    ? "Đã tiếp nhận lời mời. Xem kết quả trong mục Quản trị viên."
                     : row.invitationState === "ERROR"
                       ? "Đã phê duyệt — chưa gửi được lời mời. Thử lại để đối soát, không tạo tenant/hợp đồng mới."
                       : "Chưa hoàn tất cấp lời mời."}
@@ -525,7 +549,9 @@ function RequestEditor({
                       })
                     }
                   >
-                    Thử lại / đối soát lời mời
+                    {action.busy
+                      ? "Đang đối soát…"
+                      : "Thử lại / đối soát lời mời"}
                   </button>
                 )}
               </>
@@ -595,46 +621,79 @@ function RequestEditor({
             }}
           >
             <fieldset disabled={locked}>
-              {hasVerification && !editingVerification && <div className="platform-verification-saved">
-                <span className="platform-verification-check" aria-hidden="true">✓</span>
-                <div><strong>Đã tiếp nhận và lưu bản xác minh</strong><p>Hồ sơ đang ở bước xác minh / thỏa thuận. Thông tin đã lưu nằm trong mục “Thông tin đã xác minh”.</p></div>
-              </div>}
-              {(!hasVerification || editingVerification) && <div className="platform-verification-fields">
-              <div className="ws-form-grid">
-                {editable.map(([key, label]) => (
-                  <Field
-                    key={key}
-                    name={`verified-${key}`}
-                    label={label}
-                    value={String(draft[key] ?? "")}
-                    onChange={(value) =>
-                      setDraft((d) => ({ ...d, [key]: value }))
-                    }
-                    required={requiredFields.has(key)}
-                    type={
-                      key.toLowerCase().includes("email") ? "email" : "text"
-                    }
-                    max={key === "address" ? 500 : 200}
-                  />
-                ))}
-              </div>
-              <label>
-                Ghi chú xác minh
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  maxLength={2000}
-                />
-              </label>
-
-              </div>}
+              {hasVerification && !editingVerification && (
+                <div className="platform-verification-saved">
+                  <span
+                    className="platform-verification-check"
+                    aria-hidden="true"
+                  >
+                    ✓
+                  </span>
+                  <strong>Đã lưu thông tin xác minh</strong>
+                </div>
+              )}
+              {(!hasVerification || editingVerification) && (
+                <div className="platform-verification-fields">
+                  <div className="ws-form-grid">
+                    {editable.map(([key, label]) => (
+                      <Field
+                        key={key}
+                        name={`verified-${key}`}
+                        label={label}
+                        value={String(draft[key] ?? "")}
+                        onChange={(value) =>
+                          setDraft((d) => ({ ...d, [key]: value }))
+                        }
+                        required={requiredFields.has(key)}
+                        type={
+                          key.toLowerCase().includes("email") ? "email" : "text"
+                        }
+                        max={key === "address" ? 500 : 200}
+                      />
+                    ))}
+                  </div>
+                  <label>
+                    Ghi chú xác minh
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      maxLength={2000}
+                    />
+                  </label>
+                </div>
+              )}
               <div className="ws-actions">
-                {(!hasVerification || editingVerification) && <button
-                  className="ws-button ws-button--secondary" type="button"
-                  onClick={() => void saveVerification()}
-                >{hasVerification ? "Lưu thay đổi xác minh" : "Tiếp nhận / lưu xác minh"}</button>}
-                {hasVerification && !editingVerification && <button className="ws-button ws-button--secondary" type="button" onClick={() => editVerification(true)}>Chỉnh sửa bản xác minh</button>}
-                {hasVerification && editingVerification && <button className="ws-button ws-button--secondary" type="button" onClick={restoreVerification}>Hủy chỉnh sửa</button>}
+                {(!hasVerification || editingVerification) && (
+                  <button
+                    className="ws-button ws-button--secondary"
+                    type="button"
+                    onClick={() => void saveVerification()}
+                  >
+                    {verifying
+                      ? "Đang lưu xác minh…"
+                      : hasVerification
+                        ? "Lưu thay đổi xác minh"
+                        : "Tiếp nhận / lưu xác minh"}
+                  </button>
+                )}
+                {hasVerification && !editingVerification && (
+                  <button
+                    className="ws-button ws-button--secondary"
+                    type="button"
+                    onClick={() => editVerification(true)}
+                  >
+                    Chỉnh sửa bản xác minh
+                  </button>
+                )}
+                {hasVerification && editingVerification && (
+                  <button
+                    className="ws-button ws-button--secondary"
+                    type="button"
+                    onClick={restoreVerification}
+                  >
+                    Hủy chỉnh sửa
+                  </button>
+                )}
                 <button
                   className="ws-button ws-button--secondary"
                   type="button"
@@ -649,11 +708,6 @@ function RequestEditor({
               </div>
 
               <hr />
-              <h3>Điều khoản đã thống nhất</h3>
-              <p>
-                Gói quan tâm không tự trở thành hợp đồng. Chọn và xác nhận lại
-                catalogue hiện hành.
-              </p>
               <div className="ws-form-grid">
                 <Field
                   name="tenantCode"
@@ -690,18 +744,38 @@ function RequestEditor({
                   />
                 </label>
               </div>
-              <label className="platform-confirmation">
-                <input type="checkbox" name="informationVerified" required />
-                Đã xác minh thông tin doanh nghiệp và quản trị viên dự kiến.
-              </label>
-              <label className="platform-confirmation">
-                <input type="checkbox" name="agreementConfirmed" required />
-                Hai bên đã thống nhất và ký hợp đồng bên ngoài; điều khoản ghi
-                nhận đúng thỏa thuận.
-              </label>
-              {editingVerification && <p className="admin-dialog-context">Lưu hoặc hủy chỉnh sửa bản xác minh trước khi phê duyệt.</p>}
-              <button className="ws-button" type="submit" disabled={editingVerification}>
-                Phê duyệt và cấp quyền
+              <div
+                className="platform-confirmations"
+                role="group"
+                aria-label="Xác nhận trước khi phê duyệt"
+              >
+                <label className="platform-confirmation">
+                  <input type="checkbox" name="informationVerified" required />
+                  <span>
+                    Đã xác minh thông tin doanh nghiệp và quản trị viên dự kiến.
+                  </span>
+                </label>
+                <label className="platform-confirmation">
+                  <input type="checkbox" name="agreementConfirmed" required />
+                  <span>
+                    Hai bên đã thống nhất và ký hợp đồng bên ngoài; điều khoản
+                    ghi nhận đúng thỏa thuận.
+                  </span>
+                </label>
+              </div>
+              {editingVerification && (
+                <p className="admin-dialog-context">
+                  Lưu hoặc hủy chỉnh sửa bản xác minh trước khi phê duyệt.
+                </p>
+              )}
+              <button
+                className="ws-button"
+                type="submit"
+                disabled={editingVerification}
+              >
+                {action.busy && !verifying && !rejecting && !uncertain
+                  ? "Đang phê duyệt…"
+                  : "Phê duyệt và cấp quyền"}
               </button>
             </fieldset>
             {uncertain && (
@@ -718,23 +792,49 @@ function RequestEditor({
                     void action.run(() => approve(pending.current!))
                   }
                 >
-                  Đối soát phê duyệt
+                  {action.busy ? "Đang đối soát…" : "Đối soát phê duyệt"}
                 </button>
               </div>
             )}
           </form>
         </ServiceCard>
       )}
-      {notice && <AdminDialog title={notice} close={() => setNotice("")} className="platform-request-success-dialog">
-        <div className="platform-request-success">
-          <span className="platform-request-success-icon" aria-hidden="true">✓</span>
-          <p>Hồ sơ <strong>{row.reference}</strong> · <strong>{row.legalName}</strong></p>
-          <span className="platform-state">{requestStates[row.status]}</span>
-          <p>{row.status === "REJECTED" ? "Lý do từ chối đã được lưu. Hồ sơ đã đóng và không còn thao tác tiếp nhận, xác minh hoặc phê duyệt." : "Bản xác minh đã được lưu. Hồ sơ tiếp tục ở bước xác minh / thỏa thuận, chưa phê duyệt hay cấp tài khoản."}</p>
-          {row.status === "REJECTED" && row.reason && <blockquote>{row.reason}</blockquote>}
-          <button type="button" className="ws-button" onClick={() => setNotice("")}>Đã hiểu</button>
-        </div>
-      </AdminDialog>}
+      {notice && (
+        <AdminDialog
+          title={notice}
+          close={() => setNotice("")}
+          className="platform-request-success-dialog"
+        >
+          <div className="platform-request-success">
+            <span className="platform-request-success-icon" aria-hidden="true">
+              ✓
+            </span>
+            <p>
+              Hồ sơ <strong>{row.reference}</strong> ·{" "}
+              <strong>{row.legalName}</strong>
+            </p>
+            <StatusBadge
+              status={row.status}
+              label={requestStates[row.status]}
+            />
+            <p>
+              {row.status === "REJECTED"
+                ? "Đã lưu lý do từ chối và đóng hồ sơ."
+                : "Đã lưu xác minh. Hồ sơ chưa được phê duyệt."}
+            </p>
+            {row.status === "REJECTED" && row.reason && (
+              <blockquote>{row.reason}</blockquote>
+            )}
+            <button
+              type="button"
+              className="ws-button"
+              onClick={() => setNotice("")}
+            >
+              Đã hiểu
+            </button>
+          </div>
+        </AdminDialog>
+      )}
       {rejecting && (
         <AdminDialog
           title="Từ chối yêu cầu đăng ký"
@@ -773,11 +873,11 @@ function RequestEditor({
               </button>
               <button
                 type="button"
-                className="ws-button"
+                className="ws-button platform-danger"
                 disabled={!reason.trim() || action.busy}
                 onClick={() => void submitRejection()}
               >
-                Xác nhận từ chối
+                {action.busy ? "Đang từ chối…" : "Xác nhận từ chối"}
               </button>
             </div>
           </div>

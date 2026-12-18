@@ -52,14 +52,16 @@ export async function publicRequest<T>(
     credentials: "omit",
     signal: AbortSignal.timeout(15000),
   });
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json().catch(() => null);
   if (!response.ok)
     throw new PublicApiError(
       response.status,
-      body.code === "VALIDATION_FAILED" && Array.isArray(body.details)
+      body?.code === "VALIDATION_FAILED" && Array.isArray(body.details)
         ? `Vui lòng kiểm tra: ${[...new Set(body.details.map((s: unknown) => fieldLabels[String(s).split(" ")[0]] ?? "Thông tin nhập"))].join(", ")}.`
-        : (body.message ?? "Chưa thể kết nối. Vui lòng thử lại."), body.code,
+        : (body?.message ?? "Chưa thể kết nối. Vui lòng thử lại."), body?.code,
     );
+  if (!body || typeof body !== "object")
+    throw new PublicApiError(502, "Phản hồi chưa hợp lệ. Vui lòng thử lại.");
   return body as T;
 }
 export function usePublicPlans() {
@@ -78,6 +80,11 @@ export function usePublicPlans() {
           total: number;
           pageSize: number;
         }>(`/plans?page=${page}&pageSize=100`);
+        if (
+          !Array.isArray(result.items) ||
+          !Number.isInteger(result.total) || result.total < 0 ||
+          !Number.isInteger(result.pageSize) || result.pageSize <= 0
+        ) throw new Error("Chưa tải được danh mục gói hợp lệ. Vui lòng thử lại.");
         all.push(...result.items);
         if (page * result.pageSize >= result.total) return all;
       }
@@ -87,8 +94,11 @@ export function usePublicPlans() {
       (plans) => {
         if (active) set({ plans, error: "" });
       },
-      (e) => {
-        if (active) set({ plans: null, error: e.message });
+      () => {
+        if (active) set({
+          plans: null,
+          error: "Chưa kết nối được bảng giá hiện hành. Vui lòng thử lại sau.",
+        });
       },
     );
     return () => {
