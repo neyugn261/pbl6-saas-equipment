@@ -5,6 +5,70 @@ import {
   serviceHandoverWorkbook,
 } from "./handover-file";
 import type { SheetRow, WorkbookSheet } from "./spreadsheet";
+import type { ServicePackageBody } from "./maintenance-package-form";
+
+export const demoPackages = scenario.newModels.map(
+  ({ modelCode, categoryName }) => {
+    const device = scenario.devices.find(
+      (row) => row.modelCode === modelCode && row.withMaintenance,
+    );
+    if (!device) throw new Error(`Thiếu thiết bị mẫu cho ${modelCode}`);
+    const cycle = device.cycle;
+    return {
+      modelCode,
+      categoryName,
+      cycle,
+      code: `BT-${modelCode}-${cycle}T`,
+      count: 12 / cycle,
+      price: cycle === 3 ? "1200000" : "600000",
+    };
+  },
+);
+
+export function demoPackageBody(
+  item: (typeof demoPackages)[number],
+): ServicePackageBody {
+  return {
+    name: `${item.categoryName} · Bảo trì ${item.cycle} tháng/lần (demo)`,
+    durationMonths: 12,
+    frequencyUnit: "MONTH",
+    frequencyValue: item.cycle,
+    occurrenceCount: item.count,
+    price: item.price,
+    currency: "VND",
+    plans: [
+      {
+        id: crypto.randomUUID(),
+        name: "Bảo trì định kỳ",
+        occurrences: Array.from({ length: item.count }, (_, i) => i + 1),
+        checklist: [
+          [
+            "SAFETY_CHECK",
+            "Kiểm tra an toàn nguồn điện",
+            "Kiểm tra dây nguồn và đầu nối trước khi vận hành.",
+          ],
+          [
+            "CLEAN",
+            "Vệ sinh và kiểm tra vận hành",
+            "Vệ sinh theo hướng dẫn của hãng và chạy thử thiết bị.",
+          ],
+          [
+            "INSPECT",
+            "Ghi nhận kết quả",
+            "Ghi tình trạng sau bảo trì và các bất thường vào báo cáo.",
+          ],
+        ].map(([action, title, instructions]) => ({
+          id: crypto.randomUUID(),
+          action,
+          title,
+          instructions,
+          required: true,
+          allowNotApplicable: false,
+        })),
+      },
+    ],
+  };
+}
 
 const newModels: SheetRow[] = scenario.newModels.map((model) => ({
   ...model,
@@ -140,13 +204,13 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
         "Giá VND",
         "Công việc",
       ],
-      rows: newModels.map((model, i) => ({
-        Model: model.modelCode,
-        "Mã gói": `BT-${model.modelCode}-${i === 0 ? 3 : 6}T`,
+      rows: demoPackages.map((item) => ({
+        Model: item.modelCode,
+        "Mã gói": item.code,
         "Thời hạn tháng": "12",
-        "Chu kỳ tháng": i === 0 ? "3" : "6",
-        "Số lần tự tính": i === 0 ? "4" : "2",
-        "Giá VND": i === 0 ? "1200000" : "600000",
+        "Chu kỳ tháng": String(item.cycle),
+        "Số lần tự tính": String(item.count),
+        "Giá VND": item.price,
         "Công việc":
           "Kiểm tra an toàn nguồn điện; vệ sinh và kiểm tra vận hành; ghi nhận kết quả",
       })),

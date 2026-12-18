@@ -21,6 +21,13 @@ describe('Inventory demo seed (dedicated test DB; API reference fixture)', () =>
   afterAll(() => db.$disconnect());
   it('runs twice without resetting stock, catalogue or threshold and keeps one initial receipt', async () => {
     const first = await seedInventory(repo, refs, p, 'test');
+    const fixtures = await db.part.findMany({ where: { id: { in: first.partIds } } });
+    expect(fixtures).toHaveLength(3);
+    for (const part of fixtures) {
+      expect(part.compatibleModels.length).toBeGreaterThan(0);
+      expect(part.costPrice?.isPositive()).toBe(true);
+      expect(part.standardPrice?.isPositive()).toBe(true);
+    }
     const before = await db.stock.findUniqueOrThrow({
       where: {
         warehouseId_partId: {

@@ -6,9 +6,10 @@ import {
   staffBranchId,
   type Principal,
 } from '@pbl6/auth';
-import { toPage, toSkipTake } from '@pbl6/service-kit';
+import { enqueueEvent, Events } from '@pbl6/event-contracts';
+import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { isUUID } from 'class-validator';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type WarehouseTransfer } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
 import { InventoryRepository } from '../inventory/inventory.repository';
 import { InventoryService } from '../inventory/inventory.service';
@@ -24,17 +25,67 @@ import {
 import { requestAudit } from '../part-requests/requests.transactions';
 import { InventoryRequestsRepository } from '../part-requests/requests.repository';
 import { assignedWarehouseId } from './warehouse-scope';
-import { coordinates, positionSummary } from '../inventory/stock-positions';
+import { coordinates, occupiedPosition, positionSummary } from '../inventory/stock-positions';
 import type {
   AssignmentInput,
   LocationInput,
   PositionMoveInput,
+  PositionQuery,
   SupportDocumentInput,
+  SupportDocumentQuery,
+  SupportDocumentStatus,
   StockCountInput,
   SupportAction,
   SupportInput,
   SupportQuery,
 } from './warehouse.dto';
+
+const terminalLines = ['CLOSED', 'REJECTED', 'CANCELLED'];
+
+function documentStatus(lines: { status: string }[]): SupportDocumentStatus {
+  if (lines.every(line => line.status === 'REQUESTED')) return 'PENDING';
+  if (lines.some(line => !terminalLines.includes(line.status))) return 'PROCESSING';
+  return lines.some(line => line.status === 'CLOSED') ? 'COMPLETED' : 'STOPPED';
+}
+
+// Apply the same document rules before counting and paginating. The part filter
+// selects documents, but must never narrow the set of lines used for their status.
+function documentStatusWhere(
+  status: SupportDocumentStatus | undefined,
+  scope: Prisma.WarehouseTransferWhereInput,
+): Prisma.WarehouseSupportDocumentWhereInput {
+  const open = { AND: [scope, { status: { notIn: terminalLines } }] };
+  const progressed = { AND: [scope, { status: { not: 'REQUESTED' } }] };
+  const fulfilled = { AND: [scope, { status: 'CLOSED' }] };
+  switch (status) {
+    case 'PENDING': return { lines: { none: progressed } };
+    case 'PROCESSING': return { AND: [{ lines: { some: open } }, { lines: { some: progressed } }] };
+    case 'COMPLETED': return { lines: { none: open, some: fulfilled } };
+    case 'STOPPED': return { lines: { none: { AND: [scope, { status: { notIn: ['CANCELLED', 'REJECTED'] } }] } } };
+    default: return {};
+  }
+}
+
+// Assign a mixed document to the first pending task for this warehouse.
+// Keep the legacy 'open' filter as the union of all four queues.
+function warehouseSupportQueue(
+  warehouseId: string,
+  queue: SupportDocumentQuery['queue'],
+): Prisma.WarehouseSupportDocumentWhereInput {
+  const approval = { sourceWarehouseId: warehouseId, status: 'REQUESTED' };
+  const dispatch = { sourceWarehouseId: warehouseId, status: 'APPROVED' };
+  const incoming = { destinationWarehouseId: warehouseId, deliveryMode: 'WAREHOUSE', status: 'IN_TRANSIT' };
+  const related = { OR: [{ sourceWarehouseId: warehouseId }, { destinationWarehouseId: warehouseId }] };
+  const open = { ...related, status: { notIn: terminalLines } };
+  switch (queue) {
+    case 'approval': return { lines: { some: approval } };
+    case 'dispatch': return { lines: { some: dispatch, none: approval } };
+    case 'incoming': return { lines: { some: incoming, none: { OR: [approval, dispatch] } } };
+    case 'waiting': return { lines: { some: open, none: { OR: [approval, dispatch, incoming] } } };
+    case 'open': return { lines: { some: open } };
+    default: return { lines: { some: related } };
+  }
+}
 
 @Injectable()
 export class WarehouseOperationsService {
@@ -45,6 +96,46 @@ export class WarehouseOperationsService {
     private readonly refs: ReferencesClient,
     private readonly commands: InventoryRequestsRepository,
   ) {}
+  private async notifySupport(
+    tx: Prisma.TransactionClient,
+    line: WarehouseTransfer,
+    action: string,
+    transferNo = line.transferNo,
+  ) {
+    if (!line.documentId || line.deliveryMode !== 'WAREHOUSE' ||
+        !['request', 'approve', 'reject', 'cancel', 'ship', 'receive'].includes(action)) return;
+    const { tenantId, sourceWarehouseId, destinationWarehouseId } = line;
+    const toSource = ['request', 'cancel', 'receive'].includes(action);
+    const recipients = await tx.warehouseAssignment.findMany({
+      where: { tenantId, warehouseId: toSource ? sourceWarehouseId : destinationWarehouseId },
+      select: { userId: true, warehouse: { select: { branchId: true } } },
+    });
+    if (!recipients.length) return;
+    const sender = await tx.warehouse.findFirstOrThrow({
+      where: { tenantId, id: toSource ? destinationWarehouseId : sourceWarehouseId },
+      select: { name: true },
+    });
+    const part = action === 'request' ? null : await tx.part.findFirstOrThrow({
+      where: { tenantId, id: line.partId }, select: { sku: true },
+    });
+    for (const recipient of recipients) {
+      await enqueueEvent(tx, Events.WarehouseSupportChanged, {
+        tenantId,
+        aggregateId: line.documentId,
+        correlationId: getCorrelationId(),
+        payload: {
+          branchId: recipient.warehouse.branchId,
+          recipientId: recipient.userId,
+          documentId: line.documentId,
+          transferNo,
+          action,
+          warehouseName: sender.name,
+          partSku: part?.sku ?? null,
+        },
+      });
+    }
+  }
+
   private admin(p: Principal) {
     if (!p.roles.includes('TENANT_ADMIN')) throw new ForbiddenException();
   }
@@ -215,65 +306,20 @@ export class WarehouseOperationsService {
     ]);
     return json(toPage(items, total, q));
   }
-  async availability(p: Principal, q: SupportQuery) {
+  supportWarehouses(p: Principal) {
     this.staff(p);
-    if (!q.partId) throw invalid('PART_REQUIRED', 'Chọn phụ tùng cần tìm.');
-    const where = {
-      tenantId: requireTenantId(p),
-      partId: q.partId,
-      warehouse: { status: 'ACTIVE' },
-      part: { status: 'ACTIVE' },
-    };
-    const [rows, total] = await this.db.$transaction([
-      this.db.stock.findMany({
-        where,
-        ...toSkipTake(q),
-        include: { warehouse: true },
-        orderBy: { warehouseId: 'asc' },
-      }),
-      this.db.stock.count({ where }),
-    ]);
-    const expired = await this.db.stockBatch.findMany({
-      where: {
-        tenantId: requireTenantId(p),
-        partId: q.partId,
-        warehouseId: { in: rows.map((r) => r.warehouseId) },
-        expiresOn: {
-          lt: new Date(
-            new Date().toLocaleDateString('en-CA', {
-              timeZone: 'Asia/Ho_Chi_Minh',
-            }),
-          ),
-        },
-      },
+    const destinationId = assignedWarehouseId(p);
+    if (!destinationId) throw new ForbiddenException();
+    return this.db.warehouse.findMany({
+      where: { tenantId: requireTenantId(p), status: 'ACTIVE', id: { not: destinationId } },
+      select: { id: true, name: true, code: true },
+      orderBy: [{ name: 'asc' }, { code: 'asc' }],
     });
-    return json(
-      toPage(
-        rows.map((r) => ({
-          warehouseId: r.warehouseId,
-          warehouseCode: r.warehouse.code,
-          warehouseName: r.warehouse.name,
-          branchId: r.warehouse.branchId,
-          quantityAvailable: Prisma.Decimal.max(
-            0,
-            r.quantity
-              .minus(r.quantityHeld)
-              .minus(
-                expired
-                  .filter((b) => b.warehouseId === r.warehouseId)
-                  .reduce(
-                    (n, b) => n.plus(b.quantity.minus(b.quantityHeld)),
-                    new Prisma.Decimal(0),
-                  ),
-              ),
-          ),
-        })),
-        total,
-        q,
-      ),
-    );
   }
-  private async prepareSupport(p: Principal, b: SupportInput) {
+  private async prepareSupport(
+    p: Principal,
+    b: SupportInput & { equipmentModelId?: string },
+  ) {
     this.staff(p);
     const tenantId = requireTenantId(p);
     const destination = await this.own(p, b.destinationWarehouseId);
@@ -288,6 +334,15 @@ export class WarehouseOperationsService {
         'Chọn hai kho khác nhau đang hoạt động.',
       );
     const part = await this.repo.part(tenantId, b.partId);
+    let equipmentModelCode: string | undefined;
+    if (b.equipmentModelId) {
+      if (!part.compatibleModels.includes(b.equipmentModelId))
+        throw invalid('INCOMPATIBLE_MODEL', 'Model đã chọn không tương thích với phụ tùng.');
+      const model = await this.refs.model(b.equipmentModelId, p);
+      if (!model || model.status !== 'ACTIVE' || !model.modelCode)
+        throw invalid('INVALID_SUPPORT_MODEL', 'Model không tồn tại hoặc đã ngừng hoạt động.');
+      equipmentModelCode = model.modelCode;
+    }
     const quantity = decimal(b.quantity, true);
     if (!b.reason.trim())
       throw invalid('REASON_REQUIRED', 'Nhập lý do xin hỗ trợ.');
@@ -383,6 +438,8 @@ export class WarehouseOperationsService {
       quantityRequested: quantity,
       reason: b.reason,
       urgent: b.urgent ?? false,
+      equipmentModelId: b.equipmentModelId,
+      equipmentModelCode,
       neededOn: b.neededOn ? new Date(b.neededOn) : null,
       requestedBy: p.userId,
       destinationConfirmedBy: p.userId,
@@ -422,6 +479,7 @@ export class WarehouseOperationsService {
         null,
         row,
       );
+      await this.notifySupport(tx, row, 'request');
       return json(row);
     });
   }
@@ -439,16 +497,11 @@ export class WarehouseOperationsService {
       });
     // Validate every row before a write. The entire document is one idempotent
     // transaction; one invalid row prevents all rows from being created.
-    const identities = b.lines.map((l) =>
-      JSON.stringify([
-        l.partId,
-        l.serialNumber ?? l.lotNumber ?? l.expiresOn ?? '',
-      ]),
-    );
-    if (new Set(identities).size !== identities.length)
+    const partIds = b.lines.map((line) => line.partId.toLowerCase());
+    if (new Set(partIds).size !== partIds.length)
       throw invalid(
         'DUPLICATE_SUPPORT_LINE',
-        'Gộp số lượng của cùng phụ tùng và lô trong một dòng.',
+        'Mỗi mã phụ tùng chỉ được xuất hiện một lần trong phiếu.',
       );
     const prepared: Prisma.WarehouseTransferUncheckedCreateInput[] = [];
     for (const line of b.lines)
@@ -527,19 +580,32 @@ export class WarehouseOperationsService {
         );
         lines.push(line);
       }
-      return json({ ...document, lines });
+      await this.notifySupport(tx, lines[0], 'request', document.documentNo);
+      return json({ ...document, documentStatus: documentStatus(lines), lines });
     });
   }
-  async documents(p: Principal, q: SupportQuery) {
+  async documents(p: Principal, q: SupportDocumentQuery) {
     const scope = await this.scope(p);
-    const matches = {
-      ...scope,
+    if ((q.queue || q.direction) && !q.warehouseId)
+      throw invalid('WAREHOUSE_REQUIRED', 'Chọn kho để xem danh sách phiếu theo công việc.');
+    const warehouse = q.warehouseId ? await this.own(p, q.warehouseId.toLowerCase()) : undefined;
+    const matches: Prisma.WarehouseTransferWhereInput = {
+      AND: warehouse ? [scope, { OR: [{ sourceWarehouseId: warehouse.id }, { destinationWarehouseId: warehouse.id }] }] : [scope],
+      ...(q.direction === 'inbound' ? { destinationWarehouseId: warehouse?.id } : {}),
+      ...(q.direction === 'outbound' ? { sourceWarehouseId: warehouse?.id } : {}),
       ...(q.partId ? { partId: q.partId } : {}),
       ...(q.partRequestId ? { partRequestId: q.partRequestId } : {}),
       ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}),
-      ...(q.status ? { status: q.status } : {}),
     };
-    const where = { tenantId: requireTenantId(p), lines: { some: matches } };
+    const where = {
+      tenantId: requireTenantId(p),
+      id: q.documentId?.toLowerCase(),
+      lines: { some: matches },
+      AND: [
+        documentStatusWhere(q.documentStatus, scope),
+        ...(warehouse && q.queue ? [warehouseSupportQueue(warehouse.id, q.queue)] : []),
+      ],
+    };
     const [items, total] = await this.db.$transaction(
       [
         this.db.warehouseSupportDocument.findMany({
@@ -572,9 +638,8 @@ export class WarehouseOperationsService {
       toPage(
         items.map((d) => ({
           ...d,
-          isComplete: d.lines.every((l) =>
-            ['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status),
-          ),
+          documentStatus: documentStatus(d.lines),
+          isComplete: d.lines.every(line => terminalLines.includes(line.status)),
           lines: d.lines.map((l) => ({
             ...l,
             source: l.sourceWarehouse,
@@ -666,7 +731,36 @@ export class WarehouseOperationsService {
       where: { tenantId: row.tenantId, entityType: 'TRANSFER', entityId: id },
       orderBy: { createdAt: 'asc' },
     });
-    return json({ ...row, history });
+    if (
+      row.status !== 'REQUESTED' ||
+      !p.roles.includes('INVENTORY_STAFF') ||
+      p.roles.includes('TENANT_ADMIN') ||
+      assignedWarehouseId(p) !== row.sourceWarehouseId
+    ) return json({ ...row, history });
+
+    const where = { tenantId: row.tenantId, warehouseId: row.sourceWarehouseId, partId: row.partId };
+    const stock = await this.db.stock.findFirst({
+      where,
+      select: {
+        quantity: true, quantityHeld: true,
+        part: { select: { trackingMode: true, trackExpiry: true, compatibleModels: true, allowFractional: true } },
+      },
+    });
+    let available = stock ? stock.quantity.minus(stock.quantityHeld).toNumber() : 0;
+    if (stock && row.equipmentModelId && !stock.part.compatibleModels.includes(row.equipmentModelId))
+      available = 0;
+    if (stock && available > 0 && (stock.part.trackingMode !== 'NONE' || stock.part.trackExpiry)) {
+      const traceCode = stock.part.trackingMode === 'SERIAL' ? row.serialNumber
+        : stock.part.trackingMode === 'LOT' ? row.lotNumber : row.expiresOn?.toISOString().slice(0, 10);
+      const batch = traceCode && await this.db.stockBatch.findFirst({
+        where: { ...where, traceCode },
+        select: { quantity: true, quantityHeld: true, expiresOn: true },
+      });
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+      available = !batch || (batch.expiresOn && batch.expiresOn.toISOString().slice(0, 10) < today)
+        ? 0 : Math.min(available, batch.quantity.minus(batch.quantityHeld).toNumber());
+    }
+    return json({ ...row, history, availableQuantity: Math.max(0, available), allowFractional: stock?.part.allowFractional ?? false });
   }
   async action(
     p: Principal,
@@ -794,6 +888,7 @@ export class WarehouseOperationsService {
             'TRANSFER_CHANGED',
             'Phiếu đã thay đổi. Tải lại trước khi xử lý.',
           );
+        const warehouse = row.deliveryMode === 'WAREHOUSE';
         const q =
           b.quantity === undefined
             ? null
@@ -819,7 +914,7 @@ export class WarehouseOperationsService {
         };
         if (action === 'approve') {
           need(['REQUESTED']);
-          if (!q || q.gt(row.quantityRequested))
+          if (!q || q.lte(0) || q.gt(row.quantityRequested))
             throw invalid(
               'INVALID_APPROVAL',
               'Nhập lượng đồng ý không vượt lượng xin.',
@@ -831,6 +926,8 @@ export class WarehouseOperationsService {
             row.partId,
             false,
           );
+          if (row.equipmentModelId && !locked.part.compatibleModels.includes(row.equipmentModelId))
+            throw invalid('INCOMPATIBLE_MODEL', 'Phụ tùng không còn tương thích với model được yêu cầu.');
           if (locked.stock.quantity.minus(locked.stock.quantityHeld).lt(q))
             throw conflict(
               'INSUFFICIENT_STOCK',
@@ -847,7 +944,7 @@ export class WarehouseOperationsService {
             sourceConfirmedBy: p.userId,
           });
         } else if (action === 'reject' || action === 'cancel') {
-          need(['REQUESTED', 'APPROVED']);
+          need(action === 'cancel' ? ['REQUESTED'] : ['REQUESTED', 'APPROVED']);
           if (
             row.deliveryMode === 'TECHNICIAN' &&
             (await tx.inventoryOperation.count({
@@ -932,7 +1029,10 @@ export class WarehouseOperationsService {
               .gt(row.quantityShipped)
           )
             throw invalid('EXCESS_RECEIPT', 'Số nhận vượt phần đang chuyển.');
-          if (row.deliveryMode === 'WAREHOUSE') {
+          const complete = row.quantityReceived.plus(row.quantityResolved).plus(q).eq(row.quantityShipped);
+          if (warehouse) {
+            if (!complete)
+              throw invalid('FULL_RECEIPT_REQUIRED', 'Kho nhận phải xác nhận đủ số lượng đang chuyển.');
             if (!b.shelf?.trim() || !b.level?.trim())
               throw invalid('LOCATION_REQUIRED', 'Nhập kệ và tầng nhận.');
             await this.repo.move(tx, {
@@ -961,22 +1061,15 @@ export class WarehouseOperationsService {
           }
           Object.assign(data, {
             quantityReceived: { increment: q },
-            status: row.quantityReceived
-              .plus(row.quantityResolved)
-              .plus(q)
-              .eq(row.quantityShipped)
-              ? 'RECEIVED'
-              : 'IN_TRANSIT',
-            ...(row.deliveryMode === 'WAREHOUSE' &&
-            row.quantityReceived
-              .plus(row.quantityResolved)
-              .plus(q)
-              .eq(row.quantityShipped)
-              ? { sourceConfirmedBy: null, destinationConfirmedBy: null }
-              : {}),
+            // Warehouse receipts are final. Direct technician deliveries can still arrive in stages.
+            status: warehouse ? 'CLOSED' : complete ? 'RECEIVED' : 'IN_TRANSIT',
+            ...(warehouse ? { destinationConfirmedBy: p.userId } : {}),
           });
         } else if (action === 'resolve') {
-          need(['IN_TRANSIT']);
+          need([warehouse ? 'RECEIVED' : 'IN_TRANSIT']);
+          if (warehouse && (!row.destinationConfirmedBy || !q ||
+              !row.quantityReceived.plus(row.quantityResolved).plus(q).eq(row.quantityShipped)))
+            throw invalid('INVALID_VARIANCE', 'Chỉ xử lý đúng số lượng kho nhận đã báo thiếu.');
           if (
             !q ||
             !b.note?.trim() ||
@@ -1001,19 +1094,9 @@ export class WarehouseOperationsService {
           }
           Object.assign(data, {
             quantityResolved: { increment: q },
-            ...(row.deliveryMode === 'WAREHOUSE' &&
-            row.quantityReceived
-              .plus(row.quantityResolved)
-              .plus(q)
-              .eq(row.quantityShipped)
-              ? { sourceConfirmedBy: null, destinationConfirmedBy: null }
-              : {}),
-            status: row.quantityReceived
-              .plus(row.quantityResolved)
-              .plus(q)
-              .eq(row.quantityShipped)
-              ? 'RECEIVED'
-              : 'IN_TRANSIT',
+            ...(warehouse ? { sourceConfirmedBy: p.userId } : {}),
+            status: warehouse ? 'CLOSED' : row.quantityReceived.plus(row.quantityResolved).plus(q).eq(row.quantityShipped)
+              ? 'RECEIVED' : 'IN_TRANSIT',
           });
         } else if (action === 'return') {
           need(['REPORTED']);
@@ -1069,6 +1152,8 @@ export class WarehouseOperationsService {
           action === 'confirm-destination'
         ) {
           need(row.deliveryMode === 'TECHNICIAN' ? ['REPORTED'] : ['RECEIVED']);
+          if (warehouse && !row.quantityReceived.plus(row.quantityResolved).eq(row.quantityShipped))
+            throw conflict('RECONCILIATION_PENDING', 'Kho gửi cần xử lý số hàng đã báo thiếu.');
           if (
             row.deliveryMode === 'TECHNICIAN' &&
             !row.quantityUsed
@@ -1104,8 +1189,9 @@ export class WarehouseOperationsService {
           id,
           action.toUpperCase(),
           row,
-          { ...after, note: b.note },
+          { ...after, note: b.note, ...(q ? { actionQuantity: q.toFixed(2) } : {}) },
         );
+        await this.notifySupport(tx, after, action);
         return json(after);
       },
     );
@@ -1113,11 +1199,19 @@ export class WarehouseOperationsService {
   async desk(p: Principal, w: string) {
     await this.own(p, w);
     const tenantId = requireTenantId(p);
+    const [pendingApprovals, pendingDispatches, incomingTransfers, waitingTransfers] =
+      await this.db.$transaction(
+        (['approval', 'dispatch', 'incoming', 'waiting'] as const).map(queue =>
+          this.db.warehouseSupportDocument.count({
+            where: { tenantId, ...warehouseSupportQueue(w, queue) },
+          }),
+        ),
+        { isolationLevel: 'RepeatableRead' },
+      );
+    const supportToFollow = pendingApprovals + pendingDispatches + incomingTransfers + waitingTransfers;
     const [
       openRequests,
       openReturns,
-      incomingTransfers,
-      supportToFollow,
       quarantinedParts,
       lowStock,
     ] = await Promise.all([
@@ -1126,37 +1220,6 @@ export class WarehouseOperationsService {
       }),
       this.db.partReturnRequest.count({
         where: { tenantId, warehouseId: w, status: 'OPEN' },
-      }),
-      this.db.warehouseSupportDocument.count({
-        where: {
-          tenantId,
-          lines: {
-            some: {
-              destinationWarehouseId: w,
-              deliveryMode: 'WAREHOUSE',
-              status: 'IN_TRANSIT',
-            },
-          },
-        },
-      }),
-      this.db.warehouseSupportDocument.count({
-        where: {
-          tenantId,
-          lines: {
-            some: {
-              OR: [{ sourceWarehouseId: w }, { destinationWarehouseId: w }],
-              status: {
-                in: [
-                  'REQUESTED',
-                  'APPROVED',
-                  'IN_TRANSIT',
-                  'RECEIVED',
-                  'REPORTED',
-                ],
-              },
-            },
-          },
-        },
       }),
       this.db.stock.count({
         where: { tenantId, warehouseId: w, quantityQuarantined: { gt: 0 } },
@@ -1172,7 +1235,10 @@ export class WarehouseOperationsService {
       warehouseId: w,
       openRequests,
       openReturns,
+      pendingApprovals,
+      pendingDispatches,
       incomingTransfers,
+      waitingTransfers,
       supportToFollow,
       quarantinedParts,
       lowStockParts: (lowStock as { total: number }).total,
@@ -1264,6 +1330,12 @@ export class WarehouseOperationsService {
       );
       return json(after);
     });
+  }
+  async checkPosition(p: Principal, warehouseId: string, query: PositionQuery) {
+    this.staff(p);
+    if (assignedWarehouseId(p) !== warehouseId) throw notFound();
+    await this.own(p, warehouseId);
+    return { message: await occupiedPosition(this.db, requireTenantId(p), warehouseId, query) };
   }
   async positions(p: Principal, w: string, partId: string) {
     await this.own(p, w);

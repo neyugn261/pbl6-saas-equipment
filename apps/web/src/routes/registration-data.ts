@@ -31,6 +31,7 @@ export const errorText = (error: unknown) =>
       : 'Không thể tải dữ liệu.'
 export function useDirectory<T>(
   area:
+    | 'inventory'
     | 'organization'
     | 'assetM2'
     | 'maintenance'

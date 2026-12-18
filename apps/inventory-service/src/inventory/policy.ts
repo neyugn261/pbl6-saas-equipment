@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type Part } from '../generated/prisma/client.js';
 import { MONEY, QUANTITY } from './dto';
 
 export const notFound = () =>
@@ -91,4 +91,18 @@ export function lowStockPolicy(
 ) {
   const low = quantity.lt(minimum);
   return { low, emit: low && !latched, clear: !low && latched };
+}
+
+/** Historical records must not resolve prices or names from the mutable SKU. */
+export function snapshotPart(part: Part) {
+  const { sku, name, unit, allowFractional, groupName, manufacturer, manufacturerCode,
+    description, specifications, compatibleModels, standardPrice, costPrice, currency, pricingVersion } = part;
+  return json({ sku, name, unit, allowFractional, groupName, manufacturer, manufacturerCode,
+    description, specifications, compatibleModels, standardPrice, costPrice, currency, pricingVersion });
+}
+
+export function servicePartIdentity(snapshot: Prisma.JsonValue) {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
+  const { sku, name, unit, allowFractional } = snapshot;
+  return { sku, name, unit, allowFractional };
 }

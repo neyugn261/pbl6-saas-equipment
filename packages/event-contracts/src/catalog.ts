@@ -743,6 +743,38 @@ export const Events = {
       lines: validEstimatePartLines,
     },
   }),
+  WarehouseSupportChanged: define<{
+    branchId: string | null;
+    recipientId: string;
+    documentId: string;
+    transferNo: string;
+    action: string;
+    warehouseName: string;
+    partSku: string | null;
+  }>({
+    type: 'WarehouseSupportChanged',
+    version: 1,
+    aggregateType: 'WarehouseSupportDocument',
+    producer: 'inventory-service',
+    fields: {
+      branchId: is.nullable(is.uuid),
+      recipientId: is.uuid,
+      documentId: is.uuid,
+      transferNo: is.string(40),
+      action: (v) => typeof v === 'string' && ['request', 'approve', 'reject', 'cancel', 'ship', 'receive'].includes(v),
+      warehouseName: is.string(200),
+      partSku: is.nullable(is.string(100)),
+    },
+  }),
+  RestockChanged: define<{
+    warehouseId: string; code: string; action: string; recipientId: string | null;
+  }>({
+    type: 'RestockChanged', version: 1, aggregateType: 'RestockRequest', producer: 'inventory-service',
+    fields: {
+      warehouseId: is.uuid, code: is.string(40), recipientId: is.nullable(is.uuid),
+      action: (v) => typeof v === 'string' && ['SUBMITTED','WAITING','RETURNED','REJECTED','DISCREPANCY'].includes(v),
+    },
+  }),
   LowStockDetected: define<LowStockDetectedV1>({
     type: 'LowStockDetected',
     version: 1,

@@ -58,21 +58,32 @@ export async function seedInventory(
         sku: fixturePart.sku,
         name: fixturePart.name,
         unit: fixturePart.unit,
-        ...(fixturePart.standardPrice ? { standardPrice: fixturePart.standardPrice } : {}),
+        groupName: fixturePart.groupName,
+        compatibleModels: fixturePart.compatibleModels,
+        standardPrice: fixturePart.standardPrice,
+        costPrice: fixturePart.costPrice,
       },
       update: {},
     });
-    // Resume older seeds that created the fixture before standard prices were required.
+    // Only enrich the original bare fixtures. Preserve imported catalogue data.
+    if (part.id === fixturePart.id && part.status === 'ACTIVE' &&
+        part.name === fixturePart.name && !part.groupName && !part.compatibleModels.length) {
+      await repo.updatePart(p.tenantId, part.id, {
+        groupName: fixturePart.groupName,
+        compatibleModels: fixturePart.compatibleModels,
+      }, p.userId);
+    }
     if (
       fixturePart.standardPrice &&
       part.id === fixturePart.id &&
       part.status === 'ACTIVE' &&
       part.currency === 'VND' &&
-      part.standardPrice === null &&
+      (part.standardPrice === null || part.costPrice === null) &&
       part.pricingVersion === 1
     ) {
       await repo.pricing(p.tenantId, part.id, {
-        standardPrice: fixturePart.standardPrice,
+        ...(part.standardPrice === null ? { standardPrice: fixturePart.standardPrice } : {}),
+        ...(part.costPrice === null ? { costPrice: fixturePart.costPrice } : {}),
         expectedVersion: part.pricingVersion,
       }, p.userId);
     }
@@ -88,6 +99,7 @@ export async function seedInventory(
         minQuantity: fixturePart.minimum,
         shelf: `A${i + 1}`,
         level: '1',
+        bin: '001',
       },
       update: {},
     });
@@ -113,6 +125,7 @@ export async function seedInventory(
           receivedOn: new Date().toISOString().slice(0, 10),
           shelf: `A${i + 1}`,
           level: '1',
+          bin: '001',
           note: 'Nhập tồn đầu kỳ',
         },
       });

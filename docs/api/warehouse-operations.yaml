@@ -6,7 +6,7 @@ info:
     Gateway /api/inventory. Complements inventory.yaml and inventory-part-requests.yaml.
     TENANT_STAFF only. Warehouse Staff resolves current assignment on every request.
     Tenant Admin manages warehouses and assignments; physical operations require assigned Staff.
-    Mutating support/count/inspection operations preserve Idempotency-Key on retry.
+    Mutating support/inspection operations preserve Idempotency-Key on retry.
 servers:
   - url: /api/inventory
 security:
@@ -17,15 +17,18 @@ paths:
       summary: Page support documents with all visible lines, grouped before pagination
       description: Filters match any visible line, then return every scoped line of that document. isComplete means all lines are CLOSED, REJECTED or CANCELLED. Quantities are never summed across units.
       parameters:
+        - {name: documentId, in: query, schema: {type: string, format: uuid}}
         - {name: status, in: query, schema: {type: string}}
         - {name: partId, in: query, schema: {type: string, format: uuid}}
         - {name: partRequestId, in: query, schema: {type: string, format: uuid}}
         - {name: workOrderId, in: query, schema: {type: string, format: uuid}}
+        - {name: warehouseId, in: query, schema: {type: string, format: uuid}, description: Warehouse selected in the warehouse workspace}
+        - {name: queue, in: query, schema: {type: string, enum: [incoming, open]}, description: Requires warehouseId. Incoming matches in-transit lines delivered to that warehouse. Open matches documents with unfinished lines at that warehouse.}
       responses:
-        '200': {description: Page of id/documentNo/createdAt/isComplete/lines. Each line contains the existing transfer ID, version, quantities, status, part, source and destination.}
+        '200': {description: Page of id/documentNo/createdAt/isComplete/lines. Each line contains the existing transfer ID, version, quantities, status, part, equipmentModelId, equipmentModelCode, urgent, source and destination.}
     post:
       summary: Destination Staff creates one atomic document with 1-100 part lines
-      description: Same source, destination, mode and request for all lines. Same part/trace must be combined; different traces may be separate lines. Sum per part cannot exceed its linked request quantity. No stock is held until each line is approved. Retry same actor/key/payload returns the original document, even after request state changes.
+      description: Same source, destination, mode and request for all lines. Group by part, model and trace. A serial may appear once. Each line has its own urgency. Model filtering is optional. A supplied equipmentModelId must identify an active compatible model. The transfer retains the model code at creation. Sum per part cannot exceed its linked request quantity. No stock is held until each line is approved. Retry same actor/key/payload returns the original document, even after request state changes.
       parameters: [{$ref: '#/components/parameters/Key'}]
       requestBody:
         required: true
@@ -41,7 +44,6 @@ paths:
                 partRequestId: {type: string, format: uuid}
                 deliveryMode: {type: string, enum: [WAREHOUSE, TECHNICIAN]}
                 reason: {type: string, minLength: 1, maxLength: 2000}
-                urgent: {type: boolean}
                 neededOn: {type: string, format: date}
                 lines:
                   type: array
@@ -53,6 +55,8 @@ paths:
                     required: [partId, quantity]
                     properties:
                       partId: {type: string, format: uuid}
+                      equipmentModelId: {type: string, format: uuid}
+                      urgent: {type: boolean, default: false}
                       quantity: {$ref: '#/components/schemas/Quantity'}
                       lotNumber: {type: string, minLength: 1, maxLength: 100}
                       serialNumber: {type: string, minLength: 1, maxLength: 100}
@@ -75,33 +79,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/StockPosition'}
-  /warehouses/{warehouseId}/parts/{partId}/position-moves:
-    parameters:
-      - {$ref: '#/components/parameters/WarehouseId'}
-      - {$ref: '#/components/parameters/PartId'}
-    post:
-      summary: Assigned Staff moves part of a position without changing warehouse totals or trace
-      parameters: [{$ref: '#/components/parameters/Key'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [sourcePositionId, quantity, expectedQuantity, condition, shelf, level, reason]
-              properties:
-                sourcePositionId: {type: string, format: uuid}
-                quantity: {$ref: '#/components/schemas/Quantity'}
-                expectedQuantity: {$ref: '#/components/schemas/Quantity'}
-                condition: {type: string, enum: [GOOD, QUARANTINE]}
-                shelf: {type: string, minLength: 1, maxLength: 50}
-                level: {type: string, minLength: 1, maxLength: 50}
-                bin: {type: string, maxLength: 50}
-                reason: {type: string, minLength: 1, maxLength: 2000}
-      responses:
-        '201': {description: Source and destination positions, quantity, condition and reason; replay is idempotent}
-        '409': {description: Changed source snapshot, insufficient location stock or balance mismatch}
   /warehouses/{warehouseId}/desk:
     get:
       summary: Live counts for the assigned warehouse desk
@@ -142,13 +119,25 @@ paths:
       summary: Tenant Admin reads paginated assignment audit with before/after and reason
       responses:
         '200': {description: Page of immutable assignment audit}
-  /support-availability:
+  /support-warehouses:
     get:
-      summary: Assigned Staff looks up minimal availability in other warehouses of the same tenant
-      parameters:
-        - {name: partId, in: query, required: true, schema: {type: string, format: uuid}}
+      summary: List active warehouses of the assigned staff member's tenant except their own
+      description: Includes other branches regardless of stock. Only warehouse identity is disclosed. The source checks availability when approving a requested quantity.
       responses:
-        '200': {description: Page of warehouseId/code/name/branchId and quantityAvailable. No cost or ledger.}
+        '200':
+          description: Source warehouse choices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, code]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
+                    code: {type: string}
+        '403': {description: Assigned warehouse staff required}
   /warehouse-support:
     get:
       summary: Paginated support requests visible to either warehouse, assigned KTV, scoped Manager or Tenant Admin
@@ -236,52 +225,6 @@ paths:
       summary: Scoped lot/serial/date balances, including held and quarantine
       responses:
         '200': {description: Array of StockBatch}
-  /warehouses/{warehouseId}/parts/{partId}/location:
-    parameters:
-      - {$ref: '#/components/parameters/WarehouseId'}
-      - {$ref: '#/components/parameters/PartId'}
-    put:
-      summary: Legacy whole-stock relocation, accepted only when stock has at most one occupied location
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [shelf, level, reason]
-              properties:
-                shelf: {type: string, minLength: 1, maxLength: 50}
-                level: {type: string, minLength: 1, maxLength: 50}
-                bin: {type: string, maxLength: 50}
-                reason: {type: string, minLength: 1, maxLength: 2000}
-      responses:
-        '200': {description: Position array and immutable audit}
-        '409': {description: Multiple occupied locations; use position-moves instead}
-  /warehouses/{warehouseId}/parts/{partId}/count:
-    parameters:
-      - {$ref: '#/components/parameters/WarehouseId'}
-      - {$ref: '#/components/parameters/PartId'}
-    post:
-      summary: Compare the counted usable stock against its original snapshot under lock
-      parameters: [{$ref: '#/components/parameters/Key'}]
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [countedQuantity, expectedQuantity, reason]
-              properties:
-                positionId: {type: string, format: uuid, description: Count this position only. Trace and expiry are read server-side; expectedQuantity is its good quantity. Omit for legacy warehouse/batch count.}
-                countedQuantity: {$ref: '#/components/schemas/Quantity'}
-                expectedQuantity: {$ref: '#/components/schemas/Quantity'}
-                reason: {type: string, minLength: 1, maxLength: 2000}
-                lotNumber: {type: string, maxLength: 100}
-                serialNumber: {type: string, maxLength: 100}
-                expiresOn: {type: string, format: date}
-      responses:
-        '201': {description: Adjustment or unchanged result; retry replays the same result}
-        '409': {description: Stock changed during counting; reconcile/recount}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}

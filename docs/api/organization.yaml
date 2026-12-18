@@ -77,6 +77,23 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Platform Admin required }
         '404': { description: Tenant or customer not found, deleted or belonging to another tenant }
+  /staff/me/company:
+    get:
+      summary: Read only the display name of the company from the staff session
+      x-permissions: ['branch:read']
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Current tenant display name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name: { type: string }
+        '403': { description: Tenant staff required }
+        '404': { description: Company not found }
   /staff/me/branch:
     get:
       summary: Read the caller's active primary branch

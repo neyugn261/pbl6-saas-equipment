@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import appliances from "../../../scripts/demo/appliance-catalogue.json" with { type: "json" };
 import scenario from "../../../scripts/demo/catalogue-walkthrough.json" with { type: "json" };
-import { webTab } from "./helpers/web-tab.mjs";
+import { webTab, hooks, nodes } from "./helpers/web-tab.mjs";
 import { loadCatalogueDemo } from "./helpers/catalogue-demo.mjs";
 const require = createRequire(import.meta.url),
   seed = require("../../../scripts/demo/catalog.cjs");
@@ -11,6 +11,54 @@ const tab = webTab(async () => {
     throw Error("Unexpected fetch");
   }),
   demo = loadCatalogueDemo(tab);
+
+test("demo package creation skips existing codes, retries missing models and guards double clicks", async () => {
+  const h = hooks();
+  const [tv, fridge, washer] = demo.demoPackages;
+  const saved = new Map([[tv.code, "ACTIVE"], [fridge.code, "RETIRED"]]);
+  const posts = [];
+  let missing = true;
+  const api = {
+    async assetM2(path) {
+      const modelCode = new URL(path, "http://localhost").searchParams.get("q");
+      const model = { modelCode, id: modelCode, status: "ACTIVE" };
+      return { items: missing && modelCode === washer.modelCode ? [] : [model] };
+    },
+    async maintenance(path, options) {
+      const item = demo.demoPackages.find((p) => path.endsWith("/" + p.modelCode));
+      if (!options) return { items: saved.has(item.code)
+        ? [{ code: item.code, status: saved.get(item.code), revision: 1 }] : [] };
+      posts.push(options.body);
+      saved.set(item.code, "ACTIVE");
+    },
+  };
+  const { DemoPackageButton } = tab.load("routes/DemoPackageButton.tsx", {
+    react: h.react, "react/jsx-runtime": h.jsx,
+    "../api/client": { api }, "../auth/session": tab.session,
+    "../features/equipment/catalogue-demo": demo,
+    "./administration-ui": { AdminDialog: "dialog" },
+    "./registration-data": { errorText: (error) => error.message },
+  });
+  const render = () => h.render(DemoPackageButton, { onCreated() {} });
+  const click = (label) => nodes(render(), (n) => n.props.children === label)[0].props.onClick;
+  click("Tạo gói bảo trì demo")();
+  const run = click("Tạo các gói còn thiếu");
+  await run();
+  assert.equal(posts.length, 0);
+  assert.equal(nodes(render(), (n) => n.props.className === "m1-error").length, 2);
+  missing = false;
+  saved.delete(fridge.code);
+  await Promise.all([run(), run()]);
+  assert.deepEqual(posts.map((p) => p.code), ["BT-DD-FR-TOS-01-6T", "BT-DD-WM-ELE-01-6T"]);
+  assert.ok(posts.every((p) => p.expectedRevision === 0 && p.body.price === "600000"));
+  assert.equal(nodes(render(), (n) => n.props.role === "status").length, 1);
+  for (const item of demo.demoPackages) {
+    const body = demo.demoPackageBody(item);
+    assert.equal(body.occurrenceCount, item === tv ? 4 : 2);
+    assert.equal(body.plans[0].occurrences.length, body.occurrenceCount);
+    assert.equal(body.plans[0].checklist.length, 3);
+  }
+});
 
 test("file 1 demonstrates new taxonomy/models separately from the seeded catalogue and includes one unchanged replay", () => {
   const rows = demo.catalogueDemoWorkbook()[0].rows;

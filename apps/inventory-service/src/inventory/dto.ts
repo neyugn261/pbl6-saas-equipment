@@ -81,6 +81,7 @@ const csv = ({ value }: { value: unknown }) =>
     ? value.split(',').map((item) => item.trim()).filter(Boolean)
     : value;
 export class PartQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsIn(['name']) sort?: 'name';
   @ValidateIf(supplied) @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) q?: string;
   /** Comma-separated Part ids, used by peers to price a known selection. */
@@ -98,12 +99,15 @@ export class WarehouseQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsUUID() branchId?: string;
 }
 export class StockQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsUUID() manufacturerId?: string;
+  @ValidateIf(supplied) @IsUUID() categoryId?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) groupName?: string;
   @ValidateIf(supplied) @IsUUID() compatibleModelId?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(50) shelf?: string;
   @ValidateIf(supplied) @IsUUID() warehouseId?: string;
   @ValidateIf(supplied) @IsUUID() partId?: string;
   @ValidateIf(supplied) @IsIn(['true', 'false']) lowStock?: string;
+  @ValidateIf(supplied) @IsIn(['true', 'false']) quarantined?: string;
   @ValidateIf(supplied) @Transform(trim) @IsString() @MaxLength(100) q?: string;
 }
 export class LedgerQuery extends PaginationQueryDto {
@@ -131,6 +135,9 @@ export class OperationQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsIn(['true', 'false']) reservationPending?: string;
 }
 export interface InventoryQuery extends PaginationQueryDto {
+  sort?: 'name';
+  manufacturerId?: string;
+  categoryId?: string;
   q?: string;
   ids?: string[];
   status?: string;
@@ -140,6 +147,7 @@ export interface InventoryQuery extends PaginationQueryDto {
   workOrderId?: string;
   type?: string;
   lowStock?: string;
+  quarantined?: string;
   state?: string;
   reservationPending?: string;
   relatedTransactionId?: string;
@@ -176,13 +184,18 @@ export class StockMutation extends ReceiptReference {
   @Matches(QUANTITY) quantity: string;
 }
 export class ReceiptLine extends PartDetails {
+  @ValidateIf(supplied) @Matches(MONEY) standardPrice?: string;
+  @ValidateIf(supplied) @Matches(MONEY) costPrice?: string;
+  @ValidateIf(supplied) @IsArray() @ArrayMaxSize(100)
+  @IsString({ each: true }) @MaxLength(151, { each: true })
+  compatibleModelCodes?: string[];
   @ValidateIf(supplied) @IsIn(['NONE','LOT','SERIAL']) trackingMode?:string;
   @ValidateIf(supplied) @IsBoolean() trackExpiry?:boolean;
   @ValidateIf(supplied) @IsString() @MaxLength(100) lotNumber?:string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) serialNumber?:string;
   @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?:string;
-  @ValidateIf(supplied) @IsString() @MaxLength(50) shelf?: string;
-  @ValidateIf(supplied) @IsString() @MaxLength(50) level?: string;
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) shelf?: string;
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) level?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(50) bin?: string;
   @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
   @Matches(QUANTITY) quantity: string;
@@ -195,6 +208,7 @@ export class ReceiptLine extends PartDetails {
   description?: string;
 }
 export class WarehouseReceiptInput extends ReceiptReference {
+  @ValidateIf(supplied) @IsUUID() restockId?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100)
   @ValidateNested({ each: true }) @Type(() => ReceiptLine)
   lines: ReceiptLine[];

@@ -107,6 +107,8 @@ describe('Notification source contract readiness', () => {
       'WorkOrderAssigned.v1',
       'WorkOrderCompleted.v2',
       'WorkOrderCancelled.v2',
+      'WarehouseSupportChanged.v1',
+      'RestockChanged.v1',
       'LowStockDetected.v1',
     ]);
   });

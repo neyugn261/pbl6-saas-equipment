@@ -108,6 +108,12 @@ Nhập lại file: 0 tạo mới, 4 model trùng, 4 bảo hành giữ nguyên; k
 
 ## 5. Tạo gói bảo trì cho ba model mới
 
+**Cách nhanh trên Dev** — Sau khi nhập file 01, dùng tài khoản Service Manager mở **Bàn làm việc → Model cần gói bảo trì** hoặc **Chính sách và gói dịch vụ**. Bấm **Tạo gói bảo trì demo → Tạo các gói còn thiếu**. Nút xử lý ba gói trong bảng bên dưới, kể cả khi bạn đang lọc danh sách model.
+
+Kiểm tra kết quả từng gói trước khi nhập file 02. Nếu thiếu model, nhập bổ sung rồi chạy lại. Nút giữ nguyên các mã gói đã có, kể cả gói đã ngừng áp dụng. Nếu phiên bản 1 không còn hiệu lực, cần đối chiếu lại file 02. Các gói tạo thành công được lưu ngay trong doanh nghiệp đang đăng nhập.
+
+**Cách thủ công**
+
 Từ Bàn làm việc, bấm **Cấu hình gói bảo trì**, rồi **Tạo gói bảo trì** trong chi tiết model. Nhập đúng mã gói để file 2 đối chiếu được:
 
 | Model | Mã gói cần tạo | Thời hạn | Mỗi | Số lần tự tính | Giá trọn gói |

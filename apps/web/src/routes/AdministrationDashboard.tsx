@@ -158,6 +158,7 @@ export function TenantAdministrationDashboard() {
   const [revision, refresh] = useState(0)
   const [editing, edit] = useState<Staff | null>(null)
   const queue = query.get('queue') === 'staff' ? 'staff' : 'customers'
+  const pendingRestocks = useDirectory<{code:string;warehouseId:string;warehouse:{name:string}}[]>('inventory','/restocks/pending',revision)
   const customers = useAdminQueue(customerWork, revision)
   const staff = useAdminQueue(unassignedStaff, revision)
   const requests = useDirectory<Page<unknown>>('requestsLive', '/service-requests?unallocated=true&pageSize=1', revision)
@@ -172,6 +173,12 @@ export function TenantAdministrationDashboard() {
       <QueueLink to="/app/organization/service-branches" label="Yêu cầu cần phân bổ" total={requests.value?.total} icon={ClipboardList} />
       <QueueLink to="/app/organization/service-branches?queue=orders" label="Lệnh cần phân bổ" total={orders.value?.total} icon={Wrench} />
     </nav>
+    {pendingRestocks.error && <State {...pendingRestocks} retry={reload} />}
+    {!!pendingRestocks.value?.length && <ServiceCard title={`Đề xuất bổ sung phụ tùng chờ duyệt (${pendingRestocks.value.length})`}>
+      <ul className="admin-work-list">{pendingRestocks.value.map(r=><li key={r.code}>
+        <Link className="ws-text-link" to={`/app/inventory/warehouses/${r.warehouseId}?tab=restock&code=${r.code}`}>{r.code} · {r.warehouse.name}</Link>
+      </li>)}</ul>
+    </ServiceCard>}
     {requests.error && <State {...requests} retry={reload} />}
     {orders.error && <State {...orders} retry={reload} />}
     <ServiceCard title={queue === 'customers' ? 'Khách cần tài khoản đại diện' : 'Nhân viên chưa gán chi nhánh'}>

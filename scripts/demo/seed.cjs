@@ -534,7 +534,7 @@ async function seed(options = {}) {
     console.log(
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
-    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"));
+    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"), manager("DN"));
     await seedPlatformSubscriptions(r, token("platform.admin@pbl6.local"));
     await seedPublicOnboarding(r, token("platform.admin@pbl6.local"));
     await r.idle();

@@ -46,64 +46,21 @@ test('customer site picker renders the real array contract, searches locally and
   assert.ok(nodes(tree, n => n.props.error?.includes('không đúng định dạng')).length);
 });
 
-test("pricing conflict preserves edited fields and requires explicit reload instead of reporting success", async () => {
-  const tab = webTab(async () => {
-      throw new Error("Unexpected fetch");
-    }),
-    h = hooks(),
-    calls = [];
-  let saved = 0;
+test("part prices are read-only and only inventory staff see cost", () => {
+  const tab = webTab(), h = hooks();
   const { PartPricing } = tab.load("features/inventory/PartPricing.tsx", {
-    react: h.react,
     "react/jsx-runtime": h.jsx,
-    "../../api/client": {
-      ...tab.client,
-      api: {
-        inventory: async (path, options) => {
-          calls.push({ path, options });
-          throw new tab.client.ApiError(
-            409,
-            "PRICING_VERSION_CONFLICT",
-            "Changed",
-          );
-        },
-      },
-    },
     "./prices": tab.load("features/inventory/prices.ts"),
-    "../workspace/ServiceDetailUI": { ServiceCard: "service-card", ServiceFacts: "service-facts" },
+    "../workspace/ServiceDetailUI": { ServiceCard: "card", ServiceFacts: "facts" },
   });
-  const props = {
-    part: {
-      id: "part",
-      standardPrice: "100",
-      costPrice: "70",
-      currency: "VND",
-      pricingVersion: 4,
-    },
-    canManage: true,
-    onSaved: () => saved++,
-  };
-  let tree = h.render(PartPricing, props);
-  nodes(
-    tree.props.actions,
-    (n) => n.type === "button" && n.props.children === "Cập nhật đơn giá",
-  )[0].props.onClick();
-  tree = h.render(PartPricing, props);
-  nodes(tree, (n) => n.type === "input")[0].props.onChange({
-    target: { value: "" },
-  });
-  tree = h.render(PartPricing, props);
-  await nodes(tree, (n) => n.type === "form")[0].props.onSubmit({
-    preventDefault() {},
-  });
-  await settle();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].options.body.expectedVersion, 4);
-  assert.equal(calls[0].options.body.standardPrice, null);
-  assert.equal(saved, 0);
-  tree = h.render(PartPricing, props);
-  assert.equal(nodes(tree, (n) => n.props?.role === "alert").length, 1);
-  assert.equal(nodes(tree, (n) => n.type === "input")[0].props.value, "");
+  for (const canManage of [true, false]) {
+    const tree = h.render(PartPricing, { part: { standardPrice: "100", costPrice: "70", currency: "VND" }, canManage });
+    assert.equal(tree.props.actions, undefined);
+    assert.equal(nodes(tree, n => n.type === "form").length, 0);
+    const facts = nodes(tree, n => n.type === "facts")[0].props.items;
+    assert.equal(facts.length, canManage ? 2 : 1);
+    assert.equal(facts[0].value, "100 VND");
+  }
 });
 
 test("an interrupted bulk import survives navigation and retries the original command with the same key", async () => {

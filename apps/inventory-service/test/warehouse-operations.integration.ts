@@ -1,3 +1,4 @@
+import { RestockService } from '../src/inventory/restock';
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
@@ -56,6 +57,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
   const equipmentId = randomUUID(),
     customerId = randomUUID();
   const refs = {
+    model: jest.fn(async (id: string) => ({ id, status: 'ACTIVE', modelCode: 'M-' + id })),
     branch: jest.fn(async (id: string) => ({ id, status: 'ACTIVE' })),
     user: jest.fn(async (id: string) => ({
       id,
@@ -274,30 +276,25 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
       expectedVersion: 2,
     });
     const key = randomUUID();
-    await service.action(staffA, key, row.id, 'receive', {
-      expectedVersion: 3,
-      quantity: '8',
-      shelf: 'C1',
-      level: '1',
+    await inventory.receiveBatch(staffA, randomUUID(), a, {
+      receivedOn: '2026-11-28', documentReference: 'POSITION-TEST',
+      lines: [{ sku: 'MODEL-A', name: 'Van A', unit: 'cái', quantity: '1', shelf: 'C1', level: '1', bin: 'O01' }],
     });
-    await service.action(staffA, key, row.id, 'receive', {
-      expectedVersion: 3,
-      quantity: '8',
-      shelf: 'C1',
-      level: '1',
-    });
-    const partial = await db.warehouseTransfer.findUniqueOrThrow({
-      where: { id: row.id },
-    });
-    expect(
-      partial.quantityShipped.minus(partial.quantityReceived).toFixed(2),
-    ).toBe('2.00');
-    await service.action(staffA, randomUUID(), row.id, 'receive', {
-      expectedVersion: 4,
-      quantity: '2',
-      shelf: 'C1',
-      level: '1',
-    });
+    const occupied = { shelf: ' c1 ', level: '1', bin: 'o01' };
+    const expected = expect.stringContaining('Van A (MODEL-A)');
+    await expect(service.checkPosition(staffA, a, occupied)).resolves.toMatchObject({ message: expected });
+    await expect(service.checkPosition(staffB, a, occupied)).rejects.toThrow();
+    await expect(service.checkPosition(staffA, a, { ...occupied, bin: 'O02' })).resolves.toEqual({ message: null });
+    await expect(service.action(staffA, randomUUID(), row.id, 'receive', {
+      expectedVersion: 3, quantity: '10', ...occupied,
+    })).rejects.toMatchObject({ response: { code: 'POSITION_OCCUPIED', message: expected } });
+    const receipt = { expectedVersion: 3, quantity: '10', shelf: 'C1', level: '1' };
+    await expect(service.action(staffA, randomUUID(), row.id, 'receive', { ...receipt, quantity: '11' }))
+      .rejects.toMatchObject({ response: { code: 'EXCESS_RECEIPT' } });
+    await service.action(staffA, key, row.id, 'receive', receipt);
+    await service.action(staffA, key, row.id, 'receive', receipt);
+    await expect(service.action(staffA, randomUUID(), row.id, 'receive', { ...receipt, expectedVersion: 4 }))
+      .rejects.toMatchObject({ response: { code: 'TRANSFER_STATE' } });
     const stocks = await db.stock.findMany({
       where: { tenantId, partId: part },
       orderBy: { warehouseId: 'asc' },
@@ -314,6 +311,86 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
       }),
     ).rejects.toThrow();
   });
+  it('stores urgency and model per part and rejects duplicate parts', async () => {
+    const models = [randomUUID(), randomUUID()];
+    const item = await repo.createPart(tenantId, { sku: 'SUPPORT-MODEL', name: 'Van', unit: 'cái' }, userA);
+    await db.part.update({ where: { id: item.id }, data: { compatibleModels: models } });
+    const second = await repo.createPart(tenantId, { sku: 'SUPPORT-SECOND', name: 'Van B', unit: 'cái' }, userA);
+    await db.part.update({ where: { id: second.id }, data: { compatibleModels: models } });
+    const input = {
+      sourceWarehouseId: a, destinationWarehouseId: b, deliveryMode: 'WAREHOUSE', reason: 'Xin van',
+      lines: models.map((equipmentModelId, index) => ({
+        partId: index ? second.id : item.id, quantity: '1', equipmentModelId, urgent: index === 0,
+      })),
+    };
+    const key = randomUUID();
+    const saved = await service.createDocument(staffB, key, input);
+    expect(saved).toMatchObject({ lines: models.map((id, index) => ({
+      equipmentModelId: id, equipmentModelCode: 'M-' + id, urgent: index === 0,
+    })) });
+    expect(await service.createDocument(staffB, key, input)).toEqual(saved);
+    await expect(service.createDocument(staffB, randomUUID(), {
+      ...input, lines: [input.lines[0], { ...input.lines[1], equipmentModelId: randomUUID() }],
+    })).rejects.toMatchObject({ response: { code: 'INCOMPATIBLE_MODEL' } });
+    await expect(service.createDocument(staffB, randomUUID(), {
+      ...input, lines: [{ partId: item.id, quantity: '1' }],
+    })).resolves.toMatchObject({ lines: [{ equipmentModelId: null, urgent: false }] });
+    await expect(service.createDocument(staffB, randomUUID(), {
+      ...input, lines: [input.lines[0], { ...input.lines[1], partId: item.id }],
+    })).rejects.toMatchObject({ response: { code: 'DUPLICATE_SUPPORT_LINE' } });
+    expect(await db.warehouseTransfer.count({ where: { tenantId, partId: item.id } })).toBe(2);
+  });
+  it('opens the same inbound support documents counted on the receiving warehouse desk', async () => {
+    await inventory.receiveBatch(staffA, randomUUID(), a, {
+      receivedOn: '2026-11-28',
+      note: 'Tồn kho để kiểm tra phiếu hỗ trợ',
+      lines: [{ sku: 'DESK-TRANSFER', name: 'Van khóa', unit: 'cái', quantity: '2' }],
+    });
+    const valve = await db.part.findFirstOrThrow({ where: { tenantId, sku: 'DESK-TRANSFER' } });
+    const before = await service.desk(staffB, b);
+    const document = (await service.createDocument(staffB, randomUUID(), {
+      sourceWarehouseId: a,
+      destinationWarehouseId: b,
+      deliveryMode: 'WAREHOUSE',
+      reason: 'Kho B cần van khóa',
+      lines: [{ partId: valve.id, quantity: '2' }],
+    })) as { id: string; lines: { id: string }[] };
+    const view = { warehouseId: b, page: 1, pageSize: 20 };
+    async function expectQueues(sender: string, receiver: string) {
+      for (const queue of ['approval', 'dispatch', 'incoming', 'waiting'] as const) {
+        const query = { ...view, queue, documentId: document.id };
+        expect(await service.documents(staffA, { ...query, warehouseId: a }))
+          .toMatchObject({ total: Number(sender === queue) });
+        expect(await service.documents(staffB, query))
+          .toMatchObject({ total: Number(receiver === queue) });
+      }
+    }
+    await expectQueues('approval', 'waiting');
+    expect(await service.documents(staffB, { ...view, queue: 'incoming' })).toMatchObject({ total: 0 });
+    expect(await service.documents(staffB, { ...view, queue: 'open' })).toMatchObject({
+      items: expect.arrayContaining([expect.objectContaining({ id: document.id })]),
+      total: before.supportToFollow + 1,
+    });
+    await service.action(staffA, randomUUID(), document.lines[0].id, 'approve', { expectedVersion: 1, quantity: '2' });
+    await expectQueues('dispatch', 'waiting');
+    await service.action(staffA, randomUUID(), document.lines[0].id, 'ship', { expectedVersion: 2 });
+    await expectQueues('waiting', 'incoming');
+    expect(await service.desk(staffB, b)).toMatchObject({
+      incomingTransfers: 1, supportToFollow: before.supportToFollow + 1,
+    });
+    expect(await service.documents(staffB, { ...view, queue: 'incoming' })).toMatchObject({
+      items: [expect.objectContaining({ id: document.id })],
+      total: 1,
+    });
+      expect(await service.documents(staffB, { ...view, documentId: document.id })).toMatchObject({
+        items: [expect.objectContaining({ id: document.id })],
+        total: 1,
+      });
+      expect(await service.documents(staffB, { ...view, documentId: randomUUID() })).toMatchObject({ total: 0 });
+    expect(await service.documents(staffA, { ...view, warehouseId: a, queue: 'incoming' })).toMatchObject({ total: 0 });
+    await expect(service.documents(staffA, { ...view, queue: 'incoming' })).rejects.toThrow();
+  });
+
   it('detects concurrent count changes and changes location with an audit trail', async () => {
     await expect(
       service.count(staffA, randomUUID(), a, part, {
@@ -399,21 +476,86 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
       }),
     ).rejects.toThrow();
   });
-  it('requires both warehouses to reconcile a received transfer', async () => {
-    const x = await db.warehouseTransfer.findUniqueOrThrow({
-      where: { id: transferId },
-    });
-    await service.action(staffA, randomUUID(), x.id, 'confirm-destination', {
-      expectedVersion: x.version,
-    });
-    await service.action(staffB, randomUUID(), x.id, 'confirm-source', {
-      expectedVersion: x.version + 1,
-    });
-    expect(
-      (await db.warehouseTransfer.findUniqueOrThrow({ where: { id: x.id } }))
-        .status,
-    ).toBe('CLOSED');
+  it('closes a fully received warehouse transfer without extra confirmation', async () => {
+    const row = await db.warehouseTransfer.findUniqueOrThrow({ where: { id: transferId } });
+    expect(row.status).toBe('CLOSED');
+    expect(row.destinationConfirmedBy).toBe(staffA.userId);
+    expect(row.sourceConfirmedBy).toBe(staffB.userId);
   });
+  it.each(['0', '3'])('rejects a short receipt of %s even with a reason, then allows a full receipt', async received => {
+    const sku = 'SHORT-' + received;
+    await inventory.receiveBatch(staffA, randomUUID(), a, {
+      receivedOn: '2026-11-28', documentReference: sku,
+      lines: [{ sku, name: 'Van', unit: 'cái', quantity: '5', shelf: 'A', level: '1' }],
+    });
+    const valve = await db.part.findFirstOrThrow({ where: { tenantId, sku } });
+    const doc = await service.createDocument(staffB, randomUUID(), {
+      sourceWarehouseId: a, destinationWarehouseId: b, deliveryMode: 'WAREHOUSE', reason: 'Xin hỗ trợ',
+      lines: [{ partId: valve.id, quantity: '5' }],
+    }) as { id: string; lines: { id: string }[] };
+    const view = { warehouseId: b, documentId: doc.id, page: 1, pageSize: 20 };
+    expect(await service.documents(staffB, { ...view, direction: 'inbound' })).toMatchObject({ total: 1 });
+    expect(await service.documents(staffB, { ...view, direction: 'outbound' })).toMatchObject({ total: 0 });
+    const id = doc.lines[0].id;
+    await service.action(staffA, randomUUID(), id, 'approve', { expectedVersion: 1, quantity: '5' });
+    await service.action(staffA, randomUUID(), id, 'ship', { expectedVersion: 2 });
+    const resolve = { quantity: String(5 - Number(received)), note: 'Biên bản giao thiếu', expectedVersion: 3 };
+    await expect(service.action(staffA, randomUUID(), id, 'resolve', resolve))
+      .rejects.toMatchObject({ response: { code: 'TRANSFER_STATE' } });
+    const receipt = { expectedVersion: 3, quantity: received, shelf: 'B1', level: '1', bin: sku };
+    await expect(service.action(staffB, randomUUID(), id, 'receive', { ...receipt, note: 'Thiếu khi kiểm hàng' }))
+      .rejects.toMatchObject({ response: { code: received === '0' ? 'QUANTITY_MUST_BE_POSITIVE' : 'FULL_RECEIPT_REQUIRED' } });
+    expect(await db.warehouseTransfer.findUniqueOrThrow({ where: { id } }))
+      .toMatchObject({ status: 'IN_TRANSIT', version: 3 });
+    const where = { warehouseId: b, partId: valve.id };
+    expect((await db.stock.findFirst({ where }))?.quantity.toNumber() ?? 0).toBe(0);
+    await expect(service.action(staffB, randomUUID(), id, 'receive', { ...receipt, quantity: '5' }))
+      .resolves.toMatchObject({ status: 'CLOSED' });
+    expect((await db.stock.findFirstOrThrow({ where })).quantity.toNumber()).toBe(5);
+  });
+  it('filters by the full document lifecycle even when searching for one rejected line', async () => {
+    const items = ['DOC-A', 'DOC-B'].map(sku => ({ sku, name: sku, unit: 'cái', quantity: '2' }));
+    await inventory.receiveBatch(staffA, randomUUID(), a, {
+      receivedOn: '2026-11-28', documentReference: 'DOC-STATE', lines: items,
+    });
+    const parts = await db.part.findMany({ where: { tenantId, sku: { in: items.map(item => item.sku) } } });
+    const input = { sourceWarehouseId: a, destinationWarehouseId: b, deliveryMode: 'WAREHOUSE',
+      reason: 'Kiểm tra trạng thái', lines: parts.map(p => ({ partId: p.id, quantity: '1' })) };
+    const doc = await service.createDocument(staffB, randomUUID(), input) as { id: string; lines: {id: string; partId: string}[] };
+    const [first, second] = doc.lines;
+    const view = { warehouseId: b, documentId: doc.id, partId: first.partId, page: 1, pageSize: 1 };
+    async function check(expected: string) {
+      for (const documentStatus of ['PENDING','PROCESSING','COMPLETED','STOPPED'] as const) {
+        const result = await service.documents(staffB, { ...view, documentStatus });
+        expect(result).toMatchObject(documentStatus === expected
+          ? { total: 1, items: [{ documentStatus, lines: expect.any(Array) }] }
+          : { total: 0, items: [] });
+      }
+    }
+    await check('PENDING');
+    await service.action(staffA, randomUUID(), first.id, 'reject', { expectedVersion: 1, note: 'Không cấp' });
+    await check('PROCESSING');
+    await service.action(staffA, randomUUID(), second.id, 'approve', { expectedVersion: 1, quantity: '1' });
+    await service.action(staffA, randomUUID(), second.id, 'ship', { expectedVersion: 2 });
+    await check('PROCESSING');
+    await service.action(staffB, randomUUID(), second.id, 'receive', { expectedVersion: 3, quantity: '1', shelf: 'DOC', level: '1' });
+    await check('COMPLETED');
+    const notices = await db.outboxEvent.findMany({
+      where: { aggregateId: doc.id, eventType: 'WarehouseSupportChanged' },
+      orderBy: { occurredAt: 'asc' },
+    });
+    expect(notices.map(event => event.payload)).toMatchObject(
+      ['request', 'reject', 'approve', 'ship', 'receive'].map(action => ({
+        data: { action, recipientId: ['request', 'receive'].includes(action) ? userA : userB },
+      })),
+    );
+    const stopped = await service.createDocument(staffB, randomUUID(), input) as { id: string; lines: {id: string}[] };
+    await service.action(staffB, randomUUID(), stopped.lines[0].id, 'cancel', {expectedVersion: 1, note: 'Hủy'});
+    await service.action(staffA, randomUUID(), stopped.lines[1].id, 'reject', {expectedVersion: 1, note: 'Từ chối'});
+    view.documentId = stopped.id;
+    await check('STOPPED');
+  });
+
   it('direct delivery uses source stock, assigned KTV, original demand and report, then both warehouse confirmations', async () => {
     const request = await db.partRequest.create({
       data: {
@@ -547,4 +689,67 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
     expect(usage.quantityConfirmedUsed.toFixed(2)).toBe('1.00');
     expect(usage.quantityReturned.toFixed(2)).toBe('1.00');
   });
+  it('restocks only approved items, matches linked receipts once and closes with a reason',async()=>{
+ const service=new RestockService(db,refs as unknown as ReferencesClient);
+ const actor={...staffA,inventoryWarehouseId:a};
+ const d=await service.draft(actor,a,{reason:'Bổ sung',lines:[{part:{name:'Relay '+randomUUID(),unit:'cái',groupName:'Relay'},quantity:'4'}]});
+ await expect(service.list(actor,b)).rejects.toThrow();
+ await expect(service.list({...admin,tenantId:randomUUID()},a)).rejects.toThrow();
+ await service.action(actor,a,d.id,{action:'submit',version:1});
+ const line=await db.restockLine.findFirstOrThrow({where:{requestId:d.id}});
+ const approval={action:'approve',version:2,decisions:[{id:line.id,quantity:'4'}]};
+ await expect(service.action(actor,a,d.id,approval)).rejects.toThrow();
+ await service.action(admin,a,d.id,approval);
+ await expect(service.action(admin,a,d.id,approval)).rejects.toThrow();
+ const item=await db.restockLine.findUniqueOrThrow({where:{id:line.id},include:{part:true}});
+ const sku=item.part!.sku;
+ expect(sku).toMatch(/^PT-/);
+ const close={action:'complete',version:3};
+ await expect(service.action(actor,a,d.id,close)).rejects.toThrow();
+ const input={receivedOn:'2025-01-01',documentReference:d.code,restockId:d.id,lines:[{sku,quantity:'1',shelf:'R',level:'1'},{sku,quantity:'2',shelf:'R',level:'2'}]};
+ await expect(inventory.receiveBatch(actor,randomUUID(),a,{...input,lines:[{...input.lines[0],sku:'UNKNOWN'}]})).rejects.toThrow();
+ const key=randomUUID();
+ await inventory.receiveBatch(actor,key,a,input);
+ await inventory.receiveBatch(actor,key,a,input);
+ const result=(await service.list(actor,a)).find(r=>r.id===d.id)!;
+ expect(result.lines[0].received).toBe('3');
+ const open=(await service.open(actor,a)).find(r=>r.id===d.id)!;
+ expect(open.lines[0]).toMatchObject({partId:item.partId,difference:'-1'});
+ const options=await service.options(actor,a);
+ expect(options.groups).toContain('Relay');
+ expect(options.positions.filter(x=>x.sku===sku)).toHaveLength(2);
+ expect(result.receipts).toHaveLength(1);
+ await expect(service.action(actor,a,d.id,{...close,note:'stale'})).rejects.toThrow();
+ close.version=result.version;
+ await expect(service.action(actor,a,d.id,close)).rejects.toThrow();
+ await service.action(actor,a,d.id,{...close,note:'Thiếu một'});
+ await expect(inventory.receiveBatch(actor,randomUUID(),a,input)).rejects.toThrow();
+ expect((await db.stock.findFirstOrThrow({where:{tenantId,warehouseId:a,partId:item.partId!}})).quantity.toString()).toBe('3');
+ });
+  it('revises a draft, approves fewer units, and closes exact receipts without an explanation',async()=>{
+ const service=new RestockService(db,refs as unknown as ReferencesClient);
+ const actor={...staffA,inventoryWarehouseId:a};
+ const item=await repo.createPart(tenantId,{name:'Motor '+randomUUID(),unit:'cái'},userA);
+ const input={reason:'Thiếu',lines:[{partId:item.id,quantity:'10'}]};
+ const d=await service.draft(actor,a,input);
+ await service.action(actor,a,d.id,{action:'submit',version:1});
+ expect((await service.pending(admin)).some(x=>x.code===d.code)).toBe(true);
+ await service.action(admin,a,d.id,{action:'return',version:2,note:'Sửa'});
+ await service.draft(actor,a,{...input,id:d.id,version:3});
+ await service.action(actor,a,d.id,{action:'submit',version:4});
+ const line=await db.restockLine.findFirstOrThrow({where:{requestId:d.id}});
+ const decision={action:'approve',version:5,decisions:[{id:line.id,quantity:'3',note:'Đủ cho tháng này'}]};
+ await service.action(admin,a,d.id,decision);
+ const receive=(quantity:string,linked=true)=>inventory.receiveBatch(actor,randomUUID(),a,{receivedOn:'2025-01-01',documentReference:d.code,...(linked?{restockId:d.id}:{}),lines:[{sku:item.sku,quantity,shelf:'X',level:'3'}]});
+ await receive('9',false);
+ await receive('1');
+ await receive('2');
+ const r=(await service.list(actor,a)).find(x=>x.id===d.id)!;
+ expect(r.status).toBe('WAITING');
+ expect(r.receipts).toHaveLength(2);
+ expect(r.lines[0].received).toBe('3');
+ expect(r.discrepancy).toBe(false);
+ await service.action(actor,a,d.id,{action:'complete',version:r.version});
+ expect((await db.stock.findFirstOrThrow({where:{tenantId,warehouseId:a,partId:item.id}})).quantity.toString()).toBe('12');
+ });
 });

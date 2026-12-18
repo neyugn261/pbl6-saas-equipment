@@ -15,6 +15,7 @@ import {
   CurrentUser,
   type Principal,
   RequirePermissions,
+  requireTenantId,
 } from '@pbl6/auth';
 import type { Page } from '@pbl6/service-kit';
 import {
@@ -68,5 +69,18 @@ export class TenantsController {
     @CurrentUser() user: Principal,
   ): Promise<TenantResponse> {
     return this.tenants.changeStatus(id, body, user.userId);
+  }
+}
+
+@Controller('staff/me')
+@AllowUserTypes('TENANT_STAFF')
+export class StaffCompanyController {
+  constructor(private readonly tenants: TenantsService) {}
+
+  @Get('company')
+  @RequirePermissions('branch:read')
+  async company(@CurrentUser() user: Principal) {
+    const { name } = await this.tenants.get(requireTenantId(user));
+    return { name };
   }
 }

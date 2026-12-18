@@ -88,10 +88,10 @@ export default function DossierQr({ equipmentId, assetCode }: {
       {qrImage && <img src={qrImage} width={112} height={112} alt={`Mã QR ${assetCode}`} />}
       <div>
         <h2>Mã QR thiết bị</h2>
-        <Link to={`/app/equipment/${equipmentId}/public-qr`}>Cấu hình tra cứu QR công khai</Link>
+        <Link className="ws-text-link" to={`/app/equipment/${equipmentId}/public-qr`}>Cấu hình tra cứu QR công khai</Link>
         <p role="status">{current?.message ?? "Đang tải mã QR…"}</p>
-        {qrImage && <button type="button" onClick={() => void printLabel(qrImage)}>In tem QR</button>}
-        {current?.error && <button type="button" onClick={() => setRevision(value => value + 1)}>Tải lại mã QR</button>}
+        {qrImage && <button type="button" className="ws-button ws-button--secondary" onClick={() => void printLabel(qrImage)}>In tem QR</button>}
+        {current?.error && <button type="button" className="ws-button ws-button--secondary" onClick={() => setRevision(value => value + 1)}>Tải lại mã QR</button>}
         {printError && <p role="alert">{printError}</p>}
       </div>
       <iframe ref={frame} className="dossier-qr-frame" title="Bản in tem QR" tabIndex={-1} aria-hidden="true" />

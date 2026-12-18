@@ -287,6 +287,10 @@ const parts = [
   {
     id: id(5001),
     sku: "LOC-01",
+    groupName: "Linh kiện điều hòa",
+    compatibleModels: [models[0].id],
+    costPrice: "95000.00",
+    standardPrice: "150000.00",
     name: "Lõi lọc thiết bị",
     unit: "cái",
     minimum: "5.00",
@@ -294,6 +298,9 @@ const parts = [
   {
     id: id(5002),
     sku: "CC-5A",
+    groupName: "Linh kiện điện",
+    compatibleModels: [models[0].id, models[1].id],
+    costPrice: "15000.00",
     name: "Cầu chì 5A",
     unit: "cái",
     minimum: "5.00",
@@ -302,6 +309,10 @@ const parts = [
   {
     id: id(5003),
     sku: "CB-AS01",
+    groupName: "Linh kiện tủ lạnh",
+    compatibleModels: [models[1].id],
+    costPrice: "160000.00",
+    standardPrice: "230000.00",
     name: "Cảm biến áp suất",
     unit: "cái",
     minimum: "3.00",

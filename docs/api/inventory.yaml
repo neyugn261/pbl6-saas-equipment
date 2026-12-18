@@ -30,14 +30,111 @@ x-reservation-contract: ./inventory-reservations.yaml
 x-part-requests-contract: ./inventory-part-requests.yaml
 x-warehouse-operations-contract: ./warehouse-operations.yaml
 paths:
+  /restocks/pending:
+    get:
+      summary: Tenant Admin queue of submitted restocks in this tenant
+      x-permissions: [inventory:read]
+      responses:
+        '200': {description: List of request codes with warehouse id and name}
+  /warehouses/{warehouseId}/restocks/open:
+    parameters:
+      - {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Open request codes, status and quantities for warehouse alerts
+      x-permissions: [inventory:read]
+      responses:
+        '200': {description: Open requests with line partId, approved and difference}
+  /warehouses/{warehouseId}/restocks/options:
+    parameters:
+      - {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Suggest tenant group names and warehouse shelf, level and bin by SKU
+      x-permissions: [inventory:read]
+      responses:
+        '200': {description: Groups and positions for assigned warehouse staff}
+  /warehouses/{warehouseId}/restocks:
+    parameters:
+      - {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List restock requests in one accessible warehouse
+      x-permissions: [inventory:read]
+      responses:
+        '200': {description: Requests including status, version, lines, approved and received quantities, differences, linked receipts and history}
+    post:
+      summary: Assigned inventory staff create or edit a draft or returned request
+      x-permissions: [inventory:manage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, lines]
+              dependentRequired: {id: [version]}
+              properties:
+                id: {type: string, format: uuid}
+                version: {type: integer, minimum: 1}
+                reason: {type: string, minLength: 1, maxLength: 1000}
+                neededOn: {type: string, format: date}
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [quantity]
+                    oneOf:
+                      - required: [partId]
+                      - required: [part]
+                    properties:
+                      partId: {type: string, format: uuid}
+                      part: {type: object, required: [name, unit], description: New part details without SKU or prices. Only approved parts enter the catalogue.}
+                      quantity: {type: string, description: Positive decimal with up to two fractional digits}
+      responses:
+        '201': {description: Saved request header with id and version}
+        '409': {description: Stale version or state}
+  /warehouses/{warehouseId}/restocks/{id}/action:
+    parameters:
+      - {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Change restock state with optimistic version check
+      description: Tenant Admin approves, returns or rejects. Assigned warehouse staff submit, withdraw, cancel or complete. Approval requires one decision per line. A reduced quantity needs a line note. Completion requires a linked receipt and a note if any discrepancy remains.
+      x-permissions: [inventory:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, version]
+              properties:
+                action: {type: string, enum: [submit, withdraw, cancel, approve, return, reject, complete]}
+                version: {type: integer, minimum: 1}
+                note: {type: string, maxLength: 1000}
+                decisions:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [id, quantity]
+                    properties:
+                      id: {type: string, format: uuid}
+                      quantity: {type: string, description: Approved amount from zero to requested}
+                      note: {type: string, maxLength: 500}
+      responses:
+        '201': {description: Updated request header}
+        '403': {description: Role or warehouse denied}
+        '409': {description: Reload after concurrent changes or receipts}
+        '422': {description: Invalid approval or missing explanation}
   /warehouse-assignments:
     $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignments'
   /warehouse-assignments/{userId}:
     $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignments~1{userId}'
   /warehouse-assignment-history:
     $ref: './warehouse-operations.yaml#/paths/~1warehouse-assignment-history'
-  /support-availability:
-    $ref: './warehouse-operations.yaml#/paths/~1support-availability'
+  /support-warehouses:
+    $ref: './warehouse-operations.yaml#/paths/~1support-warehouses'
   /warehouse-support:
     $ref: './warehouse-operations.yaml#/paths/~1warehouse-support'
   /warehouse-support/{id}:
@@ -46,10 +143,6 @@ paths:
     $ref: './warehouse-operations.yaml#/paths/~1warehouse-support~1{id}~1{action}'
   /warehouses/{warehouseId}/parts/{partId}/batches:
     $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1batches'
-  /warehouses/{warehouseId}/parts/{partId}/location:
-    $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1location'
-  /warehouses/{warehouseId}/parts/{partId}/count:
-    $ref: './warehouse-operations.yaml#/paths/~1warehouses~1{warehouseId}~1parts~1{partId}~1count'
   /parts/{id}/pricing:
     $ref: './minh-ux.yaml#/paths/~1parts~1{id}~1pricing'
   /work-orders/{id}/recommended-parts:
@@ -109,6 +202,10 @@ paths:
             pass pageSize ≥ the number of ids.
           schema: { type: string }
           example: 0b8f9c39-6f2e-4a51-9a52-6b8c3c1c2d10,7d1c2b40-0c5e-4f0a-9b8e-2a1d3c4b5e6f
+        - name: sort
+          in: query
+          description: Sort by Vietnamese part name before pagination. Defaults to newest first.
+          schema: { type: string, enum: [name] }
         - name: compatibleModelId
           in: query
           description: Only parts whose compatibleModels contain this equipment model id.
@@ -308,6 +405,9 @@ paths:
       summary: Stock list; quantity is changed only through transactions
       x-permissions: [inventory:read]
       parameters:
+        - { name: manufacturerId, in: query, schema: { type: string, format: uuid }, description: Manufacturer of a compatible equipment model }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid }, description: Equipment category of the same compatible model }
+        - { name: compatibleModelId, in: query, schema: { type: string, format: uuid }, description: Exact compatible model matching all supplied filters }
         - { $ref: "#/components/parameters/Page" }
         - { $ref: "#/components/parameters/PageSize" }
         - {
@@ -317,6 +417,7 @@ paths:
           }
         - { name: partId, in: query, schema: { type: string, format: uuid } }
         - { name: lowStock, in: query, schema: { type: boolean } }
+        - { name: quarantined, in: query, schema: { type: boolean }, description: Filter by whether the stock has any quarantined quantity }
         - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: Case-insensitive SKU or part name }
       responses:
         "200":
@@ -353,6 +454,7 @@ paths:
                       required: [status]
                       properties:
                         status: { type: string, enum: [NEW, EXISTING, INVALID] }
+                        changedFields: { type: array, items: {type: string} }
                         name: { type: string }
                         unit: { type: string }
                         message: { type: string }
@@ -367,8 +469,10 @@ paths:
         Receives 1–100 lines atomically with a stock ledger entry for each line.
         The warehouse must be active and accessible to the caller. An unknown SKU
         requires name and unit and is created in the tenant catalog as part of the
-        receipt. Existing SKUs keep their catalog metadata. If supplied, unit and
-        allowFractional must match the catalog. Supply a document reference or a note.
+        receipt. Supplied information, model links and VND prices update the same tenant SKU
+        for future operations. Missing fields preserve current values. Changes are audited
+        with actor and before/after values. Historical movement, request, usage and estimate
+        snapshots are not rewritten. Unit, fractional and tracking settings must match the catalog. Supply a document reference or a note.
         Repeating the same payload and Idempotency-Key returns the original result.
       x-permissions: [inventory:manage]
       parameters:
@@ -386,6 +490,7 @@ paths:
                 - required: [documentReference]
                 - required: [note]
               properties:
+                restockId: {type: string, format: uuid, description: Optional WAITING request in this warehouse. Every SKU must have positive approval.}
                 receivedOn: {type: string, format: date, description: Actual receipt date in Vietnam, shared by all lines; not createdAt}
                 documentReference: { type: string, minLength: 1, maxLength: 150 }
                 note: { type: string, minLength: 1, maxLength: 2000 }
@@ -396,7 +501,7 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [quantity]
+                    required: [quantity, shelf, level]
                     properties:
                       sku: { type: string, minLength: 1, maxLength: 100 }
                       quantity: { $ref: "#/components/schemas/Quantity" }
@@ -412,6 +517,13 @@ paths:
                       manufacturerCode: {type: string, maxLength: 100}
                       specifications: {type: string, maxLength: 4000}
                       compatibleModels: {type: array, items: {type: string, format: uuid}}
+                      standardPrice: {type: string, pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'}
+                      costPrice: {type: string, pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$'}
+                      compatibleModelCodes:
+                        type: array
+                        maxItems: 100
+                        items: {type: string, maxLength: 151}
+                        description: Tenant equipment model codes instead of compatibleModels IDs. Use manufacturerCode:modelCode for shared codes. Unknown or ambiguous codes invalidate the row. A non-empty list replaces current links.
                       trackingMode: {type: string, enum: [NONE, LOT, SERIAL]}
                       trackExpiry: {type: boolean}
                       lotNumber: {type: string, maxLength: 100}
@@ -427,6 +539,7 @@ paths:
                 required: [count, movements]
                 properties:
                   count: { type: integer }
+                  updatedPartIds: {type: array, items: {type: string, format: uuid}}
                   movements:
                     type: array
                     items: { $ref: "#/components/schemas/Transaction" }

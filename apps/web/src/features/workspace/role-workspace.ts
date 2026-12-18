@@ -26,7 +26,7 @@ export const roleNames: Record<WorkspaceRole, string> = {
 };
 export const staffCreationRoles = ["SERVICE_MANAGER", "INVENTORY_STAFF", "TECHNICIAN"] as const;
 export const roleDescriptions: Record<
-  WorkspaceRole,
+  Exclude<WorkspaceRole, "INVENTORY_STAFF">,
   { title: string; description: string }
 > = {
   PLATFORM_ADMIN: {
@@ -53,10 +53,6 @@ export const roleDescriptions: Record<
     title: "Sẵn sàng cho công việc tiếp theo",
     description:
       "Xem việc được giao, cập nhật tiến độ và ghi nhận kết quả thực hiện.",
-  },
-  INVENTORY_STAFF: {
-    title: "Mỗi phụ tùng đều có hành trình rõ ràng",
-    description: "Kiểm soát tồn kho, giao nhận và các giao dịch cần đối soát.",
   },
   CUSTOMER_ADMIN: {
     title: "Thiết bị của bạn được chăm sóc ra sao?",

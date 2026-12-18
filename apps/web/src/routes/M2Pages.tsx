@@ -33,6 +33,9 @@ import { getSessionGeneration, useSession } from "../auth/session";
 import type { Page } from "../types/domain";
 import { AttachmentsPanel } from "../features/attachments/AttachmentsPanel";
 import { displayName, technicianName } from "../display-names";
+import { Eye } from "lucide-react";
+import { AdminDialog } from "./administration-ui";
+import "./equipment-registration.css";
 import DossierQr from "./DossierQr";
 
 type Row = Record<string, unknown>;
@@ -470,13 +473,19 @@ function LinkedRows({
   );
 }
 
+type EditorMode = "profile" | "condition";
+
 function EquipmentEditor({
+  mode,
+  close,
   equipmentId,
   equipment,
   onSaved,
 }: {
   equipmentId: string;
   equipment: Row;
+  mode: EditorMode;
+  close: () => void;
   onSaved: (message: string) => void;
 }) {
   const [displayName, setDisplayName] = useState(
@@ -586,177 +595,224 @@ function EquipmentEditor({
   }
 
   return (
-    <Card title="Cập nhật thiết bị">
-      <form className="m2-editor" onSubmit={submitProfile}>
-        <h3>Hồ sơ</h3>
-        <label>
-          Tên hiển thị
-          <input
-            maxLength={200}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-        </label>
-        <fieldset className="sd-specs">
-          <legend>Thông số kỹ thuật</legend>
-          {specs.map((item, index) => (
-            <div className="sd-spec-row" key={index}>
-              <label>
-                Tên thông số
-                <input
-                  aria-label={`Tên thông số ${index + 1}`}
-                  value={item.name}
-                  maxLength={100}
-                  onChange={(e) =>
-                    setSpecs(
-                      specs.map((row, i) =>
-                        i === index ? { ...row, name: e.target.value } : row,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <label>
-                Kiểu dữ liệu
-                <select
-                  value={item.type}
-                  onChange={(e) =>
-                    setSpecs(
-                      specs.map((row, i) =>
-                        i === index
-                          ? {
-                              ...row,
-                              type: e.target.value,
-                              value: e.target.value === "boolean" ? "true" : "",
-                            }
-                          : row,
-                      ),
-                    )
-                  }
-                >
-                  <option value="string">Văn bản</option>
-                  <option value="number">Số</option>
-                  <option value="boolean">Có / Không</option>
-                </select>
-              </label>
-              <label>
-                Giá trị
-                {item.type === "boolean" ? (
-                  <select
-                    value={item.value}
-                    onChange={(e) =>
-                      setSpecs(
-                        specs.map((row, i) =>
-                          i === index ? { ...row, value: e.target.value } : row,
-                        ),
-                      )
-                    }
+    <AdminDialog
+      title={mode === "profile" ? "Chỉnh sửa hồ sơ thiết bị" : "Xác nhận tình trạng vận hành"}
+      description={asText(equipment.assetCode)}
+      className={`dossier-dialog dossier-dialog--${mode}`}
+      busy={busy}
+      close={close}
+    >
+      <form onSubmit={mode === "profile" ? submitProfile : confirmCondition}>
+        <div className="dossier-editor-scroll">
+        <fieldset disabled={busy} className="dossier-editor-body">
+          {mode === "profile" ? (
+          <>
+            <label>
+              Tên hiển thị
+              <input
+                maxLength={200}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+            </label>
+            <fieldset className="sd-specs">
+              <legend>Thông số kỹ thuật</legend>
+              {specs.map((item, index) => (
+                <div className="sd-spec-row" key={index}>
+                  <label>
+                    Tên thông số
+                    <input
+                      aria-label={`Tên thông số ${index + 1}`}
+                      value={item.name}
+                      maxLength={100}
+                      onChange={(e) =>
+                        setSpecs(
+                          specs.map((row, i) =>
+                            i === index ? { ...row, name: e.target.value } : row,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    Kiểu dữ liệu
+                    <select
+                      value={item.type}
+                      onChange={(e) =>
+                        setSpecs(
+                          specs.map((row, i) =>
+                            i === index
+                              ? {
+                                  ...row,
+                                  type: e.target.value,
+                                  value: e.target.value === "boolean" ? "true" : "",
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="string">Văn bản</option>
+                      <option value="number">Số</option>
+                      <option value="boolean">Có / Không</option>
+                    </select>
+                  </label>
+                  <label>
+                    Giá trị
+                    {item.type === "boolean" ? (
+                      <select
+                        value={item.value}
+                        onChange={(e) =>
+                          setSpecs(
+                            specs.map((row, i) =>
+                              i === index ? { ...row, value: e.target.value } : row,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="true">Có</option>
+                        <option value="false">Không</option>
+                      </select>
+                    ) : (
+                      <input
+                        type={item.type === "number" ? "number" : "text"}
+                        step="any"
+                        value={item.value}
+                        onChange={(e) =>
+                          setSpecs(
+                            specs.map((row, i) =>
+                              i === index ? { ...row, value: e.target.value } : row,
+                            ),
+                          )
+                        }
+                      />
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    className="ws-button ws-button--secondary dossier-remove"
+                    aria-label={`Xóa thông số ${index + 1}`}
+                    onClick={() => setSpecs(specs.filter((_, i) => i !== index))}
                   >
-                    <option value="true">Có</option>
-                    <option value="false">Không</option>
-                  </select>
-                ) : (
-                  <input
-                    type={item.type === "number" ? "number" : "text"}
-                    step="any"
-                    value={item.value}
-                    onChange={(e) =>
-                      setSpecs(
-                        specs.map((row, i) =>
-                          i === index ? { ...row, value: e.target.value } : row,
-                        ),
-                      )
-                    }
-                  />
-                )}
-              </label>
+                    Xóa
+                  </button>
+                </div>
+              ))}
               <button
                 type="button"
-                aria-label={`Xóa thông số ${index + 1}`}
-                onClick={() => setSpecs(specs.filter((_, i) => i !== index))}
+                className="ws-button ws-button--secondary"
+                onClick={() =>
+                  setSpecs([...specs, { name: "", value: "", type: "string" }])
+                }
               >
-                Bỏ
+                + Thêm thông số
               </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() =>
-              setSpecs([...specs, { name: "", value: "", type: "string" }])
-            }
-          >
-            + Thêm thông số
-          </button>
+            </fieldset>
+            <label>
+              Ngày mua
+              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
+            </label>
+            <label>
+              Ngày bàn giao thực tế
+              <input type="date" value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} />
+            </label>
+            <label>
+              Ngày lắp đặt thực tế
+              <input type="date" value={installationDate} onChange={(e) => setInstallationDate(e.target.value)} />
+            </label>
+            <label>
+              Ngày đưa vào vận hành
+              <input
+                type="date"
+                value={commissionedDate}
+                onChange={(e) => setCommissionedDate(e.target.value)}
+              />
+            </label>
+          </>
+          ) : (
+          <>
+            <label>
+              Tình trạng
+              <select
+                value={operationalStatus}
+                onChange={(e) => setOperationalStatus(e.target.value)}
+              >
+                <option value="UNKNOWN">Chưa rõ</option>
+                <option value="OPERATIONAL">Hoạt động</option>
+                <option value="DEGRADED">Suy giảm</option>
+                <option value="NOT_OPERATIONAL">Không hoạt động</option>
+              </select>
+            </label>
+            <label>
+              Lý do xác nhận
+              <textarea
+                required
+                maxLength={2000}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <small>Ví dụ: Thiết bị chạy ổn định sau khi thay linh kiện.</small>
+            </label>
+            <label>
+              Ghi chú cho khách hàng (nếu có)
+              <textarea
+                maxLength={2000}
+                value={customerNote}
+                onChange={(e) => setCustomerNote(e.target.value)}
+              />
+            </label>
+          </>
+          )}
         </fieldset>
-        <label>
-          Ngày mua
-          <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
-        </label>
-        <label>
-          Ngày bàn giao thực tế
-          <input type="date" value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} />
-        </label>
-        <label>
-          Ngày lắp đặt thực tế
-          <input type="date" value={installationDate} onChange={(e) => setInstallationDate(e.target.value)} />
-        </label>
-        <label>
-          Ngày đưa vào vận hành
-          <input
-            type="date"
-            value={commissionedDate}
-            onChange={(e) => setCommissionedDate(e.target.value)}
-          />
-        </label>
-        <button disabled={busy} type="submit">
-          Lưu hồ sơ
-        </button>
+        </div>
+        {error && <p role="alert" className="m1-error">{error}</p>}
+        <footer className="admin-form-actions">
+          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
+          <button disabled={busy} type="submit" className="ws-button">
+            {busy ? "Đang lưu…" : mode === "profile" ? "Lưu hồ sơ" : "Xác nhận"}
+          </button>
+        </footer>
       </form>
-      <form className="m2-editor" onSubmit={confirmCondition}>
-        <h3>Xác nhận tình trạng vận hành</h3>
-        <label>
-          Tình trạng
-          <select
-            value={operationalStatus}
-            onChange={(e) => setOperationalStatus(e.target.value)}
-          >
-            <option value="UNKNOWN">Chưa rõ</option>
-            <option value="OPERATIONAL">Hoạt động</option>
-            <option value="DEGRADED">Suy giảm</option>
-            <option value="NOT_OPERATIONAL">Không hoạt động</option>
-          </select>
-        </label>
-        <label>
-          Lý do xác nhận
-          <textarea
-            required
-            maxLength={2000}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </label>
-        <label>
-          Ghi chú cho khách hàng (nếu có)
-          <textarea
-            maxLength={2000}
-            value={customerNote}
-            onChange={(e) => setCustomerNote(e.target.value)}
-          />
-        </label>
-        <button disabled={busy} type="submit">
-          Xác nhận tình trạng
-        </button>
-      </form>
-      {error && (
-        <p role="alert" className="m1-error">
-          {error}
-        </p>
-      )}
-    </Card>
+    </AdminDialog>
+  );
+}
+
+function DossierRecords({ items, path, equipmentId, label }: {
+  items: Row[];
+  path: string;
+  equipmentId?: string;
+  label: string;
+}) {
+  if (!items.length) return <EmptyState title="Chưa có bản ghi" description="Các hồ sơ liên quan đến thiết bị sẽ hiển thị tại đây." />;
+  return (
+    <div className="dossier-records" role="region" aria-label={label} tabIndex={0}>
+      <table>
+        <thead><tr>
+          <th scope="col">Mã hồ sơ</th><th scope="col">Trạng thái</th>
+          <th scope="col">Ngày tạo</th><th scope="col">Thao tác</th>
+        </tr></thead>
+        <tbody>
+          {items.map(item => {
+            const code = asText(item.requestNo ?? item.workOrderNo ?? item.title ?? item.name);
+            const to = `${path}/${item.id}${equipmentId ? "?equipmentId=" + equipmentId : ""}`;
+            const action = `Xem chi tiết ${code}`;
+            return (
+              <tr key={String(item.id)}>
+                <td><Link className="ws-text-link" to={to}>{code}</Link></td>
+                <td><StatusBadge status={asText(item.status)} label={equipmentId ? statusLabel[String(item.status)] : undefined} /></td>
+                <td>{date(item.createdAt)}</td>
+                <td><Link to={to} className="row-icon-action" title={action} aria-label={action}><Eye size={16} aria-hidden="true" /></Link></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 export function DossierPage() {
+  const [editor, setEditor] = useState<EditorMode | null>(null);
   const { id } = useParams();
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
@@ -772,103 +828,48 @@ export function DossierPage() {
     profile.roles.some((role) =>
       ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
     );
+  const canEdit = canManageEquipment && dossier && dossier.equipment.status !== "RETIRED";
   return (
     <div className="m2-page sd-page equipment-dossier">
       <ServiceHeader
         back={`${base}/equipment`}
         backLabel="Danh sách thiết bị"
-        code={asText(dossier?.equipment.assetCode ?? "HỒ SƠ THIẾT BỊ")}
-        title={asText(
-          dossier?.equipment.displayName ??
-            dossier?.equipment.assetCode ??
-            "Hồ sơ thiết bị",
+        code={dossier?.equipment.displayName ? asText(dossier.equipment.assetCode) : undefined}
+        title={asText(dossier?.equipment.displayName || dossier?.equipment.assetCode || "Hồ sơ thiết bị")}
+        description={dossier ? `Số sê-ri ${asText(dossier.equipment.serialNumber)} · Cập nhật ${date(dossier.asOf)}` : undefined}
+        actions={dossier && canManageEquipment && (
+          <>
+            {!sellerImport && (
+              <Link className="ws-button ws-button--secondary" to={dossier.equipment.registrationId
+                ? `/app/equipment-registrations/${dossier.equipment.registrationId}`
+                : `/app/equipment-registrations/new?equipmentId=${id}`}>
+                {dossier.equipment.registrationStatus === "COMPLETED" ? "Xem biên nhận" : "Hoàn thiện bàn giao và bảo hành"}
+              </Link>
+            )}
+            {canEdit && <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => setEditor("profile")}>Chỉnh sửa hồ sơ</button>}
+          </>
         )}
-        description={`Thông tin thiết bị, bảo hành và các hoạt động dịch vụ đã ghi nhận · Cập nhật ${date(dossier?.asOf)}`}
         status={dossier?.equipment.status}
         statusLabel={equipmentLifecycleLabel(dossier?.equipment.status)}
       />
       {notice && <p role="status">{notice}</p>}
-      {canManageEquipment && dossier && !sellerImport && (
-        <ServiceNotice
-          title={
-            dossier.profileCompleteness.missingFields.length
-              ? "Hồ sơ cần bổ sung thông tin"
-              : "Hồ sơ dịch vụ của thiết bị"
-          }
-        >
-          <p>
-            Kiểm tra thông tin nhận dạng, phạm vi bảo hành và lịch sử trước khi
-            quyết định xử lý.
-          </p>
-          <div className="registration-actions">
-            <Link
-              to={
-                dossier.equipment.registrationId
-                  ? `/app/equipment-registrations/${dossier.equipment.registrationId}`
-                  : `/app/equipment-registrations/new?equipmentId=${id}`
-              }
-            >
-              {dossier.equipment.registrationStatus === "COMPLETED"
-                ? "Xem biên nhận thiết lập dịch vụ"
-                : "Hoàn thiện bàn giao & bảo hành"}
-            </Link>
-          </div>
-        </ServiceNotice>
+      {editor && canEdit && dossier && id && (
+        <EquipmentEditor
+          key={id}
+          mode={editor}
+          close={() => setEditor(null)}
+          equipmentId={id}
+          equipment={dossier.equipment}
+          onSaved={message => {
+            setEditor(null);
+            setNotice(message);
+            setRevision(value => value + 1);
+          }}
+        />
       )}
       <Result state={state}>
         {dossier && (
           <>
-            <section
-              className="workshop-equipment-passport"
-              aria-label="Nhận dạng thiết bị"
-            >
-              <div>
-                <span className="workshop-code">
-                  HỒ SƠ THIẾT BỊ / {asText(dossier.equipment.assetCode)}
-                </span>
-                <h2>
-                  {asText(
-                    dossier.equipment.displayName ??
-                      dossier.equipment.assetCode,
-                  )}
-                </h2>
-                <p>Serial {asText(dossier.equipment.serialNumber)}</p>
-                <Source section={dossier.customer}>
-                  {(row) => <strong>{asText(row.name)}</strong>}
-                </Source>
-                <Source section={dossier.site}>
-                  {(row) => <p>{asText(row.name)}</p>}
-                </Source>
-              </div>
-              <dl>
-                <div>
-                  <dt>Ngày mua</dt>
-                  <dd>{date(dossier.equipment.purchaseDate)}</dd>
-                </div>
-                <div>
-                  <dt>Ngày bàn giao</dt>
-                  <dd>{date(dossier.equipment.handoverDate)}</dd>
-                </div>
-                <div>
-                  <dt>Bảo hành theo lịch</dt>
-                  <dd>
-                    {statusLabel[String(dossier.calendarCoverage?.result)] ??
-                      asText(dossier.calendarCoverage?.result)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Tình trạng vận hành đã ghi nhận</dt>
-                  <dd>
-                    {operationalLabels[
-                      String(dossier.operationalCondition.status)
-                    ] ?? asText(dossier.operationalCondition.status)}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-            {canManageEquipment && id && (
-              <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} />
-            )}
             <ServiceSections
               items={[
                 {
@@ -879,9 +880,6 @@ export function DossierPage() {
                       <div className="sd-stack">
                       <ServiceCard title="Thông tin thiết bị">
                         <ServiceFacts items={[
-                          { label: "Mã thiết bị", value: asText(dossier.equipment.assetCode) },
-                          { label: "Số sê-ri", value: asText(dossier.equipment.serialNumber) },
-                          { label: "Vòng đời hồ sơ thiết bị", value: equipmentLifecycleLabel(dossier.equipment.status) },
                           { label: "Ngày mua", value: date(dossier.equipment.purchaseDate) },
                           { label: "Ngày đưa vào vận hành", value: date(dossier.equipment.commissionedDate) },
                           { label: "Ngày bàn giao", value: date(dossier.equipment.handoverDate) },
@@ -912,23 +910,9 @@ export function DossierPage() {
                           ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
                         ]} />
                       </ServiceCard>}
-                      {canManageEquipment &&
-                        dossier.equipment.status !== "RETIRED" && (
-                          <details className="sd-edit-disclosure">
-                            <summary>
-                              Chỉnh sửa hồ sơ / xác nhận tình trạng
-                            </summary>
-                            <EquipmentEditor
-                              key={`${id}:${revision}`}
-                              equipmentId={id!}
-                              equipment={dossier.equipment}
-                              onSaved={(message) => {
-                                setNotice(message);
-                                setRevision((value) => value + 1);
-                              }}
-                            />
-                          </details>
-                        )}
+                      {canManageEquipment && id && (
+                        <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} />
+                      )}
                       {canManageEquipment &&
                         dossier.equipment.status === "RETIRED" && (
                           <p className="equipment-dossier-hint">
@@ -938,7 +922,11 @@ export function DossierPage() {
                         )}
                       </div>
                       <div className="sd-stack">
-                      <ServiceCard title="Bảo hành và tình trạng">
+                      <ServiceCard title="Bảo hành và tình trạng" actions={canEdit && (
+                        <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => setEditor("condition")}>
+                          Xác nhận tình trạng
+                        </button>
+                      )}>
                         <ServiceFacts items={[
                           {
                             label: "Bảo hành theo lịch",
@@ -977,7 +965,7 @@ export function DossierPage() {
                               className="ws-text-link"
                               to={`/app/models/${dossier.equipment.modelId}/history`}
                             >
-                              Lịch sử Model
+                              Lịch sử model
                             </Link>
                           )}
                       </ServiceCard>
@@ -1030,15 +1018,11 @@ export function DossierPage() {
                   label: "Dịch vụ & bảo trì",
                   content: (
                     <div className="m2-grid equipment-services">
-                      <ServiceCard title="Yêu cầu dịch vụ">
+                      <ServiceCard title="Yêu cầu dịch vụ" flushBody>
                         <Source section={dossier.requests}>
                           {(page) => (
                             <>
-                              <LinkedRows
-                                items={page.items}
-                                type="request"
-                                equipmentId={id!}
-                              />
+                              <DossierRecords items={page.items} label="Yêu cầu dịch vụ" path={base === "/portal" ? "/portal/requests" : "/app/service-requests"} />
                               <Link
                                 className="ws-text-link equipment-section-link"
                                 to={`${base}/equipment/${id}/service-requests`}
@@ -1049,15 +1033,11 @@ export function DossierPage() {
                           )}
                         </Source>
                       </ServiceCard>
-                      <ServiceCard title="Lệnh công việc">
+                      <ServiceCard title="Lệnh công việc" flushBody>
                         <Source section={dossier.workOrders}>
                           {(page) => (
                             <>
-                              <LinkedRows
-                                items={page.items}
-                                type="workorder"
-                                equipmentId={id!}
-                              />
+                              <DossierRecords items={page.items} label="Lệnh công việc" path={`${base}/work-orders`} equipmentId={id} />
                               <Link className="ws-text-link equipment-section-link" to={`${base}/equipment/${id}/work-orders`}>
                                 Xem tất cả ({page.total})
                               </Link>
@@ -1149,7 +1129,7 @@ export function DossierPage() {
                               )
                             : "Chưa ghi nhận"}
                         </p>
-                        <p>Dữ liệu có thể cập nhật chậm hơn Work Order.</p>
+                        <p>Dữ liệu có thể cập nhật chậm hơn lệnh công việc.</p>
                       </ServiceCard>
                     </div>
                   ),

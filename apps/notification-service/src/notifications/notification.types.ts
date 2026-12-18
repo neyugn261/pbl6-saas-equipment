@@ -5,6 +5,8 @@ export const NOTIFICATION_RESOURCE_TYPES = [
   'SERVICE_REQUEST',
   'WORK_ORDER',
   'EQUIPMENT',
+  'WAREHOUSE_SUPPORT',
+  'RESTOCK',
   'STOCK',
 ] as const;
 
