@@ -1,3 +1,4 @@
+import { PlatformFilters } from "./PlatformFilters";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AdminDialog, Screen, State } from "../../routes/administration-ui";
@@ -8,6 +9,14 @@ import { useTenantLabels } from "./tenant-labels";
 import { money, vnDate } from "./platform-data";
 
 const actions: Record<string, string> = {
+  UPGRADE_REQUEST_CREATED: "Gửi đề xuất nâng cấp",
+  UPGRADE_REQUEST_APPROVED: "Duyệt đề xuất nâng cấp",
+  UPGRADE_REQUEST_PROCESSING: "Tiếp nhận đề xuất nâng cấp",
+  UPGRADE_REQUEST_REJECTED: "Từ chối đề xuất nâng cấp",
+  UPGRADE_REQUEST_APPLIED: "Ghi nhận phụ lục nâng cấp",
+  UPGRADE_REQUEST_COMPLETED: "Ghi nhận nâng cấp hoàn tất",
+  UPGRADE_REQUEST_CANCELLED: "Rút đề xuất nâng cấp",
+  CONTRACT_AMENDED: "Ghi nhận phụ lục hợp đồng",
   TENANT_CREATED: "Tạo doanh nghiệp",
   TENANT_UPDATED: "Sửa doanh nghiệp",
   TENANT_STATUS_CHANGED: "Đổi trạng thái doanh nghiệp",
@@ -33,6 +42,25 @@ const actions: Record<string, string> = {
   ADMIN_PASSWORD_RESET_REQUESTED: "Yêu cầu đặt lại mật khẩu",
   ADMIN_PASSWORD_REISSUE_QUEUED: "Tiếp nhận cấp lại mật khẩu",
 };
+const targetNames: Record<string, string> = {
+  UPGRADE_REQUEST: "Đề xuất nâng cấp",
+  TENANT: "Doanh nghiệp",
+  Tenant: "Doanh nghiệp",
+  PLAN: "Gói thuê bao",
+  SUBSCRIPTION_PLAN: "Gói thuê bao",
+  TENANT_CONTRACT: "Hợp đồng",
+  CONTRACT: "Hợp đồng",
+  SUBSCRIPTION_REQUEST: "Yêu cầu đăng ký",
+  USER: "Tài khoản",
+  TENANT_ADMIN: "Quản trị viên",
+};
+const sourceName = (value: string) =>
+  value === "identity"
+    ? "Tài khoản"
+    : value === "organization"
+      ? "Doanh nghiệp"
+      : value;
+
 type Audit = {
   id: string;
   action: string;
@@ -58,9 +86,9 @@ const fieldNames: Record<string, string> = {
   planId: "Gói thuê bao",
   primary: "Kỳ chính",
   monthlyPrice: "Giá tháng",
-  equipmentLimit: "Quota thiết bị",
-  userLimit: "Quota tài khoản",
-  branchLimit: "Quota chi nhánh",
+  equipmentLimit: "Hạn mức thiết bị",
+  userLimit: "Hạn mức tài khoản",
+  branchLimit: "Hạn mức chi nhánh",
   active: "Đang cung cấp",
   version: "Phiên bản",
   fullName: "Họ tên",
@@ -68,7 +96,7 @@ const fieldNames: Record<string, string> = {
   reason: "Lý do",
   startsOn: "Bắt đầu",
   endsOn: "Kết thúc",
-  endsExclusive: "Mốc kết thúc loại trừ",
+  endsExclusive: "Thời điểm hết hiệu lực",
   createdAt: "Tạo lúc",
   updatedAt: "Cập nhật lúc",
 };
@@ -170,8 +198,48 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
     ? { before: flatten(selected.before), after: flatten(selected.after) }
     : null;
   const content = (
-    <ServiceCard title="Hoạt động quản trị">
-      <div className="platform-toolbar">
+    <ServiceCard flushBody title="Hoạt động quản trị">
+      <PlatformFilters
+        reset={reset}
+        count={[from, to, actor].filter(Boolean).length}
+        advanced={
+          <>
+            <label>
+              Từ ngày · giờ Việt Nam
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setStack([""]);
+                }}
+              />
+            </label>
+            <label>
+              Đến hết ngày
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setStack([""]);
+                }}
+              />
+            </label>
+            <label>
+              Mã người thao tác
+              <input
+                placeholder="Dán mã người thao tác"
+                value={actor}
+                onChange={(e) => {
+                  setActor(e.target.value);
+                  setStack([""]);
+                }}
+              />
+            </label>
+          </>
+        }
+      >
         {!tenantId && (
           <PlatformPicker
             label="Doanh nghiệp"
@@ -200,48 +268,7 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
             ))}
           </select>
         </label>
-        <label>
-          Từ ngày · giờ Việt Nam
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setStack([""]);
-            }}
-          />
-        </label>
-        <label>
-          Đến hết ngày
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setStack([""]);
-            }}
-          />
-        </label>
-        <label>
-          Mã người thao tác
-          <input
-            placeholder="UUID người quản trị"
-            value={actor}
-            onChange={(e) => {
-              setActor(e.target.value);
-              setStack([""]);
-            }}
-          />
-        </label>
-        <button className="ws-button ws-button--secondary" onClick={reset}>
-          Xóa bộ lọc
-        </button>
-      </div>
-      <p className="admin-field-hint">
-        Tổng hợp từ Organization và Identity, kể từ khi triển khai ghi nhật ký.
-        Mã người thao tác là UUID trong chi tiết nhật ký; dùng nút Sao chép mã
-        để lọc chính xác, không phải tìm theo tên.
-      </p>
+      </PlatformFilters>
       {invalid && (
         <p role="alert">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</p>
       )}
@@ -255,7 +282,7 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
       {data.value && (
         <>
           <div className="ws-table-wrap">
-            <table className="ws-table">
+            <table className="ws-table platform-audit-table platform-actions-table">
               <thead>
                 <tr>
                   <th>Thời điểm</th>
@@ -272,7 +299,7 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
                     <td>
                       {actions[r.action] ?? r.action}
                       <small>
-                        {r.targetType} · {r.targetId}
+                        {targetNames[r.targetType] ?? "Hồ sơ quản trị"}
                       </small>
                     </td>
                     <td>
@@ -287,9 +314,7 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
                     </td>
                     <td>
                       <span className="platform-id">{r.actorId}</span>
-                      <small>
-                        {r.source === "identity" ? "Identity" : "Organization"}
-                      </small>
+                      <small>{sourceName(r.source)}</small>
                     </td>
                     <td>
                       <button
@@ -310,7 +335,7 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
               lọc.
             </div>
           )}
-          <div className="ws-actions">
+          <div className="ws-actions platform-audit-pagination">
             <button
               className="ws-button ws-button--secondary"
               disabled={stack.length === 1}
@@ -337,8 +362,13 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
           <div className="admin-stack">
             <p>
               {new Date(selected.occurredAt).toLocaleString("vi-VN")} ·{" "}
-              {selected.source}
+              {sourceName(selected.source)}
             </p>
+            <p>
+              Đối tượng:{" "}
+              {targetNames[selected.targetType] ?? selected.targetType}
+            </p>
+            <p className="platform-id">Mã hồ sơ: {selected.targetId}</p>
             <p>Người thao tác: {selected.actorId}</p>
             <button
               className="ws-button ws-button--secondary"
@@ -404,7 +434,6 @@ export default function PlatformAudit({ tenantId }: { tenantId?: string }) {
   ) : (
     <Screen
       title="Nhật ký quản trị"
-      description="Tra cứu ai đã thay đổi điều gì, vào thời điểm nào và trên hồ sơ nào."
       actions={
         <button className="ws-button ws-button--secondary" onClick={reload}>
           Làm mới

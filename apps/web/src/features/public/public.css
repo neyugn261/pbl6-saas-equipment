@@ -3,18 +3,26 @@
   --public-ink: #242e2d;
   --public-muted: #596762;
   --public-line: #dce0d7;
-  font-family: Inter, "Segoe UI", sans-serif;
+  /* Legacy sample headings use --text-h, including an OS dark-mode override. */
+  --text: var(--public-muted);
+  --text-h: var(--public-ink);
+  color-scheme: light;
+  font-family: var(--font-ui);
   background: #fcfcf9;
   color: var(--public-ink);
   line-height: 1.6;
   min-height: 100vh;
   overflow-x: clip;
 }
+html:has(.public-site),
 body:has(.public-site) {
   min-width: 0;
 }
 .public-site * {
   box-sizing: border-box;
+}
+.public-site :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--public-ink);
 }
 .public-site a {
   color: inherit;

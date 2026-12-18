@@ -213,23 +213,6 @@
   border: 0;
   background: transparent;
 }
-.public-auth-fields .public-auth-scope {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--public-line);
-  border-radius: 7px;
-  background: #f6f7f2;
-  font-weight: 400;
-}
-.public-auth-scope input {
-  accent-color: var(--public-brand);
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex: none;
-}
 .public-auth-fields small {
   color: var(--public-muted);
   font-size: 11px;

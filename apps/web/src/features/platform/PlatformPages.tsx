@@ -1,3 +1,5 @@
+import TableToolbar from "../workspace/TableToolbar";
+import { PlatformFilters } from "./PlatformFilters";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -86,7 +88,6 @@ export function PlatformPlansPage() {
   return (
     <Screen
       title="Gói thuê bao Servio"
-      description="Các gói dùng chung nghiệp vụ cốt lõi; giá catalogue chỉ áp dụng cho thỏa thuận mới."
       actions={
         <>
           {refreshButton(() => refresh((r) => r + 1))}
@@ -96,15 +97,13 @@ export function PlatformPlansPage() {
         </>
       }
     >
-      <ServiceCard title="Danh mục gói thuê bao">
-        <div className="platform-toolbar">
-          <label>
-            Tìm tên / mã gói
-            <input
-              value={f.params.get("q") ?? ""}
-              onChange={(e) => f.change("q", e.target.value)}
-            />
-          </label>
+      <ServiceCard flushBody title="Danh mục gói thuê bao">
+        <TableToolbar
+          query={f.params.get("q") ?? ""}
+          onQuery={(v) => f.change("q", v)}
+          placeholder="Tìm tên hoặc mã gói…"
+          onReset={f.reset}
+        >
           <label>
             Trạng thái
             <select
@@ -116,12 +115,12 @@ export function PlatformPlansPage() {
               <option value="false">Ngừng cung cấp</option>
             </select>
           </label>
-        </div>
+        </TableToolbar>
         <State {...data} />
         {data.value && (
           <>
             <div className="ws-table-wrap">
-              <table className="ws-table">
+              <table className="ws-table platform-actions-table">
                 <thead>
                   <tr>
                     <th>Gói</th>
@@ -147,7 +146,12 @@ export function PlatformPlansPage() {
                       <td>{p.equipmentLimit}</td>
                       <td>{p.userLimit}</td>
                       <td>{p.branchLimit}</td>
-                      <td>{p.active ? "Đang cung cấp" : "Ngừng cung cấp"}</td>
+                      <td>
+                        <StatusBadge
+                          status={p.active ? "ACTIVE" : "INACTIVE"}
+                          label={p.active ? "Đang cung cấp" : "Ngừng cung cấp"}
+                        />
+                      </td>
                       <td>
                         <button
                           className="ws-button ws-button--secondary"
@@ -242,7 +246,7 @@ function PlanEditor({
           <div className="ws-form-grid">
             <Field
               name="code"
-              label="Mã gói (không đổi)"
+              label="Mã gói"
               value={plan?.code}
               readOnly={!!plan}
               required
@@ -266,9 +270,9 @@ function PlanEditor({
                 {
                   [
                     "Phí VND / tháng",
-                    "Quota thiết bị",
-                    "Quota tài khoản",
-                    "Quota chi nhánh",
+                    "Hạn mức thiết bị",
+                    "Hạn mức tài khoản",
+                    "Hạn mức chi nhánh",
                   ][i]
                 }
                 <input
@@ -290,7 +294,6 @@ function PlanEditor({
               </select>
             </label>
           </div>
-          <p>Thay đổi không sửa giá/quota các kỳ đã ký.</p>
           <div className="ws-actions">
             <button
               type="button"
@@ -300,7 +303,7 @@ function PlanEditor({
               Hủy
             </button>
             <button className="ws-button" type="submit">
-              Lưu gói
+              {action.busy ? "Đang lưu…" : "Lưu gói"}
             </button>
           </div>
         </fieldset>
@@ -363,7 +366,7 @@ function Quota({
         {count === null
           ? "Chưa tải được số liệu"
           : !limit
-            ? "Chưa có quota từ kỳ chính hiệu lực"
+            ? "Chưa có hạn mức đang hiệu lực"
             : count > limit
               ? `Vượt ${count - limit}`
               : `Còn ${limit - count}`}
@@ -440,7 +443,7 @@ export function PlatformUsagePage({ tenantId }: { tenantId?: string }) {
     revision,
   );
   const content = (
-    <ServiceCard title="Sử dụng theo doanh nghiệp">
+    <ServiceCard flushBody title="Sử dụng theo doanh nghiệp">
       <div className="platform-toolbar">
         {!tenantId && (
           <label>
@@ -482,15 +485,11 @@ export function PlatformUsagePage({ tenantId }: { tenantId?: string }) {
           </button>
         )}
       </div>
-      <p>Chỉ theo dõi và cảnh báo; vượt quota không chặn nghiệp vụ.</p>
       <State {...data} />
       {data.value && (
         <>
           {data.value.failures.length > 0 && (
-            <p role="alert">
-              Một số nguồn chưa đọc được; chỉ số chưa biết không được coi là 0.
-              Chọn Làm mới để thử lại.
-            </p>
+            <p role="alert">Chưa tải đủ số liệu. Chọn Làm mới để thử lại.</p>
           )}
           <UsageTable rows={data.value.items} />
           {!data.value.total && <p>Không có doanh nghiệp phù hợp.</p>}
@@ -510,7 +509,6 @@ export function PlatformUsagePage({ tenantId }: { tenantId?: string }) {
   ) : (
     <Screen
       title="Mức sử dụng nền tảng"
-      description="Theo dõi quy mô sử dụng theo hợp đồng và nhận biết doanh nghiệp cần hỗ trợ."
       actions={refreshButton(() => refresh((r) => r + 1))}
     >
       {data.value?.summary.quota && (
@@ -540,11 +538,36 @@ export function PlatformContractsPage() {
     <Screen
       title="Hợp đồng thuê nền tảng"
       back={{ to: "/admin/tenants", label: "Về doanh nghiệp sử dụng" }}
-      description="Tra cứu điều khoản đã ký, thời hạn và kỳ phí; các gói cũ vẫn được giữ trong lịch sử."
       actions={refreshButton(() => refresh((r) => r + 1))}
     >
-      <ServiceCard title="Hợp đồng pháp lý và lịch sử">
-        <div className="platform-toolbar">
+      <ServiceCard flushBody title="Hợp đồng pháp lý và lịch sử">
+        <PlatformFilters
+          reset={f.reset}
+          count={
+            [f.params.get("endsFrom"), f.params.get("endsTo")].filter(Boolean)
+              .length
+          }
+          advanced={
+            <>
+              <label>
+                Hết hạn từ
+                <input
+                  type="date"
+                  value={f.params.get("endsFrom") ?? ""}
+                  onChange={(e) => f.change("endsFrom", e.target.value)}
+                />
+              </label>
+              <label>
+                Hết hạn đến
+                <input
+                  type="date"
+                  value={f.params.get("endsTo") ?? ""}
+                  onChange={(e) => f.change("endsTo", e.target.value)}
+                />
+              </label>
+            </>
+          }
+        >
           <DirectoryPicker
             label="Doanh nghiệp"
             area="organization"
@@ -559,22 +582,6 @@ export function PlatformContractsPage() {
             selected={f.params.get("planId") ?? ""}
             onChange={(id) => f.change("planId", id)}
           />
-          <label>
-            Hết hạn từ
-            <input
-              type="date"
-              value={f.params.get("endsFrom") ?? ""}
-              onChange={(e) => f.change("endsFrom", e.target.value)}
-            />
-          </label>
-          <label>
-            Hết hạn đến
-            <input
-              type="date"
-              value={f.params.get("endsTo") ?? ""}
-              onChange={(e) => f.change("endsTo", e.target.value)}
-            />
-          </label>
           <label>
             Số hợp đồng / doanh nghiệp
             <input
@@ -596,10 +603,7 @@ export function PlatformContractsPage() {
               ))}
             </select>
           </label>
-          <button className="ws-button ws-button--secondary" onClick={f.reset}>
-            Xóa bộ lọc
-          </button>
-        </div>
+        </PlatformFilters>
         <State {...data} />
         {data.value && (
           <>
@@ -607,10 +611,6 @@ export function PlatformContractsPage() {
             <Pager page={f.page} total={data.value.total} change={f.paging} />
           </>
         )}
-        <p>
-          Tạo hợp đồng từ hồ sơ doanh nghiệp. Phiên bản pháp lý mới nhất và kỳ
-          phí đang hiệu lực được quản lý riêng.
-        </p>
       </ServiceCard>
     </Screen>
   );
@@ -636,7 +636,6 @@ export function PlatformAdminsPage() {
   return (
     <Screen
       title="Quản trị viên doanh nghiệp"
-      description="Theo dõi tài khoản quản trị, hiệu lực lời mời và quá trình gửi thư riêng biệt."
       actions={
         <>
           {refreshButton(() => refresh((r) => r + 1))}
@@ -679,8 +678,27 @@ export function PlatformAdminsPage() {
           ))}
         </div>
       )}
-      <ServiceCard title="Tài khoản Tenant Admin">
-        <div className="platform-toolbar">
+      <ServiceCard flushBody title="Tài khoản quản trị viên">
+        <PlatformFilters
+          reset={f.reset}
+          count={[f.params.get("invitation")].filter(Boolean).length}
+          advanced={
+            <>
+              <label>
+                Lời mời
+                <select
+                  value={f.params.get("invitation") ?? ""}
+                  onChange={(e) => f.change("invitation", e.target.value)}
+                >
+                  <option value="">Tất cả</option>
+                  <option value="VALID">Còn hạn kích hoạt</option>
+                  <option value="EXPIRED">Hết hiệu lực</option>
+                  <option value="FAILED">Gửi email lỗi</option>
+                </select>
+              </label>
+            </>
+          }
+        >
           <DirectoryPicker
             label="Doanh nghiệp"
             area="organization"
@@ -688,18 +706,6 @@ export function PlatformAdminsPage() {
             selected={f.params.get("tenantId") ?? ""}
             onChange={(id) => f.change("tenantId", id)}
           />
-          <label>
-            Lời mời
-            <select
-              value={f.params.get("invitation") ?? ""}
-              onChange={(e) => f.change("invitation", e.target.value)}
-            >
-              <option value="">Tất cả</option>
-              <option value="VALID">Còn hạn kích hoạt</option>
-              <option value="EXPIRED">Hết hiệu lực</option>
-              <option value="FAILED">Gửi email lỗi</option>
-            </select>
-          </label>
           <label>
             Tìm họ tên / email
             <input
@@ -728,10 +734,7 @@ export function PlatformAdminsPage() {
               ))}
             </select>
           </label>
-          <button className="ws-button ws-button--secondary" onClick={f.reset}>
-            Xóa bộ lọc
-          </button>
-        </div>
+        </PlatformFilters>
         <State {...data} />
         {labels.error && (
           <p role="alert">
@@ -741,7 +744,7 @@ export function PlatformAdminsPage() {
         {data.value && (
           <>
             <div className="ws-table-wrap">
-              <table className="ws-table">
+              <table className="ws-table platform-actions-table">
                 <thead>
                   <tr>
                     <th>Quản trị viên</th>
@@ -817,10 +820,6 @@ export function PlatformAdminsPage() {
             <Pager page={f.page} total={data.value.total} change={f.paging} />
           </>
         )}
-        <p>
-          Chọn tài khoản để mở đúng hồ sơ doanh nghiệp và xử lý lời mời, mật
-          khẩu, trạng thái.
-        </p>
       </ServiceCard>
     </Screen>
   );
@@ -876,10 +875,7 @@ export function TenantSubscriptionOverview({ tenantId }: { tenantId: string }) {
           />
         ) : (
           <>
-            <p>
-              Chưa có kỳ thuê bao chính hiệu lực. Hợp đồng cũ chưa được suy diễn
-              giá/quota.
-            </p>
+            <p>Chưa có kỳ thuê bao chính đang hiệu lực.</p>
             {data.value.candidates?.length > 0 && (
               <form
                 className="live-form"
@@ -888,7 +884,7 @@ export function TenantSubscriptionOverview({ tenantId }: { tenantId: string }) {
                   const input = values(e);
                   if (
                     !window.confirm(
-                      "Chọn kỳ này làm nguồn quota/MRR chính dựa trên thỏa thuận đã xác minh?",
+                      "Đặt kỳ thuê bao này làm kỳ chính theo thỏa thuận đã xác minh?",
                     )
                   )
                     return;
@@ -920,7 +916,7 @@ export function TenantSubscriptionOverview({ tenantId }: { tenantId: string }) {
                     max={1000}
                   />
                   <button className="ws-button" type="submit">
-                    Xác nhận kỳ chính
+                    {action.busy ? "Đang lưu…" : "Xác nhận kỳ chính"}
                   </button>
                 </fieldset>
               </form>

@@ -61,6 +61,8 @@ Chi nhánh và vai trò dịch vụ: [ADR 0022](docs/decisions/0022-branch-servi
 
 Người mới pull dự án: cấu hình `.env`, chạy `pnpm infra:up` rồi **`pnpm demo:seed`**. Lệnh tự build/migrate và chuẩn bị dữ liệu cho hai chi nhánh, luồng dịch vụ kỹ thuật và luồng quản trị doanh nghiệp. Sau đó chạy `pnpm dev:backend` và `pnpm dev:web`.
 
+**Bảng giá homepage:** `pnpm dev:backend` và `pnpm dev:organization` tự tạo các gói demo còn thiếu trong Organization DB trước khi mở service (chỉ môi trường development). Không cần seed hết luồng sửa chữa/kho để có bảng giá. Giá, hạn mức và trạng thái bật/tắt của gói đã có được giữ nguyên. Vẫn cần chạy Gateway + Organization + database; `pnpm dev:web` riêng không cung cấp dữ liệu gói. Xem [cách kiểm tra và khắc phục trên máy mới](docs/user-guide/demo-data.md#bảng-giá-homepage-trên-máy-thành-viên).
+
 Để demo tạo tài khoản bằng địa chỉ email thật, dùng tài khoản quản trị demo hiện có và làm theo [hướng dẫn gửi thư kích hoạt qua Gmail](docs/user-guide/vendor-administration.md#gửi-thư-kích-hoạt-qua-gmail).
 
 Muốn thay dữ liệu local bằng bộ demo sạch: dừng backend rồi chạy **`pnpm demo:reset`**. Chạy lại `demo:seed` thông thường giữ tiến trình và tồn kho. Xem [tài khoản, dữ liệu và hướng dẫn đầy đủ](docs/user-guide/demo-data.md). Đây là luồng chuẩn thay cho việc ghép từng seed cũ.

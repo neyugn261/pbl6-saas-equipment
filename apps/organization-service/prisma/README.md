@@ -25,3 +25,7 @@ Verified on 2026-10-13 against PostgreSQL 17.11: `0001_init` applies cleanly
 and twice in a row; both diffs (migrations ↔ schema, database ↔ schema) are empty.
 
 ADR 0022 adds nullable branch ownership (service cases/notifications), site routing revision and the WO site routing projection. Apply the new migration; historical rows are not assigned from a user or current site automatically. See [branch runbook](../../../docs/user-guide/branch-service-management.md).
+
+## Đề xuất nâng cấp gói (15/12/2026)
+
+Migration `20261215120000_subscription_upgrade_requests` thêm yêu cầu nâng cấp, snapshot và khóa duy nhất một yêu cầu mở mỗi tenant. Xem [hướng dẫn](../../../docs/user-guide/subscription-upgrades.md). Không đổi kỳ/hợp đồng chỉ bằng gửi hay tiếp nhận đề xuất.

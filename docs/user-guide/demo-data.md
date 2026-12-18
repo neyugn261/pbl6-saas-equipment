@@ -143,3 +143,46 @@ Các mẫu nhập luồng cũ đã được loại bỏ. Bộ demo thao tác m�
 ### Demo hỗ trợ liên kho
 
 Sau khi chạy `pnpm demo:seed`, dùng hai phiên trình duyệt riêng với mã doanh nghiệp `MP` và mật khẩu `SEED_DEMO_PASSWORD`. Đăng nhập `inventory@demo.local` tại Kho HCM, chọn phụ tùng còn tồn ở Đà Nẵng (ví dụ `LOC-01` trong dữ liệu ban đầu) và gửi phiếu hỗ trợ đến Kho Đà Nẵng. Đăng nhập `inventory.dn@demo.local` tại Kho Đà Nẵng để xử lý phiếu, sau đó về phiên Kho HCM để xác nhận nhận hàng.
+
+## Bảng giá homepage trên máy thành viên
+
+Git đồng bộ code; dữ liệu PostgreSQL và `.env` vẫn riêng trên từng máy.
+
+Sau khi cập nhật code và cài dependency, kiểm tra `.env` theo `.env.example` (không ghi đè `.env` đang dùng). Bật Docker Desktop, rồi chạy ở thư mục repository:
+
+```powershell
+pnpm infra:up
+pnpm dev:backend
+```
+
+Ở terminal khác:
+
+```powershell
+pnpm dev:web
+```
+
+`dev:backend` và `dev:organization` chạy migration rồi khởi tạo danh mục demo **trước** khi service nhận request. Các gói Basic/Standard/Premium dùng chung nguồn `scripts/demo/subscription-plans.json`. Chỉ thêm mã gói chưa có, không đổi giá/hạn mức và không bật lại gói đã tắt. Bước này không tạo khách hàng, tài khoản, hợp đồng hoặc gửi email; không phụ thuộc việc seed Work Order/Inventory thành công. Seed toàn hệ thống cũng tạo danh mục ngay sau migration. Không dùng các lệnh dev này với `NODE_ENV` khác `development` (có thể để trống khi chạy local).
+
+Nếu backend đang chạy và chỉ cần bổ sung gói thiếu, có thể chạy riêng:
+
+```powershell
+pnpm --filter organization-service db:seed:plans
+```
+
+Cần migration Organization đã áp dụng và `ORGANIZATION_DATABASE_URL` đúng. Lệnh sẽ báo lỗi nếu không kết nối được DB; không thay bằng bảng giá giả trong frontend.
+
+Nếu chưa thấy bảng giá, mở `http://localhost:5173/gateway/api/organization/public/plans?page=1&pageSize=100` (đường mặc định khi chưa đổi `VITE_GATEWAY_API_URL`):
+
+| Kết quả | Cách xử lý |
+|---|---|
+| HTTP 200, `items` có gói | Nhấn **Thử lại** tại bảng giá; kiểm tra tab đang dùng đúng server/frontend. |
+| HTTP 200, `items: []` | Kiểm tra đúng DB và trạng thái gói tại **Gói thuê bao**. Gói đã tắt không được seed tự bật lại. |
+| HTTP 502/503 hoặc không kết nối | Kiểm tra Gateway, Organization, Docker và proxy/URL trong `.env`; chờ backend khởi động xong rồi bấm **Thử lại**. |
+| HTTP 500 | Xem log Organization; kiểm tra kết nối PostgreSQL và migration. |
+| HTTP 200 nhưng trả HTML | Kiểm tra `VITE_GATEWAY_API_URL`/reverse proxy; API phải trả JSON, không phải trang index của Vite. |
+
+Homepage, trang bảng giá, đăng ký và đăng nhập dùng bộ màu sáng riêng dù hệ điều hành bật chế độ tối; không cần đổi theme Windows. Khi backend lỗi, UI giữ thông báo và nút thử lại thay vì báo danh mục trống. Khi backend hoạt động trở lại, có thể tải lại danh mục mà không cần đăng nhập.
+
+Kiểm tra hồi quy màu: mở `http://localhost:5173/test/fixtures/public-theme.html` khi chạy Vite. Khối “Tối kế thừa” cố tình đặt bộ biến màu tối của CSS cũ ở phần tử cha; các tiêu đề Servio vẫn phải tối và nút chính vẫn phải có chữ trắng.
+
+Cửa đăng nhập: Platform Admin dùng `/platform/login`; các vai trò doanh nghiệp/khách hàng dùng `/login` với mã doanh nghiệp. Không còn ô chọn tài khoản nền tảng.

@@ -24,6 +24,7 @@
     "prisma:generate": "prisma generate --no-hints",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
+    "db:seed:plans": "prisma generate --no-hints && tsx prisma/seed-plans.ts",
     "db:seed:dev": "prisma generate --no-hints && prisma db seed",
     "db:check-drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code"
   },

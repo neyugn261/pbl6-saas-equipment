@@ -78,6 +78,7 @@ async function seed(options = {}) {
         r.urls[name];
     await run(["db:migrate"]);
     if (options.reset) await r.reset();
+    await ownerSeed("organization", "db:seed:plans");
     await r.start();
     await r.idle();
     for (const name of names) await refreshOwnedLabels(r.dbs[name], name);

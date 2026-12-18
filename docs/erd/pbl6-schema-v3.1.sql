@@ -2490,3 +2490,9 @@ ALTER TABLE "restock_history" ADD CONSTRAINT "restock_history_tenant_id_request_
 
 ALTER TABLE restock_requests ADD CONSTRAINT restock_status CHECK (status IN ('DRAFT','SUBMITTED','RETURNED','WAITING','REJECTED','CANCELLED','COMPLETED'));
 ALTER TABLE restock_lines ADD CONSTRAINT restock_amounts CHECK (requested > 0 AND approved BETWEEN 0 AND requested);
+
+-- 2026-12-15: Organization subscription_upgrade_requests stores tenant upgrade proposals,
+-- source/target snapshots, processing state and effective completion period.
+-- Canonical additive DDL: organization migration 20261215120000_subscription_upgrade_requests.
+-- Partial unique index: one PENDING/PROCESSING/APPROVED request per tenant.
+-- Approval terms and signed addenda: migrations 20261217100000 and 20261217150000.

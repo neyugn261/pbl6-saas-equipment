@@ -1,0 +1,173 @@
+/* Operational admin workspace: the same palette as its compact sign-in form. */
+.workshop-shell[data-workspace-role="PLATFORM_ADMIN"] { --shop-radius: 6px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-top { padding-block: 14px; gap: 22px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-brand strong { font-size: 24px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-context { font-size: 13px; padding-left: 20px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-account { gap: 18px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-navigation > a { padding: 11px 14px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-local-nav { padding-block: 8px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-local-nav a { padding-block: 3px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-breadcrumbs { min-height: 44px; padding-block: 9px; }
+[data-workspace-role="PLATFORM_ADMIN"] .workshop-main { min-height: 0; padding-bottom: 32px; }
+[data-workspace-role="PLATFORM_ADMIN"] .page-title-header { margin: 4px 0 20px; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(.page-title-header, .sd-header-main, .ws-heading) h1 { font-size: clamp(24px, 2.2vw, 29px); }
+[data-workspace-role="PLATFORM_ADMIN"] .sd-card { border-radius: 8px; box-shadow: none; }
+[data-workspace-role="PLATFORM_ADMIN"] .sd-card > header { padding-block: 16px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-metrics-heading { justify-content: flex-end; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-metrics-update { flex-wrap: wrap; gap: 12px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-kpis > a { padding: 18px 20px; gap: 12px; box-shadow: none; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-kpis > a:hover { border-color: var(--shop-accent); box-shadow: none; }
+@media (max-width: 700px) {
+  [data-workspace-role="PLATFORM_ADMIN"] .workshop-top { gap: 12px; flex-wrap: wrap; }
+  [data-workspace-role="PLATFORM_ADMIN"] .workshop-context { padding-left: 12px; }
+  [data-workspace-role="PLATFORM_ADMIN"] .workshop-account { gap: 14px; }
+}
+
+/* Admin layout audit: avoid doubled margins, stretched rows and clipped dialogs. */
+[data-workspace-role="PLATFORM_ADMIN"] .live-admin { gap: 16px; align-content: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .live-admin > .page-title-header { margin: 0; row-gap: 8px; align-items: center; }
+[data-workspace-role="PLATFORM_ADMIN"] .m1-setup > .page-title-header { margin: 0 0 16px; }
+[data-workspace-role="PLATFORM_ADMIN"] .page-title-with-back { min-width: 0; gap: 10px; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(h1, h2, h3) { word-break: normal; overflow-wrap: break-word; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(.page-title-header h1, .sd-card > header h2) { margin-block: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-request-grid { align-items: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-request-grid > div { display: grid; gap: 16px; align-content: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-request-grid .sd-card { margin: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-toolbar { align-items: flex-end; gap: 12px; padding: 0; margin: 0 0 16px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-toolbar :is(label, .directory-search-picker) { min-width: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-toolbar > button { flex: 0 0 auto; align-self: flex-end; }
+[data-workspace-role="PLATFORM_ADMIN"] .registration-directory > .management-toolbar { padding: 16px; margin: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(.platform-toolbar, .management-toolbar) label { line-height: 20px; gap: 6px; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(button.ws-button, a.ws-button, .live-pagination button, .platform-state, .ws-table th) { white-space: nowrap; word-break: normal; overflow-wrap: normal; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(.ws-actions, .ws-form-actions) { align-items: center; flex-wrap: wrap; gap: 8px; }
+[data-workspace-role="PLATFORM_ADMIN"] .live-form { margin-top: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-form :is(label, .ws-form-grid) { min-width: 0; align-content: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-form label { line-height: 20px; gap: 6px; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-form fieldset > button.ws-button { justify-self: start; width: auto; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-field-example { display: block; color: var(--shop-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-field-help { display: grid; }
+[data-workspace-role="PLATFORM_ADMIN"] .admin-field-help { gap: 2px; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(input[readonly], textarea[readonly]) { background: var(--shop-soft); color: var(--shop-muted); }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-verification-saved { margin: 0; padding: 14px; align-items: center; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-process { margin: 0; gap: 8px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-empty { padding: 28px 16px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-charts { align-items: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-plan-distribution { min-height: 0; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-audit-table { min-width: 790px; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-audit-table :is(th:first-child, td:first-child) { white-space: nowrap; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-audit-table .platform-id { white-space: nowrap; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-audit-pagination { justify-content: flex-end; margin-top: 16px; }
+.workshop-shell[data-workspace-role="PLATFORM_ADMIN"] dialog.admin-dialog {
+  position: fixed; inset: 0; margin: auto;
+  height: fit-content; max-height: calc(100dvh - 32px); max-width: calc(100vw - 32px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+[data-workspace-role="PLATFORM_ADMIN"] .admin-dialog .registration-modal-header {
+  position: sticky; top: 0; z-index: 2; background: var(--shop-paper); gap: 12px;
+}
+[data-workspace-role="PLATFORM_ADMIN"] .admin-dialog .registration-modal-close { flex: none; }
+@media (max-width: 900px) {
+  [data-workspace-role="PLATFORM_ADMIN"] .ws-table-wrap:has(th:nth-child(5)) > table { min-width: 760px; }
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-toolbar > :is(label, .directory-search-picker) { flex-basis: 200px; }
+}
+@media (max-width: 640px) {
+  [data-workspace-role="PLATFORM_ADMIN"] .ws-form-grid { grid-template-columns: minmax(0, 1fr); }
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-toolbar > :is(label, .directory-search-picker) { flex-basis: 100%; }
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-metrics-update { width: 100%; justify-content: space-between; }
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-audit-pagination { justify-content: space-between; }
+}
+
+/* A wide table must not determine the min-content width of the whole record grid. */
+[data-workspace-role="PLATFORM_ADMIN"] .live-admin { grid-template-columns: minmax(0, 1fr); }
+[data-workspace-role="PLATFORM_ADMIN"] .live-admin > *,
+[data-workspace-role="PLATFORM_ADMIN"] :is(.sd-sections, .sd-section-panel, .sd-card, .sd-card-body) { min-width: 0; max-width: 100%; }
+[data-workspace-role="PLATFORM_ADMIN"] .ws-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; }
+[data-workspace-role="PLATFORM_ADMIN"] :is(.sd-section-nav, .workshop-navigation, .workshop-local-nav) {
+  flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin;
+}
+[data-workspace-role="PLATFORM_ADMIN"] .sd-section-nav { margin-bottom: 16px; }
+[data-workspace-role="PLATFORM_ADMIN"] .sd-section-nav > button,
+[data-workspace-role="PLATFORM_ADMIN"] :is(.workshop-navigation, .workshop-local-nav) > a {
+  flex-shrink: 0; white-space: nowrap; word-break: normal; overflow-wrap: normal;
+}
+
+[data-workspace-role="PLATFORM_ADMIN"] .platform-kpis > a { grid-template-rows: auto auto 1fr; align-content: start; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-kpi-label { align-items: flex-start; }
+[data-workspace-role="PLATFORM_ADMIN"] .platform-picker-clear {
+  top: auto; bottom: 0; height: 40px; min-height: 0; width: 30px; padding: 0;
+  display: grid; place-items: center; line-height: 1;
+}
+@media (max-width: 1100px) {
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  [data-workspace-role="PLATFORM_ADMIN"] .platform-kpis { grid-template-columns: minmax(0, 1fr); }
+}
+
+[data-workspace-role="PLATFORM_ADMIN"] .platform-picker .ws-search input { padding-inline-end: 42px; }
+
+/* Platform directories share the edge-to-edge table layout of Equipment. */
+.workshop-shell[data-workspace-role="PLATFORM_ADMIN"] {
+  & .sd-card-body--flush { padding: 0; gap: 0; }
+  & .sd-card-body--flush > :is(.management-toolbar, .platform-toolbar) {
+    margin: 0;
+    padding: 16px;
+    border-bottom: 1px solid var(--shop-line);
+  }
+  & .sd-card-body--flush > :is(p, .m1-error, .live-pagination, .platform-audit-pagination, .platform-empty) {
+    margin: 0;
+    padding: 16px;
+  }
+  & .platform-advanced:not([hidden]) {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+    border-top: 1px solid var(--shop-line);
+    padding-top: 12px;
+  }
+  & .platform-toolbar .ws-text-link {
+    background: transparent;
+    color: var(--shop-accent);
+    border: 0;
+    padding: 8px;
+    cursor: pointer;
+    min-height: 40px;
+  }
+  & .platform-toolbar .ws-text-link:hover { text-decoration: underline; }
+  & .platform-toolbar button[aria-expanded="true"] {
+    color: var(--shop-accent);
+    border-color: currentColor;
+  }
+  & .platform-toolbar :is(input, select) { min-width: 0; max-width: 100%; }
+  & .m1-error { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; overflow-wrap: anywhere; }
+  & .ws-table-wrap { border: 0; border-radius: 0; }
+  & .ws-table td { overflow-wrap: anywhere; }
+  & :is(.platform-actions-table, .registration-directory__table table) :is(th, td):last-child {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+    padding-inline: 16px;
+  }
+  & .platform-actions-table td:last-child .ws-actions { justify-content: flex-end; flex-wrap: nowrap; }
+  & :is(.sd-section-nav button[aria-pressed="true"], .workshop-local-nav a[aria-current="page"]) {
+    color: var(--shop-accent);
+    border-bottom: 2px solid currentColor;
+  }
+  & .ws-button.platform-danger { background: #a22b22; border-color: #a22b22; color: white; }
+  & .ws-button.platform-danger:hover { background: #821e17; }
+  & .admin-dialog .registration-modal-header > div { min-width: 0; overflow-wrap: anywhere; }
+  & .admin-dialog .registration-modal-header h2 { overflow-wrap: anywhere; }
+  & .admin-dialog fieldset > .ws-actions:last-child { justify-content: flex-end; }
+  & .upgrade-review-content { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+  & .upgrade-quota-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  & .upgrade-stage, & .upgrade-form fieldset { min-width: 0; }
+  @media (max-width: 700px) {
+    & :is(.upgrade-quota-grid, .upgrade-approval-grid, .upgrade-facts) { grid-template-columns: minmax(0, 1fr); }
+    & .upgrade-estimate, & .upgrade-history-heading { flex-wrap: wrap; }
+    & .page-title-header { flex-wrap: wrap; }
+    & .page-title-actions { width: 100%; justify-content: flex-start; }
+    & .platform-toolbar > .ws-actions { width: 100%; justify-content: space-between; }
+    & .admin-dialog .ws-button { white-space: normal; }
+  }
+}

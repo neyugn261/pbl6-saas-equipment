@@ -34,7 +34,6 @@ export default function PlatformMetrics() {
     <State {...data} retry={() => refresh(value => value + 1)} />
     {s && <>
       <div className="platform-metrics-heading">
-        <div><span className="platform-section-label">BỨC TRANH VẬN HÀNH</span><p>Quy mô doanh nghiệp, gói sử dụng và những giới hạn cần theo dõi.</p></div>
         <div className="platform-metrics-update"><time dateTime={data.value!.asOf}>Cập nhật {new Date(data.value!.asOf).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time><button type="button" className="ws-button ws-button--secondary" onClick={() => refresh(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /> Làm mới chỉ số</button></div>
       </div>
       <div className="platform-kpis">
@@ -45,7 +44,7 @@ export default function PlatformMetrics() {
       </div>
       {!!data.value!.failures.length && <p className="platform-metrics-warning" role="status">Một số nguồn chưa phản hồi. Số thiết bị và mức sử dụng có thể chưa đầy đủ; chọn Làm mới chỉ số để thử lại.</p>}
       <div className="platform-charts">
-        <ServiceCard title="Doanh nghiệp theo gói sử dụng" description="Số lượng và tỷ trọng theo kỳ thuê đang hiệu lực." actions={<Link className="ws-text-link" to="/admin/usage">Xem danh sách <ArrowUpRight size={14} aria-hidden="true" /></Link>}>
+        <ServiceCard title="Doanh nghiệp theo gói sử dụng" actions={<Link className="ws-text-link" to="/admin/usage">Xem danh sách <ArrowUpRight size={14} aria-hidden="true" /></Link>}>
           {s.tenants > 0 && plans.some(plan => plan.tenants > 0) ? <>
             <div className="platform-plan-distribution">
               <div className="platform-donut" aria-hidden="true">
@@ -58,10 +57,9 @@ export default function PlatformMetrics() {
                 {plans.map(plan => <li key={plan.code}><span className="platform-chart-swatch" style={{ backgroundColor: plan.color }} /><div><span>{plan.name}</span><small>{share(plan.tenants, s.tenants)} tổng doanh nghiệp</small></div><strong>{count(plan.tenants)}<small>doanh nghiệp</small></strong></li>)}
               </ul>
             </div>
-            {plans.some(plan => plan.code === "UNDETERMINED" && plan.tenants > 0) && <p className="platform-chart-note">“Chưa xác định gói” là doanh nghiệp chưa có kỳ thuê chính đang hiệu lực.</p>}
           </> : <p className="platform-chart-empty">Chưa có doanh nghiệp để thống kê theo gói.</p>}
         </ServiceCard>
-        <ServiceCard title="Mức sử dụng giới hạn gói" description="Theo dõi giới hạn thiết bị, tài khoản nội bộ và chi nhánh." actions={<Link className="ws-text-link" to="/admin/usage">Kiểm tra mức dùng <ArrowUpRight size={14} aria-hidden="true" /></Link>}>
+        <ServiceCard title="Mức sử dụng giới hạn gói" actions={<Link className="ws-text-link" to="/admin/usage">Kiểm tra mức dùng <ArrowUpRight size={14} aria-hidden="true" /></Link>}>
           {s.tenants > 0 && s.quota ? <>
             <div className="platform-chart-summary"><strong>{count(attention!)}</strong><span>doanh nghiệp sắp đạt, đạt hoặc vượt giới hạn</span></div>{(s.quota.UNKNOWN ?? 0) > 0 && <Link className="platform-unknown-notice" to="/admin/usage?quota=UNKNOWN">{count(s.quota.UNKNOWN)} doanh nghiệp chưa đủ dữ liệu để đánh giá <ArrowUpRight size={13} aria-hidden="true" /></Link>}
             <div className="platform-quota-chart" aria-hidden="true">
@@ -75,7 +73,7 @@ export default function PlatformMetrics() {
               <span className="platform-axis-caption">Đơn vị: doanh nghiệp</span>
             </div>
             <details className="platform-chart-details"><summary>Xem số liệu và mở danh sách theo mức sử dụng</summary><ul>{quota.map(row => <li key={row.code}><Link to={`/admin/usage?quota=${row.code}`}><span className="platform-chart-swatch" style={{ backgroundColor: row.color }} /><span>{row.name}</span><strong>{count(row.tenants)} · {share(row.tenants, s.tenants)}</strong><ArrowUpRight size={13} aria-hidden="true" /></Link></li>)}</ul></details>
-            <p className="platform-chart-note">Mỗi doanh nghiệp thuộc một nhóm. “Chưa đủ dữ liệu” gồm thiếu kỳ thuê hoặc chưa đọc đủ nguồn. Vượt giới hạn không tự khóa dịch vụ.</p>
+
           </> : <p className="platform-chart-empty">{s.tenants ? "Chưa có dữ liệu mức sử dụng. Mở danh sách để kiểm tra." : "Chưa có doanh nghiệp để đánh giá mức sử dụng."}</p>}
         </ServiceCard>
       </div>
