@@ -23,6 +23,13 @@ describe('onsite service', () => {
       remainingDemand([item], [{ partId: 'a', quantityOutstanding: '2' }]),
     ).toEqual([]);
   });
+  it('counts all outstanding issues on a migrated order without a prior ticket', () => {
+    expect(remainingDemand([item], [
+      { partId: 'a', quantityOutstanding: '1.00' },
+      { partId: 'b', quantityOutstanding: '5.00' },
+      { partId: 'a', quantityOutstanding: '1.00' },
+    ])).toEqual([]);
+  });
   it('charges once, even without parts', () => {
     expect(price([], [], false).total).toBe(100000);
     const signed = price(

@@ -277,6 +277,7 @@ describe('ServiceRequestsService', () => {
       items: [
         {
           ...publicReportFixture(),
+          onsite: true,
           followUp: null,
         },
       ],

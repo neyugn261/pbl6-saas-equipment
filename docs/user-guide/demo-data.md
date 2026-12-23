@@ -66,20 +66,23 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 - Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Sáu máy dịch vụ dùng lô `MP-DV-...`, hai máy quản trị dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
 - Mỗi model có gói 3T/6T, 12 tháng, giá 1.200.000/600.000 VND. Hai gói `BT-...-DEMO` phục vụ lịch tự động: 12 tháng, 3 tháng/lần, một kế hoạch công việc áp dụng cho cả 4 lần. Lô MP-LO-01 có 2 điều hòa Daikin chọn 6T; MP-LO-02 có 1 điều hòa chọn 3T; MP-LO-03 có 1 tủ lạnh Panasonic có bảo hành, không chọn bảo trì. Cả ba lô này có bảo hành 24 tháng. Các lô dịch vụ `MP-DV-...` ghi mốc quyền lợi lịch sử riêng để giữ các ca còn hạn/hết hạn, không dùng mặc định hiện hành để sửa lịch sử. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Sáu kế hoạch công việc của gói có kỳ đầu trong tương lai; seed không tạo thêm Work Order ngay cho các kế hoạch này. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
+- 7 yêu cầu dịch vụ, 4 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
 - 12 hồ sơ tiếp nhận hoàn tất có thông tin lô. Không tạo thêm hồ sơ bàn giao thủ công của luồng cũ; khách hàng có tài khoản sẵn xem thiết bị đã bàn giao theo bên bán. Chạy lại bộ seed mới không sinh thêm thiết bị, quyền lợi hoặc lịch bảo trì trùng.
-- 3 PDF thật trên MinIO: ghi chú kỹ thuật nội bộ của ca đang sửa, hai biên bản được công khai cho khách hàng trong báo cáo hoàn tất.
+- MinIO có 3 PDF và 3 ảnh PNG đóng dấu DEMO. Ảnh mô phỏng một lần ký báo giá và hai lần ký nghiệm thu độc lập, chỉ dùng trong seed.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
 - Hồ sơ doanh nghiệp Thành Đạt có đủ dữ liệu pháp lý. Bốn hợp đồng minh họa sắp hết hạn, chưa hiệu lực, hết hạn và chấm dứt. Hợp đồng `TD-001` có lịch sử gia hạn và một bản PDF để tải thử. [Kịch bản quản trị doanh nghiệp](vendor-administration.md)
 
 | Yêu cầu | Chi nhánh | Trạng thái ban đầu |
 | --- | --- | --- |
-| Hình ảnh siêu âm bị nhiễu | HCM | SR NEW, dành để trình diễn trực tiếp |
-| Áp suất bơm không ổn định | HCM | SR PROCESSING, WO IN_PROGRESS, cấp 2 bộ lọc |
-| Máy siêu âm không lên nguồn | HCM | SR CLOSED, WO COMPLETED, khách đã xác nhận |
-| Máy bơm phát tiếng ồn | Đà Nẵng | SR NEW, máy còn bảo hành |
-| Máy siêu âm khởi động chậm | Đà Nẵng | SR AWAITING_CUSTOMER_APPROVAL, dự toán SENT |
-| Máy bơm mất nguồn | Đà Nẵng | Ngoài bảo hành; dự toán APPROVED, WO hoàn tất, dùng 1 cầu chì và trả 1 cầu chì |
+| Điều hòa không làm mát | HCM | Mới tiếp nhận, dành để trình diễn phân công |
+| Tủ lạnh cấp nước yếu | HCM | Được bảo hành, đang sửa, đã cấp 2 lõi lọc |
+| Điều hòa không lên nguồn | HCM | Được bảo hành, không cần linh kiện, đã nghiệm thu |
+| Tủ lạnh phát tiếng ồn | Đà Nẵng | Yêu cầu mới, máy còn thời hạn bảo hành |
+| Điều hòa khởi động chậm | Đà Nẵng | Chờ ký tại chỗ, 1 cầu chì 25.000 ₫ và công 100.000 ₫. Chưa tạo phiếu kho |
+| Tủ lạnh mất nguồn | Đà Nẵng | Đã ký báo giá 150.000 ₫, cấp 2 cầu chì, trả 1, đã nghiệm thu |
+| Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung | Chưa phân chi nhánh | Quản trị viên chọn chi nhánh xử lý trước khi phân công |
+
+Bảng mô tả bộ seed sạch. Trên dữ liệu cũ, `pnpm demo:seed` giữ tiến độ, chuyển lệnh đang sửa về bước chẩn đoán tại chỗ và giữ nguyên lịch sử đã đóng. Phiếu mới chỉ yêu cầu phần còn thiếu sau khi trừ lượng kỹ thuật viên đang giữ.
 
 WO bảo trì HCM ở CREATED để demo phân công; WO bảo trì Đà Nẵng ở ASSIGNED để demo nhận việc. Mọi ca mới lưu timestamp thực tế của lần chuẩn bị dữ liệu; seed không giả mạo thời điểm người dùng đã thao tác. Ngày bảo hành/dự toán và lịch ban đầu tính theo ngày đầu tiên seed, giữ nguyên khi chạy lại.
 

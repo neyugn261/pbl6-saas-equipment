@@ -59,6 +59,10 @@ class AttachmentAttempt {
   }
 
   final String workOrderId, fileName, mimeType, checksumSha256;
+  bool get isSignature =>
+      !report &&
+      mimeType == 'image/png' &&
+      RegExp(r'^signature-(quote-)?\d+\.png$').hasMatch(fileName);
   final bool report;
   final Uint8List bytes;
   final int sizeBytes;
@@ -214,6 +218,57 @@ class AttachmentClient {
     _flights[attempt] = flight;
     _activeOrders[attempt.workOrderId] = attempt;
     return flight;
+  }
+
+  /// A retry must reuse the receipt, including after a lost finalize response.
+  /// A new drawing can replace only a pending signature for this assignment.
+  Future<String> uploadSignature({
+    required String workOrderId,
+    required String? assignmentId,
+    required String userId,
+    required Uint8List bytes,
+    required bool quotation,
+  }) async {
+    if (assignmentId == null || assignmentId.isEmpty) {
+      throw const ApiException('ATTACHMENT_PARENT_CHANGED');
+    }
+    final prefix = quotation ? 'signature-quote-' : 'signature-';
+    final fresh = create(
+      workOrderId: workOrderId,
+      report: false,
+      fileName: '$prefix${DateTime.now().millisecondsSinceEpoch}.png',
+      mimeType: 'image/png',
+      bytes: bytes,
+      authorityId: assignmentId,
+      uploadedBy: userId,
+    );
+    final pending = await restore(workOrderId);
+    _check(fresh);
+    if (_activeOrders.containsKey(workOrderId)) {
+      throw const ApiException('UPLOAD_IN_PROGRESS');
+    }
+    if (pending != null) {
+      _check(pending);
+      if (!pending.isSignature ||
+          pending.fileName.startsWith('signature-quote-') != quotation) {
+        throw const ApiException('PENDING_ATTACHMENT');
+      }
+      if (pending.authorityId != assignmentId || pending.uploadedBy != userId) {
+        throw const ApiException('ATTACHMENT_PARENT_CHANGED');
+      }
+      if (!pending.aborted &&
+          pending.checksumSha256 == fresh.checksumSha256 &&
+          (pending.bytes.isNotEmpty || pending.putSucceeded)) {
+        try {
+          return (await upload(pending))['id'] as String;
+        } on ApiException catch (e) {
+          if (e.code != 'UPLOAD_EXPIRED' && e.code != 'UPLOAD_ABORTED') rethrow;
+        }
+      }
+      // Do not remove the receipt unless the server confirms cancellation.
+      await abort(pending);
+    }
+    return (await upload(fresh))['id'] as String;
   }
 
   Future<void> stage(AttachmentAttempt attempt) async {

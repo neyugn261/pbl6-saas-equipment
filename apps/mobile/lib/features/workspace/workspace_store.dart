@@ -166,7 +166,7 @@ class WorkspaceRecords {
           ? !allowAbsent
           : current is! LocalRecord ||
                 current['prepareKey'] != value['prepareKey']) {
-        throw const ApiException('SESSION_CHANGED');
+        throw const ApiException('PENDING_ATTACHMENT');
       }
       record['pendingUpload'] = value;
       await store.write(orderId, record);

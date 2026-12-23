@@ -85,14 +85,11 @@ Gói đã hết hạn không sinh task bù khi hệ thống chạy lại. Task/W
 
 ## Tiếp nhận sự cố bảo hành
 
-Còn thời hạn chưa đồng nghĩa sự cố được miễn phí. Service Manager xem điều khoản
-đã áp dụng, xác định nguyên nhân và lưu kết luận kèm bằng chứng/lý do. Chưa biết
-nguyên nhân thì tiếp tục xem xét hoặc yêu cầu bổ sung thông tin.
+Service Manager kiểm tra thời hạn rồi phân công kỹ thuật viên. Tại hiện trường, kỹ thuật viên đối chiếu nguyên nhân với điều khoản áp dụng cho máy, ghi bằng chứng và phương án. Khi chưa đủ căn cứ, chuyển quản lý xem xét.
 
-- Nguyên nhân được bảo hành, còn hạn: kết luận Được bảo hành rồi tiếp nhận.
-- Nguyên nhân bị loại trừ, ví dụ vào nước: kết luận Không thuộc phạm vi bảo hành,
-  tạo/gửi báo giá và chờ khách phê duyệt theo luồng hiện hành.
-- Khi có báo giá đang xử lý, không sửa kết luận bảo hành để vượt qua phê duyệt.
+- Nếu thuộc phạm vi bảo hành, khách trả 0 ₫. Khi cần linh kiện, hệ thống gửi phiếu cho kho.
+- Với ca tính phí, hệ thống lấy giá linh kiện từ kho và cộng 100.000 ₫ tiền công một lần. Khách ký trên máy của kỹ thuật viên trước khi gửi phiếu kho.
+- Thay đổi chi phí cần phiên bản mới và chữ ký mới. Chữ ký nghiệm thu được thu riêng.
 
 Từ chối bảo hành một sự cố không hủy bảo hành của cả thiết bị.
 

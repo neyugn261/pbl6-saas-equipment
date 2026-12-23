@@ -97,6 +97,7 @@ function publicRequest(request: ServiceRequest) {
     branchId: request.branchId,
     customerId: request.customerId,
     equipmentId: request.equipmentId,
+    onsite: request.onsite,
     requesterId: request.requesterId,
     type: request.type,
     priority: request.priority,
@@ -171,7 +172,7 @@ function allowedActions(
   const canReview = hasPermission(principal, 'service_request:review');
   const canCreate = hasPermission(principal, 'service_request:create');
   const canManageEstimate = !request.onsite && hasPermission(principal, 'cost_estimate:manage');
-  const canRespondToEstimate = hasPermission(
+  const canRespondToEstimate = !request.onsite && hasPermission(
     principal,
     'cost_estimate:respond',
   );
@@ -189,7 +190,7 @@ function allowedActions(
     if (!request.onsite && coveredIncident(request)) actions.push('accept');
     if (!request.onsite && estimateStatus === null) actions.push('assess-warranty');
   }
-  if (canReview && status === 'COST_REJECTED' && estimateStatus === null)
+  if (!request.onsite && canReview && status === 'COST_REJECTED' && estimateStatus === null)
     actions.push('assess-warranty');
   if (canReview && REJECT_STATUSES.includes(status)) actions.push('reject');
   if (
@@ -600,7 +601,7 @@ export class ServiceRequestsService {
           tenantId: scope.tenantId,
           requestNo,
           branchId: routedBranch,
-          onsite: process.env.ONSITE_SERVICE_ENABLED === 'true' && ['REPAIR', 'WARRANTY'].includes(input.type),
+          onsite: ['REPAIR', 'WARRANTY'].includes(input.type),
           customerId,
           equipmentId: equipment.id,
           requesterId: principal.userId,
@@ -650,10 +651,10 @@ export class ServiceRequestsService {
 
   async detail(principal: Principal, requestId: string) {
     let request = await this.findRequest(principal, requestId);
-    if (await this.expireEstimateIfDue(principal, request.id)) {
+    if (!request.onsite && await this.expireEstimateIfDue(principal, request.id)) {
       request = await this.findRequest(principal, requestId);
     }
-    const liveEstimate = await this.prisma.costEstimate.findFirst({
+    const liveEstimate = request.onsite ? null : await this.prisma.costEstimate.findFirst({
       where: {
         tenantId: request.tenantId,
         requestId: request.id,
@@ -670,7 +671,6 @@ export class ServiceRequestsService {
     const followUps = await this.followUps(principal, [request]);
     return {
       ...publicRequest(request),
-      onsite: request.onsite,
       followUp: followUps.get(request.id) ?? null,
       nextAction: nextAction(request, actions, liveEstimate?.status ?? null),
       confirmation: request.status === 'CLOSED' && request.confirmedAt ? {
@@ -710,6 +710,7 @@ export class ServiceRequestsService {
 
   async listEstimates(principal: Principal, requestId: string) {
     const request = await this.findRequest(principal, requestId);
+    if (request.onsite) return [];
     await this.expireEstimateIfDue(principal, request.id);
     const estimates = await this.prisma.costEstimate.findMany({
       where: {
@@ -1204,7 +1205,8 @@ export class ServiceRequestsService {
         message: 'Resource not found',
       });
     }
-    await this.lockRequest(tx, scope, reference.requestId);
+    const request = await this.lockRequest(tx, scope, reference.requestId);
+    if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Báo giá được xử lý tại hiện trường.' });
     await tx.$queryRawUnsafe(
       `SELECT id FROM cost_estimates
        WHERE id = $1::uuid AND tenant_id = $2::uuid
@@ -1886,7 +1888,8 @@ export class ServiceRequestsService {
   async reopen(principal: Principal, requestId: string, reason: string) {
     this.assertRequesterOrReviewer(principal);
     const prior = await this.findRequest(principal, requestId);
-    if (prior.assessmentRequired)
+    const onsite = ['REPAIR', 'WARRANTY'].includes(prior.type);
+    if (onsite || prior.assessmentRequired)
       return this.transition(
         principal,
         requestId,
@@ -1894,6 +1897,7 @@ export class ServiceRequestsService {
         ['RESOLVED'],
         'REVIEWING',
         {
+          onsite,
           coverageAssessment: Prisma.DbNull,
           assessmentVersion: { increment: 1 },
         },

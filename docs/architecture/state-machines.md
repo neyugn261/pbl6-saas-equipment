@@ -230,9 +230,9 @@ handover occurrence. Acceptance completes Asset atomically; maintenanceProvision
 moves PENDING → READY when the idempotent group receipt arrives. No automatic acceptance
 on expiry. deliveryMethod null preserves the legacy states. See [ADR 0021](../decisions/0021-registration-delivery-methods.md).
 
-## ADR 0034 — luồng hiện trường tùy chọn
+## ADR 0034 — luồng mặc định cho sửa chữa và bảo hành
 
-SR mới REPAIR hoặc WARRANTY có cờ onsite đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
+Mọi SR mới REPAIR hoặc WARRANTY đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
 
 WO vẫn ở IN_PROGRESS trong các bước sau.
 

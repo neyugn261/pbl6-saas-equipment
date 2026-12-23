@@ -1,6 +1,9 @@
+import { REFERENCES, type ReferencesClient } from '../references/references.client';
+import { hydrateVisit } from './visit-warranty';
 import { randomUUID } from 'node:crypto';
 import {
   Get,
+  Inject,
   Header,
   Body,
   Controller,
@@ -42,6 +45,7 @@ import {
 @AllowUserTypes('TENANT_STAFF')
 export class OnsiteController {
   constructor(
+    @Inject(REFERENCES) private readonly refs: ReferencesClient,
     private readonly repo: WorkOrderWorkflowRepository,
     private readonly config: ConfigService,
   ) {}
@@ -83,6 +87,7 @@ export class OnsiteController {
       const q = v.proposal;
       switch (input.action) {
         case 'diagnose': {
+          await hydrateVisit(this.refs, p.accessToken, order);
           checkDiagnosis(input, v.warranty, v.policy);
           const parts = input.parts ?? [];
           const covered = input.decision === 'COVERED';
@@ -230,11 +235,10 @@ export class OnsiteController {
       }
       if (v.step === 'SUBMITTING' && !v.key) {
         const requested = v.proposal!.lines;
-        const issued = v.priorTickets?.length
-          ? await this.inventory().get<
-              { partId: string; quantityOutstanding: string }[]
-            >('/work-orders/' + id + '/parts', { accessToken: p.accessToken })
-          : [];
+        // A migrated order may already have stock issued without a ticket.
+        const issued = await this.inventory().get<
+          { partId: string; quantityOutstanding: string }[]
+        >('/work-orders/' + id + '/parts', { accessToken: p.accessToken });
         v.demand = remainingDemand(requested, issued);
         if (!v.demand.length) v.step = 'READY';
       }

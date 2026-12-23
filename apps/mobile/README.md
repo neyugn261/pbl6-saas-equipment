@@ -192,6 +192,21 @@ path/query/fragment). Profile/release yêu cầu cấu hình HTTPS tường minh
 INTERNET được khai trong main manifest; HTTP local chỉ bật cho debug, không
 tắt kiểm tra chứng chỉ TLS. Không lưu password/token trong source/dart-define.
 
+### Kiểm tra khi không tải được ảnh hoặc chữ ký
+
+Ứng dụng gọi Gateway để lấy URL tải lên, sau đó gửi PNG trực tiếp đến MinIO.
+Đặt `MINIO_PUBLIC_ENDPOINT=http://<IP-LAN-của-máy-chạy-MinIO>:9000` trong
+`.env` ở gốc dự án nếu dùng cả máy thật, emulator và web. Khi đổi mạng,
+kiểm tra lại IP và khởi động lại Work Order Service. Nếu chỉ chạy Android
+Emulator, có thể dùng `http://10.0.2.2:9000`. Giữ `MINIO_ENDPOINT` theo
+địa chỉ nội bộ mà backend truy cập được. Không sửa host trong URL đã ký.
+
+Trên thiết bị, kiểm tra `/health` tại Gateway và `/minio/health/live` tại
+MinIO. Cả hai phải trả HTTP 200. Sau lỗi mạng, gửi lại ngay trong màn hình
+ký. Khi đã thoát màn hình, kiểm tra nội dung và yêu cầu khách ký lại nếu
+ô ký trống. Nếu có ảnh hoặc PDF đang chờ, hoàn tất hoặc hủy trong tab **Tệp**
+trước khi gửi chữ ký. Không xóa dữ liệu ứng dụng để xử lý lỗi tải tệp.
+
 ## Đăng nhập và vòng đời session
 
 Start backend theo root README. Seed Identity dev tạo tài khoản

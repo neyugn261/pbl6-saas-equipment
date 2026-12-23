@@ -88,13 +88,41 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         authorization('CUSTOMER_USER', tenantId, customerId),
       );
 
-  const createRequest = (title: string) =>
+  // Maintenance still supports the independent approval and estimate endpoints.
+  const createRequest = (title: string, type = 'MAINTENANCE') =>
     customerActor().post('/service-requests').send({
       equipmentId,
-      type: 'REPAIR',
+      type,
       title,
       description: 'Created by the database-backed e2e test.',
     });
+
+  it.each(['REPAIR', 'WARRANTY'])('requires technician diagnosis for %s', async type => {
+    const created = await createRequest('Onsite service', type).expect(201);
+    const route = '/service-requests/' + created.body.id;
+    await staff().post(route + '/review').expect(200);
+    const { body } = await staff().get(route).expect(200);
+    expect(body.onsite).toBe(true);
+    for (const action of ['accept', 'assess-warranty', 'create-estimate'])
+      expect(body.allowedActions).not.toContain(action);
+    await staff().post(route + '/accept').expect(409);
+    await staff().post(route + '/estimates').send(estimateInput).expect(409);
+    expect(await prisma.costEstimate.count()).toBe(0);
+  });
+
+  it('routes a reopened historical repair back to technician assignment', async () => {
+    const created = await createRequest('Legacy repair', 'REPAIR').expect(201);
+    const route = '/service-requests/' + created.body.id;
+    await staff().post(route + '/review').expect(200);
+    await prisma.serviceRequest.update({
+      where: { id: created.body.id },
+      data: { onsite: false, status: 'RESOLVED' },
+    });
+    await customerActor().post(route + '/reopen').send({ reason: 'Still noisy' }).expect(200);
+    const { body } = await staff().get(route).expect(200);
+    expect(body).toMatchObject({ onsite: true, status: 'REVIEWING' });
+    await staff().post(route + '/accept').expect(409);
+  });
 
   const reviewAndAccept = async (requestId: string) => {
     await staff().post(`/service-requests/${requestId}/review`).expect(200);
@@ -1538,7 +1566,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('serves the internal request reference at the Work Order contract path', async () => {
-    const created = await createRequest('Internal reference').expect(201);
+    const created = await createRequest('Internal reference', 'REPAIR').expect(201);
 
     await staff()
       .get(`/internal/service-requests/${created.body.id}`)
@@ -1548,6 +1576,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         branchId: FIXTURE_BRANCH,
         status: 'NEW',
         title: 'Internal reference',
+        onsite: true, warrantyResult: null, policy: null,
         customerId: customerA,
         equipmentId,
         type: 'REPAIR',
