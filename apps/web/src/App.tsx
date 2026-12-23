@@ -1,3 +1,4 @@
+import OnsiteSummary from './features/workspace/service-request/OnsiteSummary';
 import { TenantSubscriptionPage, PlatformUpgradeRequestsPage } from './features/platform/SubscriptionUpgrade';
 import QuickDispatch from './features/workspace/QuickDispatch';
 import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
@@ -939,6 +940,7 @@ function RequestDetailPage() {
               <PriorityBadge priority={current.priority} />
               <span>{requestTypeLabels[current.type] ?? current.type}</span>
             </div>
+            {current.onsite && profile?.userType === "CUSTOMER" && <OnsiteSummary requestId={current.id} />}
             {entry.state?.created && (
               <ServiceNotice title="Biên nhận yêu cầu dịch vụ">
                 <p>

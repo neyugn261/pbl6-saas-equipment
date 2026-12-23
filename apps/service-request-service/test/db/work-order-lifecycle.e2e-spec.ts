@@ -208,6 +208,21 @@ describe('durable Work Order lifecycle', () => {
     },
   );
 
+  it('dispatches a reviewed onsite request exactly once and closes on signed completion', async () => {
+    const row = await fixture();
+    await db.serviceRequest.update({where:{id:row.id},data:{onsite:true,status:'REVIEWING'}});
+    const a = created(row);
+    const dispatch = {...a,payload:{...a.payload,onsite:true}};
+    await consumer.handle(dispatch);
+    await consumer.handle({...dispatch,eventId:randomUUID()});
+    expect(await state(row.id)).toEqual({status:'PROCESSING',activeWorkOrderId:a.aggregateId});
+    const finish=completed(a,'RESOLVED');
+    await consumer.handle(finish);
+    await consumer.handle(finish);
+    expect(await state(row.id)).toEqual({status:'CLOSED',activeWorkOrderId:null});
+    expect(await counts(row.id)).toEqual({ history:2, outbox:2 });
+  });
+
   it('persists completion before Created with the customer summary', async () => {
     const row = await fixture();
     const a = created(row);

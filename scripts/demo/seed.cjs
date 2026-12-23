@@ -485,7 +485,19 @@ async function seed(options = {}) {
       return sr;
     }
     console.log("4/6 Six service requests, estimates and repair Work Orders");
-    for (const fixture of catalog.cases) await prepareCase(fixture);
+    // Keep existing demonstration states. Only new intake examples should
+    // enter the onsite route, even when the local service flag is enabled.
+    const onsiteFlag = process.env.ONSITE_SERVICE_ENABLED;
+    try {
+      for (const fixture of catalog.cases) {
+        process.env.ONSITE_SERVICE_ENABLED =
+          fixture.target === "NEW" && onsiteFlag === "true" ? "true" : "false";
+        await prepareCase(fixture);
+      }
+    } finally {
+      if (onsiteFlag === undefined) delete process.env.ONSITE_SERVICE_ENABLED;
+      else process.env.ONSITE_SERVICE_ENABLED = onsiteFlag;
+    }
     console.log(
       "5/6 Maintenance plans, real scheduler and registration history",
     );

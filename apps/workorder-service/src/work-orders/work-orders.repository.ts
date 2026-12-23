@@ -61,11 +61,17 @@ export function assertSchedule(start?: Date | null, end?: Date | null) {
 }
 export function workOrderView(row: WorkOrderRow, p: Principal) {
   const assignment = row.assignments[0];
+  const visit = row.onsite as { step?: string } | null;
   const allowedActions = allowedWorkOrderActions(
     p,
     row.status,
     assignment?.technician.userId,
-  );
+  ).filter(action => {
+    if (!visit) return true;
+    if (action === 'assign') return p.permissions.has('service_request:review');
+    if (action === 'complete') return visit.step === 'REPAIR' || visit.step === 'REJECTED';
+    return true;
+  });
   return {
     id: row.id,
     workOrderNo: row.workOrderNo,
@@ -106,6 +112,9 @@ export function workOrderView(row: WorkOrderRow, p: Principal) {
         }
       : null,
     serviceReportId: row.serviceReports[0]?.id ?? null,
+    ...(row.onsite ? { onsiteManaged:true } : {}),
+    ...(row.onsite && (p.permissions.has('service_request:review') ||
+      (assignment && assignment.technician.userId === p.userId)) ? { onsite: row.onsite } : {}),
     checklist: row.checklist,
     checklistResults: row.checklistResults,
     checklistVersion: row.checklistVersion,
@@ -264,6 +273,10 @@ export class WorkOrdersRepository {
             customerSiteId: equipment.customerSiteId,
             locationId: equipment.locationId,
             type: effectiveType ?? input.type ?? source.type,
+            ...(source.onsite ? { onsite: {
+              version: 0, step: 'DIAGNOSIS', warranty: source.warrantyResult,
+              policy: source.policy ?? null, history: [],
+            } as Prisma.InputJsonValue } : {}),
             priority: input.priority ?? source.priority,
             title: input.title ?? source.title,
             description: input.description ?? null,
@@ -306,6 +319,7 @@ export class WorkOrdersRepository {
             maintenanceTaskId: null,
             equipmentId: row.equipmentId,
             customerId: row.customerId,
+            ...(source.onsite ? { onsite: true } : {}),
             type: row.type as WorkOrderCreatedV1['type'],
             priority: row.priority as WorkOrderCreatedV1['priority'],
           },
@@ -382,6 +396,10 @@ export class WorkOrdersRepository {
             customerSiteId: equipment.customerSiteId,
             locationId: equipment.locationId,
             type: effectiveType ?? input.type ?? source.type,
+            ...(source.onsite ? { onsite: {
+              version: 0, step: 'DIAGNOSIS', warranty: source.warrantyResult,
+              policy: source.policy ?? null, history: [],
+            } as Prisma.InputJsonValue } : {}),
             priority: input.priority ?? source.priority,
             title: input.title ?? source.title,
             description: input.description ?? null,
@@ -463,6 +481,7 @@ export class WorkOrdersRepository {
             maintenanceTaskId: null,
             equipmentId: row.equipmentId,
             customerId: row.customerId,
+            ...(source.onsite ? { onsite: true } : {}),
             type: row.type as WorkOrderCreatedV1['type'],
             priority: row.priority as WorkOrderCreatedV1['priority'],
           },

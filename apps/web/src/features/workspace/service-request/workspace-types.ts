@@ -13,6 +13,7 @@ export type ManagerEstimate = {
   items: EstimateLine[];
 };
 export type ManagerRequest = Omit<RequestDetail, 'warrantyCheck' | 'appliedWarrantyPolicy'> & {
+  onsite?: boolean;
   warrantyCheck: (NonNullable<RequestDetail['warrantyCheck']> & {
     warrantyEndDate?: string | null; checkedAt?: string | null;
   }) | null;

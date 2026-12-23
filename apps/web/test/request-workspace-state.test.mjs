@@ -69,3 +69,10 @@ test('warranty wording distinguishes missing evidence, confirmed absence and tem
   assert.equal(warrantyLabel('IN_WARRANTY'), 'Còn thời hạn bảo hành');
   assert.equal(warrantyLabel(), 'Chưa kiểm tra được bảo hành');
 });
+
+test('onsite repair dispatches before coverage, without skipping the order check', () => {
+  const onsite = { onsite: true, assessmentRequired: true, allowedActions: ['assess-warranty'] };
+  assert.equal(step(onsite).kind, 'dispatch');
+  assert.equal(step(onsite, { ordersLoading: true }).kind, 'blocked');
+  assert.equal(step({ ...onsite, warrantyCheck: null, allowedActions: ['warranty-check'] }).kind, 'warranty');
+});

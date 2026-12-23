@@ -170,7 +170,7 @@ function allowedActions(
   const isCustomer = principal.userType === 'CUSTOMER';
   const canReview = hasPermission(principal, 'service_request:review');
   const canCreate = hasPermission(principal, 'service_request:create');
-  const canManageEstimate = hasPermission(principal, 'cost_estimate:manage');
+  const canManageEstimate = !request.onsite && hasPermission(principal, 'cost_estimate:manage');
   const canRespondToEstimate = hasPermission(
     principal,
     'cost_estimate:respond',
@@ -186,8 +186,8 @@ function allowedActions(
   if (canReview && status === 'NEW') actions.push('review');
   if (canReview && status === 'REVIEWING') {
     actions.push('request-info', 'warranty-check');
-    if (coveredIncident(request)) actions.push('accept');
-    if (estimateStatus === null) actions.push('assess-warranty');
+    if (!request.onsite && coveredIncident(request)) actions.push('accept');
+    if (!request.onsite && estimateStatus === null) actions.push('assess-warranty');
   }
   if (canReview && status === 'COST_REJECTED' && estimateStatus === null)
     actions.push('assess-warranty');
@@ -600,6 +600,7 @@ export class ServiceRequestsService {
           tenantId: scope.tenantId,
           requestNo,
           branchId: routedBranch,
+          onsite: process.env.ONSITE_SERVICE_ENABLED === 'true' && ['REPAIR', 'WARRANTY'].includes(input.type),
           customerId,
           equipmentId: equipment.id,
           requesterId: principal.userId,
@@ -669,6 +670,7 @@ export class ServiceRequestsService {
     const followUps = await this.followUps(principal, [request]);
     return {
       ...publicRequest(request),
+      onsite: request.onsite,
       followUp: followUps.get(request.id) ?? null,
       nextAction: nextAction(request, actions, liveEstimate?.status ?? null),
       confirmation: request.status === 'CLOSED' && request.confirmedAt ? {
@@ -734,6 +736,7 @@ export class ServiceRequestsService {
     await this.expireEstimateIfDue(principal, requestId);
     const estimate = await this.prisma.$transaction(async (tx) => {
       const request = await this.lockRequest(tx, scope, requestId);
+      if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
       if (!['REVIEWING', 'COST_REJECTED'].includes(request.status)) {
         throw invalidTransition(request.status, 'create-estimate');
       }
@@ -1591,6 +1594,9 @@ export class ServiceRequestsService {
     return {
       id: request.id,
       requestNo: request.requestNo,
+      ...(request.onsite ? {
+        onsite: true, warrantyResult: request.warrantyCheckResult, policy: request.warrantyPolicySnapshot,
+      } : {}),
       branchId: request.branchId,
       status: request.status,
       title: request.title,
@@ -1703,6 +1709,7 @@ export class ServiceRequestsService {
         branchDataScope(principal),
         requestId,
       );
+      if (row.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
       if (!['REVIEWING', 'COST_REJECTED'].includes(row.status))
         throw invalidTransition(row.status, 'assess-warranty');
       if (row.assessmentVersion !== input.expectedVersion)
@@ -1806,6 +1813,7 @@ export class ServiceRequestsService {
       {},
       null,
       (request) => {
+      if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
         if (!request.warrantyCheckResult) {
           throw new UnprocessableEntityException({
             code: 'WARRANTY_CHECK_REQUIRED',

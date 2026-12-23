@@ -317,6 +317,13 @@ describe('KH-03 Technician KPI — HTTP and PostgreSQL', () => {
 
     // Summary checks
     expect(res.body.summary).toEqual({
+      totalRepairCount: 3,
+      totalWarrantyCount: 1,
+      totalMaintenanceCount: 1,
+      totalInspectionCount: 1,
+      totalFirstTimeFixCount: 3,
+      overallFirstTimeFixRate: 0.75,
+      overallMttrHours: 566,
       totalTechnicians: 3,
       totalCompletedCount: 6,
       totalResolvedRepairCount: 3,

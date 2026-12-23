@@ -21,6 +21,10 @@ export function resolveRequestStep({ request: r, orders, ordersError, ordersLoad
   if (r.activeWorkOrderId || r.status === 'PROCESSING') return { kind: 'blocked', stage: 3, title: 'Đang đồng bộ lệnh công việc', detail: 'Chưa đủ dữ liệu để tiếp tục. Làm mới hồ sơ hoặc mở lệnh đã liên kết; không tạo lệnh mới.' };
   if (r.status === 'RESOLVED') return { kind: 'result', stage: 4, title: 'Chờ khách hàng xác nhận kết quả', detail: r.resolutionResult === 'PARTIALLY_RESOLVED' ? 'Công việc mới xử lý một phần. Cần làm rõ phần còn lại với khách hàng.' : 'Khách hàng xem kết quả và xác nhận hoặc yêu cầu xử lý tiếp trên portal.' };
   if (r.status === 'AWAITING_INFO') return { kind: 'waiting-info', stage: 1, title: 'Chờ khách hàng bổ sung', detail: 'Câu hỏi đã gửi nằm trong trao đổi. Khi khách phản hồi, hồ sơ sẽ quay lại bước chọn phương án.' };
+  if (r.onsite && r.status === 'REVIEWING' && r.warrantyCheck) return {
+    kind: 'dispatch', stage: 2, title: 'Phân công kiểm tra tại hiện trường',
+    detail: 'Đã kiểm tra thời hạn. Kỹ thuật viên sẽ xác định phạm vi bảo hành sau khi kiểm tra thiết bị.',
+  };
   if (r.status === 'ACCEPTED') return { kind: 'dispatch', stage: 2, title: r.resolutionResult === 'UNRESOLVED' ? 'Xếp lịch xử lý tiếp' : 'Xếp lịch & phân công', detail: r.branchId ? 'Phương án đã được tiếp nhận. Tạo lệnh và phân công trong một biểu mẫu.' : 'Chưa có chi nhánh phụ trách. Liên hệ quản trị viên doanh nghiệp để phân bổ hồ sơ.' };
   if (r.status === 'AWAITING_CUSTOMER_APPROVAL' || r.liveEstimate) return { kind: 'estimate', stage: 1, title: r.liveEstimate?.status === 'DRAFT' ? 'Hoàn thiện báo giá' : 'Chờ khách hàng duyệt báo giá', detail: 'Theo dõi đúng phiên bản và thời hạn. Chỉ điều phối sửa chữa sau khi khách chấp thuận chi phí.' };
   if (allows('review')) return { kind: 'review', stage: 0, title: 'Tiếp nhận thông tin sự cố', detail: 'Đọc mô tả, thông tin máy và bảo hành. Bắt đầu xử lý sẽ ghi nhận kết quả kiểm tra vào hồ sơ.', action: 'Bắt đầu xử lý' };

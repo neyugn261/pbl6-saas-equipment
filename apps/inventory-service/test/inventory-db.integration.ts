@@ -282,8 +282,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     const payload = {
       documentReference: 'FILE-001',
       lines: [
-        { sku: 'FILTER', quantity: '1.50' },
-        { sku: 'CLAMP', name: 'Clamp', unit: 'pc', quantity: '3', groupName: 'Phụ kiện' },
+        { shelf: 'A', level: '1', sku: 'FILTER', quantity: '1.50' },
+        { shelf: 'B', level: '1', sku: 'CLAMP', name: 'Clamp', unit: 'pc', quantity: '3', groupName: 'Phụ kiện' },
       ],
     };
     const previewPath = `${path}/preview`;
@@ -323,7 +323,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     const path = `/warehouses/${warehouseId}/receipts`;
     const receipt = (name: string, standardPrice: string) => ({
       documentReference: 'PN-' + standardPrice,
-      lines: [{ sku: 'FILTER', name, standardPrice, quantity: '3' }],
+      lines: [{ shelf: 'A', level: '1', sku: 'FILTER', name, standardPrice, quantity: '3' }],
     });
     await api('post', path, receipt('Filter', '100'), randomUUID()).expect(201);
     await issue('1').expect(201);
@@ -347,8 +347,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     await api('post', `/warehouses/${warehouseId}/receipts`, {
       note: 'Delivery',
       lines: [
-        { sku: 'FILTER', quantity: '2' },
-        { sku: 'BOLT', name: 'Bolt', unit: 'cái', quantity: '1.50' },
+        { shelf: 'A', level: '1', sku: 'FILTER', quantity: '2' },
+        { shelf: 'C', level: '1', sku: 'BOLT', name: 'Bolt', unit: 'cái', quantity: '1.50' },
       ],
     }, randomUUID()).expect(422);
     expect(await db.part.count({ where: { tenantId, sku: 'BOLT' } })).toBe(0);

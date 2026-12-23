@@ -98,6 +98,7 @@ describe('Inventory LowStock producer through RabbitMQ', () => {
     await db.stockTransaction.deleteMany({ where: { tenantId } });
     await db.inventoryOperation.deleteMany({ where: { tenantId } });
     await db.outboxEvent.deleteMany({ where: { tenantId } });
+    await db.stockPosition.deleteMany({where:{tenantId}});
     await db.stock.deleteMany({ where: { tenantId } });
     await db.warehouse.deleteMany({ where: { tenantId } });
     await db.part.deleteMany({ where: { tenantId } });

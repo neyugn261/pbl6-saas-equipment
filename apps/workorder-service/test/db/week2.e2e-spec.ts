@@ -199,6 +199,55 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
     };
   }
 
+  /* onsite tests */
+  it('dispatches an onsite visit once and scopes concurrent diagnosis and approval', async () => {
+    const sr = source('REVIEWING');
+    sources.set(sr.id,{...sr,onsite:true,warrantyResult:'OUT_OF_WARRANTY'});
+    const start = () => request(app.getHttpServer()).post('/work-orders')
+      .auth(manager,{type:'bearer'}).send({serviceRequestId:sr.id,type:'REPAIR'});
+    const wo=(await start().expect(201)).body;
+    await start().expect(409);
+    await action(wo.id,'assign',dispatcher,{technicianId:techId}).expect(403);
+    await action(wo.id,'assign',manager,{technicianId:techId}).expect(200);
+    await action(wo.id,'accept').expect(200);
+    await action(wo.id,'start').expect(200);
+    const diagnosis={action:'diagnose',version:0,diagnosis:'Hỏng motor',plan:'Sửa tại chỗ',cause:'MISUSE',decision:'CHARGE'};
+    await action(wo.id,'onsite',secondTechnician,diagnosis).expect(404);
+    await action(wo.id,'onsite',manager,diagnosis).expect(403);
+    await action(wo.id,'onsite',technician,{...diagnosis,decision:'COVERED'}).expect(422);
+    const attempts = await Promise.all([action(wo.id,'onsite',technician,diagnosis),action(wo.id,'onsite',technician,diagnosis)]);
+    expect(attempts.map(a=>a.status).sort()).toEqual([201,409]);
+    expect(attempts.find(a=>a.status===201)?.body.proposal.total).toBe(100000);
+    await action(wo.id,'onsite',technician,{action:'sign',version:1}).expect(422);
+    await action(wo.id,'complete',technician,report).expect(422);
+    await action(wo.id,'onsite',technician,{action:'reject',version:1,reason:'Chưa đồng ý'}).expect(201);
+    await action(wo.id,'onsite',technician,{action:'revise',version:2}).expect(201);
+    const revised=await action(wo.id,'onsite',technician,{...diagnosis,version:3}).expect(201);
+    expect(revised.body.proposal.revision).toBe(2);
+    expect(revised.body.previous[0].rejected).toBe('Chưa đồng ý');
+    async function attachment(name:string){
+      const row=await db.workOrderAttachment.create({data:{
+        tenantId:tenant,workOrderId:wo.id,uploadedBy:techUser,storageKey:'test/'+randomUUID(),
+        fileName:name,mimeType:'image/png',sizeBytes:200,checksumSha256:'a'.repeat(64),verifiedAt:new Date()
+      }});
+      return row.id;
+    }
+    const quote=await attachment('signature-quote-1.png');
+    const signed={action:'sign',version:4,signatureId:quote,signer:'Đại diện',phone:'0901234567',title:'Quản lý',consent:true};
+    await action(wo.id,'onsite',technician,signed).expect(201);
+    await action(wo.id,'onsite',technician,signed).expect(409);
+    await action(wo.id,'onsite',technician,{action:'start-repair',version:5}).expect(201);
+    const signOff={status:'SIGNED',signerName:'Đại diện',signerTitle:'Quản lý',signatureAttachmentId:quote};
+    await action(wo.id,'complete',technician,{...report,signOff}).expect(422);
+    signOff.signatureAttachmentId=await attachment('signature-2.png');
+    await action(wo.id,'complete',technician,{...report,signOff}).expect(200);
+    const customerToken=signTestAccessToken({role:'CUSTOMER_USER',customerId:customer,tenantId:tenant});
+    const summary=await request(app.getHttpServer()).get('/onsite-requests/'+sr.id).auth(customerToken,{type:'bearer'}).expect(200);
+    expect(summary.body.items[0]).toMatchObject({status:'COMPLETED',total:100000});
+    expect(JSON.stringify(summary.body)).not.toContain(signed.phone);
+    const other=signTestAccessToken({role:'CUSTOMER_USER',customerId:randomUUID(),tenantId:tenant});
+    await request(app.getHttpServer()).get('/onsite-requests/'+sr.id).auth(other,{type:'bearer'}).expect(200,{items:[]});
+  });
   it('runs assign/accept/travel/start/hold/resume/log/complete and emits only a safe v2 summary', async () => {
     const wo = await create();
     await assigned(wo.id);

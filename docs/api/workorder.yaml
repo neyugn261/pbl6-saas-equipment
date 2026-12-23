@@ -15,9 +15,9 @@ info:
     `/api/workorders/work-orders/{id}`, `/api/workorders/technicians` (C5).
 
     Scope:
-    - Staff only. CUSTOMER accounts have no `work_order:*` permission: a
+    - Except for the scoped onsite-requests projection below, staff only. CUSTOMER accounts have no `work_order:*` permission: a
       customer follows the result through the summary on its Service Request
-      (ADR 0008 D6), never through this API.
+      (ADR 0008 D6) and the onsite summary (ADR 0034).
     - A caller whose only Work Order permission is `work_order:execute`
       (TECHNICIAN) sees only Work Orders it is or was assigned to; any other id
       answers 404. Service Manager and legacy Dispatcher are limited to their active primary branch; Tenant Admin sees the whole tenant.
@@ -97,6 +97,72 @@ tags:
   - name: Internal
     description: Called by other services with the caller's token; not exposed by the gateway.
 paths:
+  /work-orders/{workOrderId}/onsite:
+    parameters: [{ $ref: '#/components/parameters/WorkOrderId' }]
+    post:
+      summary: Record a field action against the current visit version
+      description: |
+        Current accepted technician in IN_PROGRESS only. The review action is reserved for
+        the service manager. Read the latest work order after a timeout, conflict or upstream
+        error. A signature can be durable while the part request remains SUBMITTING.
+      x-user-types: [TENANT_STAFF]
+      x-permissions: [work_order:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, action]
+              properties:
+                version: { type: integer, minimum: 0 }
+                action: { enum: [diagnose, sign, reject, review, revise, sync, reorder, start-repair] }
+                diagnosis: { type: string, maxLength: 2000 }
+                cause: { enum: [MANUFACTURING_DEFECT, ACCIDENTAL_DAMAGE, LIQUID_INGRESS, MISUSE, WEAR_AND_TEAR, UNKNOWN] }
+                decision: { enum: [COVERED, CHARGE, REVIEW] }
+                plan: { type: string, maxLength: 2000 }
+                reason: { type: string, maxLength: 500 }
+                warehouseId: { type: string, format: uuid }
+                parts:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [partId, quantity]
+                    properties:
+                      partId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1, maximum: 9999 }
+                signatureId: { type: string, format: uuid }
+                consent: { type: boolean }
+                signer: { type: string, maxLength: 150 }
+                title: { type: string, maxLength: 150 }
+                phone: { type: string, maxLength: 30 }
+      responses:
+        '201': { description: Current visit including version, step, proposal, history and optional ticket }
+        '400': { description: Invalid command body }
+        '403': { description: Not authorized for this assignment or visit }
+        '404': { description: Work order outside scope }
+        '409': { description: Stale version, invalid step or price changed }
+        '422': { description: Invalid evidence, coverage or consent }
+  /onsite-requests/{requestId}:
+    get:
+      summary: Read scoped field history for a service request
+      x-user-types: [TENANT_STAFF, CUSTOMER]
+      x-permissions: [service_request:read]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Manager or customer projection. No signature files, internal notes or signer contacts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+        '403': { description: No customer scope or management permission }
   /work-orders/{workOrderId}/branch:
     patch:
       summary: Tenant Admin allocates an unassigned service case

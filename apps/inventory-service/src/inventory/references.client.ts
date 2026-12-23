@@ -12,6 +12,8 @@ export interface BranchReference {
   status: string;
 }
 export interface WorkOrderReference {
+  onsiteManaged?: boolean;
+  onsite?: {step:string;key?:string;warehouseId?:string;demand?:{partId:string;quantity:number}[]};
   serviceRequestId?: string | null;
   branchId?: string | null;
   id: string;

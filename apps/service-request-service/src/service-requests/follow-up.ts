@@ -44,6 +44,8 @@ export function followUp(request: ServiceRequest, lifecycles: Pick<WorkOrderLife
 
 /** Guidance only: no invented readiness decision or implicit customer consent. */
 export function nextAction(request: ServiceRequest, actions: string[], estimateStatus: string | null) {
+  if (request.onsite && request.status === 'REVIEWING') return 'Quản lý kiểm tra thời hạn và phân công kỹ thuật viên.';
+  if (request.onsite && request.status === 'PROCESSING') return 'Theo dõi tiến độ và xác nhận trực tiếp tại hiện trường.';
   if (actions.includes('approve-estimate')) return 'Kiểm tra phạm vi và chi phí dự toán trước khi chấp thuận hoặc từ chối.';
   if (estimateStatus === 'SENT') return 'Đang chờ khách hàng phản hồi dự toán đã gửi.';
   if (actions.includes('edit-estimate')) return 'Hoàn thiện bản nháp và gửi dự toán để khách hàng xem xét.';
