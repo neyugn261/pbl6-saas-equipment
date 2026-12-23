@@ -487,6 +487,7 @@ describe('Explicit Maintenance replacement — real PostgreSQL and business idem
     const {
       id: _id,
       checklist: _checklist,
+      onsite: _onsite,
       checklistResults: _results,
       ...data
     } = row;

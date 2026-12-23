@@ -65,6 +65,7 @@ function loadRegistrationRequests({ tab, host, administration, forms, directory 
     host.react[name] = (...args) => isolated[scope].react[name](...args)
   }
   const requests = tab.load('features/platform/PlatformRegistrationRequests.tsx', {
+    '../../components/Badges': { StatusBadge: 'badge' }, './PlatformFilters': { PlatformFilters: 'filters' },
     react: host.react,
     'react/jsx-runtime': host.jsx,
     'react-router-dom': {
@@ -162,7 +163,7 @@ test('saving registration verification updates the detail in place and shows suc
   assert.deepEqual(calls.map(call => call.method), ['PATCH'])
   assert.equal(nodes(updated, node => node.type?.name === 'AdminDialog' && node.props.title === 'Tiếp nhận yêu cầu thành công').length, 1)
   assert.equal(nodes(updated, node => node.type === 'button' && node.props.children === 'Tiếp nhận / lưu xác minh').length, 0)
-  assert.ok(nodes(updated, node => node.type === 'strong').some(node => node.props.children === 'Đang xác minh'))
+  assert.ok(nodes(updated, node => node.type === 'badge').some(node => node.props.label === 'Đang xác minh'))
 })
 
 test('rejecting a registration opens a styled reason dialog and submits without native prompts or reload', async () => {
@@ -201,7 +202,7 @@ test('rejecting a registration opens a styled reason dialog and submits without 
   assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog' && node.props.title === 'Từ chối yêu cầu đăng ký').length, 0)
   assert.equal(nodes(tree, node => node.type?.name === 'AdminDialog' && node.props.title === 'Từ chối yêu cầu thành công').length, 1)
   assert.equal(nodes(tree, node => node.type === 'button' && ['Tiếp nhận / lưu xác minh', 'Từ chối yêu cầu'].includes(node.props.children)).length, 0)
-  assert.ok(nodes(tree, node => node.type === 'strong').some(node => node.props.children === 'Đã từ chối'))
+  assert.ok(nodes(tree, node => node.type === 'badge').some(node => node.props.label === 'Đã từ chối'))
 })
 
 test('contract numbers link to the detail route and detail reads the latest version with history', async () => {

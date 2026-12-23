@@ -1,3 +1,4 @@
+import OnsiteSummary from './OnsiteSummary';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../../api/client';
@@ -94,7 +95,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
     <ServiceHeader back={back} backLabel="Hàng chờ yêu cầu" code={request?.requestNo} title={request?.title ?? 'Xử lý yêu cầu dịch vụ'} status={request?.status} statusLabel={request?.status === 'ACCEPTED' ? 'Đã tiếp nhận' : undefined} actions={<RefreshButton refresh={() => void refresh()} busy={mutation.busy || data.request.loading} />} />
     <DataState loading={data.request.loading} error={data.request.error} retry={() => void refresh()}>
       {request && step && <>
-        <ol className="sm-request-progress" aria-label="Tiến trình xử lý yêu cầu">{requestStages.map((label, i) => <li key={label} data-state={i < step.stage ? 'done' : i === step.stage ? 'current' : 'pending'} aria-current={i === step.stage ? 'step' : undefined}><span>{i < step.stage ? '✓' : i + 1}</span>{label}</li>)}</ol>
+        <ol className="sm-request-progress" aria-label="Tiến trình xử lý yêu cầu">{(request.onsite ? ['Tiếp nhận', 'Thời hạn', 'Phân công', 'Thực hiện', 'Kết quả'] : requestStages).map((label, i) => <li key={label} data-state={i < step.stage ? 'done' : i === step.stage ? 'current' : 'pending'} aria-current={i === step.stage ? 'step' : undefined}><span>{i < step.stage ? '✓' : i + 1}</span>{label}</li>)}</ol>
         {(error || mutation.error) && <p className="sm-request-warning" role="alert">{error || mutation.error}</p>}
         <div className="sm-request-columns">
           <div className="sm-request-main">
@@ -105,7 +106,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
             <section aria-label="Công việc hiện tại" className="sm-request-current">
               <ServiceCard title={title ?? 'Bước tiếp theo'} description={dispatchPending || estimatePending ? 'Lần gửi trước đang được kiểm tra. Không gửi thêm trước khi biết kết quả.' : step.detail} actions={!terminal && <details className="sm-request-menu"><summary>Thao tác khác</summary><div>
                 {available('request-info') && <button disabled={extrasDisabled} onClick={() => { setView('info'); setReason(''); }}>Yêu cầu bổ sung</button>}
-                {request.status === 'REVIEWING' && request.branchId && !order && <button disabled={extrasDisabled} onClick={() => setView('inspection')}>Khảo sát tại máy</button>}
+                {!request.onsite && request.status === 'REVIEWING' && request.branchId && !order && <button disabled={extrasDisabled} onClick={() => setView('inspection')}>Khảo sát tại máy</button>}
                 {available('assess-warranty') && request.coverageAssessment && <button disabled={extrasDisabled} onClick={() => setView('assessment')}>Thẩm định lại sự cố</button>}
                 {available('warranty-check') && <button disabled={extrasDisabled} onClick={() => { setAction('warranty-check'); setReason(''); dialog.current?.showModal(); }}>Kiểm tra lại bảo hành</button>}
                 {available('confirm') && <button disabled={extrasDisabled} onClick={() => { setAction('confirm'); setReason(''); dialog.current?.showModal(); }}>Ghi nhận xác nhận thay khách</button>}
@@ -129,6 +130,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                 {['assessment', 'estimate', 'accept', 'readonly'].includes(step.kind) && !view && !extrasDisabled && (available('request-info') || request.branchId && request.status === 'REVIEWING') && <details className="sm-request-help"><summary>Chưa đủ căn cứ xử lý?</summary><p>Chọn cách làm rõ thông tin trước khi kết luận hoặc báo giá.</p><div className="sm-request-actions">{available('request-info') && <button className="ws-button ws-button--secondary" onClick={() => setView('info')}>Bổ sung từ khách</button>}{request.branchId && request.status === 'REVIEWING' && <button className="ws-button ws-button--secondary" onClick={() => setView('inspection')}>Khảo sát tại máy</button>}</div></details>}
               </ServiceCard>
             </section>
+            {request.onsite && ['PROCESSING','CLOSED','REVIEWING'].includes(request.status) && <OnsiteSummary requestId={request.id} manager />}
             {request.resolutionResult === 'UNRESOLVED' && !inspection && <ServiceCard title="Lần xử lý trước chưa giải quyết được sự cố"><p className="sd-prose">{request.resolutionSummary}</p><p>Kiểm tra báo cáo trước khi lập phương án tiếp theo.</p></ServiceCard>}
             <details className="sm-request-fold" open={step.kind === 'waiting-info' || request.status === 'COST_REJECTED'}><summary>Trao đổi với khách hàng & nội bộ</summary><ManagerRequestComments request={request} revision={data.revision} refresh={() => void refresh()} busy={extrasDisabled} post={(content, visibility) => run('comments', { content, visibility })} /></details>
             <details className="sm-request-fold" open={Boolean(terminal)}><summary>Lịch sử xử lý yêu cầu</summary><ManagerRequestHistory id={id} revision={data.revision} refresh={() => void refresh()} /></details>

@@ -164,6 +164,7 @@ services:
     environment:
       <<: *app-env
       HEALTH_PORT: '3007'
+      ONSITE_SERVICE_ENABLED: ${ONSITE_SERVICE_ENABLED:-false}
       SERVICE_REQUEST_DATABASE_URL: postgresql://pbl6:${POSTGRES_PASSWORD:?}@postgres:5432/service_request_db
 
   workorder-service:

@@ -33,6 +33,7 @@ function serviceRequest(
   overrides: Partial<ServiceRequest> = {},
 ): ServiceRequest {
   return {
+    onsite: false,
     resolutionChecklist: null,
     coverageAssessment: null,
     assessmentVersion: 0,

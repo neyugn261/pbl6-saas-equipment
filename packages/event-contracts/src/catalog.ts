@@ -167,6 +167,7 @@ interface WorkOrderOrigin {
 }
 
 export interface WorkOrderCreatedV1 extends WorkOrderOrigin {
+  onsite?: boolean;
   branchId?: string | null;
   workOrderId: string;
   workOrderNo: string;
@@ -552,6 +553,7 @@ export const Events = {
     aggregateType: 'WorkOrder',
     producer: 'workorder-service',
     fields: {
+      onsite: (value) => value === undefined || typeof value === 'boolean',
       branchId: (value) => value === undefined || is.nullable(is.uuid)(value),
       workOrderId: is.uuid,
       workOrderNo: is.string(50),

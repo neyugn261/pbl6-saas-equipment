@@ -66,7 +66,11 @@ export class WorkOrdersService {
         'INVALID_WORK_ORDER_TYPE',
         `Work Order type must be one of: ${WO_TYPES.join(', ')}`,
       );
-    if (effectiveType === 'INSPECTION') {
+    if (source.onsite) {
+      if (!p.permissions.has('service_request:review') || !source.warrantyResult ||
+          source.status !== 'REVIEWING' || effectiveType !== 'REPAIR')
+        throw invalid('ONSITE_NOT_READY', 'Cần tiếp nhận, kiểm tra thời hạn và phân công lệnh sửa chữa.');
+    } else if (effectiveType === 'INSPECTION') {
       if (!['REVIEWING', 'ACCEPTED'].includes(source.status))
         throw invalid(
           'SERVICE_REQUEST_NOT_READY_FOR_INSPECTION',

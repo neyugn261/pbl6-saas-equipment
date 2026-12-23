@@ -67,6 +67,22 @@ class _LiveReportFormState extends State<LiveReportForm>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final visit = flow.order?.data['onsite'];
+    if (visit is Map && visit['proposal'] is Map) {
+      final proposal = visit['proposal'];
+      _problem.text = proposal['diagnosis'];
+      _solution.text = proposal['plan'];
+      if (visit['step'] == 'REJECTED') {
+        _result = 'UNRESOLVED';
+        _unresolvedReason.text = proposal['rejected'];
+        _solution.text = 'Khách từ chối, chưa thực hiện sửa chữa.';
+      } else {
+        _signOffStatus = 'SIGNED';
+        _signerName.text = proposal['signed']?['signer'] ?? '';
+        _signerTitle.text = proposal['signed']?['title'] ?? '';
+        _signerPhone.text = proposal['signed']?['phone'] ?? '';
+      }
+    }
     for (final c in [
       _problem,
       _cause,
@@ -340,9 +356,7 @@ class _LiveReportFormState extends State<LiveReportForm>
     if (_step == 2 && _signOffStatus == 'SIGNED') {
       if (_signerName.text.trim().isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Vui lòng nhập họ tên người ký.'),
-          ),
+          const SnackBar(content: Text('Vui lòng nhập họ tên người ký.')),
         );
         return;
       }
@@ -395,9 +409,10 @@ class _LiveReportFormState extends State<LiveReportForm>
       try {
         final pngBytes = await _signatureController.toPngBytes();
         if (pngBytes != null && pngBytes.isNotEmpty) {
-          final assignmentId = (_assignmentId ??
-                  nested(flow.order?.data ?? {}, 'currentAssignment')['id'])
-              ?.toString();
+          final assignmentId =
+              (_assignmentId ??
+                      nested(flow.order?.data ?? {}, 'currentAssignment')['id'])
+                  ?.toString();
           final attempt = flow.repo.attachments!.create(
             workOrderId: flow.id,
             report: false,
@@ -480,7 +495,9 @@ class _LiveReportFormState extends State<LiveReportForm>
               )
             : _bottom(),
         child: ReadList(
-          key: ValueKey(_submitted ? 'submitted' : (_preview ? 'preview' : 'step-$_step')),
+          key: ValueKey(
+            _submitted ? 'submitted' : (_preview ? 'preview' : 'step-$_step'),
+          ),
           children: _submitted
               ? [
                   const Notice(
@@ -658,15 +675,17 @@ class _LiveReportFormState extends State<LiveReportForm>
                               ],
                               onChanged:
                                   !_ready ||
-                                          !_sameAssignment ||
-                                          (flow.order?.terminal ?? true) ||
-                                          flow.busy ||
-                                          flow.uncertain
-                                      ? null
-                                      : (v) {
-                                          setState(() => _result = v!);
-                                          _onEdit();
-                                        },
+                                      !_sameAssignment ||
+                                      (flow.order?.terminal ?? true) ||
+                                      flow.busy ||
+                                      flow.uncertain ||
+                                      flow.order?.data['onsite']?['step'] ==
+                                          'REJECTED'
+                                  ? null
+                                  : (v) {
+                                      setState(() => _result = v!);
+                                      _onEdit();
+                                    },
                             ),
                             const SizedBox(height: 16),
                             if (_result == 'UNRESOLVED') ...[
@@ -702,12 +721,8 @@ class _LiveReportFormState extends State<LiveReportForm>
                                 const SizedBox(width: 8),
                                 Text(
                                   'Nghiệm thu tại hiện trường',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -715,33 +730,41 @@ class _LiveReportFormState extends State<LiveReportForm>
                             Text(
                               'Xác nhận nghiệm thu từ đại diện khách hàng trước khi hoàn thành dịch vụ.',
                               style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: Theme.of(context).hintColor),
+                                  ?.copyWith(
+                                    color: Theme.of(context).hintColor,
+                                  ),
                             ),
                             const SizedBox(height: 12),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                _signOffChip(
-                                  'NOT_APPLICABLE',
-                                  'Không áp dụng',
-                                  'signoff-chip-not-applicable',
-                                ),
+                                if (flow.order?.data['onsite']?['step'] !=
+                                    'REPAIR')
+                                  _signOffChip(
+                                    'NOT_APPLICABLE',
+                                    'Không áp dụng',
+                                    'signoff-chip-not-applicable',
+                                  ),
                                 _signOffChip(
                                   'SIGNED',
                                   'Khách ký tại chỗ',
                                   'signoff-chip-signed',
                                 ),
-                                _signOffChip(
-                                  'CUSTOMER_ABSENT',
-                                  'Khách vắng mặt',
-                                  'signoff-chip-absent',
-                                ),
-                                _signOffChip(
-                                  'CUSTOMER_REFUSED',
-                                  'Khách từ chối ký',
-                                  'signoff-chip-refused',
-                                ),
+                                if (flow.order?.data['onsite']?['step'] !=
+                                    'REPAIR')
+                                  _signOffChip(
+                                    'CUSTOMER_ABSENT',
+                                    'Khách vắng mặt',
+                                    'signoff-chip-absent',
+                                  ),
+                                if (flow.order?.data['onsite']?['step'] !=
+                                    'REPAIR')
+                                  _signOffChip(
+                                    'CUSTOMER_REFUSED',
+                                    'Khách từ chối ký',
+                                    'signoff-chip-refused',
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 16),
@@ -807,7 +830,9 @@ class _LiveReportFormState extends State<LiveReportForm>
                               Text(
                                 'Ghi rõ người chứng kiến tại hiện trường (nếu có) hoặc thời điểm liên hệ khách.',
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: Theme.of(context).hintColor),
+                                    ?.copyWith(
+                                      color: Theme.of(context).hintColor,
+                                    ),
                               ),
                             ],
                             if (_signOffStatus == 'CUSTOMER_REFUSED') ...[
@@ -822,7 +847,9 @@ class _LiveReportFormState extends State<LiveReportForm>
                               Text(
                                 'Ghi rõ lý do khách hàng từ chối nghiệm thu để điều phối viên theo dõi.',
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: Theme.of(context).hintColor),
+                                    ?.copyWith(
+                                      color: Theme.of(context).hintColor,
+                                    ),
                               ),
                             ],
                           ],
@@ -876,10 +903,7 @@ class _LiveReportFormState extends State<LiveReportForm>
         !flow.uncertain,
     maxLength: limit,
     keyboardType: keyboardType,
-    decoration: InputDecoration(
-      labelText: title,
-      counterText: '',
-    ),
+    decoration: InputDecoration(labelText: title, counterText: ''),
     validator: (v) {
       if (required && (v == null || v.trim().isEmpty)) {
         return 'Vui lòng nhập $title.';

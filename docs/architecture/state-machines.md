@@ -229,3 +229,24 @@ returns DRAFT with a new preview required. Each resubmission creates a new immut
 handover occurrence. Acceptance completes Asset atomically; maintenanceProvisioning
 moves PENDING → READY when the idempotent group receipt arrives. No automatic acceptance
 on expiry. deliveryMethod null preserves the legacy states. See [ADR 0021](../decisions/0021-registration-delivery-methods.md).
+
+## ADR 0034 — luồng hiện trường tùy chọn
+
+SR mới REPAIR hoặc WARRANTY có cờ onsite đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
+
+WO vẫn ở IN_PROGRESS trong các bước sau.
+
+| Bước | Thao tác | Kết quả |
+|---|---|---|
+| DIAGNOSIS | diagnose | REVIEW, QUOTE hoặc READY/SUBMITTING nếu bảo hành |
+| REVIEW | review của quản lý | DIAGNOSIS, có hướng xử lý |
+| QUOTE | sign / reject | READY hoặc SUBMITTING / REJECTED |
+| SUBMITTING | sync | WAITING hoặc READY |
+| WAITING | sync | WAITING, READY hoặc REORDER nếu phiếu kết thúc còn thiếu |
+| REORDER | reorder | Tạo phiếu phần thiếu, trừ hàng còn giữ |
+| READY | start-repair | REPAIR |
+| QUOTE, REJECTED, READY, REPAIR | revise | DIAGNOSIS, lưu phiên bản cũ |
+| REPAIR | complete | Yêu cầu báo cáo, checklist và chữ ký riêng |
+| REJECTED | complete | Chỉ cho phép UNRESOLVED |
+
+Trạng thái ON_HOLD không cho ghi bước tại chỗ. Khi lỗi kết nối kho sau commit, đọc phiên bản hiện hành và dùng sync. Xem [ADR](../decisions/0034-onsite-service.md).

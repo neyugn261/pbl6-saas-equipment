@@ -39,7 +39,7 @@ export default function ManagerDispatchStep({ request, order, inspection = false
     const schedule = draft.start ? { scheduledStart: toDate(draft.start).toISOString(), scheduledEnd: toDate(draft.end).toISOString() } : {};
     const path = current ? `/work-orders/${current.id}/assign` : '/work-orders';
     const body = current ? { technicianId: draft.technicianId, ...(draft.notes.trim() ? { note: draft.notes.trim() } : {}) } : {
-      serviceRequestId: request.id, type: inspection ? 'INSPECTION' : draft.type, ...schedule,
+      serviceRequestId: request.id, type: request.onsite ? 'REPAIR' : inspection ? 'INSPECTION' : draft.type, ...schedule,
       description: [request.description, draft.notes.trim() ? `Ghi chú điều phối: ${draft.notes.trim()}` : ''].filter(Boolean).join(String.fromCharCode(10, 10)),
     };
     const result = await mutation.execute<ManagerOrder>('workorders', path, 'POST', body, current?.status ?? '', changed, undefined, !current && !draft.later ? async () => {
@@ -86,7 +86,7 @@ export default function ManagerDispatchStep({ request, order, inspection = false
     <p><strong>Địa điểm phục vụ:</strong> {address || 'Chưa ghi nhận địa chỉ; kiểm tra hồ sơ thiết bị.'}</p>
     {!request.branchId ? <p role="status">Cần quản trị viên doanh nghiệp phân bổ chi nhánh trước khi điều phối.</p> : current && !current.allowedActions.includes('assign') ? <p>Đã có lệnh <Link to={`/app/work-orders/${current.id}`}>{current.workOrderNo}</Link>. Làm mới để xem tiến độ.</p> : <form className="sm-request-form" onSubmit={submitChecked}>
       <fieldset disabled={busy || mutation.pending} className="sm-request-fields">
-        {!assign && !inspection && <label>Loại công việc<select value={draft.type} onChange={e => setDraft(v => ({ ...v, type: e.target.value }))}>
+        {!assign && !inspection && !request.onsite && <label>Loại công việc<select value={draft.type} onChange={e => setDraft(v => ({ ...v, type: e.target.value }))}>
           <option value="REPAIR">Sửa chữa</option>
           {(request.warrantyCheck?.result === 'IN_WARRANTY' && request.coverageAssessment?.decision !== 'NOT_COVERED') && <option value="WARRANTY">Bảo hành</option>}
           <option value="MAINTENANCE">Bảo trì</option>

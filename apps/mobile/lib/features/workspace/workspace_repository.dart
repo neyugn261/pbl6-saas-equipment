@@ -425,6 +425,7 @@ class WorkspaceRepository extends ChangeNotifier {
       'complete',
       'logs',
       'checklist',
+      'onsite',
     ].contains(action)) {
       throw const ApiException('INVALID_COMMAND');
     }

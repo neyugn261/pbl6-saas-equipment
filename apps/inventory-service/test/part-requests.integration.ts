@@ -240,6 +240,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
       });
       await tx.workOrderPart.deleteMany({ where: { tenantId } });
       await tx.stockTransaction.deleteMany({ where: { tenantId } });
+      await tx.stockPosition.deleteMany({where:{tenantId}});
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
       await tx.warehouseAssignment.deleteMany({where:{tenantId}});
@@ -315,6 +316,22 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
   afterAll(async () => {
     if (db) await cleanup();
     await app?.close();
+  });
+
+  it('accepts only the exact onsite demand and replays the same ticket',async()=>{
+    const key=randomUUID();
+    const spy=jest.spyOn(refs,'workOrderDetail').mockImplementation(async()=>({
+      ...wo(),status:'IN_PROGRESS',onsiteManaged:true,
+      onsite:{key,step:'SUBMITTING',demand:[{partId,quantity:2}]},
+    }));
+    try{
+      await api('post','/work-orders/'+workOrderId+'/part-requests',
+        {reason:'Extra demand',lines:[{partId,quantity:'3'}]},technician,key).expect(422);
+      const a=await create('2',technician,key);
+      const b=await create('2',technician,key);
+      expect(a.body.id).toEqual(b.body.id);
+      expect(a.body.lines[0].quantityIssued).toBe('0.00');
+    }finally{spy.mockRestore();}
   });
 
   it.each(['ACCEPTED', 'TRAVELLING', 'IN_PROGRESS', 'ON_HOLD'])(

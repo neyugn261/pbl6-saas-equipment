@@ -908,6 +908,9 @@ components:
       required:
         [id, requestNo, status, title, customerId, equipmentId, type, priority]
       properties:
+        onsite: { type: boolean, readOnly: true }
+        warrantyResult: { type: [string, "null"], readOnly: true }
+        policy: { type: [object, "null"], readOnly: true }
         id: { type: string, format: uuid }
         requestNo: { type: string }
         status: { $ref: "#/components/schemas/Status" }
@@ -921,6 +924,7 @@ components:
         - $ref: "#/components/schemas/ServiceRequest"
         - type: object
           properties:
+            onsite: { type: boolean, readOnly: true }
             nextAction:
               type: [string, "null"]
               readOnly: true

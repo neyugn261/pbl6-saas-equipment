@@ -1,3 +1,5 @@
+import 'onsite_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'report_form.dart';
@@ -76,12 +78,37 @@ class _WorkOrderActionBarState extends State<WorkOrderActionBar> {
         flow.repo.write == null) {
       return const SizedBox.shrink();
     }
+    final step = w.data['onsite']?['step'] as String?;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
+        if (step != null && w.status == 'IN_PROGRESS')
+          FilledButton.icon(
+            onPressed: _opening
+                ? null
+                : () async {
+                    setState(() => _opening = true);
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => VisitScreen(flow: flow),
+                      ),
+                    );
+                    if (mounted) {
+                      setState(() => _opening = false);
+                      if (flow.order == null) await flow.load();
+                    }
+                  },
+            icon: const Icon(Icons.assignment_outlined),
+            label: Text(visitLabels[step] ?? 'Tại hiện trường'),
+          ),
         for (final action in technicianTransitions.keys.where(
-          (a) => w.allows(a, flow.repo.user.id),
+          (a) =>
+              w.allows(a, flow.repo.user.id) &&
+              (a != 'complete' ||
+                  step == null ||
+                  ['REPAIR', 'REJECTED'].contains(step)),
         ))
           FilledButton(
             key: Key('wo-$action'),

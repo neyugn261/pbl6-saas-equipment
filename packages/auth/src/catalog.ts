@@ -213,7 +213,6 @@ export const ASSIGNABLE_ROLES: Record<RoleCode, readonly RoleCode[]> = {
   PLATFORM_ADMIN: ['TENANT_ADMIN'],
   TENANT_ADMIN: [
     'SERVICE_MANAGER',
-    'DISPATCHER',
     'INVENTORY_STAFF',
     'TECHNICIAN',
     'CUSTOMER_ADMIN',

@@ -125,6 +125,15 @@ export class InventoryRequestsService {
     }
     const wo = await this.workOrder(p, workOrderId);
     requireRequestableWorkOrder(wo.status);
+    if (wo.onsiteManaged) {
+      const visit = wo.onsite;
+      if (visit?.step !== 'SUBMITTING' || visit.key !== ctx.key ||
+          !this.assigned(p,wo) || visit.warehouseId !== normalized.warehouseId ||
+          !visit.demand?.length || visit.demand.length !== normalized.lines.length ||
+          !visit.demand.every(item=>normalized.lines.some(line=>line.partId===item.partId &&
+            decimal(line.quantity,true).eq(item.quantity))))
+        throw invalid('ONSITE_DEMAND_REQUIRED','Phiếu phải khớp phương án tại hiện trường.');
+    }
     if (!p.permissions.has('work_order:manage') && !this.assigned(p, wo))
       throw new ForbiddenException({
         code: 'ASSIGNED_TECHNICIAN_REQUIRED',

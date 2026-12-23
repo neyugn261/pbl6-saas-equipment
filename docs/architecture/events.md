@@ -205,3 +205,7 @@ consumer. Nguyên reviews the shared catalog; Khương owns the planner/ack inte
 ## RestockChanged.v1
 
 Inventory Service ghi outbox cùng giao dịch chuyển trạng thái RestockRequest. Aggregate ID là ID phiếu. Payload gồm warehouseId, code, action và recipientId. SUBMITTED và DISCREPANCY gửi đến Tenant Admin của doanh nghiệp. WAITING, RETURNED và REJECTED gửi tới nhân viên kho tạo phiếu. Notification Service kiểm tra người nhận và xử lý lặp theo event ID. Liên kết RESTOCK mở danh sách đề xuất trong kho, quyền đọc vẫn kiểm tra tại Inventory Service. Xem [hướng dẫn đề xuất bổ sung](../user-guide/restock.md).
+
+## ADR 0034 — điều phối tại hiện trường
+
+WorkOrderCreated.v1 bổ sung trường tùy chọn `onsite: true`. Cập nhật các consumer dùng bộ kiểm tra payload chặt trước khi bật producer. SR chỉ áp dụng từ REVIEWING khi cả yêu cầu và sự kiện cùng đánh dấu onsite. Dùng lại WorkOrderAssigned.v1 để thông báo phân công, WorkOrderCompleted.v2 và WorkOrderCancelled cho kết quả. SR cũ tiếp tục dùng CostEstimatePartsSnapshot. Phiếu tại hiện trường được tạo bằng REST với khóa UUID ổn định và xác thực phân công, không có consumer thứ hai cùng tạo phiếu.

@@ -88,6 +88,7 @@ model TechnicianSkill {
 /// type: REPAIR | WARRANTY | MAINTENANCE | INSPECTION. priority: LOW | NORMAL | HIGH | URGENT.
 /// status: CREATED | ASSIGNED | ACCEPTED | TRAVELLING | IN_PROGRESS | ON_HOLD | COMPLETED | CANCELLED.
 model WorkOrder {
+  onsite Json?
   /// NULL means unallocated legacy/central queue, never unrestricted branch access.
   branchId                        String?                         @map("branch_id") @db.Uuid
   checklistHistory                WorkOrderChecklistHistory[]

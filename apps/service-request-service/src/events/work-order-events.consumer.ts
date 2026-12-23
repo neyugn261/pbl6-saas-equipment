@@ -44,6 +44,7 @@ function canonical(phase: Phase, payload: Payload): Record<string, unknown> {
       customerId: p.customerId.toLowerCase(),
       type: p.type,
       priority: p.priority,
+      ...(p.onsite ? { onsite: true } : {}),
     };
   }
   if (phase === 'COMPLETED') {
@@ -328,7 +329,7 @@ export class WorkOrderEventsConsumer {
     const isInspection = createdPayload?.type === 'INSPECTION';
     if (
       request.status !== 'ACCEPTED' &&
-      !(isInspection && request.status === 'REVIEWING')
+      !((isInspection || (createdPayload?.onsite === true && request.onsite)) && request.status === 'REVIEWING')
     ) {
       return; // Persist receipt for later reconciliation.
     }
@@ -389,7 +390,9 @@ export class WorkOrderEventsConsumer {
     const resolved =
       row.terminalPhase === 'COMPLETED' &&
       (p.result === 'RESOLVED' || p.result === 'PARTIALLY_RESOLVED');
-    const nextStatus: ServiceRequestStatus =
+    const nextStatus: ServiceRequestStatus = request.onsite && !p.cancelServiceRequest
+      ? resolved && p.result === 'RESOLVED' ? 'CLOSED' : 'REVIEWING'
+      :
       row.terminalPhase === 'CANCELLED'
         ? p.cancelServiceRequest
           ? 'CANCELLED'
@@ -414,6 +417,7 @@ export class WorkOrderEventsConsumer {
       where: { id: request.id },
       data: {
         status: nextStatus,
+        ...(nextStatus === 'CLOSED' ? { closedAt: new Date(p.completedAt as string) } : {}),
         activeWorkOrderId: null,
         ...(row.terminalPhase === 'COMPLETED'
           ? {

@@ -81,8 +81,8 @@ describe('upgrade request workflow', () => {
   }
   it('does not complete a proposal before the upgraded contract is effective', async () => {
     const {service,db}=setup();
-    db.subscriptionUpgradeRequest.findFirst.mockResolvedValue(existing());
-    db.subscriptionUpgradeRequest.findUniqueOrThrow.mockResolvedValue(existing());
+    db.subscriptionUpgradeRequest.findFirst.mockResolvedValue({ ...existing('APPROVED'), appliedAt: new Date(), addendumNumber: 'TEST-01' });
+    db.subscriptionUpgradeRequest.findUniqueOrThrow.mockResolvedValue({ ...existing('APPROVED'), appliedAt: new Date(), addendumNumber: 'TEST-01' });
     await expect(service.review(platform,'request',{version:1,status:'COMPLETED',response:'Upgrade signed'})).rejects.toMatchObject({response:{code:'UPGRADE_NOT_EFFECTIVE'}});
     expect(db.subscriptionUpgradeRequest.update).not.toHaveBeenCalled();
     db.subscriptionPeriod.findFirst.mockResolvedValue({...current,id:'new-period',planCode:'STANDARD'});

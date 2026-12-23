@@ -44,6 +44,7 @@ export interface CallOptions {
    * calls forward the caller's token; the callee authorizes it again).
    */
   accessToken?: string;
+  idempotencyKey?: string;
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
 }
@@ -106,6 +107,7 @@ export class ServiceHttpClient {
       }
     }
     const headers: Record<string, string> = { accept: 'application/json' };
+    if (options.idempotencyKey) headers['idempotency-key'] = options.idempotencyKey;
     if (options.body !== undefined) {
       headers['content-type'] = 'application/json';
     }
