@@ -1,3 +1,4 @@
+const { repairDemoSnapshots, refreshCases } = require("./onsite-cutover.cjs");
 const { seedBatchCommitments } = require('./batch-commitments.cjs');
 const { seedApplianceCatalogue } = require('./appliance-packages.cjs');
 const { seedPlatformSubscriptions } = require('./platform-subscriptions.cjs');
@@ -109,6 +110,8 @@ async function seed(options = {}) {
     console.log("2/6 Equipment, QR and imported batch commitments");
     process.env.ASSET_SEED_ACTOR_ID = sessions.get('service.manager@demo.local').user.id;
     await ownerSeed("asset", "exec", "prisma", "db", "seed");
+    await repairDemoSnapshots(r.dbs);
+    await refreshCases(r.dbs, r.state.cases);
     for (const eq of catalog.equipment) {
       const mark = "qr:" + eq.id;
       if (!r.state.markers[mark]) {
@@ -174,8 +177,9 @@ async function seed(options = {}) {
         `${W}/work-orders/${order.id}/${kind === "REPORT" ? "service-report/" : ""}attachments`,
         actor,
       );
-      if (listed.items.some((a) => a.fileName === name)) return;
-      const bytes = pdf(text),
+      const existing = listed.items.find((a) => a.fileName === name);
+      if (existing) return existing;
+      const bytes = Buffer.isBuffer(text) ? text : pdf(text),
         key = withKey("file:" + order.id + ":" + name);
       const upload = await api(
         "POST",
@@ -183,7 +187,7 @@ async function seed(options = {}) {
         actor,
         {
           fileName: name,
-          mimeType: "application/pdf",
+          mimeType: Buffer.isBuffer(text) ? "image/png" : "application/pdf",
           sizeBytes: bytes.length,
           checksumSha256: createHash("sha256").update(bytes).digest("hex"),
           visibility,
@@ -202,7 +206,7 @@ async function seed(options = {}) {
         );
       });
       assert.ok(response.ok, "MinIO demo file upload failed");
-      await api(
+      return api(
         "POST",
         `${W}/attachment-uploads/${upload.uploadId}/complete`,
         actor,
@@ -222,8 +226,12 @@ async function seed(options = {}) {
       let sr = matches.items.find((row) => row.title === fixture.title);
       const journal = r.state.cases[fixture.key];
       if (journal?.id) sr = await api("GET", S + "/" + journal.id, admin);
-      // Existing cases belong to the presenter. Only a recorded interrupted seed is resumed.
-      if (sr && journal?.done !== false) return sr;
+      // The cutover returns the old portal quote to REVIEWING. Only resume
+      // this exact journalled fixture, never an operator's own request.
+      const retiredQuote = fixture.target === "ESTIMATE" && journal?.id &&
+        !journal.workOrderId && sr?.onsite && sr.status === "REVIEWING" &&
+        sr.equipmentId === fixture.equipmentId && sr.title === fixture.title;
+      if (sr && journal?.done !== false && !retiredQuote) return sr;
       r.state.cases[fixture.key] = { id: sr?.id, done: false };
       r.save();
       if (!sr)
@@ -251,64 +259,6 @@ async function seed(options = {}) {
       if (sr.status === "NEW")
         sr = await api("POST", srRoute + "/review", actor, {});
       const eq = catalog.equipment.find((e) => e.id === fixture.equipmentId);
-      if (eq.warranty !== "CURRENT") {
-        const estimates = await api("GET", srRoute + "/estimates", actor);
-        let estimate = (
-          Array.isArray(estimates) ? estimates : estimates.items
-        )[0];
-        if (!estimate)
-          estimate = await api(
-            "POST",
-            srRoute + "/estimates",
-            actor,
-            {
-              currency: "VND",
-              notes:
-                "Dự toán sửa chữa ngoài bảo hành, khách hàng xác nhận trước khi thực hiện.",
-              validUntil: catalog.dateOffset(r.state.date, 30),
-              items: [
-                {
-                  itemType: "LABOR",
-                  description: "Chẩn đoán và sửa chữa",
-                  quantity: "1",
-                  unitPrice: "500000",
-                },
-                {
-                  itemType: "PART",
-                  partId: catalog.parts[1].id,
-                  quantity: "1",
-                },
-                {
-                  itemType: "TRAVEL",
-                  description: "Di chuyển đến địa điểm khách hàng",
-                  quantity: "1",
-                  unitPrice: "100000",
-                },
-              ],
-            },
-            201,
-          );
-        if (estimate.status === "DRAFT")
-          estimate = await api(
-            "POST",
-            `${S}/estimates/${estimate.id}/send`,
-            actor,
-            {},
-          );
-        if (fixture.target === "ESTIMATE") {
-          r.state.cases[fixture.key] = { id: sr.id, done: true };
-          r.save();
-          return sr;
-        }
-        if (estimate.status === "SENT")
-          await api(
-            "POST",
-            `${S}/estimates/${estimate.id}/approve`,
-            portal,
-            {},
-          );
-      } else if (sr.status === "REVIEWING")
-        await api("POST", srRoute + "/accept", actor, {});
       let orders = await api(
         "GET",
         `${W}/work-orders?serviceRequestId=${sr.id}`,
@@ -320,7 +270,7 @@ async function seed(options = {}) {
           "POST",
           W + "/work-orders",
           actor,
-          { serviceRequestId: sr.id },
+          { serviceRequestId: sr.id, type: "REPAIR" },
           201,
         ));
       const techEmail =
@@ -354,57 +304,75 @@ async function seed(options = {}) {
         );
       const woRoute = `${W}/work-orders/${order.id}`;
       const logs = await api("GET", woRoute + "/logs", actor);
-      for (const note of seedLogs)
+      for (const note of fixture.target === "ESTIMATE" ? seedLogs.slice(0, 1) : seedLogs)
         if (
           !(Array.isArray(logs) ? logs : logs.items).some(
             (log) => log.note === note,
           )
         )
           await api("POST", woRoute + "/logs", actor, { note }, 201);
+      const stamp = (kind) => attachment(order, "WORK_ORDER", "signature-" + kind + "-demo.png",
+        require("node:fs").readFileSync(path.join(__dirname, kind + ".png")), techToken, "INTERNAL");
+      const dn = fixture.branch === "DN";
+      const warehouseId = catalog.warehouses[dn ? 1 : 0].id;
+      const partId = catalog.parts[dn ? 1 : 0].id;
+      let visit = (await api("GET", woRoute, techToken)).onsite;
+      const command = async (action, input = {}) => {
+        visit = await api("POST", woRoute + "/onsite", techToken,
+          { action, version: visit.version, ...input }, 201);
+      };
+      if (visit.step === "DIAGNOSIS") {
+        const covered = eq.warranty === "CURRENT";
+        await command("diagnose", {
+          decision: covered ? "COVERED" : "CHARGE",
+          cause: covered ? "MANUFACTURING_DEFECT" : "MISUSE",
+          diagnosis: dn ? "Cầu chì bảo vệ hỏng do quá tải." : fixture.target === "CLOSED" ? "Đầu nối nguồn bị lỏng." : "Bộ lọc bị biến dạng.",
+          plan: dn ? "Thay cầu chì và kiểm tra tải." : fixture.target === "CLOSED" ? "Cố định đầu nối và chạy thử." : "Thay bộ lọc và kiểm tra lưu lượng nước.",
+          warehouseId, parts: !dn && fixture.target === "CLOSED" ? [] : [{ partId, quantity: fixture.target === "ESTIMATE" ? 1 : 2 }],
+        });
+      }
+      if (fixture.target === "ESTIMATE") {
+        assert.equal(visit.step, "QUOTE");
+        r.state.cases[fixture.key] = { id: sr.id, workOrderId: order.id, done: true };
+        r.save();
+        return sr;
+      }
+      if (visit.step === "QUOTE") {
+        await command("sign", { signatureId: (await stamp("quote")).id, consent: true,
+          signer: "Khách hàng demo", title: "Đại diện", phone: "0900000000" });
+      }
+      if (visit.step === "SUBMITTING") await command("sync");
+      if (visit.step === "WAITING") {
+        const route = I + "/part-requests/" + visit.ticket.id;
+        const staff = inventory(fixture.branch);
+        const ticket = await api("GET", route, staff);
+        if (ticket.fulfillmentStatus !== "FULLY_ISSUED")
+          await api("POST", route + "/fulfillments", staff, {
+            expectedVersion: ticket.version, lineId: ticket.lines[0].id, warehouseId,
+            quantity: "2", custodianUserId: sessions.get(techEmail).user.id,
+            handoverReference: fixture.key,
+          }, 201, withKey(fixture.key + ":issue"));
+        await command("sync");
+      }
+      if (visit.step === "READY") await command("start-repair");
       if (fixture.target === "IN_PROGRESS") {
-        await api(
-          "POST",
-          `${I}/work-orders/${order.id}/parts`,
-          inventory("HCM"),
-          {
-            warehouseId: catalog.warehouses[0].id,
-            partId: catalog.parts[0].id,
-            quantity: "2",
-            note: "Cấp bộ lọc cho ca đang xử lý HCM",
-          },
-          [200, 201],
-          withKey(fixture.key + ":issue"),
-        );
         await attachment(
           order,
           "WORK_ORDER",
           "kiem-tra-ky-thuat.pdf",
-          "HCM pump inspection - internal technician notes.",
+          "HCM refrigerator inspection - internal technician notes.",
           actor,
           "INTERNAL",
         );
       } else {
         if (fixture.branch === "DN" && order.status !== "COMPLETED") {
-          const issue = await api(
-            "POST",
-            `${I}/work-orders/${order.id}/parts`,
-            inventory("DN"),
-            {
-              warehouseId: catalog.warehouses[1].id,
-              partId: catalog.parts[1].id,
-              quantity: "2",
-              note: "Cấp cầu chì cho ca sửa máy bơm",
-            },
-            [200, 201],
-            withKey(fixture.key + ":issue"),
-          );
           const usages = await api(
             "GET",
             `${I}/work-orders/${order.id}/parts`,
             inventory("DN"),
           );
           const usage = (Array.isArray(usages) ? usages : usages.items)[0];
-          assert.ok(issue && usage, "Issued demo part must have a usage");
+          assert.ok(usage, "Issued demo part must have a usage");
           await api(
             "POST",
             `${I}/work-order-parts/${usage.id}/return`,
@@ -420,13 +388,13 @@ async function seed(options = {}) {
         }
         if (order.status !== "COMPLETED")
           order = await api("POST", woRoute + "/complete", techToken, {
+            signOff: { status: "SIGNED", signerName: "Khách hàng demo", signerTitle: "Đại diện", signatureAttachmentId: (await stamp("completion")).id },
             problemDescription:
               fixture.branch === "HCM"
-                ? "Nguồn cấp máy siêu âm không ổn định."
-                : "Cầu chì bảo vệ máy bơm bị đứt.",
-            rootCause: "Linh kiện xuống cấp sau thời gian vận hành.",
-            solution:
-              "Kiểm tra nguồn, thay linh kiện phù hợp và chạy thử an toàn.",
+                ? "Nguồn cấp điều hòa không ổn định."
+                : "Cầu chì bảo vệ tủ lạnh bị đứt.",
+            rootCause: visit.proposal.diagnosis,
+            solution: visit.proposal.plan,
             result: "RESOLVED",
             customerSummary:
               "Thiết bị đã hoạt động ổn định sau sửa chữa và kiểm tra.",
@@ -450,7 +418,7 @@ async function seed(options = {}) {
             {
               quantity: "1",
               serviceReportId: report.id,
-              customerReason: "Thay cầu chì bị đứt để khôi phục nguồn máy bơm.",
+              customerReason: "Thay cầu chì bị đứt để khôi phục nguồn tủ lạnh.",
               removedPartDisposition: "RETURNED_TO_CUSTOMER",
               removedPartNote: "Đã bàn giao cầu chì hỏng cho khách hàng.",
             },
@@ -460,13 +428,9 @@ async function seed(options = {}) {
         }
         await r.wait(
           async () =>
-            ["RESOLVED", "CLOSED"].includes(
-              (await api("GET", srRoute, portal)).status,
-            ),
+            (await api("GET", srRoute, portal)).status === "CLOSED",
           "request resolution",
         );
-        if ((await api("GET", srRoute, portal)).status === "RESOLVED")
-          await api("POST", srRoute + "/confirm", portal, {});
         await attachment(
           order,
           "REPORT",
@@ -485,19 +449,7 @@ async function seed(options = {}) {
       return sr;
     }
     console.log("4/6 Six service requests, estimates and repair Work Orders");
-    // Keep existing demonstration states. Only new intake examples should
-    // enter the onsite route, even when the local service flag is enabled.
-    const onsiteFlag = process.env.ONSITE_SERVICE_ENABLED;
-    try {
-      for (const fixture of catalog.cases) {
-        process.env.ONSITE_SERVICE_ENABLED =
-          fixture.target === "NEW" && onsiteFlag === "true" ? "true" : "false";
-        await prepareCase(fixture);
-      }
-    } finally {
-      if (onsiteFlag === undefined) delete process.env.ONSITE_SERVICE_ENABLED;
-      else process.env.ONSITE_SERVICE_ENABLED = onsiteFlag;
-    }
+    for (const fixture of catalog.cases) await prepareCase(fixture);
     console.log(
       "5/6 Maintenance plans, real scheduler and registration history",
     );
@@ -640,7 +592,7 @@ async function verify(r, sessions, strict = false) {
     customers: 3,
     equipment: 12,
     requests: 7,
-    workOrders: 5,
+    workOrders: 6,
     technicians: 4,
     parts: 3,
     warehouses: 2,
@@ -710,7 +662,7 @@ async function verify(r, sessions, strict = false) {
           NEW: "NEW",
           IN_PROGRESS: "PROCESSING",
           CLOSED: "CLOSED",
-          ESTIMATE: "AWAITING_CUSTOMER_APPROVAL",
+          ESTIMATE: "PROCESSING",
         }[fixture.target],
       );
     }

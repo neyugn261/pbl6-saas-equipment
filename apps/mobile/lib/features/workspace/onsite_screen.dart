@@ -289,18 +289,13 @@ class _VisitState extends State<VisitScreen> {
           if (client == null || png == null) {
             throw const ApiException('SIGNATURE_INVALID');
           }
-          final attempt = client.create(
+          uploadedSignature = await client.uploadSignature(
             workOrderId: flow.id,
-            report: false,
-            fileName:
-                'signature-quote-${DateTime.now().millisecondsSinceEpoch}.png',
-            mimeType: 'image/png',
+            assignmentId: object(snapshot.data['currentAssignment'])['id'],
+            userId: flow.repo.user.id,
             bytes: png,
-            authorityId: object(snapshot.data['currentAssignment'])['id'],
-            uploadedBy: flow.repo.user.id,
+            quotation: true,
           );
-          final file = await client.upload(attempt);
-          uploadedSignature = file['id'] as String?;
         }
         body.addAll({
           'signatureId': uploadedSignature,

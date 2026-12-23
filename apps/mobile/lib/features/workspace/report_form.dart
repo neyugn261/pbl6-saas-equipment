@@ -40,6 +40,7 @@ class _LiveReportFormState extends State<LiveReportForm>
   int _step = 0;
   String _result = 'RESOLVED';
   bool _observedDirty = false;
+  bool _sending = false;
   bool _preview = false,
       _submitted = false,
       _allowExit = false,
@@ -96,7 +97,10 @@ class _LiveReportFormState extends State<LiveReportForm>
     ]) {
       c.addListener(_onEdit);
     }
-    _signatureController.addListener(_onEdit);
+    _signatureController.addListener(() {
+      _signatureAttachmentId = null;
+      _onEdit();
+    });
     _assignmentId = nested(flow.order!.data, 'currentAssignment')['id'];
     unawaited(_restoreDraft());
   }
@@ -287,7 +291,7 @@ class _LiveReportFormState extends State<LiveReportForm>
   };
 
   Future<void> _leave() async {
-    if (flow.busy || _leaving) return;
+    if (_sending || flow.busy || _leaving) return;
     if (!_dirty || _submitted) {
       Navigator.pop(context, true);
       return;
@@ -388,7 +392,21 @@ class _LiveReportFormState extends State<LiveReportForm>
   }
 
   Future<void> _submit() async {
-    if (!_ready || !_sameAssignment || !flow.can('complete')) return;
+    if (_sending || !_ready || !_sameAssignment || !flow.can('complete')) {
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _draftError = null;
+    });
+    try {
+      await _sendReport();
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendReport() async {
     try {
       await _persistDraft();
     } catch (_) {
@@ -402,39 +420,34 @@ class _LiveReportFormState extends State<LiveReportForm>
       return;
     }
 
-    if (_signOffStatus == 'SIGNED' &&
-        _signatureController.isNotEmpty &&
-        _signatureAttachmentId == null &&
-        flow.repo.attachments != null) {
+    if (_signOffStatus == 'SIGNED' && _signatureAttachmentId == null) {
       try {
-        final pngBytes = await _signatureController.toPngBytes();
-        if (pngBytes != null && pngBytes.isNotEmpty) {
-          final assignmentId =
-              (_assignmentId ??
-                      nested(flow.order?.data ?? {}, 'currentAssignment')['id'])
-                  ?.toString();
-          final attempt = flow.repo.attachments!.create(
-            workOrderId: flow.id,
-            report: false,
-            fileName: 'signature-${DateTime.now().millisecondsSinceEpoch}.png',
-            mimeType: 'image/png',
-            bytes: pngBytes,
-            authorityId: assignmentId,
-            uploadedBy: flow.repo.user.id,
-          );
-          final res = await flow.repo.attachments!.upload(attempt);
-          _signatureAttachmentId = res['id'] as String?;
+        final client = flow.repo.attachments;
+        final png = await _signatureController.toPngBytes();
+        if (client == null || png == null || png.isEmpty) {
+          throw const ApiException('SIGNATURE_INVALID');
         }
-      } catch (_) {
+        _signatureAttachmentId = await client.uploadSignature(
+          workOrderId: flow.id,
+          assignmentId: _assignmentId?.toString(),
+          userId: flow.repo.user.id,
+          bytes: png,
+          quotation: false,
+        );
+        if (!mounted) return;
+        await _persistDraft();
+      } catch (error) {
         if (mounted) {
           setState(() {
-            _draftError = 'Không thể tải lên tệp chữ ký. Vui lòng thử lại.';
+            _draftError = error is ApiException
+                ? error.userMessage
+                : 'Không thể tải lên tệp chữ ký. Vui lòng thử lại.';
           });
         }
         return;
       }
     }
-
+    if (!mounted || !_sameAssignment || !flow.can('complete')) return;
     final success = await flow.execute('complete', body: _body);
     if (mounted && success) {
       _autosave?.cancel();
@@ -474,7 +487,7 @@ class _LiveReportFormState extends State<LiveReportForm>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: flow,
     builder: (context, _) => PopScope(
-      canPop: !flow.busy && (_submitted || !_dirty || _allowExit),
+      canPop: !_sending && !flow.busy && (_submitted || !_dirty || _allowExit),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leave();
       },
@@ -942,7 +955,7 @@ class _LiveReportFormState extends State<LiveReportForm>
   Widget _bottom() => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (flow.busy)
+      if (_sending || flow.busy)
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
           child: LinearProgressIndicator(),
@@ -952,7 +965,7 @@ class _LiveReportFormState extends State<LiveReportForm>
           if (_step > 0 || _preview) ...[
             Expanded(
               child: OutlinedButton(
-                onPressed: flow.busy
+                onPressed: _sending || flow.busy
                     ? null
                     : () => setState(() {
                         if (_preview) {
@@ -975,7 +988,7 @@ class _LiveReportFormState extends State<LiveReportForm>
                   )
                 : FilledButton(
                     key: Key(_preview ? 'report-submit' : 'report-next'),
-                    onPressed: flow.busy || !_ready
+                    onPressed: _sending || flow.busy || !_ready
                         ? null
                         : _preview
                         ? (_sameAssignment && flow.can('complete')

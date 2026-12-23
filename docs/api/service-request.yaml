@@ -8,6 +8,9 @@ info:
     their side effects: docs/architecture/state-machines.md (Accepted).
     A transition not allowed from the current status returns
     409 `INVALID_STATE_TRANSITION` with `details: { from, action }`.
+    REPAIR and WARRANTY follow ADR 0034. After review the manager assigns
+    a technician. Estimates and consent are handled on the work order.
+    The following estimate rules apply to independent non-onsite requests.
     Estimate `validUntil` is a calendar date in Asia/Ho_Chi_Minh. A SENT
     estimate lazily becomes EXPIRED after that calendar date. If it is the
     latest revision, no live replacement exists and no open Work Order is
@@ -863,6 +866,7 @@ components:
           updatedAt,
         ]
       properties:
+        onsite: { type: boolean, readOnly: true, description: Technician diagnosis and consent on the work order }
         branchId: { type: [string, 'null'], format: uuid, description: Responsible branch; null is the central allocation queue }
         id: { type: string, format: uuid }
         requestNo: { type: string, examples: [SR-2026-0001] }
@@ -924,7 +928,6 @@ components:
         - $ref: "#/components/schemas/ServiceRequest"
         - type: object
           properties:
-            onsite: { type: boolean, readOnly: true }
             nextAction:
               type: [string, "null"]
               readOnly: true

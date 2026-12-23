@@ -1,3 +1,4 @@
+import { hydrateVisit } from './visit-warranty';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import type { Principal } from '@pbl6/auth';
@@ -29,7 +30,9 @@ export class WorkOrdersService {
     return { ...page, items: await this.display(p, page.items) };
   }
   async detail(p: Principal, id: string) {
-    return (await this.display(p, [await this.repo.detail(p, id)]))[0];
+    const order = await this.repo.detail(p, id);
+    await hydrateVisit(this.refs, p.accessToken, order);
+    return (await this.display(p, [order]))[0];
   }
   private async display<T extends { currentAssignment: { technicianUserId: string; technicianEmployeeCode: string | null;
       } | null;
@@ -60,7 +63,7 @@ export class WorkOrdersService {
     );
     if (!source || !sameUuid(source.id, serviceRequestId))
       throw missing('SERVICE_REQUEST_NOT_FOUND');
-    const effectiveType = inputType ?? source.type;
+    const effectiveType = inputType ?? (source.onsite ? 'REPAIR' : source.type);
     if (!WO_TYPES.includes(effectiveType))
       throw invalid(
         'INVALID_WORK_ORDER_TYPE',

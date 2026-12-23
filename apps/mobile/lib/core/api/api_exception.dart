@@ -5,6 +5,10 @@ class ApiException implements Exception {
   final String? attachmentId;
 
   String get userMessage => switch (code) {
+    'SIGNATURE_INVALID' => 'Không đọc được chữ ký. Vui lòng xóa và ký lại.',
+    'PENDING_ATTACHMENT' => 'Có tệp đang chờ tải. Mở mục Tệp đính kèm để tiếp tục hoặc hủy lần tải trước.',
+    'ATTACHMENT_STORAGE_UNAVAILABLE' =>
+      'Không thể tải tệp lên kho lưu trữ. Kiểm tra kết nối rồi thử lại.',
     'UPLOAD_PAUSED' =>
       'Đã dừng và giữ tệp trên máy. Chọn tiếp tục khi sẵn sàng.',
     'UPLOAD_EXPIRED' =>

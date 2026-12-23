@@ -348,9 +348,10 @@ paths:
       summary: Create a work order from a service request
       description: |
         The request is read from Service Request (`GET /internal/service-requests/{id}`).
-        For standard types (REPAIR, WARRANTY, MAINTENANCE), the request must be ACCEPTED.
-        For INSPECTION work orders, the request may be in either REVIEWING or ACCEPTED status,
-        allowing diagnostic dispatch prior to formal estimate approval.
+        REPAIR and WARRANTY requests require REVIEWING, a warranty check and
+        service_request:review. Both start a REPAIR order before diagnosis.
+        Independent MAINTENANCE requests require ACCEPTED. Independent
+        INSPECTION orders allow REVIEWING or ACCEPTED.
         `equipmentId`, `customerId`, `type` (or overridden in body), and defaults
         for `priority` and `title` are copied from it (read after taking the
         advisory lock of the request, see the race in the description), site
@@ -387,7 +388,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422':
-          description: SERVICE_REQUEST_NOT_ACCEPTED or INVALID_SCHEDULE (scheduledEnd ≤ scheduledStart)
+          description: ONSITE_NOT_READY, SERVICE_REQUEST_NOT_ACCEPTED or INVALID_SCHEDULE (scheduledEnd ≤ scheduledStart)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

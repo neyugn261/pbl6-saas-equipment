@@ -7,6 +7,10 @@ import 'package:pbl6_technician/features/workspace/report_form.dart';
 import 'package:pbl6_technician/features/workspace/signature_pad.dart';
 import 'package:pbl6_technician/ui/theme.dart';
 
+import 'package:pbl6_technician/features/workspace/workspace_repository.dart';
+import 'package:pbl6_technician/features/workspace/workspace_store.dart';
+import 'package:pbl6_technician/features/workspace/upload_store.dart';
+import 'support/upload_fixture.dart';
 import 'support/workflow_server.dart';
 import 'support/workspace_fixture.dart' show orderId;
 
@@ -94,7 +98,12 @@ void main() {
 
     Future<void> open(WidgetTester t, [String state = 'IN_PROGRESS']) async {
       server = WorkflowServer(state);
-      final repo = server.repository();
+      final repo = WorkspaceRepository(
+        server.read, workflowUser, write: server.write,
+        attachments: UploadBackend().client(
+          DurableUploads(WorkspaceRecords(MemoryWorkspaceStore()), MemoryUploadFiles()),
+        ),
+      );
       addTearDown(repo.dispose);
       await t.pumpWidget(
         MaterialApp(
@@ -204,11 +213,18 @@ void main() {
       expect(find.text('Quản lý vận hành'), findsOneWidget);
 
       // Submit report
-      await tap(t, 'report-submit');
+      // PNG encoding runs on the engine thread, outside the fake clock.
+      await t.tap(find.byKey(const Key('report-submit')));
+      for (var i = 0; i < 100 && server.writes == 0; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      }
+      await t.pumpAndSettle();
       expect(server.writes, 1);
       expect(server.lastBody!['signOff'], isNotNull);
       final signOff = server.lastBody!['signOff'] as Map<String, dynamic>;
       expect(signOff['status'], 'SIGNED');
+      expect(signOff['signatureAttachmentId'], attachmentId);
       expect(signOff['signerName'], 'Nguyễn Văn Đại Diện');
       expect(signOff['signerTitle'], 'Quản lý vận hành');
       expect(signOff['signerPhone'], '0987654321');

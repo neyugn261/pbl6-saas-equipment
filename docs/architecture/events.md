@@ -208,4 +208,4 @@ Inventory Service ghi outbox cùng giao dịch chuyển trạng thái RestockReq
 
 ## ADR 0034 — điều phối tại hiện trường
 
-WorkOrderCreated.v1 bổ sung trường tùy chọn `onsite: true`. Cập nhật các consumer dùng bộ kiểm tra payload chặt trước khi bật producer. SR chỉ áp dụng từ REVIEWING khi cả yêu cầu và sự kiện cùng đánh dấu onsite. Dùng lại WorkOrderAssigned.v1 để thông báo phân công, WorkOrderCompleted.v2 và WorkOrderCancelled cho kết quả. SR cũ tiếp tục dùng CostEstimatePartsSnapshot. Phiếu tại hiện trường được tạo bằng REST với khóa UUID ổn định và xác thực phân công, không có consumer thứ hai cùng tạo phiếu.
+WorkOrderCreated.v1 bổ sung trường tùy chọn `onsite: true`. Cập nhật các consumer dùng bộ kiểm tra payload chặt trước khi bật producer. SR chỉ áp dụng từ REVIEWING khi cả yêu cầu và sự kiện cùng đánh dấu onsite. Dùng lại WorkOrderAssigned.v1 để thông báo phân công, WorkOrderCompleted.v2 và WorkOrderCancelled cho kết quả. Yêu cầu sửa chữa và bảo hành dùng báo giá trên WO. Phiếu tại hiện trường được tạo bằng REST với khóa UUID ổn định và xác thực phân công, không có consumer thứ hai cùng tạo phiếu.
