@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
+
+import 'onsite_screen.dart' show visitLabels;
 
 import 'package:flutter/material.dart';
 
@@ -108,8 +109,7 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
       repo.attachments!.mayWrite = (attempt) async {
         final order = await repo.order(attempt.workOrderId);
         if (!attempt.report) {
-          final curAssignmentId =
-              nested(order.data, 'currentAssignment')['id'];
+          final curAssignmentId = nested(order.data, 'currentAssignment')['id'];
           return order.currentFor(user.id) &&
               !order.terminal &&
               [
@@ -238,14 +238,19 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
               Row(
                 children: [
                   CircleAvatar(
-                    backgroundColor: AppColors.palePeach,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .primaryContainer,
                     child: Text(
                       (widget.session.user ?? repo.user)
                           .fullName
                           .characters
                           .first
                           .toUpperCase(),
-                      style: const TextStyle(color: AppColors.berry),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -253,6 +258,12 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
                     child: Text(
                       'Xin chào, ${(widget.session.user ?? repo.user).fullName}',
                     ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Tra mã QR',
+                    onPressed: () =>
+                        openPage(context, QrReadScreen(repo: repo)),
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
                   ),
                   NotificationBell(
                     controller: notifications,
@@ -373,42 +384,24 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
             .where((w) => w.start != null && !w.start!.isBefore(today))
             .toList()
           ..sort((a, b) => a.start!.compareTo(b.start!));
-    final progress = work.orders.isEmpty ? 0.0 : done / work.orders.length;
+    // Prefer work in progress, then pending assignments and today's visits.
+    final focus =
+        active
+            .where((w) => ['IN_PROGRESS', 'TRAVELLING'].contains(w.status))
+            .firstOrNull ??
+        active.where((w) => w.status == 'ASSIGNED').firstOrNull ??
+        attention.firstOrNull ??
+        active.firstOrNull;
+    final others = attention.where((w) => w.id != focus?.id).take(3).toList();
+    final later = upcoming
+        .where((w) => w.id != focus?.id && !others.contains(w))
+        .take(2)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SoftCard(
-          child: Column(
-            children: [
-              SizedBox(
-                height: 150,
-                width: double.infinity,
-                child: CustomPaint(
-                  painter: _ProgressArc(progress),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        '${(progress * 100).round()}%',
-                        style: const TextStyle(
-                          fontSize: 44,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '$done / ${work.orders.length} công việc từng được phân công đã hoàn thành',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
+        _focusCard(focus),
+        const SizedBox(height: 18),
         LayoutBuilder(
           builder: (context, c) => Wrap(
             spacing: 12,
@@ -450,30 +443,23 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
           ),
         ),
         const SizedBox(height: 20),
-        const SectionTitle('Cần chú ý'),
-        if (attention.isEmpty)
-          const Notice('Không có công việc cần chú ý.')
-        else
-          ...attention
-              .take(3)
-              .map(
-                (w) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _card(w),
-                ),
-              ),
-        const SectionTitle('Lịch sắp tới'),
-        if (upcoming.isEmpty)
-          const Notice('Chưa có công việc được xếp lịch sắp tới.')
-        else
-          ...upcoming
-              .take(2)
-              .map(
-                (w) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _card(w),
-                ),
-              ),
+        if (others.isNotEmpty) ...[
+          const SectionTitle('Cần chú ý'),
+          for (final w in others)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _card(w),
+            ),
+        ],
+        if (later.isNotEmpty) ...[
+          const SectionTitle('Lịch sắp tới'),
+          for (final w in later)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _card(w),
+            ),
+        ],
+        const SectionTitle('Truy cập nhanh'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -488,19 +474,120 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
               icon: const Icon(Icons.precision_manufacturing),
               label: const Text('Tra thiết bị'),
             ),
-            OutlinedButton.icon(
-              onPressed: () => openPage(context, QrReadScreen(repo: repo)),
-              icon: const Icon(Icons.qr_code),
-              label: const Text('Tra mã QR'),
-            ),
           ],
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'Số liệu từ các lượt đọc độc lập. Kéo xuống để cập nhật.',
-          style: TextStyle(fontSize: 12, color: AppColors.muted),
-        ),
+        if (work.orders.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Đã hoàn thành $done trong ${work.orders.length} công việc được giao',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: done / work.orders.length,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _focusCard(WorkOrder? work) {
+    final theme = Theme.of(context);
+    final step = work?.data['onsite']?['step'];
+    final hint = switch (work?.status) {
+      'ASSIGNED' => 'Xem và tiếp nhận',
+      'ACCEPTED' => 'Xem lịch và địa chỉ',
+      'TRAVELLING' => 'Xem điểm đến',
+      'ON_HOLD' => 'Xem việc tạm dừng',
+      'IN_PROGRESS' =>
+        step == 'REPAIR'
+            ? 'Xem việc đang sửa'
+            : visitLabels[step] ?? 'Tiếp tục công việc',
+      _ => 'Xem công việc',
+    };
+    return Material(
+      color: theme.brightness == Brightness.dark
+          ? const Color(0xff38316f)
+          : AppColors.violet,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => work == null
+            ? _go(2)
+            : openPage(context, JobReadScreen(repo: repo, id: work.id)),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.bolt_rounded,
+                    color: Color(0xffffda98),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      work == null ? 'Lịch làm việc' : 'Việc tiếp theo',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (work != null)
+                    Flexible(
+                      child: Text(
+                        work.number,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                work?.title ?? 'Bạn chưa có việc cần xử lý',
+                style: theme.textTheme.titleLarge!.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                work == null
+                    ? 'Xem lịch để chuẩn bị cho ca tiếp theo.'
+                    : [
+                        label(work.status),
+                        if (work.start != null)
+                          dateText(work.start, time: true),
+                      ].join(' · '),
+                style: const TextStyle(color: Color(0xffe7e3ff)),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      work == null ? 'Mở lịch' : hint,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -514,18 +601,37 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
     width: (width - 12) / 2,
     child: SoftCard(
       onTap: tap,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 30,
-              color: readableAccent(context, color),
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Icon(
+                switch (title) {
+                  'Chờ tiếp nhận' => Icons.inbox_outlined,
+                  'Đang thực hiện' => Icons.build_outlined,
+                  'Tạm dừng' => Icons.pause_circle_outline,
+                  _ => Icons.task_alt,
+                },
+                color: readableAccent(context, color),
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '$count',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 18),
+            ],
           ),
-          Text(title),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          ),
         ],
       ),
     ),
@@ -546,6 +652,23 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
               .map(label)
               .join(', '),
         },
+      ),
+      ListTile(
+        key: const Key('open-appearance'),
+        leading: const Icon(Icons.palette_outlined),
+        title: const Text('Giao diện'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openPage(
+          context,
+          PreferencesScreen(preferences: widget.preferences),
+        ),
+      ),
+      ListTile(
+        key: const Key('open-help'),
+        leading: const Icon(Icons.help_outline),
+        title: const Text('Hướng dẫn sử dụng'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openPage(context, const MobileHelpScreen()),
       ),
       ReadView<Json>(
         requestKey: _revision,
@@ -597,23 +720,6 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
         'Chi nhánh, kỹ năng và trạng thái do quản lý cập nhật. Trạng thái Đang bận/Sẵn sàng được hệ thống tính theo công việc. Liên hệ quản lý nếu cần thay đổi hồ sơ hoặc mật khẩu.',
       ),
       ListTile(
-        key: const Key('open-appearance'),
-        leading: const Icon(Icons.palette_outlined),
-        title: const Text('Giao diện'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => openPage(
-          context,
-          PreferencesScreen(preferences: widget.preferences),
-        ),
-      ),
-      ListTile(
-        key: const Key('open-help'),
-        leading: const Icon(Icons.help_outline),
-        title: const Text('Hướng dẫn sử dụng'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => openPage(context, const MobileHelpScreen()),
-      ),
-      ListTile(
         key: const Key('open-app-info'),
         leading: const Icon(Icons.info_outline),
         title: const Text('Thông tin ứng dụng'),
@@ -656,30 +762,4 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
     );
     if (confirmed == true && mounted) await widget.session.logout();
   }
-}
-
-class _ProgressArc extends CustomPainter {
-  _ProgressArc(this.value);
-  final double value;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final width = math.min(size.width - 28, size.height * 2 - 36);
-    final rect = Rect.fromLTWH(
-      (size.width - width) / 2,
-      size.height - width / 2 - 12,
-      width,
-      width,
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 28
-      ..color = AppColors.line;
-    canvas.drawArc(rect, math.pi, math.pi, false, paint);
-    paint.color = AppColors.teal;
-    canvas.drawArc(rect, math.pi, math.pi * value, false, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ProgressArc oldDelegate) =>
-      value != oldDelegate.value;
 }

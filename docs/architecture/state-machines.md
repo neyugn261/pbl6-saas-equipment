@@ -5,6 +5,8 @@
 - Closes ADR 0001 open point #4; decisions DEC-05 / DEC-06. Review workflow,
   cancellation and technician status amended by
   [ADR 0008](../decisions/0008-m1-review-decisions.md) (D3, D4, D11).
+- Expired estimate recovery amended by
+  [ADR 0033](../decisions/0033-expired-estimate-recovery.md) (2026-12-13).
 - Statuses are the CHECK values of `service_request_db` / `workorder_db`
   (ERD v3.1). No status is added or removed here.
 - "Permission" = code of the shared catalog (`packages/auth/src/catalog.ts`).
@@ -25,7 +27,7 @@ stateDiagram-v2
   REVIEWING --> AWAITING_CUSTOMER_APPROVAL: send estimate
   AWAITING_CUSTOMER_APPROVAL --> ACCEPTED: customer approves
   AWAITING_CUSTOMER_APPROVAL --> COST_REJECTED: customer rejects
-  AWAITING_CUSTOMER_APPROVAL --> REVIEWING: revise estimate
+  AWAITING_CUSTOMER_APPROVAL --> REVIEWING: revise / estimate expired
   COST_REJECTED --> AWAITING_CUSTOMER_APPROVAL: send new revision
   ACCEPTED --> PROCESSING: WorkOrderCreated
   PROCESSING --> RESOLVED: WorkOrderCompleted (resolved)
@@ -59,6 +61,7 @@ stateDiagram-v2
 | AWAITING_CUSTOMER_APPROVAL | customer approves | `cost_estimate:respond`, own customer | ACCEPTED | Estimate SENT → APPROVED; `responded_by/at`. Refused when `valid_until` has passed (estimate → EXPIRED). |
 | AWAITING_CUSTOMER_APPROVAL | customer rejects | `cost_estimate:respond`, own customer | COST_REJECTED | Estimate SENT → REJECTED; reason stored as a `CUSTOMER` comment. |
 | AWAITING_CUSTOMER_APPROVAL | revise estimate | `cost_estimate:manage` | REVIEWING | SENT revision → SUPERSEDED; a new DRAFT revision `n+1` is created. |
+| AWAITING_CUSTOMER_APPROVAL | latest estimate expires / legacy expired recovery | system, during a scoped API request | REVIEWING | Latest estimate is EXPIRED; no live replacement or recorded open WO. Preserve warranty/assessment and old revision; history and ServiceRequestStatusChanged with changedBy NULL share the expiration transaction (ADR 0033). |
 | COST_REJECTED | send new revision | `cost_estimate:manage` | AWAITING_CUSTOMER_APPROVAL | New revision `n+1` (DRAFT → SENT); earlier revisions are kept as history. |
 | ACCEPTED | WorkOrderCreated (event) | system (`changed_by` NULL) | PROCESSING | Only one non-terminal WO per request (`uq_active_workorder_per_request`). If the request is already CANCELLED, the event is consumed without changing the request. |
 | PROCESSING | WorkOrderCompleted.v2 with `RESOLVED` or `PARTIALLY_RESOLVED` (event) | system | RESOLVED | Stores `resolution_result`, customer-safe `resolution_summary`, `resolved_work_order_no`, and completion time; `resolved_at` is set. |
@@ -101,8 +104,14 @@ stateDiagram-v2
   `total_amount` is recomputed in the same transaction as any item change.
 - At most one live revision (DRAFT, SENT or APPROVED) per request — the partial
   unique index `uq_cost_estimates_live_per_request` enforces it.
-- EXPIRED is set lazily: when someone opens or answers a SENT revision whose
-  `valid_until` is before today.
+- EXPIRED is set lazily after `valid_until` in Asia/Ho_Chi_Minh; the date
+  itself is still valid. Scoped list/summary, request detail/estimate reads,
+  draft creation and approve/reject/revise reconcile expiration. Request
+  AWAITING_CUSTOMER_APPROVAL returns to REVIEWING when the expired revision
+  is latest and there is no live replacement or recorded open Work Order.
+  Both writes, system history and outbox commit together; stale actions then
+  return 409 ESTIMATE_EXPIRED without a customer response. Legacy already-EXPIRED
+  requests are recovered by the same path, idempotently (ADR 0033).
 - A new revision is `revision_no + 1` of the latest one, created from REJECTED,
   EXPIRED or (through *revise*) SENT.
 
@@ -220,3 +229,24 @@ returns DRAFT with a new preview required. Each resubmission creates a new immut
 handover occurrence. Acceptance completes Asset atomically; maintenanceProvisioning
 moves PENDING → READY when the idempotent group receipt arrives. No automatic acceptance
 on expiry. deliveryMethod null preserves the legacy states. See [ADR 0021](../decisions/0021-registration-delivery-methods.md).
+
+## ADR 0034 — luồng mặc định cho sửa chữa và bảo hành
+
+Mọi SR mới REPAIR hoặc WARRANTY đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
+
+WO vẫn ở IN_PROGRESS trong các bước sau.
+
+| Bước | Thao tác | Kết quả |
+|---|---|---|
+| DIAGNOSIS | diagnose | REVIEW, QUOTE hoặc READY/SUBMITTING nếu bảo hành |
+| REVIEW | review của quản lý | DIAGNOSIS, có hướng xử lý |
+| QUOTE | sign / reject | READY hoặc SUBMITTING / REJECTED |
+| SUBMITTING | sync | WAITING hoặc READY |
+| WAITING | sync | WAITING, READY hoặc REORDER nếu phiếu kết thúc còn thiếu |
+| REORDER | reorder | Tạo phiếu phần thiếu, trừ hàng còn giữ |
+| READY | start-repair | REPAIR |
+| QUOTE, REJECTED, READY, REPAIR | revise | DIAGNOSIS, lưu phiên bản cũ |
+| REPAIR | complete | Yêu cầu báo cáo, checklist và chữ ký riêng |
+| REJECTED | complete | Chỉ cho phép UNRESOLVED |
+
+Trạng thái ON_HOLD không cho ghi bước tại chỗ. Khi lỗi kết nối kho sau commit, đọc phiên bản hiện hành và dùng sync. Xem [ADR](../decisions/0034-onsite-service.md).

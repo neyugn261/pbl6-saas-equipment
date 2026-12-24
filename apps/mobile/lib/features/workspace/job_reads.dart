@@ -178,7 +178,9 @@ class _JobReadScreenState extends State<JobReadScreen>
   Widget _detail(WorkOrder w) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PageHeading(w.number, subtitle: w.title),
+      Text(w.number, style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: 4),
+      Text(w.title, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       Wrap(
         spacing: 8,
@@ -273,36 +275,6 @@ class _JobReadScreenState extends State<JobReadScreen>
     ],
   );
   List<Widget> _overview(WorkOrder w) => [
-    DataCard(
-      'Thông tin công việc',
-      fields: {
-        'Loại': label(text(w.data, 'type')),
-        'Mã thiết bị': w.data['assetCode'],
-        'Địa chỉ': w.data['siteAddress'],
-        'Phòng hiện tại': w.data['currentRoom'] ?? 'Chưa có thông tin phòng',
-        if (w.data['originalRoom'] != w.data['currentRoom'])
-          'Khi lập lệnh': w.data['originalRoom'],
-        if (w.data['lastMovedAt'] != null)
-          'Đổi vị trí gần nhất': dateText(w.data['lastMovedAt'], time: true),
-        'Liên hệ và tiếp cận': w.data['accessInfo'],
-        'Mô tả': w.data['description'],
-        'Nguồn': w.data['serviceRequestId'] != null
-            ? 'Yêu cầu dịch vụ'
-            : w.data['maintenanceTaskId'] != null
-            ? 'Tác vụ bảo trì'
-            : 'Chưa ghi nhận',
-        'Bắt đầu dự kiến': w.start == null
-            ? 'Chưa xếp lịch'
-            : dateText(w.start, time: true),
-        'Kết thúc dự kiến': w.end == null
-            ? 'Chưa xếp lịch'
-            : dateText(w.end, time: true),
-        'Bắt đầu thực hiện': dateText(w.data['startedAt'], time: true),
-        'Hoàn thành': dateText(w.data['completedAt'], time: true),
-        'Hủy': dateText(w.data['cancelledAt'], time: true),
-      },
-    ),
-    const SizedBox(height: 16),
     ReadView<Json>(
       requestKey: _revision,
       load: () => repo.dossier(w.equipmentId),
@@ -322,6 +294,30 @@ class _JobReadScreenState extends State<JobReadScreen>
       ),
     ),
     const SizedBox(height: 16),
+    DataCard(
+      'Thông tin công việc',
+      fields: {
+        'Loại': label(text(w.data, 'type')),
+        'Mô tả': w.data['description'],
+        'Nguồn': w.data['serviceRequestId'] != null
+            ? 'Yêu cầu dịch vụ'
+            : w.data['maintenanceTaskId'] != null
+            ? 'Tác vụ bảo trì'
+            : 'Chưa ghi nhận',
+        'Bắt đầu dự kiến': w.start == null
+            ? 'Chưa xếp lịch'
+            : dateText(w.start, time: true),
+        'Kết thúc dự kiến': w.end == null
+            ? 'Chưa xếp lịch'
+            : dateText(w.end, time: true),
+        'Bắt đầu thực hiện': dateText(w.data['startedAt'], time: true),
+        if (w.data['completedAt'] != null)
+          'Hoàn thành': dateText(w.data['completedAt'], time: true),
+        if (w.data['cancelledAt'] != null)
+          'Hủy': dateText(w.data['cancelledAt'], time: true),
+      },
+    ),
+    const SizedBox(height: 16),
     if (w.data['serviceRequestId'] != null)
       OutlinedButton.icon(
         onPressed: () => openPage(
@@ -339,8 +335,8 @@ class _JobReadScreenState extends State<JobReadScreen>
       DataCard(
         'Nguồn bảo trì',
         fields: {
-          'Mã tham chiếu Task': w.data['maintenanceTaskId'],
-          'Quyền truy cập': 'Hồ sơ bảo trì chi tiết yêu cầu maintenance:read.',
+          'Mã kỳ bảo trì': w.data['maintenanceTaskId'],
+          'Quyền truy cập': 'Liên hệ quản lý để xem thêm hồ sơ bảo trì.',
         },
       ),
     const SizedBox(height: 16),

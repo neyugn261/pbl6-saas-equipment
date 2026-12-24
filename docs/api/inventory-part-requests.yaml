@@ -17,7 +17,7 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       summary: Current accepted Technician or Service Manager requests parts
-      description: WO allowlist ACCEPTED, TRAVELLING, IN_PROGRESS, ON_HOLD. Idempotent by tenant/key and actor/payload.
+      description: Legacy WO allowlist ACCEPTED, TRAVELLING, IN_PROGRESS, ON_HOLD. Onsite orders require the current technician, SUBMITTING step, matching warehouse, demand lines and idempotency key. Idempotent by tenant/key and actor/payload.
       parameters:
         - $ref: '#/components/parameters/Key'
       requestBody:

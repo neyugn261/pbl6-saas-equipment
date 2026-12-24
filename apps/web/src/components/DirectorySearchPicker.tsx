@@ -7,7 +7,7 @@ import "./directory-search-picker.css";
 const pageSize = 12;
 
 export function DirectorySearchPicker<T extends { id: string; name: string }>({
-  area, path, label, placeholder, detail, selected, onSelect, disabled = false, required = false, compact = false, activeOnly = true,
+  area, path, label, placeholder, detail, selected, onSelect, disabled = false, required = false, compact = false, activeOnly = true, autoFocus = false,
 }: {
   area: Area;
   path: string;
@@ -20,6 +20,7 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
   required?: boolean;
   compact?: boolean;
   activeOnly?: boolean;
+  autoFocus?: boolean;
 }) {
   const name = label.toLocaleLowerCase("vi");
   const [draft, setDraft] = useState("");
@@ -38,7 +39,7 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
   if (query) params.set("q", query);
   const result = useWorkspaceData<Page<T>>(
     area,
-    expanded && !searching ? `${path}?${params}` : null,
+    expanded && !searching ? `${path}${path.includes("?") ? "&" : "?"}${params}` : null,
     revision,
   );
   const rows = result.data?.items ?? [];
@@ -113,6 +114,7 @@ export function DirectorySearchPicker<T extends { id: string; name: string }>({
             aria-controls={expanded ? listId : undefined}
             aria-activedescendant={expanded && highlighted ? `${listId}-${highlight}` : undefined}
             autoComplete="off"
+            autoFocus={autoFocus}
             maxLength={100}
             placeholder={compact && selected ? selected.name : placeholder}
             disabled={disabled}

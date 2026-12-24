@@ -38,10 +38,6 @@ export default function PlatformInvite({
           });
         }}
       >
-        <p>
-          Chọn doanh nghiệp hiện có. Hệ thống tạo lời mời qua Identity; việc gửi
-          thư và kích hoạt được theo dõi riêng.
-        </p>
         <Feedback action={action} />
         <fieldset disabled={action.busy}>
           <PlatformPicker
@@ -71,7 +67,7 @@ export default function PlatformInvite({
               Hủy
             </button>
             <button type="submit" className="ws-button" disabled={!tenantId}>
-              Gửi lời mời
+              {action.busy ? "Đang gửi…" : "Gửi lời mời"}
             </button>
           </div>
         </fieldset>

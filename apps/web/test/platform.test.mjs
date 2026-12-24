@@ -25,6 +25,8 @@ test('platform cache deduplicates requests and invalidation rejects pending stal
 test('platform navigation adds only administrative routes for Platform Admin', () => {
   const roles = webTab(async () => {}).load('features/workspace/role-workspace.ts')
   assert.ok(roles.navigationFor(['PLATFORM_ADMIN']).some(r => r.path === '/admin/plans'))
+  assert.ok(roles.navigationFor(['PLATFORM_ADMIN']).some(r => r.path === '/admin/tenants'))
+  assert.ok(!roles.navigationFor(['PLATFORM_ADMIN']).some(r => r.path === '/admin/contracts'))
   assert.ok(roles.navigationFor(['PLATFORM_ADMIN']).some(r => r.path === '/admin/audit-logs'))
   for (const role of ['TENANT_ADMIN', 'SERVICE_MANAGER', 'CUSTOMER_ADMIN', 'CUSTOMER_USER'])
     assert.ok(roles.navigationFor([role]).every(r => !r.path.startsWith('/admin/')))

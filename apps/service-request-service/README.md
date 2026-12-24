@@ -73,12 +73,18 @@ isolated tests.
   decimal values and generated item amounts; the request row is locked while
   allocating revisions and applying estimate transitions. Expiration for
   approve/reject/revise is checked after acquiring those locks and commits
-  EXPIRED before returning 409. CUSTOMER accounts
+  EXPIRED and the eligible request's return to REVIEWING before returning 409. CUSTOMER accounts
   cannot list or see DRAFT estimates.
 - A SENT estimate expires after its `validUntil` calendar date in
-  `Asia/Ho_Chi_Minh`. Per the current team direction, the request remains
-  `AWAITING_CUSTOMER_APPROVAL`; a replacement flow for that expired state still
-  needs a state-machine decision.
+  `Asia/Ho_Chi_Minh`. The latest expired revision returns an eligible request
+  from `AWAITING_CUSTOMER_APPROVAL` to `REVIEWING` atomically with system
+  history/outbox, preserving warranty and incident assessment. Staff can create
+  revision n+1 with the existing endpoint and send it for fresh customer approval.
+  Scoped list/summary reconcile before filtering/counting; detail/estimate reads
+  and draft creation recover legacy EXPIRED requests too. No scheduler or SQL
+  backfill is required. A live replacement or recorded open WO prevents recovery;
+  terminal or already-progressed requests are never reopened. See
+  [ADR 0033](../../docs/decisions/0033-expired-estimate-recovery.md).
 - Staff may cancel an `ACCEPTED` request. A `PROCESSING` request returns 409
   `WORK_ORDER_CANCELLATION_REQUIRED`; cancel its Work Order first. Out-of-
   warranty requests cannot be accepted without an approved estimate.

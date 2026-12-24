@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 
-module.exports = async function ({ root, ports, tenantCode, password, modelId, registrationId, planId }) {
+module.exports = async function ({ root, ports, password, modelId, registrationId, planId }) {
   const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const socket = net.createServer();
   await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
@@ -26,7 +26,6 @@ module.exports = async function ({ root, ports, tenantCode, password, modelId, r
       ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await page.goto(`${base}/login`);
-    await page.getByLabel('Mã doanh nghiệp').fill(tenantCode);
     await page.getByLabel('Email', { exact: true }).fill('manager@policy.test');
     await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();

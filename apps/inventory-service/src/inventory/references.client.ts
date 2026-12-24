@@ -12,6 +12,8 @@ export interface BranchReference {
   status: string;
 }
 export interface WorkOrderReference {
+  onsiteManaged?: boolean;
+  onsite?: {step:string;key?:string;warehouseId?:string;demand?:{partId:string;quantity:number}[]};
   serviceRequestId?: string | null;
   branchId?: string | null;
   id: string;
@@ -108,9 +110,27 @@ export class ReferencesClient {
     if (!this.identity) throw new ServiceUnavailableException({ code: 'IDENTITY_UNAVAILABLE', message: 'Chưa cấu hình Identity.' });
     return this.identity.getOrNull<{id: string; tenantId: string; userType: string; fullName: string; status: string; roles: string[]}>(`/users/${id}`, { accessToken: p.accessToken });
   }
+  async matchingModelIds(p: Principal, manufacturerId?: string, categoryId?: string) {
+    return (await this.modelCatalog(p, manufacturerId, categoryId)).map(item => item.id);
+  }
+  async modelCatalog(p: Principal, manufacturerId?: string, categoryId?: string) {
+    if (!this.assets) throw new ServiceUnavailableException({ code: 'ASSET_REFERENCE_UNAVAILABLE', message: 'Chưa cấu hình Asset.' });
+    const query = new URLSearchParams({ pageSize: '100' });
+    if (manufacturerId) query.set('manufacturerId', manufacturerId);
+    if (categoryId) query.set('categoryId', categoryId);
+    const models: { id: string; modelCode: string; manufacturerCode: string | null }[] = [];
+    for (let page = 1; ; page++) {
+      query.set('page', String(page));
+      const result = await this.assets.get<{ items: typeof models; total: number; pageSize: number }>(
+        `/equipment-models?${query}`, { accessToken: p.accessToken },
+      );
+      models.push(...result.items);
+      if (!result.items.length || page * result.pageSize >= result.total) return models;
+    }
+  }
   model(id: string, p: Principal) {
     if (!this.assets) throw new ServiceUnavailableException({ code: 'ASSET_REFERENCE_UNAVAILABLE', message: 'Chưa cấu hình Asset.' });
-    return this.assets.getOrNull<{id: string; status: string}>(`/equipment-models/${id}`, { accessToken: p.accessToken });
+    return this.assets.getOrNull<{id: string; modelCode: string; status: string}>(`/equipment-models/${id}`, { accessToken: p.accessToken });
   }
   reserve(id: string, body: ReservationRequest, p: Principal) {
     return this.reservationCall(id, '', body, p);

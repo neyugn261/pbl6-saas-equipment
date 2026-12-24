@@ -60,11 +60,11 @@ Huy still owns estimate partId storage, source version/outbox production and lif
 
 ## Public QR and pending inquiries
 
-Authenticated staff with qr:manage explicitly enable an existing active QR; no GET issues or rotates codes. Settings use live Organization site validation and branch scope. The public projection contains only model name/code and the current warranty result, not equipment displayName (which can contain internal names), serial, customer, location, IDs, history, dates or prices.
+New QR codes default to public lookup. Staff with `qr:manage` can turn it off or update the servicing branch. The active code's explicit opt-out carries over on replacement. Settings use live Organization site validation and branch scope. Public lookup contains model name/code and the current warranty result. Detailed device and customer records require authenticated access.
 
 The same high-entropy QR token grants only this public projection when enabled. Existing `/qr/{token}` still requires authentication and ownership. Revocation/rotation closes the old public link. The equipment snapshotVersion captured on enable must match current Equipment; movement invalidates access until staff review/re-enable. A TenantStatusChanged consumer disables all public links on suspension/disable, idempotently; reactivation does not reopen them. This is eventual event-based revocation, with the existing broker/topology/replay limits; it is not instant tenant introspection.
 
-Lookup issues an HMAC capability with a 15-minute expiry, random nonce and QR binding. The HMAC domain is separate from JWT signatures, using the existing configured secret. POST validates the signature, active QR/equipment and expiry. Its token hash and request hash provide single-form idempotency, including response-loss retries; different data under the same form conflicts. Equipment locking serializes submission with revoke/rotation. Public responses expose a reference and PENDING_VERIFICATION, not contact details or internal state.
+When a servicing branch is bound, lookup issues an HMAC capability with a 15-minute expiry, random nonce and QR binding. Equipment without a bound branch still supports public lookup. The HMAC domain is separate from JWT signatures, using the existing configured secret. POST validates the signature, active QR/equipment, servicing branch and expiry. Its token hash and request hash provide single-form idempotency, including response-loss retries; different data under the same form conflicts. Equipment locking serializes submission with revoke/rotation. Public responses expose a reference and PENDING_VERIFICATION, not contact details or internal state.
 
 Inquiries live in asset_db because the QR owns the intake capability; they are unverified contact messages, not Service Requests or Work Orders. They capture the servicing branch configured when public access was enabled. Routing changes in Organization need staff review/re-enable; no live anonymous cross-service lookup is claimed. Branch staff see only their assigned inquiry queue. A handler records ACKNOWLEDGED or REJECTED plus a reason and actor/time; a second decision conflicts. Staff creates a real Request through the existing authorized process after verification. Automatic conversion, media upload and new notification events require Huy's contract and are not included.
 
@@ -72,7 +72,7 @@ The public endpoint has bounded in-memory minute windows (30 reads / 5 submissio
 
 ## Schema and compatibility
 
-- Asset: new independent bulk/inquiry tables; additive QR fields, default private. Existing migration files remain unchanged.
+- Asset uses the existing QR fields for application-level defaults. Its backfill command enables previously unset QR codes for active tenants and keeps the printed tokens.
 - Inventory: additive prices and snapshot/inbox tables. No cross-database FK/query.
 - OpenAPI supplement: [Minh UX](../api/minh-ux.yaml).
 - Existing Web forms and authenticated routes remain available; public `/portal/qr/{token}` links to the authenticated `/portal/qr/{token}/secure` path.

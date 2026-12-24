@@ -1,6 +1,6 @@
 import { WarehouseSupport, LegacyRequestWarehouse } from "./WarehouseOperations";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
 import { StatusBadge } from "../../components/Badges";
@@ -276,6 +276,10 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
     <div className={embedded ? "inventory-page part-request-page inventory-embedded-queue" : "m2-page inventory-page part-request-page"}>
       {embedded ? <header className="inventory-queue-heading"><div><h2>Phiếu cần xử lý</h2><p>Chọn phiếu để xem lượng đã cấp, thực nhận và phần còn chờ.</p></div><Link className="ws-text-link" to={queue}>Mở trang phiếu phụ tùng →</Link></header> : <PageHeading title="Phiếu phụ tùng" description="Theo dõi phiếu xin cấp và đề nghị trả kho theo lệnh công việc." />}
       <section className="m1-card inventory-card" aria-label="Danh sách phiếu">
+      <header className="inventory-section-heading">
+        <h2>Danh sách phiếu</h2>
+        {state.data && <p>{state.data.total.toLocaleString("vi-VN")} phiếu phù hợp</p>}
+      </header>
       <div className="ws-toolbar inventory-toolbar part-request-toolbar">
         <label className="ws-label">
           Loại phiếu
@@ -330,8 +334,8 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
       )}
       <DataState {...state} retry={reload}>
         {state.data?.items.length ? (
-          <div className="ws-table-wrap">
-            <table className="ws-table">
+          <div className="inventory-table-scroll" role="region" aria-label="Bảng danh sách phiếu" tabIndex={0}>
+            <table className="inventory-list-table inventory-request-table">
               <thead><tr><th>Mã phiếu</th><th>Lệnh công việc</th><th>Lý do</th><th>Tiến độ</th><th>Trạng thái</th><th>Ngày tạo</th></tr></thead>
               <tbody>
                 {state.data.items.map((item) => {
@@ -615,8 +619,16 @@ export function PartRequestDetail() {
 
 function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
   const { profile } = useSession();
+  const deskPage = useLocation().state?.inventoryDeskPage;
   const [query] = useSearchParams();
   const queueQuery = query.toString();
+  const fromDesk = profile?.roles.includes("INVENTORY_STAFF") && Number.isSafeInteger(deskPage) && deskPage > 0;
+  const back = fromDesk
+    ? {
+      to: `/dashboard?tab=parts&queue=${kind === "return-requests" ? "return" : "issue"}${deskPage > 1 ? `&page=${deskPage}` : ""}`,
+      label: "Về Bàn làm việc",
+    }
+    : { to: queue + (queueQuery ? `?${queueQuery}` : ""), label: "Về hàng chờ phiếu phụ tùng" };
   const [revision, setRevision] = useState(0);
   const [decision, setDecision] = useState<keyof typeof decisions>();
   const [lineId, setLineId] = useState<string>();
@@ -650,7 +662,7 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
       <header className="ws-heading page-title-header">
         <PageTitle
           title={[kind === "part-requests" ? "Phiếu xin cấp" : "Đề nghị trả kho", item?.requestNo].filter(Boolean).join(" ")}
-          back={{ to: queue + (queueQuery ? `?${queueQuery}` : ""), label: "Về hàng chờ phiếu phụ tùng" }}
+          back={back}
         />
         <div className="page-title-actions">
           <button type="button" className="ws-button ws-button--secondary" disabled={operation.busy} onClick={reload}>

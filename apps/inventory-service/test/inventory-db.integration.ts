@@ -235,6 +235,8 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
       });
       await tx.workOrderPart.deleteMany({ where: { tenantId } });
       await tx.stockTransaction.deleteMany({ where: { tenantId } });
+      await tx.stockPosition.deleteMany({ where: { tenantId } });
+      await tx.stockBatch.deleteMany({ where: { tenantId } });
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
       await tx.inventoryOperation.deleteMany({ where: { tenantId } });
@@ -280,10 +282,18 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     const payload = {
       documentReference: 'FILE-001',
       lines: [
-        { sku: 'FILTER', quantity: '1.50' },
-        { sku: 'CLAMP', name: 'Clamp', unit: 'pc', quantity: '3' },
+        { shelf: 'A', level: '1', sku: 'FILTER', quantity: '1.50' },
+        { shelf: 'B', level: '1', sku: 'CLAMP', name: 'Clamp', unit: 'pc', quantity: '3', groupName: 'Phụ kiện' },
       ],
     };
+    const previewPath = `${path}/preview`;
+    const previewPayload = { ...payload, receivedOn: '2026-11-28' };
+    await api('post', previewPath, previewPayload, randomUUID(), technicianToken).expect(403);
+    await api('post', previewPath, previewPayload, randomUUID(), foreignToken).expect(404);
+    const preview = await api('post', previewPath, previewPayload).expect(200);
+    expect(preview.body.rows.map((row: { status: string }) => row.status)).toEqual(['EXISTING', 'NEW']);
+    expect(await db.part.count({ where: { tenantId, sku: 'CLAMP' } })).toBe(0);
+    expect(await db.stockTransaction.count({ where: { tenantId, warehouseId } })).toBe(0);
     await api('post', path, payload, randomUUID(), technicianToken).expect(403);
     await api('post', path, payload, randomUUID(), foreignToken).expect(404);
     const key = randomUUID();
@@ -293,6 +303,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     ]);
     expect(first.body).toEqual(replay.body);
     expect(first.body.count).toBe(2);
+    expect(first.body.createdPartIds).toEqual([first.body.movements[1].partId]);
     expect(first.body.movements).toEqual([
       expect.objectContaining({ partId, warehouseId, balanceAfter: '1.50', documentReference: 'FILE-001' }),
       expect.objectContaining({ warehouseId, balanceAfter: '3.00', partSnapshot: expect.objectContaining({ sku: 'CLAMP', unit: 'cái' }) }),
@@ -301,15 +312,43 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     const found = await api('get', `/stocks?warehouseId=${warehouseId}&q=clamp`).expect(200);
     expect(found.body.total).toBe(1);
     expect(found.body.items[0]).toMatchObject({ quantity: '3.00', part: { sku: 'CLAMP' } });
+    const groupsPath = `/warehouses/${warehouseId}/stock-groups`;
+    const groups = await api('get', groupsPath).expect(200);
+    expect(groups.body).toEqual(['Phụ kiện']);
+    await api('get', groupsPath, undefined, undefined, foreignToken).expect(404);
     expect(await db.stockTransaction.count({ where: { tenantId, warehouseId } })).toBe(2);
+  });
+
+  it('keeps historical issue prices when a later Excel receipt changes the same SKU', async () => {
+    const path = `/warehouses/${warehouseId}/receipts`;
+    const receipt = (name: string, standardPrice: string) => ({
+      documentReference: 'PN-' + standardPrice,
+      lines: [{ shelf: 'A', level: '1', sku: 'FILTER', name, standardPrice, quantity: '3' }],
+    });
+    await api('post', path, receipt('Filter', '100'), randomUUID()).expect(201);
+    await issue('1').expect(201);
+    const key = randomUUID();
+    const next = receipt('Filter 2', '150');
+    const saved = await api('post', path, next, key).expect(201);
+    expect(saved.body.updatedPartIds).toEqual([partId]);
+    await api('post', path, next, key).expect(201);
+    await issue('1').expect(201);
+    const usages = await db.workOrderPart.findMany({ where: { tenantId, partId }, orderBy: { createdAt: 'asc' } });
+    expect(usages.map(row => row.partSnapshot)).toEqual([
+      expect.objectContaining({ name: 'Filter', standardPrice: '100.00' }),
+      expect.objectContaining({ name: 'Filter 2', standardPrice: '150.00' }),
+    ]);
+    const changes = await db.inventoryAudit.findMany({ where: { tenantId, entityId: partId, action: 'UPDATE' } });
+    expect(changes).toHaveLength(2);
+    expect((await stock()).quantity.toFixed(2)).toBe('4.00');
   });
 
   it('rolls back parts and stock when a later receipt row is invalid', async () => {
     await api('post', `/warehouses/${warehouseId}/receipts`, {
       note: 'Delivery',
       lines: [
-        { sku: 'FILTER', quantity: '2' },
-        { sku: 'BOLT', name: 'Bolt', unit: 'cái', quantity: '1.50' },
+        { shelf: 'A', level: '1', sku: 'FILTER', quantity: '2' },
+        { shelf: 'C', level: '1', sku: 'BOLT', name: 'Bolt', unit: 'cái', quantity: '1.50' },
       ],
     }, randomUUID()).expect(422);
     expect(await db.part.count({ where: { tenantId, sku: 'BOLT' } })).toBe(0);
@@ -898,6 +937,10 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     expect(returned.quantityReturned).toBe('2.00');
     expect((await stock()).quantity.toFixed(2)).toBe('0.00');
     expect((await stock()).quantityQuarantined.toFixed(2)).toBe('2.00');
+    const quarantinedPath = `/stocks?warehouseId=${warehouseId}&quarantined=true`;
+    const quarantined = (await api('get', quarantinedPath).expect(200)).body;
+    expect(quarantined.total).toBe(1);
+    expect(quarantined.items[0]).toMatchObject({ partId, quantityQuarantined: '2.00' });
     await issue('1').expect(409);
     const ret = await db.stockTransaction.findFirstOrThrow({
       where: { tenantId, type: 'RETURN' },
@@ -938,6 +981,7 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
     ).expect(409);
     expect((await stock()).quantity.toFixed(2)).toBe('1.00');
     expect((await stock()).quantityQuarantined.toFixed(2)).toBe('0.00');
+    expect((await api('get', quarantinedPath).expect(200)).body.total).toBe(0);
   });
   it('keeps pending-inspection stock unavailable after WO closure and blocks release from an inactive catalog', async () => {
     await receive('1').expect(201);

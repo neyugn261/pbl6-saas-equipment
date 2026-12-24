@@ -19,6 +19,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     siteId = randomUUID(),
     secondCustomerId = randomUUID(),
     secondSiteId = randomUUID(),
+    unallocatedSiteId = randomUUID(),
     branchId = randomUUID(),
     actorId = randomUUID();
   const manager = signTestAccessToken({
@@ -74,13 +75,13 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
           _l: unknown,
           p: { tenantId: string },
         ) =>
-          ((c === customerId && s === siteId) || (c === secondCustomerId && s === secondSiteId)) && p.tenantId === tenantId
+          ((c === customerId && [siteId, unallocatedSiteId].includes(s)) || (c === secondCustomerId && s === secondSiteId)) && p.tenantId === tenantId
             ? {
                 customerId: c,
                 siteId: s,
                 siteStatus: 'ACTIVE',
                 locationId: null,
-                defaultServicingBranchId: branchId,
+                defaultServicingBranchId: s === unallocatedSiteId ? null : branchId,
               }
             : null,
       })
@@ -112,8 +113,11 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
         },
       })
     ).id;
-    token = randomBytes(32).toString('base64url');
-    await db.equipmentQrCode.create({ data: { tenantId, equipmentId, token } });
+    const issued = await request(app.getHttpServer())
+      .post(`/equipment/${equipmentId}/qr-codes`)
+      .set(headers())
+      .expect(201);
+    token = issued.body.token;
   });
   afterAll(async () => {
     await app?.close();
@@ -395,10 +399,10 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     expect(await db.warranty.findFirst({ where: { equipmentId: next.body.registrations[0].equipmentId } }))
       .toMatchObject({ policyVersionId: updated.id, endDate: new Date('2028-11-09') });
   });
-  it('keeps existing codes private until authorized staff enable the public projection', async () => {
+  it('defaults a newly issued code to the public projection and preserves a manual opt-out on replacement', async () => {
     await request(app.getHttpServer())
       .get(`/public/equipment-by-qr/${token}`)
-      .expect(404);
+      .expect(200);
     await request(app.getHttpServer())
       .put(`/equipment/${equipmentId}/qr-codes/public`)
       .set(headers(foreign))
@@ -409,11 +413,6 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .set(headers(otherBranch))
       .send({ enabled: true })
       .expect(404);
-    await request(app.getHttpServer())
-      .put(`/equipment/${equipmentId}/qr-codes/public`)
-      .set(headers())
-      .send({ enabled: true })
-      .expect(200);
     const publicResult = await request(app.getHttpServer())
       .get(`/public/equipment-by-qr/${token}`)
       .expect(200);
@@ -429,6 +428,35 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     );
     expect(JSON.stringify(publicResult.body)).not.toContain('PRIVATE');
     await request(app.getHttpServer()).get(`/qr/${token}`).expect(401);
+    await request(app.getHttpServer())
+      .put(`/equipment/${equipmentId}/qr-codes/public`)
+      .set(headers())
+      .send({ enabled: false })
+      .expect(200);
+    const replaced = await request(app.getHttpServer())
+      .post(`/equipment/${equipmentId}/qr-codes`).set(headers()).expect(201);
+    token = replaced.body.token;
+    await request(app.getHttpServer()).get(`/public/equipment-by-qr/${token}`).expect(404);
+    await request(app.getHttpServer())
+      .put(`/equipment/${equipmentId}/qr-codes/public`)
+      .set(headers())
+      .send({ enabled: true })
+      .expect(200);
+  });
+  it('opens public lookup for equipment without a servicing branch and omits the inquiry form', async () => {
+    const item = await db.equipment.create({
+      data: { tenantId, modelId, customerId, customerSiteId: unallocatedSiteId,
+        assetCode: randomUUID(), serialNumber: randomUUID() },
+    });
+    const { body: issued } = await request(app.getHttpServer())
+      .post(`/equipment/${item.id}/qr-codes`).set(headers()).expect(201);
+    const url = `/public/equipment-by-qr/${issued.token}`;
+    const { body } = await request(app.getHttpServer()).get(url).expect(200);
+    expect(body).toMatchObject({ name: 'Public model', formToken: null, formExpiresAt: null });
+    await request(app.getHttpServer()).post(`${url}/inquiries`).send({
+      formToken: 'old-form', contactName: 'Customer', contactPhone: '0901234567',
+      description: 'Equipment has stopped operating', consent: true,
+    }).expect(404);
   });
   it('records a pending inquiry once; protects contact details, branch access and the form capability', async () => {
     const landing = await request(app.getHttpServer())

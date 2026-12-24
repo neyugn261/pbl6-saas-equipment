@@ -5,8 +5,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 
 // Execute the real modules in a fresh tab, with deterministic network ordering.
-function tab(fetch) {
-  const data = new Map()
+function tab(fetch, { pathname = '/', data = new Map() } = {}) {
   const sessionStorage = {
     get length() {
       return data.size
@@ -19,12 +18,12 @@ function tab(fetch) {
   const globals = {
     fetch,
     sessionStorage,
-    window: new EventTarget(),
+    window: Object.assign(new EventTarget(), { location: { pathname } }),
     Event,
     AbortSignal,
     console,
   }
-  function load(path, imports) {
+  function load(path, imports = {}) {
     const code = ts.transpileModule(
       readFileSync(new URL(path, import.meta.url), 'utf8'),
       {
@@ -52,7 +51,9 @@ function tab(fetch) {
     return exports
   }
   const platformCache = load('../src/api/platform-cache.ts')
+  const entry = load('../src/auth/entry.ts')
   const session = load('../src/auth/session.tsx', {
+    './entry': entry,
     '../api/platform-cache': platformCache,
     react: { createContext: () => ({}) },
     'react/jsx-runtime': {},
@@ -64,7 +65,7 @@ function tab(fetch) {
     '../auth/session': session,
     './config': { bases: { assetM2: 'http://asset.test' } },
   })
-  return { session, api: client.api, sessionStorage }
+  return { session, api: client.api, sessionStorage, entry }
 }
 function deferred() {
   let resolve, reject
@@ -92,6 +93,7 @@ const tokens = (label) => ({
 const profile = (label) => ({
   id: label,
   roles: ['SERVICE_MANAGER'],
+  userType: 'TENANT_STAFF',
   tenantId: label,
 })
 
@@ -218,4 +220,117 @@ test('a failed request after logout reports SESSION_CHANGED for draft recovery h
   session.clearTokens()
   response.reject(new TypeError('Late network failure'))
   await rejected
+})
+
+const adminProfile = { id:'admin', userType:'PLATFORM_STAFF', tenantId:null, roles:['PLATFORM_ADMIN'] }
+
+test('platform login, refresh and logout use only their own token store and preserve business drafts', async () => {
+  const data=new Map([['pbl6.session.refresh','business-refresh'],['pbl6.registration.test','business-draft']])
+  const calls=[]
+  const platform=tab(async(url,options)=>{
+    calls.push({url,body:options.body && JSON.parse(options.body)})
+    if(url.endsWith('/auth/login'))return ok(tokens('platform'))
+    if(url.endsWith('/auth/refresh'))return ok(tokens('rotated'))
+    if(url.endsWith('/auth/me'))return ok(adminProfile)
+    return ok({})
+  },{pathname:'/platform/login',data})
+  assert.equal(platform.session.getSessionArea(),'platform')
+  await platform.session.login({email:'admin@example.test',password:'test'})
+  assert.deepEqual(calls[0].body,{email:'admin@example.test',password:'test'})
+  assert.equal(data.get('pbl6.session.platform.refresh'),'refresh-platform')
+  assert.equal(data.get('pbl6.session.refresh'),'business-refresh')
+  await platform.session.refresh()
+  assert.equal(data.get('pbl6.session.platform.refresh'),'refresh-rotated')
+  await platform.session.logout()
+  assert.equal(data.has('pbl6.session.platform.refresh'),false)
+  assert.equal(data.get('pbl6.session.refresh'),'business-refresh')
+  assert.equal(data.get('pbl6.registration.test'),'business-draft')
+  assert.equal(calls.filter(c=>c.url.endsWith('/auth/logout'))[0].body.refreshToken,'refresh-rotated')
+})
+
+test('business logout leaves platform sessions intact and a fresh admin document restores its own account',async()=>{
+  const data=new Map([['pbl6.session.refresh','business-refresh'],['pbl6.session.platform.refresh','admin-refresh']])
+  const business=tab(async()=>ok({}),{pathname:'/app/equipment',data})
+  await business.session.logout()
+  assert.equal(data.has('pbl6.session.refresh'),false)
+  assert.equal(data.get('pbl6.session.platform.refresh'),'admin-refresh')
+  let refreshed
+  const platform=tab(async(url,options)=>{
+    if(url.endsWith('/auth/refresh')){refreshed=JSON.parse(options.body).refreshToken;return ok(tokens('admin-new'))}
+    return ok(adminProfile)
+  },{pathname:'/admin/tenants',data})
+  assert.deepEqual(await platform.session.restoreSession(),adminProfile)
+  assert.equal(refreshed,'admin-refresh')
+})
+
+test('business login sends its scope without a tenant code and restores the enterprise profile',async()=>{
+  const data=new Map([['pbl6.session.platform.refresh','admin-refresh']])
+  const staff=profile('staff')
+  const business=tab(async(url,options)=>{
+    if(url.endsWith('/auth/login')){
+      assert.deepEqual(JSON.parse(options.body),{email:'staff@example.test',password:'test',scope:'business'})
+      return ok(tokens('business'))
+    }
+    return ok(staff)
+  },{pathname:'/login',data})
+  assert.deepEqual(await business.session.login({email:'staff@example.test',password:'test'}),staff)
+  assert.equal(data.get('pbl6.session.refresh'),'refresh-business')
+  assert.equal(data.get('pbl6.session.platform.refresh'),'admin-refresh')
+})
+
+test('a valid enterprise identity is rejected at the platform door and its newly issued session is revoked',async()=>{
+  const data=new Map([['pbl6.session.refresh','business-refresh']]),revoked=[]
+  const platform=tab(async(url,options)=>{
+    if(url.endsWith('/auth/login'))return ok(tokens('wrong-area'))
+    if(url.endsWith('/auth/me'))return ok(profile('staff'))
+    revoked.push(JSON.parse(options.body).refreshToken);return ok({})
+  },{pathname:'/platform/login',data})
+  await assert.rejects(platform.session.login({email:'staff@example.test',password:'test'}),/không có quyền quản trị/)
+  assert.equal(platform.session.getAccessToken(),'')
+  assert.equal(data.has('pbl6.session.platform.refresh'),false)
+  assert.equal(data.get('pbl6.session.refresh'),'business-refresh')
+  assert.deepEqual(revoked,['refresh-wrong-area'])
+})
+
+test('a platform identity and a platform account without its admin role cannot enter the business or admin workspace',async()=>{
+  for(const [pathname,user] of [['/login',adminProfile],['/platform/login',{...adminProfile,roles:[]}]]){
+    const browser=tab(async(url)=>url.endsWith('/auth/me')?ok(user):ok(tokens('wrong')),{pathname})
+    await assert.rejects(browser.session.login({email:'a@example.test',password:'test'}))
+    assert.equal(browser.session.getAccessToken(),'')
+  }
+})
+
+test('neutral activation stores a verified platform identity in the platform area without removing a business session',async()=>{
+  const data=new Map([['pbl6.session.refresh','business-refresh']])
+  const browser=tab(async(url)=>url.endsWith('/auth/me')?ok(adminProfile):ok(tokens('activated')),{pathname:'/activate',data})
+  assert.deepEqual(await browser.session.activate({token:'activation-secret',password:'new-password'}),adminProfile)
+  assert.equal(data.get('pbl6.session.platform.refresh'),'refresh-activated')
+  assert.equal(data.get('pbl6.session.refresh'),'business-refresh')
+  assert.equal(browser.session.getAccessToken(),'')
+})
+
+test('login return routes stay in their own area and reject external URLs, traversal and login loops',()=>{
+  const {entry}=tab(async()=>ok({}))
+  assert.equal(entry.safeLoginReturn('/admin/tenants?q=MP','platform'),'/admin/tenants?q=MP')
+  assert.equal(entry.safeLoginReturn('/portal/qr/abc/secure','business'),'/portal/qr/abc/secure')
+  assert.equal(entry.safeLoginReturn('/app/equipment?page=2','business'),'/app/equipment?page=2')
+  for(const value of ['https://evil.test','//evil.test','/platform/login','/login','/admin/../app/equipment','/admin/%2e%2e/app','/admin\\\\evil','/admin/%2f%2fevil']){
+    assert.equal(entry.safeLoginReturn(value,'platform'),null)
+  }
+  assert.equal(entry.safeLoginReturn('/admin/tenants','business'),null)
+  assert.equal(entry.safeLoginReturn('/app/equipment','platform'),null)
+  assert.equal(entry.sessionAreaForPath('/administrator'),'business')
+})
+
+test('restoring a legacy platform token through the business area revokes only that misplaced session',async()=>{
+  const data=new Map([['pbl6.session.refresh','legacy-admin'],['pbl6.session.platform.refresh','separate-admin']]),revoked=[]
+  const browser=tab(async(url,options)=>{
+    if(url.endsWith('/auth/refresh'))return ok(tokens('legacy-rotated'))
+    if(url.endsWith('/auth/me'))return ok(adminProfile)
+    revoked.push(JSON.parse(options.body).refreshToken);return ok({})
+  },{pathname:'/login',data})
+  assert.equal(await browser.session.restoreSession(),null)
+  assert.deepEqual(revoked,['refresh-legacy-rotated'])
+  assert.equal(data.has('pbl6.session.refresh'),false)
+  assert.equal(data.get('pbl6.session.platform.refresh'),'separate-admin')
 })

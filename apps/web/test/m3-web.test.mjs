@@ -271,7 +271,7 @@ test('Notification inbox, filters, pagination, mark-read and bell use the config
   inbox.unmount(); bell.unmount()
 })
 
-for (const mode of ['RECEIVE', 'ADJUST', 'ISSUE', 'RETURN']) {
+for (const mode of ['ADJUST', 'ISSUE', 'RETURN']) {
   test(`Inventory form ${mode}: lost response locks edits and retry uses the saved request`, async () => {
     const posts = []
     let lost = false
@@ -290,12 +290,15 @@ for (const mode of ['RECEIVE', 'ADJUST', 'ISSUE', 'RETURN']) {
       return ok({ items: [], total: 0, pageSize: 20 })
     })
     const h = hooks()
-    const { InventoryTransactionsPage } = tab.load('features/inventory/InventoryPages.tsx', {
+    const { InventoryTransactionsPage } = tab.load('features/inventory/InventoryPages.tsx', { './RestockPanel': { RestockPanel:'restock-panel' },
       '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' }, '../workspace/TableToolbar': { default: 'table-toolbar' },
       react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
       'lucide-react': { Search: 'icon' }, '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
       '../../components/PageTitle': { PageTitle: 'page-title' },
       '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock, './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './stock-model-options': tab.load('features/inventory/stock-model-options.ts', {
+       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
+     }),
      './StockPositions': { PositionSummary: 'position-summary' },
      './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },

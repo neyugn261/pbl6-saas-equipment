@@ -13,8 +13,9 @@ snapshot. It creates no inventory reservation or automatic demand. See
 [ADR 0024](../decisions/0024-minh-ux-bulk-pricing-public-qr.md).
 
 Asset also subscribes to existing `TenantStatusChanged.v1` on
-`asset-service.public-qr-tenant`: suspension/disable closes opt-in public QR links;
-activation never reopens them. Delivery uses the existing inbox/transport guarantees.
+`asset-service.public-qr-tenant`. Suspension and disabling close public QR links
+and exclude them from the default rollout. A later activation keeps those links
+closed until staff re-enable them. Delivery uses the existing inbox and transport guarantees.
 
 Transport, envelope and guarantees: [ADR 0005](../decisions/0005-event-transport.md).
 The executable contract is `Events` in
@@ -201,3 +202,11 @@ See [ownership and handoff](seller-workbook-handoff.md) for the producer evidenc
 scoped entitlement REST projection, consumer/ack dependencies and owner reviews.
 The real RabbitMQ acceptance subscriber is a test fixture, not a durable Maintenance
 consumer. Nguyên reviews the shared catalog; Khương owns the planner/ack integration.
+
+## RestockChanged.v1
+
+Inventory Service ghi outbox cùng giao dịch chuyển trạng thái RestockRequest. Aggregate ID là ID phiếu. Payload gồm warehouseId, code, action và recipientId. SUBMITTED và DISCREPANCY gửi đến Tenant Admin của doanh nghiệp. WAITING, RETURNED và REJECTED gửi tới nhân viên kho tạo phiếu. Notification Service kiểm tra người nhận và xử lý lặp theo event ID. Liên kết RESTOCK mở danh sách đề xuất trong kho, quyền đọc vẫn kiểm tra tại Inventory Service. Xem [hướng dẫn đề xuất bổ sung](../user-guide/restock.md).
+
+## ADR 0034 — điều phối tại hiện trường
+
+WorkOrderCreated.v1 bổ sung trường tùy chọn `onsite: true`. Cập nhật các consumer dùng bộ kiểm tra payload chặt trước khi bật producer. SR chỉ áp dụng từ REVIEWING khi cả yêu cầu và sự kiện cùng đánh dấu onsite. Dùng lại WorkOrderAssigned.v1 để thông báo phân công, WorkOrderCompleted.v2 và WorkOrderCancelled cho kết quả. Yêu cầu sửa chữa và bảo hành dùng báo giá trên WO. Phiếu tại hiện trường được tạo bằng REST với khóa UUID ổn định và xác thực phân công, không có consumer thứ hai cùng tạo phiếu.

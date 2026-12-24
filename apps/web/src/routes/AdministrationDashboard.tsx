@@ -1,3 +1,4 @@
+import { SubscriptionUpgradeNotice, PlatformUpgradeQueue } from '../features/platform/SubscriptionUpgrade';
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, Wrench, type LucideIcon } from 'lucide-react'
@@ -53,6 +54,7 @@ export function PlatformAdministrationDashboard() {
     <Link className="ws-button" to="/admin/tenants/new"><Plus size={16} /> Thêm doanh nghiệp</Link>
   }>
     <PlatformMetrics />
+    <PlatformUpgradeQueue />
     <ServiceCard title="Đăng ký cần tiếp nhận / xác minh" actions={<Link className="ws-text-link" to="/admin/registration-requests">Xem toàn bộ {requests.value ? `(${requests.value.total})` : ''} →</Link>}>
       <State {...requests} retry={reload}/>{requests.value&&(requests.value.items.length?<ul className="admin-work-list">{requests.value.items.map(row=><li key={row.id}><div><Link to={`/admin/registration-requests/${row.id}`}>{row.legalName}</Link><small>{row.reference}</small></div><span className="platform-state">{row.status==='PENDING'?'Chờ tiếp nhận':'Đang xác minh'}</span></li>)}</ul>:<p>Không có đăng ký đang chờ xử lý.</p>)}
     </ServiceCard>
@@ -158,6 +160,7 @@ export function TenantAdministrationDashboard() {
   const [revision, refresh] = useState(0)
   const [editing, edit] = useState<Staff | null>(null)
   const queue = query.get('queue') === 'staff' ? 'staff' : 'customers'
+  const pendingRestocks = useDirectory<{code:string;warehouseId:string;warehouse:{name:string}}[]>('inventory','/restocks/pending',revision)
   const customers = useAdminQueue(customerWork, revision)
   const staff = useAdminQueue(unassignedStaff, revision)
   const requests = useDirectory<Page<unknown>>('requestsLive', '/service-requests?unallocated=true&pageSize=1', revision)
@@ -166,12 +169,19 @@ export function TenantAdministrationDashboard() {
   return <Screen title="Bàn làm việc quản trị doanh nghiệp" actions={
     <Link className="ws-button ws-button--secondary" to="/app/inventory/warehouses"><Warehouse size={16} /> Quản lý kho</Link>
   }>
+    <SubscriptionUpgradeNotice />
     <nav className="admin-queues" aria-label="Việc quản trị doanh nghiệp">
       <QueueLink to="/app/dashboard?queue=customers" label="Khách cần tài khoản" total={customers.value?.length} icon={UserRoundPlus} selected={queue === 'customers'} />
       <QueueLink to="/app/dashboard?queue=staff" label="Nhân viên chưa gán chi nhánh" total={staff.value?.length} icon={Users} selected={queue === 'staff'} />
       <QueueLink to="/app/organization/service-branches" label="Yêu cầu cần phân bổ" total={requests.value?.total} icon={ClipboardList} />
       <QueueLink to="/app/organization/service-branches?queue=orders" label="Lệnh cần phân bổ" total={orders.value?.total} icon={Wrench} />
     </nav>
+    {pendingRestocks.error && <State {...pendingRestocks} retry={reload} />}
+    {!!pendingRestocks.value?.length && <ServiceCard title={`Đề xuất bổ sung phụ tùng chờ duyệt (${pendingRestocks.value.length})`}>
+      <ul className="admin-work-list">{pendingRestocks.value.map(r=><li key={r.code}>
+        <Link className="ws-text-link" to={`/app/inventory/warehouses/${r.warehouseId}?tab=restock&code=${r.code}`}>{r.code} · {r.warehouse.name}</Link>
+      </li>)}</ul>
+    </ServiceCard>}
     {requests.error && <State {...requests} retry={reload} />}
     {orders.error && <State {...orders} retry={reload} />}
     <ServiceCard title={queue === 'customers' ? 'Khách cần tài khoản đại diện' : 'Nhân viên chưa gán chi nhánh'}>

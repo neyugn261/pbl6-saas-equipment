@@ -37,10 +37,14 @@ class _JobPartsState extends State<JobParts> {
   int _filter = 0;
 
   bool get _canRequestParts =>
-      widget.order == null ||
-      const ['ACCEPTED', 'TRAVELLING', 'IN_PROGRESS', 'ON_HOLD'].contains(
-        widget.order?.status,
-      );
+      widget.order?.data['onsiteManaged'] != true &&
+      (widget.order == null ||
+          const [
+            'ACCEPTED',
+            'TRAVELLING',
+            'IN_PROGRESS',
+            'ON_HOLD',
+          ].contains(widget.order?.status));
 
   @override
   Widget build(BuildContext context) => Column(
@@ -159,7 +163,10 @@ class _JobPartsState extends State<JobParts> {
                         if (widget.order?.status == 'COMPLETED')
                           FilledButton.icon(
                             key: Key('confirm-use-part-${item.id}'),
-                            icon: const Icon(Icons.check_circle_outline, size: 18),
+                            icon: const Icon(
+                              Icons.check_circle_outline,
+                              size: 18,
+                            ),
                             label: const Text('Xác nhận đã dùng'),
                             onPressed: () => ConfirmPartUseDialog.show(
                               context,
@@ -167,12 +174,16 @@ class _JobPartsState extends State<JobParts> {
                               item: item,
                               workOrderId: widget.orderId,
                               serviceReportId: widget.order?.serviceReportId,
-                              onConfirmed: () => setState(() => _issuedPartsRevision++),
+                              onConfirmed: () =>
+                                  setState(() => _issuedPartsRevision++),
                             ),
                           ),
                         OutlinedButton.icon(
                           key: Key('return-part-${item.id}'),
-                          icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                          icon: const Icon(
+                            Icons.assignment_return_outlined,
+                            size: 18,
+                          ),
                           label: const Text('Đề nghị trả kho'),
                           onPressed: () => CreateReturnRequestDialog.show(
                             context,
@@ -249,7 +260,9 @@ class _JobPartsState extends State<JobParts> {
     load: () => widget.repo.listPartRequests(widget.orderId),
     builder: (requests) {
       if (requests.isEmpty) {
-        return const Notice('Chưa có phiếu xin cấp phụ tùng nào cho công việc này.');
+        return const Notice(
+          'Chưa có phiếu xin cấp phụ tùng nào cho công việc này.',
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,17 +317,26 @@ class _JobPartsState extends State<JobParts> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Text('Lý do: ${req.reason}', style: const TextStyle(fontSize: 14)),
+                    Text(
+                      'Lý do: ${req.reason}',
+                      style: const TextStyle(fontSize: 14),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       'Thời gian tạo: ${dateText(req.createdAt, time: true)}',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                     if (req.lines.isNotEmpty) ...[
                       const Divider(height: 24),
                       const Text(
                         'Chi tiết linh kiện:',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       for (final line in req.lines)
@@ -328,7 +350,9 @@ class _JobPartsState extends State<JobParts> {
                                   children: [
                                     Text(
                                       line.name ?? line.sku ?? line.partId,
-                                      style: const TextStyle(fontWeight: FontWeight.w500),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                     if (line.sku != null)
                                       Text(
@@ -371,7 +395,8 @@ class _JobPartsState extends State<JobParts> {
                             context,
                             repo: widget.repo,
                             request: req,
-                            onCancelled: () => setState(() => _partRequestsRevision++),
+                            onCancelled: () =>
+                                setState(() => _partRequestsRevision++),
                           ),
                         ),
                       ),
@@ -468,11 +493,17 @@ class _JobPartsState extends State<JobParts> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text('Lý do: ${req.reason}', style: const TextStyle(fontSize: 13)),
+                    Text(
+                      'Lý do: ${req.reason}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       'Thời gian tạo: ${dateText(req.createdAt, time: true)}',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                     if (req.canCancel) ...[
                       const SizedBox(height: 12),
@@ -493,7 +524,8 @@ class _JobPartsState extends State<JobParts> {
                             context,
                             repo: widget.repo,
                             request: req,
-                            onCancelled: () => setState(() => _returnRequestsRevision++),
+                            onCancelled: () =>
+                                setState(() => _returnRequestsRevision++),
                           ),
                         ),
                       ),

@@ -1,3 +1,4 @@
+import type { Visit } from './onsite';
 import { requiredChecklist, validateResults } from './checklist';
 import { Prisma } from '../generated/prisma/client.js';
 import type { ChecklistResult } from '@pbl6/event-contracts';
@@ -65,6 +66,8 @@ export class WorkOrderWorkflowService {
     return this.repo.change(p, id, async (context) => {
       const { tx, order, now } = context;
       const assignment = order.assignments[0];
+      if (order.onsite && action === 'assign' && !p.permissions.has('service_request:review'))
+        throw new ForbiddenException('Chỉ quản lý dịch vụ được phân công.');
       if (!ACTION_STATES[action].includes(order.status))
         this.transitionError(order.status, action);
       if (!mayAct(p, action, assignment?.technician.userId))
@@ -191,6 +194,22 @@ export class WorkOrderWorkflowService {
                 : 'IN_PROGRESS';
         if (action === 'complete') {
           const reportInput = input.report!;
+          const visit = order.onsite as unknown as Visit | null;
+          if (visit) {
+            const sign = reportInput.signOff;
+            if (visit.step === 'REJECTED') {
+              if (reportInput.result !== 'UNRESOLVED') throw invalid('REJECTED_ESTIMATE','Khách đã từ chối báo giá.');
+            } else if (visit.step !== 'REPAIR' || sign?.status !== 'SIGNED' || !sign.signatureAttachmentId)
+              throw invalid('ONSITE_INCOMPLETE','Hoàn tất sửa chữa và lấy chữ ký nghiệm thu.');
+            if (sign?.signatureAttachmentId) {
+              const file = await tx.workOrderAttachment.findFirst({ where: {
+                tenantId: order.tenantId, workOrderId: id, id: sign.signatureAttachmentId,
+                uploadedBy: p.userId, verifiedAt: { not: null }, deletedAt: null,
+                mimeType: 'image/png', NOT: { fileName: { startsWith: 'signature-quote-' } },
+              } });
+              if (!file) throw invalid('SIGNATURE_INVALID','Cần chữ ký nghiệm thu riêng.');
+            }
+          }
           if (reportInput.result === 'UNRESOLVED') {
             const reason = reportInput.unresolvedReason?.trim();
             if (!reason) {
@@ -487,6 +506,7 @@ export class WorkOrderWorkflowService {
   }
   async updateSignOff(p: Principal, id: string, input: SignOffDto) {
     return this.repo.change(p, id, async ({ tx, order, now }) => {
+      if (order.onsite) throw invalid("ONSITE_SIGNED", "Không thể thay đổi nghiệm thu đã ký tại hiện trường.");
       const isManager = p.permissions.has('work_order:manage');
       let isAssignedTech = false;
       if (p.permissions.has('work_order:execute')) {

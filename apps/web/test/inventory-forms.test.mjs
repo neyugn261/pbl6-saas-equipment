@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs'
 
-function transactionPage(tab, h) {
-  return tab.load('features/inventory/InventoryPages.tsx', {
+function inventoryPages(tab, h, overrides = {}) {
+  return tab.load('features/inventory/InventoryPages.tsx', { './RestockPanel': { RestockPanel:'restock-panel' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
     'lucide-react': { Search: 'icon', Plus: 'icon' },
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' },
@@ -13,7 +13,10 @@ function transactionPage(tab, h) {
     '../../api/client': tab.client, '../../auth/session': tab.session, './stock-mutation': tab.stock,
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
-    './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+    './WarehouseOperations': { WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './stock-model-options': tab.load('features/inventory/stock-model-options.ts', {
+       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
+     }),
      './StockPositions': { PositionSummary: 'position-summary' },
      './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
@@ -21,8 +24,154 @@ function transactionPage(tab, h) {
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
     './PartPricing': { PartPricing: 'part-pricing' },
     './prices': tab.load('features/inventory/prices.ts'),
-  }).InventoryTransactionsPage
+    ...overrides,
+  })
 }
+
+const transactionPage = (tab, h) => inventoryPages(tab, h).InventoryTransactionsPage
+
+test('warehouse detail opens stock by default and accepts dashboard filters', async () => {
+  const warehouse = { id: 'warehouse-1', name: 'Kho chính', status: 'ACTIVE' }
+  let location = new URLSearchParams()
+  const stockQueries = []
+  const tab = webTab((url) => {
+    stockQueries.push(new URL(url, 'http://localhost').searchParams)
+    return Response.json({ items: [], total: 0, page: 1, pageSize: 20 })
+  })
+  const h = hooks()
+  const { InventoryWarehousePage } = inventoryPages(tab, h, {
+    'react-router-dom': {
+      Link: 'link',
+      useLocation: () => ({state:null}),
+      useParams: () => ({ warehouseId: warehouse.id }),
+      useSearchParams: () => [location, (update) => { location = update(location) }],
+    },
+    '../workspace/workspace-data': { useWorkspaceData: (_area, path) => ({
+      data: path === `/warehouses/${warehouse.id}` ? warehouse : undefined, loading: false,
+    }) },
+  })
+  const route = h.render(InventoryWarehousePage)
+  const render = () => h.render(route.type, route.props)
+  const find = (tree, type) => nodes(tree, (node) => node.type === type)[0]
+  let tree = render()
+  assert.equal(find(tree, 'warehouse-tabs').props.active, 'stock')
+  assert.ok(find(tree, 'warehouse-receipt'))
+  const open = (query) => {
+    location = new URLSearchParams(query)
+    tree = render()
+  }
+  open('tab=requests&kind=return&status=OPEN')
+  assert.ok(find(tree, 'part-request-queue'))
+  assert.equal(find(tree, 'warehouse-receipt'), undefined)
+  open('tab=support&supportQueue=incoming&documentId=document-1')
+  assert.equal(find(tree, 'support-panel').props.queueFilter.value, 'incoming')
+  assert.equal(find(tree, 'support-panel').props.documentId, 'document-1')
+  open('tab=support&supportQueue=open')
+  assert.equal(find(tree, 'support-panel').props.queueFilter.value, 'open')
+  open('tab=quarantine&partId=part-1')
+  assert.equal(find(tree, 'quarantine-panel').props.warehouseId, warehouse.id)
+  assert.equal(find(tree, 'quarantine-panel').props.partId, 'part-1')
+  assert.equal(find(tree, 'part-request-queue'), undefined)
+  open('tab=stock&lowStock=true')
+  await settle()
+  assert.equal(location.get('tab'), 'stock')
+  assert.equal(stockQueries.at(-1).get('lowStock'), 'true')
+  assert.ok(find(tree, 'warehouse-receipt'))
+  h.unmount()
+})
+
+test('warehouse filters independently by brand, category and model across catalog pages', async () => {
+  const warehouseId = 'warehouse-1'
+  const warehousePath = `/warehouses/${warehouseId}`
+  const catalogModels = []
+  const stockQueries = []
+  const tab = webTab((url) => {
+    const parsed = new URL(url, 'http://localhost')
+    if (parsed.pathname.endsWith('/equipment-models')) {
+      catalogModels.push(parsed.searchParams)
+      const page = Number(parsed.searchParams.get('page'))
+      return Response.json({
+        items: [
+          { id: `model-${page}`, name: `Model ${page}`, modelCode: `M-${page}`, manufacturerId: 'brand-1', categoryId: 'type-1' },
+          ...(page === 1 ? [{ id: 'model-3', manufacturerId: 'brand-2', categoryId: 'type-3' },
+            { id: 'model-4', manufacturerId: 'brand-1', categoryId: 'type-2' }] : []),
+        ],
+        total: 101, page, pageSize: 100,
+      })
+    }
+    stockQueries.push(parsed.searchParams)
+    return Response.json({ items: [], total: 0, page: 1, pageSize: 20 })
+  })
+  const h = hooks()
+  const directory = {
+    [warehousePath]: { id: warehouseId, name: 'Kho chính', status: 'ACTIVE' },
+    [`${warehousePath}/stock-groups`]: ['Lọc nước', 'Linh kiện điện'],
+    '/equipment-catalog/manufacturers': [{ id: 'brand-1', name: 'Hãng A' }, { id: 'brand-2', name: 'Hãng B' }],
+    '/equipment-catalog/categories': ['type-1', 'type-2', 'type-3'].map(id => ({ id, name: id })),
+    '/equipment-catalog/categories?manufacturerId=brand-1': [{ id: 'type-1', name: 'Máy lọc nước' }, { id: 'type-2', name: 'Máy nước nóng' }],
+    '/equipment-catalog/categories?manufacturerId=brand-2': [{ id: 'type-3', name: 'Điều hòa' }],
+  }
+  const { InventoryWarehousePage } = inventoryPages(tab, h, {
+    'react-router-dom': {
+      Link: 'link',
+      useLocation: () => ({state:null}),
+      useParams: () => ({ warehouseId }),
+      useSearchParams: () => [new URLSearchParams('tab=stock'), () => {}],
+    },
+    '../workspace/workspace-data': {
+      useWorkspaceData: (_area, path) => ({ data: directory[path], loading: false }),
+    },
+  })
+  const route = h.render(InventoryWarehousePage)
+  const render = () => h.render(route.type, route.props)
+  let tree = render()
+  const select = (name) => {
+    const label = nodes(tree, node => node.type === 'label' && node.props.children[0] === name)[0]
+    return nodes(label, node => node.type === 'select')[0]
+  }
+  const change = (name, value) => {
+    select(name).props.onChange({ target: { value } })
+    tree = render()
+  }
+  const options = (name) => nodes(select(name), node => node.type === 'option').map(node => node.props.value)
+  assert.deepEqual(options('Nhóm phụ tùng'), ['', 'Linh kiện điện', 'Lọc nước'])
+  await settle(); tree = render()
+  assert.equal(select('Loại thiết bị').props.disabled, false)
+  assert.deepEqual(options('Loại thiết bị'), ['', 'type-1', 'type-2', 'type-3'])
+  assert.equal(select('Model').props.disabled, false)
+  assert.deepEqual(options('Model'), ['', 'model-1', 'model-3', 'model-4', 'model-2'])
+  change('Model', 'model-3')
+  assert.equal(stockQueries.at(-1).get('compatibleModelId'), 'model-3')
+  change('Model', '')
+  change('Loại thiết bị', 'type-3')
+  assert.deepEqual(options('Model'), ['', 'model-3'])
+  assert.equal(stockQueries.at(-1).get('categoryId'), 'type-3')
+  assert.equal(stockQueries.at(-1).has('manufacturerId'), false)
+  change('Nhóm phụ tùng', 'Lọc nước')
+  change('Hãng sản xuất', 'brand-1')
+  assert.equal(stockQueries.at(-1).get('manufacturerId'), 'brand-1')
+  assert.equal(stockQueries.at(-1).has('categoryId'), false)
+  assert.deepEqual(options('Model'), ['', 'model-1', 'model-4', 'model-2'])
+  assert.deepEqual(options('Loại thiết bị'), ['', 'type-1', 'type-2'])
+  change('Loại thiết bị', 'type-1')
+  await settle(); tree = render()
+  assert.deepEqual(catalogModels.map(params => params.get('page')), ['1', '2'])
+  assert.equal(stockQueries.at(-1).get('manufacturerId'), 'brand-1')
+  assert.equal(stockQueries.at(-1).get('categoryId'), 'type-1')
+  assert.deepEqual(options('Model'), ['', 'model-1', 'model-2'])
+  change('Model', 'model-2')
+  assert.equal(stockQueries.at(-1).get('compatibleModelId'), 'model-2')
+  assert.equal(stockQueries.at(-1).get('groupName'), 'Lọc nước')
+  change('Loại thiết bị', 'type-2')
+  assert.equal(select('Model').props.value, '')
+  assert.equal(stockQueries.at(-1).get('compatibleModelId'), null)
+  await settle(); tree = render()
+  change('Hãng sản xuất', 'brand-2')
+  assert.equal(select('Loại thiết bị').props.value, '')
+  assert.equal(select('Model').props.value, '')
+  assert.deepEqual(options('Loại thiết bị'), ['', 'type-3'])
+  h.unmount()
+})
 
 test('transaction form opens on demand, preserves canceled draft and stays open on rejection until saved', async () => {
   const posts = []
@@ -45,6 +194,8 @@ test('transaction form opens on demand, preserves canceled draft and stays open 
   assert.equal(heading().props.actions.props['aria-expanded'], false)
   assert.equal(nodes(tree, node => node.type === 'form').length, 0)
   open()
+  const transactionForm = nodes(tree, node => node.type === 'fieldset')[0]
+  assert.equal(nodes(transactionForm, node => node.type === 'option' && node.props.value === 'RECEIVE').length, 0)
   const change = (label, value) => {
     const parent = nodes(tree, node => node.type === 'label' && node.props.children[0] === label)[0]
     nodes(parent, node => ['input', 'select'].includes(node.type))[0].props.onChange({ target: { value } })
@@ -110,9 +261,10 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
   })
   tab.session.useSession = () => ({profile:{id:'admin',tenantId:'tenant',roles:['TENANT_ADMIN'],userType:'TENANT_STAFF'}})
   const h = hooks()
-  const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', {
+  const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', { './RestockPanel': { RestockPanel:'restock-panel' },
     'lucide-react': { RefreshCw: 'icon', MapPin: 'icon', Package: 'icon' },
-    react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'link' },
+    react: h.react, 'react/jsx-runtime': h.jsx,
+    'react-router-dom': { Link: 'link', useSearchParams: () => [new URLSearchParams()] },
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' },
     '../workspace/TableToolbar': { default: 'table-toolbar' },
     '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
@@ -121,12 +273,16 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
     '../../display-names': tab.load('display-names.ts'),
     '../workspace/ui-values': tab.load('features/workspace/ui-values.ts'),
     './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './stock-model-options': tab.load('features/inventory/stock-model-options.ts', {
+       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
+     }),
      './StockPositions': { PositionSummary: 'position-summary' },
      './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
     '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
     '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
     './PartPricing': { PartPricing: 'part-pricing' },
+    './prices': tab.load('features/inventory/prices.ts'),
   })
   let tree = h.render(InventoryWarehousesPage)
   await settle(); tree = h.render(InventoryWarehousesPage)
@@ -176,8 +332,120 @@ test('warehouse import parses known and new SKUs and reports duplicate or malfor
     { shelf:'A1',level:'2',sku: '001', quantity: '4' },
     { shelf:'B1',level:'1',sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: true },
   ])
-  assert.match(errors[0], /Mục 3.*trùng/)
-  assert.match(errors[1], /Mục 4.*lớn hơn 0/)
+  assert.equal(errors[0].row, 4)
+  assert.match(errors[0].message, /trùng/)
+  assert.equal(errors[1].row, 5)
+  assert.match(errors[1].message, /lớn hơn 0/)
+})
+
+test('warehouse imports only the confirmed Excel rows and shows server receipt totals in the dialog', async () => {
+  const path = '/warehouses/00000000-0000-4000-8000-000000000001/receipts'
+  const posts = []
+  const response = {
+    count: 2,
+    receivedOn: '2026-11-28',
+    createdPartIds: ['new-id'],
+    movements: [
+      { id: 'movement-1', partId: 'old-id', quantity: '4.00', partSnapshot: { sku: '001', name: 'Bộ lọc', unit: 'cái' } },
+      { id: 'movement-2', partId: 'new-id', quantity: '2.50', partSnapshot: { sku: 'NEW', name: 'Ống dẫn', unit: 'm' } },
+    ],
+  }
+  const tab = webTab((url, options) => {
+    posts.push({ url, body: JSON.parse(options.body) })
+    if (url.endsWith('/preview')) return Response.json({ rows: [
+      { status: 'EXISTING', name: 'Bộ lọc', unit: 'cái' },
+      { status: 'NEW', name: 'Ống dẫn', unit: 'm' },
+      { status: 'INVALID', message: 'Mã model không tồn tại: UNKNOWN.' },
+    ] })
+    return Response.json(response)
+  })
+  const spreadsheet = tab.load('features/equipment/spreadsheet.ts')
+  const data = tab.load('features/inventory/warehouse-receipt-data.ts', {
+    '../equipment/spreadsheet': {
+      ...spreadsheet,
+      parseXlsxWorkbook: async () => ({
+        'Thông tin phiếu': [
+          { field: 'receivedOn', value: response.receivedOn },
+          { field: 'documentReference', value: 'PN-001' },
+        ],
+        'Phụ tùng': [
+          { sku: '001', quantity: '4', shelf: 'A1', level: '2', compatibleModelCodes: 'M1; M2; M1' },
+          { sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: 'true', shelf: 'B1', level: '1' },
+          { sku: 'BAD', quantity: '0', shelf: 'A1', level: '2' },
+          { sku: 'ERROR', quantity: '1', shelf: 'A1', level: '3', compatibleModelCodes: 'M1; UNKNOWN' },
+        ],
+      }),
+    },
+  })
+  const h = hooks()
+  let errorFile
+  const { WarehouseReceipt } = tab.load('features/inventory/WarehouseReceipt.tsx', {
+    react: h.react, 'react/jsx-runtime': h.jsx,
+    'lucide-react': { Download: 'icon', FileUp: 'icon' },
+    'react-router-dom': { Link: 'link' },
+    '../../api/client': tab.client,
+    '../../auth/session': tab.session,
+    '../equipment/ExcelImportReview': { ExcelImportReview: 'excel-review' },
+    '../equipment/spreadsheet': { ...spreadsheet, downloadBlob: blob => { errorFile = blob } },
+    '../equipment/excel-import.css': {},
+    './InventoryDialog': { InventoryDialog: 'inventory-dialog' },
+    './ReceiptPositions': {ReceiptPositions:'positions'}, './stock-mutation': tab.stock, './warehouse-receipt-data': data,
+    './prices': tab.load('features/inventory/prices.ts'),
+  })
+  let refreshes = 0
+  const props = {
+    warehouse: { id: path.split('/')[2], name: 'Kho chính', status: 'ACTIVE' },
+    onSaved: () => { refreshes++ },
+  }
+  const render = () => h.render(WarehouseReceipt, props)
+  let tree = render()
+  const modal = nodes(tree, node => node.type === 'inventory-dialog')[0]
+  modal.props.dialogRef.current = { open: false, showModal() { this.open = true }, close() { this.open = false } }
+  const triggers = nodes(tree, node => node.props['aria-haspopup'] === 'dialog')
+  assert.equal(triggers.length, 1)
+  triggers[0].props.onClick()
+  tree = render()
+  const fileInput = nodes(tree, node => node.type === 'input' && node.props.type === 'file')[0]
+  fileInput.props.onChange({ target: { files: [new File(['xlsx'], 'phu-tung.xlsx')] } })
+  await settle(); tree = render()
+
+  const submit = () => nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+  assert.equal(nodes(tree, node => node.props.type === 'submit')[0].props.children, 'Kiểm tra danh sách')
+  assert.equal(nodes(tree, node => node.props.type === 'submit')[0].props.disabled, false)
+  assert.equal(posts.length, 0)
+  submit()
+  await settle(); tree = render()
+  assert.equal(posts.length, 1)
+  assert.ok(posts[0].url.endsWith(`${path}/preview`))
+  assert.equal(nodes(tree, node => node.props.type === 'submit')[0].props.disabled, true)
+  assert.equal(nodes(tree, node => node.type === 'excel-review')[0].props.rows[2].status, 'Cần sửa')
+  assert.deepEqual(posts[0].body.lines[0].compatibleModelCodes, ['M1', 'M2'])
+  const download = nodes(tree, node => node.type === 'button' && JSON.stringify(node.props.children).includes('Tải CSV'))[0]
+  download.props.onClick()
+  const csv = await errorFile.text()
+  assert.match(csv, /"BAD".*"4"/)
+  assert.match(csv, /"ERROR".*"M1; UNKNOWN".*"5".*không tồn tại: UNKNOWN/)
+  assert.doesNotMatch(csv, /"001"/)
+  submit()
+  assert.equal(posts.length, 1)
+  nodes(tree, node => node.props.type === 'checkbox')[0].props.onChange({ target: { checked: true } })
+  tree = render()
+  assert.equal(nodes(tree, node => node.props.type === 'submit')[0].props.disabled, false)
+  submit()
+  await settle(); tree = render()
+
+  assert.equal(posts.length, 2)
+  assert.ok(posts[1].url.endsWith(path))
+  assert.equal(posts[1].body.documentReference, 'PN-001')
+  assert.deepEqual(posts[1].body.lines.map(line => line.sku), ['001', 'NEW'])
+  assert.deepEqual(posts[1].body.lines, posts[0].body.lines.slice(0, 2))
+  assert.equal(refreshes, 1)
+  assert.equal(modal.props.dialogRef.current.open, true)
+  assert.equal(nodes(tree, node => node.props.type === 'submit').length, 0)
+  const result = nodes(tree, node => node.props.result?.count === 2)[0]
+  const summary = nodes(result.type(result.props), node => node.type === 'table')[0]
+  assert.deepEqual(nodes(summary, node => node.type === 'td').map(node => node.props.children), [2, 1, 1, 2])
+  h.unmount()
 })
 
 test('warehouse receipt replays the same batch key after losing the response', async () => {
@@ -199,9 +467,102 @@ test('warehouse receipt replays the same batch key after losing the response', a
   const restored = new tab.stock.StockMutation('tenant:staff', tab.session.getSessionGeneration(), 'receipts')
   assert.ok(restored.pending)
   lost = false
-  await restored.execute()
+  assert.equal((await restored.execute()).count, 2)
   assert.ok(keys[0])
   assert.equal(keys[1], keys[0])
   assert.deepEqual(payloads, [request.body, request.body])
   assert.equal(restored.pending, null)
+})
+
+test('receipts support blank prices, zero, decimal cost, and reject malformed prices per row', async () => {
+  const tab = webTab()
+  const { readWarehouseReceipt } = tab.load('features/inventory/warehouse-receipt-data.ts', {
+    '../equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
+  })
+  const file = new File(['sku,name,quantity,shelf,level,standardPrice,costPrice\nA,New,1,A,1,0,"12,50"\nB,,1,A,2,,\nC,,1,A,3,-4,'], 'test.csv')
+  const {lines, errors} = await readWarehouseReceipt(file)
+  assert.equal(lines[0].standardPrice, '0')
+  assert.equal(lines[0].costPrice, '12.50')
+  assert.equal(lines[0].name, 'New')
+  assert.equal(lines[1].standardPrice, undefined)
+  assert.equal(errors[0].row, 4)
+  assert.match(errors[0].message, /standardPrice/)
+})
+
+test('support model filter is optional, scoped to a line and cleared without losing urgency', () => {
+  const tab = webTab(async () => {}), h = hooks()
+  const { ReceiptPartPicker } = tab.load('features/inventory/ReceiptPartPicker.tsx', {
+    'react/jsx-runtime': h.jsx, '../../components/DirectorySearchPicker': { DirectorySearchPicker: 'picker' },
+  })
+  const { SupportDocumentForm } = tab.load('features/inventory/SupportDocumentForm.tsx', {
+    react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
+    '../workspace/ui-values': {}, '../workspace/workspace-data': {
+      useWorkspaceData: (_area, path) => path === '/support-warehouses'
+        ? { data: [{ id: 'wh', name: 'Kho HCM', code: 'HCM' }, { id: 'dn', name: 'Kho Đà Nẵng', code: 'DN' }] }
+        : {},
+    },
+    './ReceiptPartPicker': { ReceiptPartPicker },
+    './stock-model-options': { useStockModelOptions: enabled => ({ items: enabled
+      ? [{ id: 'm1', modelCode: 'M1', manufacturer: 'Sharp', category: 'Tủ lạnh', status: 'ACTIVE' }] : [] }) },
+  })
+  const form = () => h.render(SupportDocumentForm, { warehouseId: 'wh', initialPart: null })
+  const renderLine = index => {
+    const row = nodes(form(), n => n.type?.name === 'SupportLine')[index]
+    return row.type(row.props)
+  }
+  const path = tree => ReceiptPartPicker(nodes(tree, n => n.type === ReceiptPartPicker)[0].props).props.path
+  const warehouseSelect = () => nodes(form(), n => n.type === 'select')[0]
+  assert.deepEqual(nodes(warehouseSelect(), n => n.type === 'option').map(n => n.props.value), ['', 'dn'])
+  warehouseSelect().props.onChange({target:{value:'dn'}})
+  const first = renderLine(0)
+  assert.equal(path(first), '/parts?sort=name')
+  const toggle = nodes(first, n => n.props?.['aria-expanded'] === false)[0]
+  toggle.props.onClick()
+  const selects = nodes(renderLine(0), n => n.type === 'select')
+  selects[2].props.onChange({target:{value:'m1'}})
+  const filtered = renderLine(0)
+  assert.equal(path(filtered), '/parts?sort=name&compatibleModelId=m1')
+  nodes(filtered, n => n.props?.type === 'checkbox')[0].props.onChange({target:{checked:true}})
+  nodes(form(), n => n.type === 'button' && JSON.stringify(n.props.children).includes('Thêm phụ tùng'))[0].props.onClick()
+  assert.equal(path(renderLine(1)), '/parts?sort=name')
+  assert.equal(warehouseSelect().props.value, 'dn')
+  assert.equal(nodes(renderLine(1), n => n.props?.type === 'checkbox')[0].props.checked, false)
+  nodes(renderLine(0), n => n.props?.children === 'Xóa lọc')[0].props.onClick()
+  assert.equal(path(renderLine(0)), '/parts?sort=name')
+  assert.equal(nodes(renderLine(0), n => n.props?.type === 'checkbox')[0].props.checked, true)
+})
+
+test('support requests only look up warehouse names and always deliver to the requesting warehouse', async () => {
+  const tab = webTab(async () => {}), h = hooks()
+  const paths = new Set()
+  const { SupportDocumentForm } = tab.load('features/inventory/SupportDocumentForm.tsx', {
+    react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
+    '../workspace/workspace-data': { useWorkspaceData: (_area, path) => {
+      if (path) paths.add(path)
+      return {data: [{id: 'dn', code: 'DN', name: 'Kho Đà Nẵng'}]}
+    }},
+    './ReceiptPartPicker': { ReceiptPartPicker: 'picker' },
+    './stock-model-options': { useStockModelOptions: () => ({items: []}) },
+  }, { FormData: Map })
+  let sent
+  const render = () => h.render(SupportDocumentForm, {
+    warehouseId: 'hcm', partRequestId: 'request', initialPart: {id: 'fuse', unit: 'cái'},
+    onSubmit: async body => { sent = body },
+  })
+  assert.equal(nodes(render(), n => n.props?.name === 'deliveryMode').length, 0)
+  nodes(render(), n => n.type === 'select')[0].props.onChange({target:{value:'dn'}})
+  const line = () => {
+    const row = nodes(render(), n => n.type?.name === 'SupportLine')[0]
+    return row.type(row.props)
+  }
+  for (const quantity of ['12', '25']) {
+    nodes(line(), n => n.props?.inputMode === 'decimal')[0].props.onChange({target:{value:quantity}})
+    assert.doesNotMatch(JSON.stringify(line()), /Kho nguồn có thể cấp|khả dụng/)
+    await render().props.onSubmit({preventDefault() {}, currentTarget: [['reason', 'Xin cầu chì']]})
+    assert.equal(sent.lines[0].quantity, quantity)
+  }
+  assert.deepEqual([...paths], ['/support-warehouses'])
+  assert.equal(sent.deliveryMode, 'WAREHOUSE')
+  assert.equal(sent.destinationWarehouseId, 'hcm')
+  assert.equal(sent.sourceWarehouseId, 'dn')
 })

@@ -31,4 +31,44 @@
 .workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header { padding: 16px 24px; }
 .workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header h2 { margin: 0; font-size: 18px; line-height: 1.4; }
 .excel-import-intro { margin: 0; font-size: 13px; line-height: 1.5; color: var(--shop-muted); }
+.excel-import-review {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--shop-line);
+  font-size: 13px;
+}
+.excel-import-review :is(h3, p) { margin: 0; }
+.excel-import-review-filter { display: flex; align-items: center; gap: 8px; }
+.workshop-shell .excel-import-review-filter input { width: auto; min-height: 0; }
+.excel-import-review-table {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius);
+  background: var(--shop-paper);
+}
+.excel-import-review-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.excel-import-review-details { min-width: 540px; }
+.excel-import-review-table :is(caption, th, td) {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--shop-line);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.excel-import-review-table caption { text-align: left; font-size: 14px; font-weight: 600; }
+.excel-import-review-table thead th {
+  background: color-mix(in srgb, var(--shop-paper) 96%, var(--shop-ink));
+  color: var(--shop-muted);
+  font-size: 12px;
+}
+.excel-import-review-table tbody tr:last-child > * { border-bottom: 0; }
+.excel-import-review-table tbody th { font-weight: 500; }
+.excel-import-review-summary :is(td, thead th:last-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.excel-import-review-summary td { font-weight: 600; }
+.excel-import-review-details small { display: block; margin-top: 4px; color: var(--shop-muted); }
+.excel-import-review-details ul { margin: 0; padding-inline-start: 16px; }
+.excel-import-review-details .status-badge { white-space: nowrap; }
 @media (max-width: 640px) { .workshop-shell dialog.admin-dialog.excel-import-dialog > .registration-modal-header { padding: 14px; } }

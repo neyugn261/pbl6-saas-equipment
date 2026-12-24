@@ -85,9 +85,9 @@ apk = ROOT/'apps/mobile/build/app/outputs/flutter-apk/app-debug.apk'
 tested_apk_sha256 = hashlib.sha256(apk.read_bytes()).hexdigest()
 adb('install', '-r', str(apk))
 adb('shell', 'pm', 'clear', PACKAGE)
-adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity'); wait('Đăng nhập để bắt đầu')
+adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity'); wait('Chào bạn!')
 tenant = state['tenants'][0]
-for index, value in enumerate([tenant['code'], tenant['technician'], state['password']]):
+for index, value in enumerate([tenant['technician'], state['password']]):
     fields = [n for n in tree().iter('node') if n.get('class') == 'android.widget.EditText']
     tap(fields[index]); write(value, clear=index == 0); hide_keyboard()
 click('Đăng nhập'); wait('Hôm nay của bạn')

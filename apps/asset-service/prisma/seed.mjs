@@ -119,6 +119,8 @@ try {
             warrantyType: 'SELLER_COMMITMENT',
             policySnapshot: {
               schema: 'seller-warranty.v1',
+              status: 'YES',
+              registrationId: receptionFixtures.fixtureId(`registration:${row.id}`),
               batchCode: reception.commitment.batchCode,
               policyCode: reception.commitment.policyCode,
               policyVersion: '1',

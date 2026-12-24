@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { permissionsOf, type Principal } from '@pbl6/auth';
 import { QrService } from './qr.service';
 import type { QrRepository } from './qr.repository';
+import type { EquipmentRepository } from '../equipment/equipment.repository';
 
 const manager: Principal = {
   userId: 'manager', tenantId: 'tenant', customerId: null, userType: 'TENANT_STAFF',
@@ -14,7 +15,9 @@ const code = { id: 'qr-id', equipmentId: 'equipment', token: 'q'.repeat(43),
 describe('QR read projection', () => {
   const current = jest.fn();
   const service = new QrService({ current } as unknown as QrRepository,
-    new ConfigService({ ASSET_QR_PORTAL_BASE_URL: 'https://portal.test/app/' }));
+    new ConfigService({ ASSET_QR_PORTAL_BASE_URL: 'https://portal.test/app/' }),
+    { findScoped: jest.fn() } as unknown as EquipmentRepository,
+    { getSite: jest.fn(), getCustomer: jest.fn() });
   beforeEach(() => current.mockReset());
 
   it.each([

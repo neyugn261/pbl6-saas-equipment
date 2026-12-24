@@ -33,6 +33,19 @@
 .minh-intake-form .minh-consent { display: flex; align-items: flex-start; }
 .minh-intake-form button, .minh-public-page button { background: #74431f; color: white; padding: .8rem 1.2rem; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
 .minh-public-page a { color: #754322; text-decoration: underline; }
+.minh-public-page .minh-qr-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border-radius: 6px;
+  background: #74431f;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.minh-public-page .minh-qr-open:hover { background: #603719; }
+.minh-public-page .minh-qr-open:focus-visible { outline: 2px solid #74431f; outline-offset: 3px; }
 .minh-preserve-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .bulk-import__table { width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid var(--shop-line); border-radius: var(--shop-radius); background: var(--shop-paper); }

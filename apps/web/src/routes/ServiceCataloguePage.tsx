@@ -13,6 +13,7 @@ import {
 } from "./registration-shared";
 import { ServiceCatalogueImportDialog } from "./ServiceCatalogueImportDialog";
 import { ServiceModelDetail } from "./ServiceModelDetail";
+import { DemoPackageButton } from "./DemoPackageButton";
 import type { Page } from "../types/domain";
 import "./equipment-registration.css";
 import "./service-catalogue.css";
@@ -144,14 +145,19 @@ export function ServiceCataloguePage() {
       className="service-catalogue-page"
       actions={
         canWrite && (
-          <button
-            type="button"
-            className="ws-button"
-            onClick={() => setImporting(true)}
-          >
-            <Upload size={16} aria-hidden="true" />
-            Nhập model và bảo hành
-          </button>
+          <>
+            {import.meta.env.DEV && profile?.roles.includes("SERVICE_MANAGER") && (
+              <DemoPackageButton onCreated={() => refresh((v) => v + 1)} />
+            )}
+            <button
+              type="button"
+              className="ws-button"
+              onClick={() => setImporting(true)}
+            >
+              <Upload size={16} aria-hidden="true" />
+              Nhập model và bảo hành
+            </button>
+          </>
         )
       }
     >

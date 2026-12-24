@@ -35,6 +35,7 @@ model Tenant {
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  upgradeRequests SubscriptionUpgradeRequest[]
   branches  Branch[]
   customers Customer[]
   contracts TenantContract[]
@@ -81,6 +82,7 @@ model TenantContractAttachment {
 }
 
 model SubscriptionPlan {
+  upgradeRequests SubscriptionUpgradeRequest[]
   periods SubscriptionPeriod[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code String @unique @db.VarChar(50)
@@ -98,6 +100,9 @@ model SubscriptionPlan {
 }
 
 model SubscriptionPeriod {
+  upgradeRequests SubscriptionUpgradeRequest[] @relation("UpgradeSource")
+  completedUpgrades SubscriptionUpgradeRequest[] @relation("UpgradeCompletion")
+  scheduledUpgrades SubscriptionUpgradeRequest[] @relation("UpgradeSchedule")
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   revision TenantContract @relation(fields: [sourceRevisionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -361,4 +366,44 @@ model OutboxEvent {
   publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
 
   @@map("outbox_events")
+}
+
+
+/// Upgrade proposals do not change the signed subscription. One open request per tenant (SQL partial index).
+model SubscriptionUpgradeRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  sourcePeriodId String @map("source_period_id") @db.Uuid
+  targetPlanId String @map("target_plan_id") @db.Uuid
+  requestedBy String @map("requested_by") @db.Uuid
+  idempotencyKey String @unique @map("idempotency_key") @db.Uuid
+  reason String @db.VarChar(1000)
+  contactName String @map("contact_name") @db.VarChar(150)
+  contactEmail String @map("contact_email") @db.VarChar(254)
+  snapshot Json
+  status String @default("PENDING") @db.VarChar(20)
+  effectiveMode String? @map("effective_mode") @db.VarChar(20)
+  effectiveOn DateTime? @map("effective_on") @db.Date
+  agreedMonthlyPrice Int? @map("agreed_monthly_price")
+  agreedDiscountBps Int? @map("agreed_discount_bps")
+  proratedAdjustment BigInt? @map("prorated_adjustment")
+  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
+  addendumNumber String? @map("addendum_number") @db.VarChar(100)
+  addendumSignedOn DateTime? @map("addendum_signed_on") @db.Date
+  appliedAt DateTime? @map("applied_at") @db.Timestamptz(3)
+  scheduledPeriodId String? @map("scheduled_period_id") @db.Uuid
+  scheduledPeriod SubscriptionPeriod? @relation("UpgradeSchedule", fields: [scheduledPeriodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  version Int @default(1)
+  response String? @db.VarChar(1000)
+  reviewedBy String? @map("reviewed_by") @db.Uuid
+  completedPeriodId String? @map("completed_period_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sourcePeriod SubscriptionPeriod @relation("UpgradeSource", fields: [sourcePeriodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  completedPeriod SubscriptionPeriod? @relation("UpgradeCompletion", fields: [completedPeriodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  targetPlan SubscriptionPlan @relation(fields: [targetPlanId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([status, createdAt, id])
+  @@index([tenantId, createdAt, id])
+  @@map("subscription_upgrade_requests")
 }

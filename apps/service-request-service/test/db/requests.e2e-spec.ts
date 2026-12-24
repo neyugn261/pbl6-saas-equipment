@@ -88,13 +88,41 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         authorization('CUSTOMER_USER', tenantId, customerId),
       );
 
-  const createRequest = (title: string) =>
+  // Maintenance still supports the independent approval and estimate endpoints.
+  const createRequest = (title: string, type = 'MAINTENANCE') =>
     customerActor().post('/service-requests').send({
       equipmentId,
-      type: 'REPAIR',
+      type,
       title,
       description: 'Created by the database-backed e2e test.',
     });
+
+  it.each(['REPAIR', 'WARRANTY'])('requires technician diagnosis for %s', async type => {
+    const created = await createRequest('Onsite service', type).expect(201);
+    const route = '/service-requests/' + created.body.id;
+    await staff().post(route + '/review').expect(200);
+    const { body } = await staff().get(route).expect(200);
+    expect(body.onsite).toBe(true);
+    for (const action of ['accept', 'assess-warranty', 'create-estimate'])
+      expect(body.allowedActions).not.toContain(action);
+    await staff().post(route + '/accept').expect(409);
+    await staff().post(route + '/estimates').send(estimateInput).expect(409);
+    expect(await prisma.costEstimate.count()).toBe(0);
+  });
+
+  it('routes a reopened historical repair back to technician assignment', async () => {
+    const created = await createRequest('Legacy repair', 'REPAIR').expect(201);
+    const route = '/service-requests/' + created.body.id;
+    await staff().post(route + '/review').expect(200);
+    await prisma.serviceRequest.update({
+      where: { id: created.body.id },
+      data: { onsite: false, status: 'RESOLVED' },
+    });
+    await customerActor().post(route + '/reopen').send({ reason: 'Still noisy' }).expect(200);
+    const { body } = await staff().get(route).expect(200);
+    expect(body).toMatchObject({ onsite: true, status: 'REVIEWING' });
+    await staff().post(route + '/accept').expect(409);
+  });
 
   const reviewAndAccept = async (requestId: string) => {
     await staff().post(`/service-requests/${requestId}/review`).expect(200);
@@ -276,6 +304,39 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       requestId: created.body.id as string,
       estimateId: draft.body.id as string,
     };
+  };
+
+  const expiredEstimate = async (legacy = false) => {
+    const ids = await draftEstimate();
+    await staff().post(`/estimates/${ids.estimateId}/send`).expect(200);
+    await prisma.costEstimate.update({
+      where: { id: ids.estimateId },
+      data: {
+        validUntil: new Date('2000-01-01T00:00:00.000Z'),
+        ...(legacy ? { status: 'EXPIRED' } : {}),
+      },
+    });
+    return ids;
+  };
+
+  const expectExpirationHistory = async (requestId: string) => {
+    const where = {
+      requestId, oldStatus: 'AWAITING_CUSTOMER_APPROVAL', newStatus: 'REVIEWING',
+    };
+    const history = await prisma.requestStatusHistory.findMany({ where });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      changedBy: null, reason: 'Báo giá hết hạn, cần thống nhất lại chi phí.',
+    });
+    const events = await prisma.outboxEvent.findMany({ where: {
+      aggregateId: requestId, eventType: 'ServiceRequestStatusChanged',
+      payload: { path: ['data', 'fromStatus'], equals: 'AWAITING_CUSTOMER_APPROVAL' },
+    } });
+    expect(events).toHaveLength(1);
+    expect(events[0].payload).toMatchObject({ data: {
+      serviceRequestId: requestId, fromStatus: 'AWAITING_CUSTOMER_APPROVAL',
+      toStatus: 'REVIEWING', changedBy: null, reason: history[0].reason,
+    } });
   };
 
   // Run all real SQL, then fail at the transaction boundary to prove rollback.
@@ -868,7 +929,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     ).toMatchObject({ status: 'REVIEWING' });
   });
 
-  it('commits lazy expiration and prevents approval of an expired estimate', async () => {
+  it('commits expiration and request review before refusing approval, then accepts a new revision', async () => {
     assets.warranties.set(equipmentId, {
       equipmentId,
       date: '2026-10-23',
@@ -915,7 +976,267 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       await prisma.serviceRequest.findUniqueOrThrow({
         where: { id: created.body.id },
       }),
-    ).toMatchObject({ status: 'AWAITING_CUSTOMER_APPROVAL' });
+    ).toMatchObject({ status: 'REVIEWING' });
+    await expectExpirationHistory(created.body.id);
+    const detail = await staff().get(`/service-requests/${created.body.id}`).expect(200);
+    expect(detail.body).toMatchObject({ status: 'REVIEWING', liveEstimate: null });
+    expect(detail.body.allowedActions).toContain('create-estimate');
+    const replacement = await staff()
+      .post(`/service-requests/${created.body.id}/estimates`)
+      .send(estimateInput).expect(201);
+    expect(replacement.body).toMatchObject({ revisionNo: 2, status: 'DRAFT' });
+    const customerDrafts = await customer(customerA, 'CUSTOMER_ADMIN')
+      .get(`/service-requests/${created.body.id}/estimates`).expect(200);
+    expect(customerDrafts.body.map((e: { status: string }) => e.status)).toEqual(['EXPIRED']);
+    await staff().post(`/estimates/${replacement.body.id}/send`).expect(200);
+    const staleApproval = await customer(customerA, 'CUSTOMER_ADMIN')
+      .post(`/estimates/${draft.body.id}/approve`).expect(409);
+    expect(staleApproval.body.code).toBe('ESTIMATE_EXPIRED');
+    await customer(customerA, 'CUSTOMER_ADMIN')
+      .post(`/estimates/${replacement.body.id}/approve`).expect(200);
+    expect(await prisma.serviceRequest.findUniqueOrThrow({ where: { id: created.body.id } }))
+      .toMatchObject({ status: 'ACCEPTED' });
+  });
+
+  it.each(['detail', 'estimates', 'list', 'summary', 'create'])(
+    'recovers an already EXPIRED legacy estimate through %s without a separate repair job',
+    async (entry) => {
+      const { requestId, estimateId } = await expiredEstimate(true);
+      if (entry === 'create') {
+        await staff().post(`/service-requests/${requestId}/estimates`)
+          .send(estimateInput).expect(201);
+      } else {
+        const path = entry === 'detail' ? `/service-requests/${requestId}`
+          : entry === 'estimates' ? `/service-requests/${requestId}/estimates`
+          : entry === 'summary' ? '/service-requests/summary?status=REVIEWING'
+          : '/service-requests?status=REVIEWING';
+        const response = await staff().get(path).expect(200);
+        if (entry === 'detail') {
+          expect(response.body).toMatchObject({ status: 'REVIEWING', liveEstimate: null });
+          expect(response.body.allowedActions).toContain('create-estimate');
+          expect(response.body.nextAction).toContain('lập dự toán');
+        } else if (entry === 'list' || entry === 'summary') {
+          expect(response.body.total).toBe(1);
+          if (entry === 'list') expect(response.body.items[0].status).toBe('REVIEWING');
+          else expect(response.body.byStatus.REVIEWING).toBe(1);
+        }
+      }
+      await staff().get(`/service-requests/${requestId}`).expect(200);
+      await expectExpirationHistory(requestId);
+      expect(await prisma.costEstimate.findUniqueOrThrow({ where: { id: estimateId } }))
+        .toMatchObject({ status: 'EXPIRED', respondedBy: null, respondedAt: null });
+    },
+  );
+
+  it('expires pending estimates before applying the review queue and summary filters', async () => {
+    const { requestId, estimateId } = await expiredEstimate();
+    const [queue, summary] = await Promise.all([
+      staff().get('/service-requests?status=REVIEWING').expect(200),
+      staff().get('/service-requests/summary?status=REVIEWING').expect(200),
+    ]);
+    expect(queue.body.items.map((r: { id: string }) => r.id)).toEqual([requestId]);
+    expect(queue.body.total).toBe(1);
+    expect(summary.body.byStatus.REVIEWING).toBe(1);
+    expect(summary.body.byStatus.AWAITING_CUSTOMER_APPROVAL).toBe(0);
+    expect(await prisma.costEstimate.findUniqueOrThrow({ where: { id: estimateId } }))
+      .toMatchObject({ status: 'EXPIRED' });
+    await expectExpirationHistory(requestId);
+  });
+
+  it('keeps warranty assessment snapshots intact when expiration returns a request to review', async () => {
+    const { requestId } = await expiredEstimate();
+    const snapshot = { terms: 'Frozen equipment warranty', coveredCauses: [], exclusions: [] };
+    const decision = { decision: 'NOT_COVERED', cause: 'MISUSE', reason: 'Verified cause' };
+    const before = await prisma.serviceRequest.update({ where: { id: requestId }, data: {
+      assessmentRequired: true, assessmentVersion: 3, coverageAssessment: decision,
+      warrantyPolicySnapshot: snapshot,
+    } });
+    const response = await staff().get(`/service-requests/${requestId}`).expect(200);
+    expect(response.body).toMatchObject({
+      status: 'REVIEWING', assessmentRequired: true, assessmentVersion: 3,
+      coverageAssessment: decision, appliedWarrantyPolicy: snapshot,
+    });
+    expect(response.body.allowedActions).toContain('create-estimate');
+    expect(await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }))
+      .toMatchObject({
+        warrantyCheckedAt: before.warrantyCheckedAt, warrantyCheckedBy: before.warrantyCheckedBy,
+        warrantyCheckResult: before.warrantyCheckResult, coverageAssessment: decision,
+      });
+  });
+
+  it.each(['SENT', 'DRAFT', 'APPROVED'])(
+    'does not let an old expired revision change a request with a newer %s revision',
+    async (status) => {
+      const { requestId, estimateId } = await expiredEstimate(true);
+      const replacement = await prisma.costEstimate.create({ data: {
+        tenantId: tenantA, requestId, revisionNo: 2, status, createdBy: randomUUID(),
+      } });
+      const stale = await customer(customerA, 'CUSTOMER_ADMIN')
+        .post(`/estimates/${estimateId}/approve`).expect(409);
+      expect(stale.body.code).toBe('ESTIMATE_EXPIRED');
+      const response = await staff().get(`/service-requests/${requestId}`).expect(200);
+      expect(response.body.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+      expect(response.body.liveEstimate.id).toBe(replacement.id);
+      expect(await prisma.requestStatusHistory.count({ where: {
+        requestId, oldStatus: 'AWAITING_CUSTOMER_APPROVAL', newStatus: 'REVIEWING',
+      } })).toBe(0);
+    },
+  );
+
+  it.each(['CANCELLED', 'CLOSED', 'ACCEPTED', 'PROCESSING', 'RESOLVED'])(
+    'does not reopen a %s request when an old estimate expires',
+    async (status) => {
+      const { requestId, estimateId } = await expiredEstimate();
+      await prisma.serviceRequest.update({ where: { id: requestId }, data: { status } });
+      await customer(customerA, 'CUSTOMER_ADMIN')
+        .post(`/estimates/${estimateId}/approve`).expect(409);
+      expect(await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }))
+        .toMatchObject({ status });
+      expect(await prisma.requestStatusHistory.count({ where: {
+        requestId, oldStatus: 'AWAITING_CUSTOMER_APPROVAL', newStatus: 'REVIEWING',
+      } })).toBe(0);
+    },
+  );
+
+  it.each(['active-id', 'lifecycle', 'pending-event'])(
+    'does not reopen a request with a work order recorded by %s', async (source) => {
+      const { requestId } = await expiredEstimate(true);
+      if (source === 'active-id') {
+        await prisma.serviceRequest.update({ where: { id: requestId }, data: { activeWorkOrderId: randomUUID() } });
+      } else {
+        await prisma.workOrderLifecycle.create({ data: {
+          tenantId: tenantA, requestId, equipmentId, workOrderId: randomUUID(),
+          appliedPhase: source === 'lifecycle' ? 'CREATED' : null,
+          createdEventId: randomUUID(), createdPayload: {}, createdVersion: 1,
+          createdOccurredAt: new Date(),
+        } });
+      }
+      const response = await staff().get(`/service-requests/${requestId}`).expect(200);
+      expect(response.body.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+    },
+  );
+
+  it('serializes expiration, stale approval and replacement creation without duplicate revisions or history', async () => {
+    const { requestId, estimateId } = await expiredEstimate();
+    const responses = await Promise.all([
+      staff().get(`/service-requests/${requestId}`),
+      customer(customerA, 'CUSTOMER_ADMIN').post(`/estimates/${estimateId}/approve`),
+      customer(customerA, 'CUSTOMER_ADMIN').post(`/estimates/${estimateId}/reject`).send({ reason: 'Too late' }),
+      staff().post(`/service-requests/${requestId}/estimates`).send(estimateInput),
+      staff().post(`/service-requests/${requestId}/estimates`).send(estimateInput),
+    ]);
+    expect(responses[0].status).toBe(200);
+    expect(responses[1].body.code).toBe('ESTIMATE_EXPIRED');
+    expect(responses[2].body.code).toBe('ESTIMATE_EXPIRED');
+    expect(responses.slice(3).map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.costEstimate.findMany({ where: { requestId }, orderBy: { revisionNo: 'asc' }, select: { revisionNo: true, status: true } }))
+      .toEqual([{ revisionNo: 1, status: 'EXPIRED' }, { revisionNo: 2, status: 'DRAFT' }]);
+    await expectExpirationHistory(requestId);
+    expect(await prisma.requestComment.count({ where: { requestId } })).toBe(0);
+  });
+
+  it('does not replay expiration when a valid revision was superseded while waiting for its lock', async () => {
+    const { requestId, estimateId } = await expiredEstimate();
+    const service = app.get(ServiceRequestsService) as unknown as {
+      lockEstimate(tx: Prisma.TransactionClient, scope: object, id: string): Promise<Prisma.CostEstimateGetPayload<{ include: { items: true } }>>;
+    };
+    const originalLock = service.lockEstimate.bind(service);
+    const lock = jest.spyOn(service, 'lockEstimate').mockImplementationOnce(async (...args) => {
+      // A second manager revised before this reader acquired the row lock.
+      await prisma.$transaction(async (tx) => {
+        await tx.costEstimate.update({ where: { id: estimateId }, data: { status: 'SUPERSEDED' } });
+        await tx.costEstimate.create({ data: { tenantId: tenantA, requestId, revisionNo: 2, status: 'DRAFT', createdBy: randomUUID() } });
+        await tx.serviceRequest.update({ where: { id: requestId }, data: { status: 'REVIEWING' } });
+      });
+      return originalLock(...args);
+    });
+    try {
+      const response = await staff().get(`/service-requests/${requestId}`).expect(200);
+      expect(response.body).toMatchObject({ status: 'REVIEWING', liveEstimate: { revisionNo: 2, status: 'DRAFT' } });
+      expect(response.body.allowedActions).toContain('edit-estimate');
+    }
+    finally { lock.mockRestore(); }
+    expect(await prisma.costEstimate.findUniqueOrThrow({ where: { id: estimateId } }))
+      .toMatchObject({ status: 'SUPERSEDED' });
+    expect(await prisma.requestStatusHistory.count({ where: {
+      requestId, oldStatus: 'AWAITING_CUSTOMER_APPROVAL', newStatus: 'REVIEWING',
+    } })).toBe(0);
+  });
+
+  it('does not expire an approved revision when its original validity date passes', async () => {
+    const { requestId, estimateId } = await draftEstimate();
+    await staff().post(`/estimates/${estimateId}/send`).expect(200);
+    await customer(customerA, 'CUSTOMER_ADMIN').post(`/estimates/${estimateId}/approve`).expect(200);
+    await prisma.costEstimate.update({ where: { id: estimateId }, data: { validUntil: new Date('2000-01-01') } });
+    const response = await staff().get(`/service-requests/${requestId}`).expect(200);
+    expect(response.body).toMatchObject({ status: 'ACCEPTED', liveEstimate: { id: estimateId, status: 'APPROVED' } });
+  });
+
+  it('rolls back expiration, request transition, history and outbox together on failure', async () => {
+    const { requestId, estimateId } = await expiredEstimate();
+    const before = {
+      history: await prisma.requestStatusHistory.count({ where: { requestId } }),
+      outbox: await prisma.outboxEvent.count({ where: { aggregateId: requestId } }),
+    };
+    const failure = failNextCommit();
+    try {
+      await customer(customerA, 'CUSTOMER_ADMIN')
+        .post(`/estimates/${estimateId}/approve`).expect(500);
+    } finally { failure.mockRestore(); }
+    expect(await prisma.costEstimate.findUniqueOrThrow({ where: { id: estimateId } }))
+      .toMatchObject({ status: 'SENT', respondedBy: null });
+    expect(await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }))
+      .toMatchObject({ status: 'AWAITING_CUSTOMER_APPROVAL' });
+    expect(await prisma.requestStatusHistory.count({ where: { requestId } })).toBe(before.history);
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: requestId } })).toBe(before.outbox);
+    await staff().get(`/service-requests/${requestId}`).expect(200);
+    await expectExpirationHistory(requestId);
+  });
+
+  it.each(['2000-01-01', '2000-01-02', null])(
+    'keeps a SENT estimate valid through its Vietnam calendar date (%s)', async (validUntil) => {
+      const { requestId, estimateId } = await draftEstimate();
+      await staff().post(`/estimates/${estimateId}/send`).expect(200);
+      await prisma.costEstimate.update({ where: { id: estimateId }, data: {
+        validUntil: validUntil ? new Date(`${validUntil}T00:00:00.000Z`) : null,
+      } });
+      const service = app.get(ServiceRequestsService) as unknown as { todayInVietnam(): string };
+      const clock = jest.spyOn(service, 'todayInVietnam').mockReturnValue('2000-01-01');
+      try {
+        const response = await customer(customerA, 'CUSTOMER_ADMIN')
+          .get(`/service-requests/${requestId}`).expect(200);
+        expect(response.body.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+        expect(response.body.allowedActions).toContain('approve-estimate');
+        await customer(customerA, 'CUSTOMER_ADMIN')
+          .post(`/estimates/${estimateId}/approve`).expect(200);
+      } finally { clock.mockRestore(); }
+    },
+  );
+
+  it('does not reconcile expired requests outside the authenticated tenant, customer or branch', async () => {
+    const { requestId, estimateId } = await expiredEstimate(true);
+    await staff(tenantB).get('/service-requests?status=REVIEWING').expect(200);
+    await customer(customerB, 'CUSTOMER_ADMIN').get('/service-requests/summary').expect(200);
+    await staff(tenantB).get(`/service-requests/${requestId}`).expect(404);
+    await customer(customerB, 'CUSTOMER_ADMIN').get(`/service-requests/${requestId}/estimates`).expect(404);
+    await customer(customerB, 'CUSTOMER_ADMIN').post(`/estimates/${estimateId}/approve`).expect(404);
+    await prisma.serviceRequest.update({ where: { id: requestId }, data: { branchId: randomUUID() } });
+    await staff().get('/service-requests?status=REVIEWING').expect(200);
+    await staff().get(`/service-requests/${requestId}`).expect(404);
+    await staff().post(`/service-requests/${requestId}/estimates`).send(estimateInput).expect(404);
+    expect(await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }))
+      .toMatchObject({ status: 'AWAITING_CUSTOMER_APPROVAL' });
+    expect(await prisma.requestStatusHistory.count({ where: {
+      requestId, oldStatus: 'AWAITING_CUSTOMER_APPROVAL', newStatus: 'REVIEWING',
+    } })).toBe(0);
+    // Customer scope has no staff branch restriction, and may safely trigger expiration.
+    const response = await customer(customerA, 'CUSTOMER_ADMIN')
+      .get(`/service-requests/${requestId}`).expect(200);
+    expect(response.body.status).toBe('REVIEWING');
+    expect(response.body.allowedActions).not.toContain('approve-estimate');
+    await customer(customerA, 'CUSTOMER_ADMIN')
+      .post(`/service-requests/${requestId}/estimates`).send(estimateInput).expect(403);
+    await expectExpirationHistory(requestId);
   });
 
   it('allows only one concurrent customer approval', async () => {
@@ -1245,7 +1566,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('serves the internal request reference at the Work Order contract path', async () => {
-    const created = await createRequest('Internal reference').expect(201);
+    const created = await createRequest('Internal reference', 'REPAIR').expect(201);
 
     await staff()
       .get(`/internal/service-requests/${created.body.id}`)
@@ -1255,6 +1576,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         branchId: FIXTURE_BRANCH,
         status: 'NEW',
         title: 'Internal reference',
+        onsite: true, warrantyResult: null, policy: null,
         customerId: customerA,
         equipmentId,
         type: 'REPAIR',
@@ -1482,11 +1804,12 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         await prisma.serviceRequest.findUniqueOrThrow({
           where: { id: requestId },
         }),
-      ).toMatchObject({ status: 'AWAITING_CUSTOMER_APPROVAL' });
+      ).toMatchObject({ status: 'REVIEWING' });
+      await expectExpirationHistory(requestId);
       await staff()
         .post(`/service-requests/${requestId}/estimates`)
         .send(estimateInput)
-        .expect(409);
+        .expect(201);
     },
   );
 

@@ -25,7 +25,7 @@ Windows PowerShell dùng `Copy-Item .env.example .env` thay `cp`. Các lệnh pn
 
 ## Tài khoản
 
-Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấy từ `SEED_DEMO_PASSWORD`, không ghi mật khẩu thật vào repository.
+Minh Phát dùng mã doanh nghiệp `MP`. Đăng nhập bằng email của tài khoản. Mật khẩu lấy từ `SEED_DEMO_PASSWORD`, không ghi mật khẩu thật vào repository.
 
 | Email | Vai trò | Phạm vi |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 
 `tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH`) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập.
 
-Đăng nhập `tenant.admin@demo.local` với mã `MP`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
+Đăng nhập `tenant.admin@demo.local`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
 
 | Email mẫu | Chi nhánh | Tình huống |
 | --- | --- | --- |
@@ -66,20 +66,23 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 - Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Sáu máy dịch vụ dùng lô `MP-DV-...`, hai máy quản trị dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
 - Mỗi model có gói 3T/6T, 12 tháng, giá 1.200.000/600.000 VND. Hai gói `BT-...-DEMO` phục vụ lịch tự động: 12 tháng, 3 tháng/lần, một kế hoạch công việc áp dụng cho cả 4 lần. Lô MP-LO-01 có 2 điều hòa Daikin chọn 6T; MP-LO-02 có 1 điều hòa chọn 3T; MP-LO-03 có 1 tủ lạnh Panasonic có bảo hành, không chọn bảo trì. Cả ba lô này có bảo hành 24 tháng. Các lô dịch vụ `MP-DV-...` ghi mốc quyền lợi lịch sử riêng để giữ các ca còn hạn/hết hạn, không dùng mặc định hiện hành để sửa lịch sử. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 7 yêu cầu dịch vụ, 2 dự toán với 3 dòng chi phí mỗi dự toán, 5 lệnh công việc, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Sáu kế hoạch công việc của gói có kỳ đầu trong tương lai; seed không tạo thêm Work Order ngay cho các kế hoạch này. Một yêu cầu tại Xưởng lắp ráp Hòa Long đang chờ phân bổ chi nhánh.
+- 7 yêu cầu dịch vụ, 4 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
 - 12 hồ sơ tiếp nhận hoàn tất có thông tin lô. Không tạo thêm hồ sơ bàn giao thủ công của luồng cũ; khách hàng có tài khoản sẵn xem thiết bị đã bàn giao theo bên bán. Chạy lại bộ seed mới không sinh thêm thiết bị, quyền lợi hoặc lịch bảo trì trùng.
-- 3 PDF thật trên MinIO: ghi chú kỹ thuật nội bộ của ca đang sửa, hai biên bản được công khai cho khách hàng trong báo cáo hoàn tất.
+- MinIO có 3 PDF và 3 ảnh PNG đóng dấu DEMO. Ảnh mô phỏng một lần ký báo giá và hai lần ký nghiệm thu độc lập, chỉ dùng trong seed.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
 - Hồ sơ doanh nghiệp Thành Đạt có đủ dữ liệu pháp lý. Bốn hợp đồng minh họa sắp hết hạn, chưa hiệu lực, hết hạn và chấm dứt. Hợp đồng `TD-001` có lịch sử gia hạn và một bản PDF để tải thử. [Kịch bản quản trị doanh nghiệp](vendor-administration.md)
 
 | Yêu cầu | Chi nhánh | Trạng thái ban đầu |
 | --- | --- | --- |
-| Hình ảnh siêu âm bị nhiễu | HCM | SR NEW, dành để trình diễn trực tiếp |
-| Áp suất bơm không ổn định | HCM | SR PROCESSING, WO IN_PROGRESS, cấp 2 bộ lọc |
-| Máy siêu âm không lên nguồn | HCM | SR CLOSED, WO COMPLETED, khách đã xác nhận |
-| Máy bơm phát tiếng ồn | Đà Nẵng | SR NEW, máy còn bảo hành |
-| Máy siêu âm khởi động chậm | Đà Nẵng | SR AWAITING_CUSTOMER_APPROVAL, dự toán SENT |
-| Máy bơm mất nguồn | Đà Nẵng | Ngoài bảo hành; dự toán APPROVED, WO hoàn tất, dùng 1 cầu chì và trả 1 cầu chì |
+| Điều hòa không làm mát | HCM | Mới tiếp nhận, dành để trình diễn phân công |
+| Tủ lạnh cấp nước yếu | HCM | Được bảo hành, đang sửa, đã cấp 2 lõi lọc |
+| Điều hòa không lên nguồn | HCM | Được bảo hành, không cần linh kiện, đã nghiệm thu |
+| Tủ lạnh phát tiếng ồn | Đà Nẵng | Yêu cầu mới, máy còn thời hạn bảo hành |
+| Điều hòa khởi động chậm | Đà Nẵng | Chờ ký tại chỗ, 1 cầu chì 25.000 ₫ và công 100.000 ₫. Chưa tạo phiếu kho |
+| Tủ lạnh mất nguồn | Đà Nẵng | Đã ký báo giá 150.000 ₫, cấp 2 cầu chì, trả 1, đã nghiệm thu |
+| Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung | Chưa phân chi nhánh | Quản trị viên chọn chi nhánh xử lý trước khi phân công |
+
+Bảng mô tả bộ seed sạch. Trên dữ liệu cũ, `pnpm demo:seed` giữ tiến độ, chuyển lệnh đang sửa về bước chẩn đoán tại chỗ và giữ nguyên lịch sử đã đóng. Phiếu mới chỉ yêu cầu phần còn thiếu sau khi trừ lượng kỹ thuật viên đang giữ.
 
 WO bảo trì HCM ở CREATED để demo phân công; WO bảo trì Đà Nẵng ở ASSIGNED để demo nhận việc. Mọi ca mới lưu timestamp thực tế của lần chuẩn bị dữ liệu; seed không giả mạo thời điểm người dùng đã thao tác. Ngày bảo hành/dự toán và lịch ban đầu tính theo ngày đầu tiên seed, giữ nguyên khi chạy lại.
 
@@ -111,13 +114,13 @@ Lệnh reset xóa dữ liệu ứng dụng trong đúng tám `<service>_db`, gi�
 
 ## Kiểm tra
 
-`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 16 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
+`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 17 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
 
 Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành địa chỉ LAN mà điện thoại truy cập được. Seed uploader tự tạo ticket cho origin nội bộ; backend thông thường vẫn ký URL theo `.env` và không sửa host của URL đã ký.
 
 ## Tên và mã nghiệp vụ
 
-Doanh nghiệp Minh Phát có mã đăng nhập `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
+Doanh nghiệp Minh Phát có mã doanh nghiệp `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
 
 Nếu đã có bộ seed cũ thiếu hồ sơ lô, cần dừng backend và chủ động chạy `pnpm demo:reset` trên dữ liệu demo có thể bỏ để chuyển sang bộ mẫu đầy đủ. Seed dừng khi gặp profile cũ, không tự ghi đè lịch sử/quyền lợi đang có. Sau khi chuyển đổi, chạy `pnpm demo:seed` bình thường sẽ giữ ID, tiến trình yêu cầu/WO, số tồn và nội dung đã tự sửa; không cần reset mỗi lần khởi động.
 
@@ -139,3 +142,50 @@ Dropdown vị trí, danh sách thiết bị, hồ sơ thiết bị và vị trí
 Bộ seed mới dùng [danh mục và gói dịch vụ theo model](model-service-catalogue.md). Số đếm 8 kế hoạch mô tả bộ mới tạo đầy đủ; hai kế hoạch demo lịch tự động có giới hạn 4 lần, sáu kế hoạch còn lại đến từ việc mapping gói của các lô. Không tự chuyển cam kết lịch sử của người dùng sang gói mới.
 
 Các mẫu nhập luồng cũ đã được loại bỏ. Bộ demo thao tác mới tải trực tiếp từ UI: file 01 có 3 model mới và 1 model trùng; file 02 có 6 thiết bị của khách hàng cũ và mới. Xem [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md) để biết các mã gói cần tạo và kết quả kỳ vọng.
+
+### Demo hỗ trợ liên kho
+
+Sau khi chạy `pnpm demo:seed`, dùng hai phiên trình duyệt riêng với email từng tài khoản và mật khẩu `SEED_DEMO_PASSWORD`. Đăng nhập `inventory@demo.local` tại Kho HCM, chọn phụ tùng còn tồn ở Đà Nẵng (ví dụ `LOC-01` trong dữ liệu ban đầu) và gửi phiếu hỗ trợ đến Kho Đà Nẵng. Đăng nhập `inventory.dn@demo.local` tại Kho Đà Nẵng để xử lý phiếu, sau đó về phiên Kho HCM để xác nhận nhận hàng.
+
+## Bảng giá homepage trên máy thành viên
+
+Git đồng bộ code; dữ liệu PostgreSQL và `.env` vẫn riêng trên từng máy.
+
+Sau khi cập nhật code và cài dependency, kiểm tra `.env` theo `.env.example` (không ghi đè `.env` đang dùng). Bật Docker Desktop, rồi chạy ở thư mục repository:
+
+```powershell
+pnpm infra:up
+pnpm dev:backend
+```
+
+Ở terminal khác:
+
+```powershell
+pnpm dev:web
+```
+
+`dev:backend` và `dev:organization` chạy migration rồi khởi tạo danh mục demo **trước** khi service nhận request. Các gói Basic/Standard/Premium dùng chung nguồn `scripts/demo/subscription-plans.json`. Chỉ thêm mã gói chưa có, không đổi giá/hạn mức và không bật lại gói đã tắt. Bước này không tạo khách hàng, tài khoản, hợp đồng hoặc gửi email; không phụ thuộc việc seed Work Order/Inventory thành công. Seed toàn hệ thống cũng tạo danh mục ngay sau migration. Không dùng các lệnh dev này với `NODE_ENV` khác `development` (có thể để trống khi chạy local).
+
+Nếu backend đang chạy và chỉ cần bổ sung gói thiếu, có thể chạy riêng:
+
+```powershell
+pnpm --filter organization-service db:seed:plans
+```
+
+Cần migration Organization đã áp dụng và `ORGANIZATION_DATABASE_URL` đúng. Lệnh sẽ báo lỗi nếu không kết nối được DB; không thay bằng bảng giá giả trong frontend.
+
+Nếu chưa thấy bảng giá, mở `http://localhost:5173/gateway/api/organization/public/plans?page=1&pageSize=100` (đường mặc định khi chưa đổi `VITE_GATEWAY_API_URL`):
+
+| Kết quả | Cách xử lý |
+|---|---|
+| HTTP 200, `items` có gói | Nhấn **Thử lại** tại bảng giá; kiểm tra tab đang dùng đúng server/frontend. |
+| HTTP 200, `items: []` | Kiểm tra đúng DB và trạng thái gói tại **Gói thuê bao**. Gói đã tắt không được seed tự bật lại. |
+| HTTP 502/503 hoặc không kết nối | Kiểm tra Gateway, Organization, Docker và proxy/URL trong `.env`; chờ backend khởi động xong rồi bấm **Thử lại**. |
+| HTTP 500 | Xem log Organization; kiểm tra kết nối PostgreSQL và migration. |
+| HTTP 200 nhưng trả HTML | Kiểm tra `VITE_GATEWAY_API_URL`/reverse proxy; API phải trả JSON, không phải trang index của Vite. |
+
+Homepage, trang bảng giá, đăng ký và đăng nhập dùng bộ màu sáng riêng dù hệ điều hành bật chế độ tối; không cần đổi theme Windows. Khi backend lỗi, UI giữ thông báo và nút thử lại thay vì báo danh mục trống. Khi backend hoạt động trở lại, có thể tải lại danh mục mà không cần đăng nhập.
+
+Kiểm tra hồi quy màu: mở `http://localhost:5173/test/fixtures/public-theme.html` khi chạy Vite. Khối “Tối kế thừa” cố tình đặt bộ biến màu tối của CSS cũ ở phần tử cha; các tiêu đề Servio vẫn phải tối và nút chính vẫn phải có chữ trắng.
+
+Cửa đăng nhập: Platform Admin dùng `/platform/login`; các vai trò doanh nghiệp/khách hàng dùng `/login` với email và mật khẩu. Không còn ô chọn tài khoản nền tảng.

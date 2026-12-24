@@ -287,6 +287,10 @@ const parts = [
   {
     id: id(5001),
     sku: "LOC-01",
+    groupName: "Linh kiện lọc",
+    compatibleModels: [models[0].id, models[1].id],
+    costPrice: "95000.00",
+    standardPrice: "150000.00",
     name: "Lõi lọc thiết bị",
     unit: "cái",
     minimum: "5.00",
@@ -294,6 +298,9 @@ const parts = [
   {
     id: id(5002),
     sku: "CC-5A",
+    groupName: "Linh kiện điện",
+    compatibleModels: [models[0].id, models[1].id],
+    costPrice: "15000.00",
     name: "Cầu chì 5A",
     unit: "cái",
     minimum: "5.00",
@@ -302,6 +309,10 @@ const parts = [
   {
     id: id(5003),
     sku: "CB-AS01",
+    groupName: "Linh kiện tủ lạnh",
+    compatibleModels: [models[1].id],
+    costPrice: "160000.00",
+    standardPrice: "230000.00",
     name: "Cảm biến áp suất",
     unit: "cái",
     minimum: "3.00",
@@ -346,18 +357,18 @@ const cases = [
     equipmentId: id(1101),
     branch: "HCM",
     target: "NEW",
-    title: "Hình ảnh siêu âm bị nhiễu",
+    title: "Điều hòa không làm mát",
     description:
-      "Hình ảnh xuất hiện sọc khi kiểm tra đầu dò. Đề nghị kiểm tra tín hiệu và nguồn cấp.",
+      "Dàn lạnh vẫn chạy nhưng nhiệt độ phòng không giảm sau 30 phút.",
   },
   {
     key: "DEMO-HCM-INPROGRESS",
     equipmentId: id(1104),
     branch: "HCM",
     target: "IN_PROGRESS",
-    title: "Áp suất bơm không ổn định",
+    title: "Tủ lạnh cấp nước yếu",
     description:
-      "Áp suất đầu ra dao động khi máy vận hành liên tục, lưu lượng giảm so với bình thường.",
+      "Nước chảy yếu ở vòi lấy nước trên cửa tủ. Đề nghị kiểm tra lõi lọc.",
   },
   {
     key: "DEMO-HCM-CLOSED",
@@ -384,7 +395,7 @@ const cases = [
     target: "ESTIMATE",
     title: "Điều hòa khởi động chậm",
     description:
-      "Máy mất nhiều thời gian khởi động và tự khởi động lại khi chuyển chế độ đo.",
+      "Máy khởi động chậm và tự ngắt khi chuyển sang chế độ làm lạnh.",
   },
   {
     key: "DEMO-DN-CLOSED",

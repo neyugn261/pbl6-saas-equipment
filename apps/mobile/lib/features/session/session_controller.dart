@@ -72,11 +72,7 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> login({
-    required String tenantCode,
-    required String email,
-    required String password,
-  }) async {
+  Future<void> login({required String email, required String password}) async {
     if (_busy || _disposed || _phase != SessionPhase.signedOut) return;
     final epoch = ++_epoch;
     _busy = true;
@@ -89,7 +85,7 @@ class SessionController extends ChangeNotifier {
           'POST',
           '/api/identity/auth/login',
           body: {
-            'tenantCode': tenantCode.trim(),
+            'scope': 'business',
             'email': email.trim(),
             'password': password,
           },

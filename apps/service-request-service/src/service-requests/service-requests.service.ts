@@ -73,6 +73,8 @@ const STAFF_CANCEL_STATUSES: RequestStatus[] = [
 const REJECT_STATUSES: RequestStatus[] = ['NEW', 'REVIEWING', 'AWAITING_INFO'];
 const PRIORITY_ORDER: RequestPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 const MONEY_LIMIT = new Prisma.Decimal('999999999999.99');
+const ESTIMATE_EXPIRATION_REASON =
+  'Báo giá hết hạn, cần thống nhất lại chi phí.';
 
 type EstimateWithItems = Prisma.CostEstimateGetPayload<{
   include: { items: true };
@@ -96,6 +98,7 @@ function publicRequest(request: ServiceRequest) {
     branchId: request.branchId,
     customerId: request.customerId,
     equipmentId: request.equipmentId,
+    onsite: request.onsite,
     requesterId: request.requesterId,
     type: request.type,
     priority: request.priority,
@@ -169,8 +172,8 @@ function allowedActions(
   const isCustomer = principal.userType === 'CUSTOMER';
   const canReview = hasPermission(principal, 'service_request:review');
   const canCreate = hasPermission(principal, 'service_request:create');
-  const canManageEstimate = hasPermission(principal, 'cost_estimate:manage');
-  const canRespondToEstimate = hasPermission(
+  const canManageEstimate = !request.onsite && hasPermission(principal, 'cost_estimate:manage');
+  const canRespondToEstimate = !request.onsite && hasPermission(
     principal,
     'cost_estimate:respond',
   );
@@ -185,10 +188,10 @@ function allowedActions(
   if (canReview && status === 'NEW') actions.push('review');
   if (canReview && status === 'REVIEWING') {
     actions.push('request-info', 'warranty-check');
-    if (coveredIncident(request)) actions.push('accept');
-    if (estimateStatus === null) actions.push('assess-warranty');
+    if (!request.onsite && coveredIncident(request)) actions.push('accept');
+    if (!request.onsite && estimateStatus === null) actions.push('assess-warranty');
   }
-  if (canReview && status === 'COST_REJECTED' && estimateStatus === null)
+  if (!request.onsite && canReview && status === 'COST_REJECTED' && estimateStatus === null)
     actions.push('assess-warranty');
   if (canReview && REJECT_STATUSES.includes(status)) actions.push('reject');
   if (
@@ -377,6 +380,7 @@ export class ServiceRequestsService {
     query: ListServiceRequestsDto,
   ): Promise<Page<ReturnType<typeof publicRequest> & { followUp: ReturnType<typeof followUp> }>> {
     const where = this.requestWhere(principal, query);
+    await this.reconcileExpiredEstimates(principal);
 
     const skip = (query.page - 1) * query.pageSize;
     let requests: ServiceRequest[];
@@ -434,6 +438,7 @@ export class ServiceRequestsService {
 
   async summary(principal: Principal, query: ListServiceRequestsDto) {
     const where = this.requestWhere(principal, query);
+    await this.reconcileExpiredEstimates(principal);
     const groups = await this.prisma.serviceRequest.groupBy({
       by: ['status'],
       where,
@@ -604,6 +609,7 @@ export class ServiceRequestsService {
           tenantId: scope.tenantId,
           requestNo,
           branchId: routedBranch,
+          onsite: ['REPAIR', 'WARRANTY'].includes(input.type),
           customerId,
           equipmentId: equipment.id,
           requesterId: principal.userId,
@@ -650,9 +656,11 @@ export class ServiceRequestsService {
   }
 
   async detail(principal: Principal, requestId: string) {
-    const request = await this.findRequest(principal, requestId);
-    await this.expireEstimateIfDue(principal, request.id);
-    const liveEstimate = await this.prisma.costEstimate.findFirst({
+    let request = await this.findRequest(principal, requestId);
+    if (!request.onsite && await this.expireEstimateIfDue(principal, request.id)) {
+      request = await this.findRequest(principal, requestId);
+    }
+    const liveEstimate = request.onsite ? null : await this.prisma.costEstimate.findFirst({
       where: {
         tenantId: request.tenantId,
         requestId: request.id,
@@ -708,6 +716,7 @@ export class ServiceRequestsService {
 
   async listEstimates(principal: Principal, requestId: string) {
     const request = await this.findRequest(principal, requestId);
+    if (request.onsite) return [];
     await this.expireEstimateIfDue(principal, request.id);
     const estimates = await this.prisma.costEstimate.findMany({
       where: {
@@ -730,8 +739,11 @@ export class ServiceRequestsService {
   ) {
     const scope = branchDataScope(principal);
     const values = await this.validateEstimateInput(principal, input);
+    // Recover expired requests even when the caller has not opened detail first.
+    await this.expireEstimateIfDue(principal, requestId);
     const estimate = await this.prisma.$transaction(async (tx) => {
       const request = await this.lockRequest(tx, scope, requestId);
+      if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
       if (!['REVIEWING', 'COST_REJECTED'].includes(request.status)) {
         throw invalidTransition(request.status, 'create-estimate');
       }
@@ -923,11 +935,11 @@ export class ServiceRequestsService {
     const scope = branchDataScope(principal);
     const result = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockEstimate(tx, scope, estimateId);
-      if (current.status !== 'SENT') {
-        throw invalidTransition(current.status, 'revise-estimate');
-      }
       if (await this.expireLockedEstimate(tx, current)) {
         return { expired: true as const };
+      }
+      if (current.status !== 'SENT') {
+        throw invalidTransition(current.status, 'revise-estimate');
       }
       const request = await tx.serviceRequest.findFirstOrThrow({
         where: { id: current.requestId, tenantId: scope.tenantId },
@@ -984,11 +996,11 @@ export class ServiceRequestsService {
     const scope = branchDataScope(principal);
     const result = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockEstimate(tx, scope, estimateId);
-      if (current.status !== 'SENT') {
-        throw invalidTransition(current.status, 'approve-estimate');
-      }
       if (await this.expireLockedEstimate(tx, current)) {
         return { expired: true as const };
+      }
+      if (current.status !== 'SENT') {
+        throw invalidTransition(current.status, 'approve-estimate');
       }
       const request = await tx.serviceRequest.findFirstOrThrow({
         where: { id: current.requestId, tenantId: scope.tenantId },
@@ -1038,11 +1050,11 @@ export class ServiceRequestsService {
     const scope = branchDataScope(principal);
     const result = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockEstimate(tx, scope, estimateId);
-      if (current.status !== 'SENT') {
-        throw invalidTransition(current.status, 'reject-estimate');
-      }
       if (await this.expireLockedEstimate(tx, current)) {
         return { expired: true as const };
+      }
+      if (current.status !== 'SENT') {
+        throw invalidTransition(current.status, 'reject-estimate');
       }
       const request = await tx.serviceRequest.findFirstOrThrow({
         where: { id: current.requestId, tenantId: scope.tenantId },
@@ -1108,19 +1120,75 @@ export class ServiceRequestsService {
 
   private async expireLockedEstimate(
     tx: Tx,
-    estimate: EstimateWithItems,
+    estimate: Pick<
+      EstimateWithItems,
+      'id' | 'tenantId' | 'requestId' | 'status' | 'validUntil'
+    >,
   ): Promise<boolean> {
-    if (
-      !estimate.validUntil ||
-      estimate.validUntil.toISOString().slice(0, 10) >= this.todayInVietnam()
-    ) {
-      return false;
+    if (!this.estimateHasExpired(estimate)) return false;
+    if (estimate.status === 'SENT') {
+      await tx.costEstimate.update({
+        where: { id: estimate.id },
+        data: { status: 'EXPIRED' },
+      });
     }
-    await tx.costEstimate.update({
-      where: { id: estimate.id },
-      data: { status: 'EXPIRED' },
-    });
+    // The caller holds the request lock before the estimate lock. Both the
+    // initial expiration and legacy recovery must commit with history/outbox.
+    await this.reopenRequestAfterExpiration(tx, estimate);
     return true;
+  }
+
+  private async reopenRequestAfterExpiration(
+    tx: Tx,
+    estimate: Pick<EstimateWithItems, 'id' | 'tenantId' | 'requestId'>,
+  ): Promise<void> {
+    const request = await tx.serviceRequest.findFirstOrThrow({
+      where: { id: estimate.requestId, tenantId: estimate.tenantId },
+    });
+    if (
+      request.status !== 'AWAITING_CUSTOMER_APPROVAL' ||
+      request.activeWorkOrderId
+    )
+      return;
+    const latest = await tx.costEstimate.findFirst({
+      where: { tenantId: request.tenantId, requestId: request.id },
+      orderBy: { revisionNo: 'desc' },
+      select: { id: true },
+    });
+    if (latest?.id !== estimate.id) return;
+    const liveEstimate = await tx.costEstimate.findFirst({
+      where: {
+        tenantId: request.tenantId,
+        requestId: request.id,
+        status: { in: ['DRAFT', 'SENT', 'APPROVED'] },
+      },
+      select: { id: true },
+    });
+    if (liveEstimate) return;
+    const openWorkOrder = await tx.workOrderLifecycle.findFirst({
+      where: {
+        tenantId: request.tenantId,
+        requestId: request.id,
+        OR: [
+          { appliedPhase: 'CREATED' },
+          { createdEventId: { not: null }, terminalPhase: null },
+        ],
+      },
+      select: { workOrderId: true },
+    });
+    if (openWorkOrder) return;
+    const updated = await tx.serviceRequest.update({
+      where: { id: request.id },
+      data: { status: 'REVIEWING' },
+    });
+    await this.recordEstimateRequestTransition(
+      tx,
+      updated,
+      'AWAITING_CUSTOMER_APPROVAL',
+      'REVIEWING',
+      null,
+      ESTIMATE_EXPIRATION_REASON,
+    );
   }
 
   private async lockEstimate(
@@ -1143,7 +1211,8 @@ export class ServiceRequestsService {
         message: 'Resource not found',
       });
     }
-    await this.lockRequest(tx, scope, reference.requestId);
+    const request = await this.lockRequest(tx, scope, reference.requestId);
+    if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Báo giá được xử lý tại hiện trường.' });
     await tx.$queryRawUnsafe(
       `SELECT id FROM cost_estimates
        WHERE id = $1::uuid AND tenant_id = $2::uuid
@@ -1274,39 +1343,67 @@ export class ServiceRequestsService {
       where: {
         tenantId: scope.tenantId,
         requestId,
-        status: 'SENT',
       },
-      select: { id: true, validUntil: true },
+      orderBy: { revisionNo: 'desc' },
+      select: { id: true, status: true, validUntil: true },
     });
-    if (
-      !candidate?.validUntil ||
-      candidate.validUntil.toISOString().slice(0, 10) >= this.todayInVietnam()
-    ) {
-      return false;
-    }
+    if (!candidate || !this.estimateHasExpired(candidate)) return false;
     return this.prisma.$transaction(async (tx) => {
-      const request = await this.lockRequest(tx, scope, requestId);
-      const sentEstimate = await tx.costEstimate.findFirst({
-        where: {
-          tenantId: scope.tenantId,
-          requestId: request.id,
-          id: candidate.id,
-          status: 'SENT',
-        },
-      });
-      if (
-        sentEstimate?.validUntil &&
-        sentEstimate.validUntil.toISOString().slice(0, 10) <
-          this.todayInVietnam()
-      ) {
-        await tx.costEstimate.update({
-          where: { id: sentEstimate.id },
-          data: { status: 'EXPIRED' },
-        });
-        return true;
-      }
-      return false;
+      const estimate = await this.lockEstimate(tx, scope, candidate.id);
+      await this.expireLockedEstimate(tx, estimate);
+      // A concurrent revision/approval may have won the lock. Detail must also
+      // refresh in that case instead of returning its pre-lock request state.
+      return true;
     });
+  }
+
+  private estimateHasExpired(
+    estimate: Pick<EstimateWithItems, 'status' | 'validUntil'>,
+  ): boolean {
+    return (
+      estimate.status === 'EXPIRED' ||
+      (estimate.status === 'SENT' &&
+        estimate.validUntil !== null &&
+        estimate.validUntil.toISOString().slice(0, 10) < this.todayInVietnam())
+    );
+  }
+
+  private async reconcileExpiredEstimates(principal: Principal): Promise<void> {
+    const scope = branchDataScope(principal);
+    // Reconcile before status filters/counts: a request waiting on an expired
+    // estimate must reappear in REVIEWING even if only that queue is opened.
+    const candidates = await this.prisma.serviceRequest.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        ...(scope.branchId ? { branchId: scope.branchId } : {}),
+        ...(scope.customerId ? { customerId: scope.customerId } : {}),
+        status: 'AWAITING_CUSTOMER_APPROVAL',
+        activeWorkOrderId: null,
+        OR: [
+          {
+            costEstimates: {
+              some: {
+                status: 'SENT',
+                validUntil: {
+                  lt: new Date(`${this.todayInVietnam()}T00:00:00.000Z`),
+                },
+              },
+            },
+          },
+          {
+            costEstimates: {
+              some: { status: 'EXPIRED' },
+              none: { status: { in: ['DRAFT', 'SENT', 'APPROVED'] } },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const candidate of candidates) {
+      await this.expireEstimateIfDue(principal, candidate.id);
+    }
   }
 
   private async recordEstimateRequestTransition(
@@ -1314,7 +1411,7 @@ export class ServiceRequestsService {
     request: ServiceRequest,
     fromStatus: RequestStatus,
     toStatus: RequestStatus,
-    changedBy: string,
+    changedBy: string | null,
     reason: string | null = null,
   ): Promise<void> {
     await tx.requestStatusHistory.create({
@@ -1519,6 +1616,9 @@ export class ServiceRequestsService {
     return {
       id: request.id,
       requestNo: request.requestNo,
+      ...(request.onsite ? {
+        onsite: true, warrantyResult: request.warrantyCheckResult, policy: request.warrantyPolicySnapshot,
+      } : {}),
       branchId: request.branchId,
       status: request.status,
       title: request.title,
@@ -1631,6 +1731,7 @@ export class ServiceRequestsService {
         branchDataScope(principal),
         requestId,
       );
+      if (row.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
       if (!['REVIEWING', 'COST_REJECTED'].includes(row.status))
         throw invalidTransition(row.status, 'assess-warranty');
       if (row.assessmentVersion !== input.expectedVersion)
@@ -1734,6 +1835,7 @@ export class ServiceRequestsService {
       {},
       null,
       (request) => {
+      if (request.onsite) throw new ConflictException({ code: 'ONSITE_REQUIRED', message: 'Kỹ thuật viên xử lý tại hiện trường.' });
         if (!request.warrantyCheckResult) {
           throw new UnprocessableEntityException({
             code: 'WARRANTY_CHECK_REQUIRED',
@@ -1806,7 +1908,8 @@ export class ServiceRequestsService {
   async reopen(principal: Principal, requestId: string, reason: string) {
     this.assertRequesterOrReviewer(principal);
     const prior = await this.findRequest(principal, requestId);
-    if (prior.assessmentRequired)
+    const onsite = ['REPAIR', 'WARRANTY'].includes(prior.type);
+    if (onsite || prior.assessmentRequired)
       return this.transition(
         principal,
         requestId,
@@ -1814,6 +1917,7 @@ export class ServiceRequestsService {
         ['RESOLVED'],
         'REVIEWING',
         {
+          onsite,
           coverageAssessment: Prisma.DbNull,
           assessmentVersion: { increment: 1 },
         },

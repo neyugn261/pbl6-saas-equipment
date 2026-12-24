@@ -18,13 +18,15 @@ const stateMessage = {
   INELIGIBLE: "Thiết bị đã ngừng sử dụng và không đủ điều kiện in tem.",
 };
 
-export default function DossierQr({ equipmentId, assetCode }: {
+export default function DossierQr({ equipmentId, assetCode, customerView = false }: {
   equipmentId: string;
   assetCode: string;
+  customerView?: boolean;
 }) {
   const generation = getSessionGeneration();
   const [revision, setRevision] = useState(0);
-  const query = `${equipmentId}:${generation}:${revision}`;
+  const path = `/equipment/${equipmentId}/qr-codes${customerView ? "/printable" : ""}`;
+  const query = `${path}:${generation}:${revision}`;
   const [state, setState] = useState<{
     query: string;
     message: string;
@@ -39,18 +41,21 @@ export default function DossierQr({ equipmentId, assetCode }: {
     const apply = (value: Omit<NonNullable<typeof state>, "query">) => {
       if (active && getSessionGeneration() === generation) setState({ query, ...value });
     };
-    void api.assetM2<CurrentQr>(`/equipment/${equipmentId}/qr-codes`).then(async qr => {
+    void api.assetM2<CurrentQr>(path).then(async qr => {
       const image = qr.state === "ACTIVE" && qr.canPrint && qr.code?.url
         ? await QRCode.toDataURL(qr.code.url, { width: 280, margin: 4 })
         : undefined;
-      apply({ message: stateMessage[qr.state], image });
+      const message = customerView && (qr.state === "NOT_ISSUED" || qr.state === "REVOKED")
+        ? `${stateMessage[qr.state]} Liên hệ nhà cung cấp nếu cần tem mới.`
+        : stateMessage[qr.state];
+      apply({ message, image });
     }).catch(error => {
       apply(error instanceof ApiError && [403, 404].includes(error.status)
         ? { message: "Mã QR không khả dụng trong phạm vi tài khoản hiện tại." }
         : { message: "Chưa thể tải mã QR.", error: true });
     });
     return () => { active = false; };
-  }, [equipmentId, generation, query]);
+  }, [customerView, path, generation, query]);
 
   const current = state?.query === query ? state : undefined;
   const qrImage = current?.image;
@@ -88,10 +93,10 @@ export default function DossierQr({ equipmentId, assetCode }: {
       {qrImage && <img src={qrImage} width={112} height={112} alt={`Mã QR ${assetCode}`} />}
       <div>
         <h2>Mã QR thiết bị</h2>
-        <Link to={`/app/equipment/${equipmentId}/public-qr`}>Cấu hình tra cứu QR công khai</Link>
+        {!customerView && <Link className="ws-text-link" to={`/app/equipment/${equipmentId}/public-qr`}>Cấu hình tra cứu QR công khai</Link>}
         <p role="status">{current?.message ?? "Đang tải mã QR…"}</p>
-        {qrImage && <button type="button" onClick={() => void printLabel(qrImage)}>In tem QR</button>}
-        {current?.error && <button type="button" onClick={() => setRevision(value => value + 1)}>Tải lại mã QR</button>}
+        {qrImage && <button type="button" className="ws-button ws-button--secondary" onClick={() => void printLabel(qrImage)}>In tem QR</button>}
+        {current?.error && <button type="button" className="ws-button ws-button--secondary" onClick={() => setRevision(value => value + 1)}>Tải lại mã QR</button>}
         {printError && <p role="alert">{printError}</p>}
       </div>
       <iframe ref={frame} className="dossier-qr-frame" title="Bản in tem QR" tabIndex={-1} aria-hidden="true" />

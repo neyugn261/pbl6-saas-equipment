@@ -15,6 +15,80 @@ import 'support/upload_fixture.dart';
 import 'support/workspace_fixture.dart' show orderId;
 
 void main() {
+  group('signature retry', () {
+    late DurableUploads store;
+    late UploadBackend backend;
+    late AttachmentClient client;
+    setUp(() {
+      store = DurableUploads(WorkspaceRecords(MemoryWorkspaceStore()), MemoryUploadFiles());
+      backend = UploadBackend();
+      client = backend.client(store);
+    });
+    tearDown(() => client.close());
+
+    Future<String> sign({bool quote = true, String assignment = 'assignment'}) =>
+        client.uploadSignature(workOrderId: orderId, assignmentId: assignment,
+          userId: 'user-a', bytes: testPng(), quotation: quote);
+
+    for (final quote in [true, false]) {
+      test('retry ${quote ? "quote" : "completion"} after unreachable storage', () async {
+        client.close();
+        client = AttachmentClient(
+          api: backend.api,
+          sessionScope: () => uploadScope,
+          storage: MockClient((_) async => throw http.ClientException('offline')),
+        )..persistence = store;
+        await expectLater(sign(quote: quote), throwsA(isA<ApiException>().having(
+          (e) => e.code, 'code', 'NETWORK_ERROR')));
+        final saved = (await client.restore(orderId))!;
+        expect(saved.putSucceeded, isFalse);
+        expect(saved.uploadId, uploadId);
+        client.close();
+        client = backend.client(store);
+        expect(await sign(quote: quote), attachmentId);
+        expect(backend.prepareKeys, [saved.prepareKey, saved.prepareKey]);
+        expect(backend.finalizeKeys, [saved.finalizeKey]);
+        expect(await client.restore(orderId), isNull);
+      });
+      test('resume ${quote ? "quote" : "completion"} after loss of finalize response', () async {
+        backend.lostFinalize = true;
+        await expectLater(sign(quote: quote), throwsA(isA<ApiException>()));
+        final saved = (await client.restore(orderId))!;
+        expect(saved.isSignature, isTrue);
+        client.close();
+        client = backend.client(store);
+        expect(await sign(quote: quote), attachmentId);
+        expect(backend.puts, 1);
+        expect(backend.prepareKeys.toSet(), {saved.prepareKey});
+        expect(await client.restore(orderId), isNull);
+      });
+    }
+
+    test('a pending photo is never overwritten by a signature', () async {
+      final photo = client.create(workOrderId: orderId, report: false,
+        fileName: 'proof.png', mimeType: 'image/png', bytes: testPng());
+      await client.stage(photo);
+      await expectLater(sign(), throwsA(isA<ApiException>().having(
+        (e) => e.code, 'code', 'PENDING_ATTACHMENT')));
+      expect((await client.restore(orderId))!.prepareKey, photo.prepareKey);
+      expect(backend.prepareKeys, isEmpty);
+    });
+
+    test('a new drawing replaces only its own unfinished signature', () async {
+      final old = client.create(workOrderId: orderId, report: false,
+        fileName: 'signature-quote-123.png', mimeType: 'image/png',
+        bytes: Uint8List.fromList([1]), authorityId: 'assignment', uploadedBy: 'user-a');
+      await client.stage(old);
+      await expectLater(sign(quote: false), throwsA(isA<ApiException>().having(
+        (e) => e.code, 'code', 'PENDING_ATTACHMENT')));
+      await expectLater(sign(assignment: 'other'), throwsA(isA<ApiException>().having(
+        (e) => e.code, 'code', 'ATTACHMENT_PARENT_CHANGED')));
+      expect((await client.restore(orderId))!.prepareKey, old.prepareKey);
+      expect(await sign(), attachmentId);
+      expect(backend.puts, 1);
+    });
+  });
+
   test('restart after committed finalize uses original receipt and only reads committed metadata', () async {
     final backend = UploadBackend()..lostFinalize = true;
     final records = WorkspaceRecords(MemoryWorkspaceStore()),

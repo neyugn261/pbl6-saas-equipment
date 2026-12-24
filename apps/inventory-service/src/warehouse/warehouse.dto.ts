@@ -22,10 +22,12 @@ export class AssignmentInput {
   @IsUUID() warehouseId: string;
   @IsString() @MinLength(1) @MaxLength(2000) reason: string;
 }
-export class LocationInput {
+export class PositionQuery {
   @IsString() @MinLength(1) @MaxLength(50) shelf: string;
   @IsString() @MinLength(1) @MaxLength(50) level: string;
   @IsOptional() @IsString() @MaxLength(50) bin?: string;
+}
+export class LocationInput extends PositionQuery {
   @IsString() @MinLength(1) @MaxLength(2000) reason: string;
 }
 export class PositionMoveInput extends LocationInput {
@@ -35,6 +37,8 @@ export class PositionMoveInput extends LocationInput {
   @IsIn(['GOOD', 'QUARANTINE']) condition: string;
 }
 export class SupportLineInput extends TraceInput {
+  @IsOptional() @IsUUID() equipmentModelId?: string;
+  @IsOptional() @IsBoolean() urgent?: boolean;
   @IsUUID() partId: string;
   @Matches(QUANTITY) quantity: string;
 }
@@ -44,7 +48,6 @@ export class SupportDocumentInput {
   @IsOptional() @IsUUID() partRequestId?: string;
   @IsIn(['WAREHOUSE', 'TECHNICIAN']) deliveryMode: string;
   @IsString() @MinLength(1) @MaxLength(2000) reason: string;
-  @IsOptional() @IsBoolean() urgent?: boolean;
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
@@ -79,10 +82,12 @@ export class SupportAction {
   condition?: string;
   @IsOptional() @IsUUID() serviceReportId?: string;
 }
-export class SupportQuery extends PaginationQueryDto {
+class SupportScopeQuery extends PaginationQueryDto {
   @IsOptional() @IsUUID() partId?: string;
   @IsOptional() @IsUUID() workOrderId?: string;
   @IsOptional() @IsUUID() partRequestId?: string;
+}
+export class SupportQuery extends SupportScopeQuery {
   @IsOptional()
   @IsIn([
     'REQUESTED',
@@ -95,6 +100,18 @@ export class SupportQuery extends PaginationQueryDto {
     'REJECTED',
   ])
   status?: string;
+}
+const documentStatuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'STOPPED'] as const;
+export type SupportDocumentStatus = (typeof documentStatuses)[number];
+
+const supportQueues = ['approval', 'dispatch', 'incoming', 'waiting', 'open'] as const;
+
+export class SupportDocumentQuery extends SupportScopeQuery {
+  @IsOptional() @IsIn(documentStatuses) documentStatus?: SupportDocumentStatus;
+  @IsOptional() @IsIn(['inbound', 'outbound']) direction?: 'inbound' | 'outbound';
+  @IsOptional() @IsUUID() documentId?: string;
+  @IsOptional() @IsUUID() warehouseId?: string;
+  @IsOptional() @IsIn(supportQueues) queue?: (typeof supportQueues)[number];
 }
 export class StockCountInput extends TraceInput {
   @IsOptional() @IsUUID() positionId?: string;

@@ -558,6 +558,8 @@ export class AttachmentsRepository {
       )
         throw forbidden();
       if (row.deletedAt) return;
+      if (parent.order.onsite && JSON.stringify(parent.order.onsite).includes(row.id))
+        throw conflict('VISIT_EVIDENCE_LOCKED', 'Tệp đã gắn với phương án tại hiện trường.');
       this.assertLive(row);
       assertMutation(p, parent);
       const cleanupOwner = await tx.attachmentCleanupJob.findUnique({

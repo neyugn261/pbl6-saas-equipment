@@ -17,6 +17,9 @@ export interface BranchRef {
   status: string;
 }
 export interface RequestRef {
+  onsite?: boolean;
+  warrantyResult?: string | null;
+  policy?: Record<string, unknown> | null;
   branchId?: string | null;
   id: string;
   status: string;

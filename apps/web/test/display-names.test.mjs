@@ -20,6 +20,9 @@ test('full name, employee code, empty/null/error fallback never use a database I
 function renderM2(componentName, response, path = '') {
   const h = hooks()
   const module = tab.load('routes/M2Pages.tsx', {
+    './administration-ui': { AdminDialog: 'admin-dialog' },
+    './equipment-registration.css': {},
+    'lucide-react': { Eye: 'icon' },
     '../components/Badges': { StatusBadge: 'status-badge' },
     react: h.react, 'react/jsx-runtime': h.jsx,
     'react-router-dom': { Link: 'a', useParams: () => ({ id: 'work' }), useLocation: () => ({ pathname: path, search: '' }) },
@@ -88,12 +91,15 @@ test('ledger component renders inactive rows outside dropdowns, preserving histo
     inventory: async path => path.startsWith('/stock-transactions?') ? ledger : empty,
     workorders: async () => ({ ...empty, items: [{ id: orderId, workOrderNo: 'WO-007', status: 'COMPLETED' }] }),
   }
-  const { InventoryTransactionsPage } = tab.load('features/inventory/InventoryPages.tsx', { react: h.react, 'react/jsx-runtime': h.jsx,
+  const { InventoryTransactionsPage } = tab.load('features/inventory/InventoryPages.tsx', { './RestockPanel': { RestockPanel:'restock-panel' }, react: h.react, 'react/jsx-runtime': h.jsx,
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' }, '../workspace/TableToolbar': { default: 'table-toolbar' },
     'react-router-dom': { Link: 'a' }, '../../api/client': { ...tab.client, api }, '../../auth/session': tab.session,
     'lucide-react': { Search: 'icon' }, '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
     '../../components/PageTitle': { PageTitle: 'page-title' },
     './stock-mutation': tab.stock, './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './stock-model-options': tab.load('features/inventory/stock-model-options.ts', {
+       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
+     }),
      './StockPositions': { PositionSummary: 'position-summary' },
      './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
@@ -110,25 +116,48 @@ test('ledger component renders inactive rows outside dropdowns, preserving histo
     assert.ok(!visibleText.some(text => text.includes(value)), value)
   }
 })
-test('warehouse list uses scoped branch name and keeps branch ID as form value', async () => {
+async function renderWarehouseEntry(roles, total = 1) {
   const h = hooks()
-  const empty = { items: [], total: 0, page: 1, pageSize: 20 }
-  const api = { inventory: async path => path.startsWith('/warehouses?page=') ? {
-    ...empty, items: [{ id: 'warehouse-id', branchId: 'branch-id', branchName: 'Chi nhánh Hà Nội', code: 'W1', name: 'Kho chính', status: 'ACTIVE' }], total: 1,
-  } : empty }
-  const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', { react: h.react, 'react/jsx-runtime': h.jsx,
+  const warehouse = { id: 'warehouse-id', branchId: 'branch-id', branchName: 'Chi nhánh Hà Nội', code: 'W1', name: 'Kho chính', status: 'ACTIVE' }
+  const inventory = async path => {
+    assert.ok(path.startsWith('/warehouses?page=1&'))
+    return { items: total ? [warehouse] : [], total, page: 1, pageSize: 1 }
+  }
+  const session = { ...tab.session, useSession: () => ({ profile: { roles } }) }
+  const { InventoryWarehousesPage } = tab.load('features/inventory/InventoryPages.tsx', { './RestockPanel': { RestockPanel:'restock-panel' }, react: h.react, 'react/jsx-runtime': h.jsx,
     '../workspace/WorkspaceUI': { PageHeading: 'page-heading', DataState: ({ children }) => children, Pagination: 'pagination', EmptyState: 'empty-state' }, '../workspace/TableToolbar': { default: 'table-toolbar' },
-    'react-router-dom': { Link: 'a' }, '../../api/client': { ...tab.client, api }, '../../auth/session': tab.session,
+    'react-router-dom': { Link: 'a', Navigate: 'navigate', useSearchParams: () => [new URLSearchParams()] }, '../../api/client': { ...tab.client, api: { inventory } }, '../../auth/session': session,
     'lucide-react': { Search: 'icon' }, '../../components/Badges': { StatusBadge: 'badge' }, './inventory-parts.css': {},
     '../../components/PageTitle': { PageTitle: 'page-title' },
     './stock-mutation': tab.stock, './WarehouseOperations': { WarehouseDesk: 'warehouse-desk', WarehouseAssignmentPanel: 'assignment-panel', WarehouseSupport:'support-panel',WarehouseTabs:'warehouse-tabs',StockLocationActions:'location-actions',QuarantinePanel:'quarantine-panel' }, './PartRequests':{PartRequestQueue:'part-request-queue'}, './PartCatalogDetails':{PartCatalogDetails:'part-details'}, './WarehouseReceipt': { WarehouseReceipt: 'warehouse-receipt' },
+     './stock-model-options': tab.load('features/inventory/stock-model-options.ts', {
+       react: h.react, '../../api/client': tab.client, '../../auth/session': tab.session,
+     }),
      './StockPositions': { PositionSummary: 'position-summary' },
      './stock-position-data': tab.load('features/inventory/stock-position-data.ts'),
     './InventoryDialog': { InventoryDialog: 'inventory-dialog', RequiredMark: 'required-mark' },
  '../workspace/ServiceDetailUI': { ServiceCard: 'service-card', ServiceFacts: 'service-facts' },
  '../workspace/workspace-data': { useWorkspaceData: () => ({ data: undefined, loading: false }) },
  './PartPricing': { PartPricing: 'part-pricing' }, './prices': tab.load('features/inventory/prices.ts'), '../../display-names': labels, '../workspace/ui-values':tab.load('features/workspace/ui-values.ts') })
-  h.render(InventoryWarehousesPage); await settle(); const tree = expand(h.render(InventoryWarehousesPage))
+  const initial = h.render(InventoryWarehousesPage)
+  assert.equal(nodes(initial, n => n.type === 'navigate').length, 0)
+  await settle()
+  return expand(h.render(InventoryWarehousesPage))
+}
+
+test('inventory staff enter their assigned warehouse without a list history entry', async () => {
+  const tree = await renderWarehouseEntry(['INVENTORY_STAFF'])
+  assert.equal(tree.type, 'navigate')
+  assert.equal(tree.props.to, '/app/inventory/warehouses/warehouse-id')
+  assert.equal(tree.props.replace, true)
+  for (const total of [0, 2]) {
+    const unresolved = await renderWarehouseEntry(['INVENTORY_STAFF'], total)
+    assert.equal(nodes(unresolved, n => n.type === 'empty-state').length, 1)
+  }
+})
+
+test('warehouse list uses scoped branch name even for an admin with the staff role', async () => {
+  const tree = await renderWarehouseEntry(['TENANT_ADMIN', 'INVENTORY_STAFF'])
   assert.ok(nodes(tree, n => n.type === 'td' && n.props.children === 'Chi nhánh Hà Nội').length)
   assert.equal(nodes(tree, n => n.type === 'td' && n.props.children === 'branch-id').length, 0)
 })

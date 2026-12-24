@@ -15,14 +15,17 @@ void main() {
   tearDown(() => f.dispose());
 
   test(
-    'login forwards chosen tenant, stores one pair and logs out with 204',
+    'login selects the business scope, stores one pair and logs out with 204',
     () async {
       await f.login();
       expect(f.controller.phase, SessionPhase.authenticated);
       expect(f.controller.user!.id, 'user-a');
       final login = jsonDecode(f.requests.single.body) as Map;
-      expect(login['tenantCode'], 'DEMO');
-      expect(login['email'], 'technician@demo.local');
+      expect(login, {
+        'scope': 'business',
+        'email': 'technician@demo.local',
+        'password': 'test-only-password',
+      });
       expect(f.store.value!.refreshPending, false);
       await f.controller.logout();
       expect(f.store.value, isNull);
@@ -268,7 +271,6 @@ void main() {
       return f.standard(r);
     };
     final login = f.controller.login(
-      tenantCode: 'DEMO',
       email: 'technician@demo.local',
       password: 'test-only',
     );

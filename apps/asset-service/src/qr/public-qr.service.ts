@@ -4,7 +4,6 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -77,14 +76,15 @@ export class PublicQrService {
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId: eq.tenantId, equipmentId: id, revokedAt: null },
     });
+    const enabled = !!qr?.publicEnabled &&
+      qr.publicEquipmentVersion === eq.snapshotVersion && eq.status !== 'RETIRED';
+    const branchId = site.siteStatus === 'ACTIVE' ? site.defaultServicingBranchId : null;
     return {
-      enabled:
-        !!qr?.publicEnabled &&
-        qr.publicEquipmentVersion === eq.snapshotVersion &&
-        eq.status !== 'RETIRED',
+      enabled,
       hasQr: !!qr,
-      eligible: eq.status !== 'RETIRED' && site.siteStatus === 'ACTIVE' && !!site.defaultServicingBranchId,
-      routingReady: site.siteStatus === 'ACTIVE' && !!site.defaultServicingBranchId,
+      eligible: eq.status !== 'RETIRED',
+      routingReady: !!branchId,
+      acceptingInquiries: enabled && !!branchId && qr?.publicBranchId === branchId,
       name: eq.displayName ?? eq.assetCode,
       publicUrl: qr
         ? new URL(
@@ -108,8 +108,6 @@ export class PublicQrService {
     );
     if (!site) throw missing();
     assertBranchAccess(p, site.defaultServicingBranchId);
-    if (enabled && (site.siteStatus !== 'ACTIVE' || !site.defaultServicingBranchId))
-      throw new UnprocessableEntityException({ code: 'PUBLIC_QR_ROUTING_REQUIRED', message: 'Assign an active customer site to a servicing branch before enabling public intake' });
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId, equipmentId: id, revokedAt: null },
     });
@@ -133,7 +131,7 @@ export class PublicQrService {
         where: { id: qr.id, tenantId, revokedAt: null },
         data: {
           publicEnabled: enabled,
-          publicBranchId: site.defaultServicingBranchId,
+          publicBranchId: enabled && site.siteStatus === 'ACTIVE' ? site.defaultServicingBranchId : null,
           publicEquipmentVersion: eq.snapshotVersion,
         },
       });
@@ -187,11 +185,6 @@ export class PublicQrService {
       qr.equipmentId,
       day,
     );
-    const nonce = randomBytes(24).toString('base64url'),
-      expiresAt = Date.now() + 15 * 60 * 1000;
-    const body = Buffer.from(
-      JSON.stringify({ qrId: qr.id, exp: expiresAt, nonce }),
-    ).toString('base64url');
     return {
       name: qr.equipment.model.name,
       model: qr.equipment.model.modelCode,
@@ -200,14 +193,23 @@ export class PublicQrService {
         : warranty.endDate.toISOString().slice(0, 10) >= day
           ? 'IN_WARRANTY'
           : 'OUT_OF_WARRANTY',
-      formToken: `${body}.${this.sign(body)}`,
-      formExpiresAt: new Date(expiresAt).toISOString(),
+      ...(qr.publicBranchId
+        ? this.inquiryForm(qr.id)
+        : { formToken: null, formExpiresAt: null }),
       notice:
         'Warranty eligibility is assessed after verification; submitting this form does not create a Work Order.',
     };
   }
+  private inquiryForm(qrId: string) {
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+    const body = Buffer.from(JSON.stringify({
+      qrId, exp: expiresAt, nonce: randomBytes(24).toString('base64url'),
+    })).toString('base64url');
+    return { formToken: `${body}.${this.sign(body)}`, formExpiresAt: new Date(expiresAt).toISOString() };
+  }
   async inquire(token: string, input: PublicInquiryInput) {
     const qr = await this.load(token);
+    if (!qr.publicBranchId) throw missing();
     const [body, signature, extra] = input.formToken.split('.');
     const expected = this.sign(body ?? ''),
       actual = signature ?? '';
@@ -244,7 +246,7 @@ export class PublicQrService {
         include: { equipment: true },
       });
       if (
-        !active ||
+        !active?.publicBranchId ||
         active.equipment.status === 'RETIRED' ||
         active.equipment.snapshotVersion !== active.publicEquipmentVersion
       )
@@ -266,7 +268,7 @@ export class PublicQrService {
         data: {
           tenantId: qr.tenantId,
           equipmentId: qr.equipmentId,
-          branchId: qr.publicBranchId,
+          branchId: active.publicBranchId,
           tokenHash,
           requestHash,
           contactName: input.contactName,

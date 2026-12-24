@@ -18,7 +18,6 @@ void main() {
       addTearDown(session.dispose);
       await session.restore();
       await session.login(
-        tenantCode: 'DEMO',
         email: 'technician@demo.local',
         password: Platform.environment['PBL6_MOBILE_SMOKE_PASSWORD']!,
       );

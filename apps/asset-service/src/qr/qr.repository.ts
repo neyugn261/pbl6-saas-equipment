@@ -41,6 +41,7 @@ export class QrRepository {
     actorId: string,
     token: string,
     roles: readonly string[] = [],
+    routing?: { snapshotVersion: number; branchId: string },
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${equipmentId}::uuid FOR UPDATE`;
@@ -68,7 +69,14 @@ export class QrRepository {
         });
       }
       const qr = await tx.equipmentQrCode.create({
-        data: { tenantId: scope.tenantId, equipmentId, token },
+        data: {
+          tenantId: scope.tenantId,
+          equipmentId,
+          token,
+          publicEnabled: !previous || previous.publicEnabled || previous.publicEquipmentVersion === null,
+          publicEquipmentVersion: equipment.snapshotVersion,
+          publicBranchId: routing?.snapshotVersion === equipment.snapshotVersion ? routing.branchId : null,
+        },
       });
       await tx.equipmentHistory.create({
         data: {
@@ -76,8 +84,8 @@ export class QrRepository {
           equipmentId,
           ...auditContext(equipment, actorId, roles),
           changes: changedFields(
-            { activeQrId: previous?.id ?? null },
-            { activeQrId: qr.id },
+            { activeQrId: previous?.id ?? null, publicEnabled: previous?.publicEnabled ?? null },
+            { activeQrId: qr.id, publicEnabled: qr.publicEnabled },
           ),
           eventType: previous ? 'QR_REPRINTED' : 'QR_CREATED',
           referenceType: 'QR_CODE',

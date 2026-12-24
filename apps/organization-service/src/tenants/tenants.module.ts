@@ -1,5 +1,7 @@
+import { UpgradeService } from './upgrade.service';
+import { TenantSubscriptionController, PlatformUpgradeController } from './upgrade.controller';
 import { Module } from '@nestjs/common';
-import { TenantsController } from './tenants.controller';
+import { StaffCompanyController, TenantsController } from './tenants.controller';
 import { TenantsRepository } from './tenants.repository';
 import { TenantsService } from './tenants.service';
 import { TenantContractsController } from './tenant-contracts.controller';
@@ -11,7 +13,7 @@ import { OnboardingController, PublicOnboardingController } from '../onboarding/
 import { OnboardingService } from '../onboarding/onboarding.service';
 
 @Module({
-  controllers: [TenantsController, TenantContractsController, SubscriptionsController, OnboardingController, PublicOnboardingController],
-  providers: [TenantsService, TenantsRepository, TenantContractsService, SubscriptionsService, PlatformUsageService, OnboardingService],
+  controllers: [StaffCompanyController, TenantSubscriptionController, PlatformUpgradeController, TenantsController, TenantContractsController, SubscriptionsController, OnboardingController, PublicOnboardingController],
+  providers: [UpgradeService, TenantsService, TenantsRepository, TenantContractsService, SubscriptionsService, PlatformUsageService, OnboardingService],
 })
 export class TenantsModule {}

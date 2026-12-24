@@ -55,7 +55,7 @@ describe('Directory events and the customer_id claim (e2e)', () => {
     http()
       .post('/auth/login')
       .send({
-        tenantCode: 'TENANT-A',
+        scope: 'business',
         email: 'buyer@customer.com',
         password: PASSWORD,
       });

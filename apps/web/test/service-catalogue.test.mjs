@@ -77,10 +77,12 @@ test("model catalogue rejects duplicate models and missing input sheet", () => {
 });
 
 test("catalogue drilldown preserves mapped filters, all tabs reset them, and model detail keeps a return URL", () => {
+  const env = { DEV: false };
+  const roles = ["SERVICE_MANAGER"];
   const h = hooks(),
     tab = webTab(async () => {
       throw Error("Unexpected fetch");
-    });
+    }, env);
   let params = new URLSearchParams();
   const paths = [];
   let summaryState = { loading: false, error: "", value: { manufacturers: 501, categories: 702, models: 1300 } };
@@ -117,7 +119,7 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
     "../features/workspace/TableToolbar": { default: "toolbar" },
     "../features/workspace/ServiceDetailUI": { ServiceCard: "card" },
     "../auth/session": {
-      useSession: () => ({ profile: { roles: ["SERVICE_MANAGER"] } }),
+      useSession: () => ({ profile: { roles } }),
     },
     "./registration-data": {
       useDirectory: (_area, path) => {
@@ -147,12 +149,21 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
       ServiceCatalogueImportDialog: "import-dialog",
     },
     "./ServiceModelDetail": { ServiceModelDetail: "model-detail" },
+    "./DemoPackageButton": { DemoPackageButton: "demo-packages" },
     "./equipment-registration.css": {},
     "./service-catalogue.css": {},
   }).ServiceCataloguePage;
   const render = () => h.render(Component),
     link = (text) =>
       nodes(render(), (n) => n.type === "a" && n.props.children === text)[0];
+  const demoButtons = () => nodes(render().props.actions, n => n.type === "demo-packages").length;
+  assert.equal(demoButtons(), 0);
+  env.DEV = true;
+  assert.equal(demoButtons(), 1);
+  roles[0] = "TENANT_ADMIN";
+  assert.equal(demoButtons(), 0);
+  roles[0] = "SERVICE_MANAGER";
+  env.DEV = false;
   const visit = (url) => {
     params = new URLSearchParams(url.split("?")[1]);
   };
@@ -408,6 +419,7 @@ test("import popup has only model warranty download, previews before enabling im
       useSession: () => ({ profile: { roles: ["TENANT_ADMIN"] } }),
     },
     "./registration-data": { errorText: (e) => e.message },
+    "../features/equipment/ExcelImportReview": { ExcelImportReview: "excel-review" },
     "../features/equipment/catalogue-demo": loadCatalogueDemo(tab),
     "../features/equipment/service-catalogue-file": {
       catalogueImportRows: () => [
@@ -436,9 +448,12 @@ test("import popup has only model warranty download, previews before enabling im
       render(),
       (n) =>
         n.type === "button" &&
-        n.props.children === "Nhập danh mục",
+        n.props.children === "Xác nhận 1 dòng hợp lệ",
     )[0];
-  assert.equal(confirm().props.disabled, true);
+  const check = () => nodes(render(), (n) =>
+    n.type === "button" && n.props.children === "Kiểm tra danh sách",
+  )[0];
+  assert.equal(check().props.disabled, true);
   assert.equal(
     nodes(
       render(),
@@ -458,15 +473,27 @@ test("import popup has only model warranty download, previews before enabling im
   assert.equal(nodes(render(), (n) => n.props.role === "alert").length, 1);
   assert.equal(calls.length, 0);
   upload({ name: "models.xlsx", size: 100 });
+  assert.equal(check().props.disabled, false);
+  assert.equal(confirm(), undefined);
+  assert.equal(calls.length, 0);
+  check().props.onClick();
   await settle();
   assert.equal(nodes(render(), (n) => n.type === "dialog")[0].props.busy, true);
   assert.equal(calls[0].path, "/service-catalogue/preview");
+  previewDone({ valid: false, count: 1, errors: [{ row: 2, message: "Cần tăng phiên bản." }] });
+  await settle();
+  assert.equal(confirm(), undefined);
+  assert.equal(nodes(render(), (n) => n.type === "excel-review")[0].props.rows[0].status, "Cần sửa");
+  upload({ name: "models-fixed.xlsx", size: 100 });
+  assert.equal(nodes(render(), (n) => n.type === "excel-review").length, 0);
+  check().props.onClick();
+  await settle();
   previewDone({ valid: true, count: 1, errors: [] });
   await settle();
   assert.equal(confirm().props.disabled, false);
   confirm().props.onClick();
   await settle();
-  assert.equal(calls[1].path, "/service-catalogue/import");
+  assert.equal(calls[2].path, "/service-catalogue/import");
   assert.equal(imported, 1);
   assert.equal(
     nodes(render(), (n) => n.type === "button" && n.props.children === "Đóng")

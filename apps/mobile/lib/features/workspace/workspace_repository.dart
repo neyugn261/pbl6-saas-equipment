@@ -340,7 +340,11 @@ class WorkspaceRepository extends ChangeNotifier {
         }
         pendingCommands[id] = restored;
       }
-      if (upload != null) pendingUploads.putIfAbsent(id, () => upload);
+      // The signing forms recover their own receipts. A failed signature
+      // must not block returning to the report after restarting the app.
+      if (upload != null && !upload.isSignature) {
+        pendingUploads.putIfAbsent(id, () => upload);
+      }
       if (checklist != null) {
         if (checklist['operationId'] is! String ||
             checklist['assignmentId'] is! String ||
@@ -425,6 +429,7 @@ class WorkspaceRepository extends ChangeNotifier {
       'complete',
       'logs',
       'checklist',
+      'onsite',
     ].contains(action)) {
       throw const ApiException('INVALID_COMMAND');
     }

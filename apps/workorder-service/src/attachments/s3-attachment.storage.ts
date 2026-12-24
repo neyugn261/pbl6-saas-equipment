@@ -45,6 +45,7 @@ export class S3AttachmentStorage implements AttachmentStorage, OnModuleDestroy {
       ...options,
       endpoint: `${config.get('MINIO_USE_SSL', { infer: true }) ? 'https' : 'http'}://${config.get('MINIO_ENDPOINT', { infer: true })}:${config.get('MINIO_PORT', { infer: true })}`,
     });
+    // The public host is part of the signed request. Mobile must reach it unchanged.
     this.signing = new S3Client({
       ...options,
       endpoint: config.get('MINIO_PUBLIC_ENDPOINT', { infer: true }),

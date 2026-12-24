@@ -77,6 +77,23 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Platform Admin required }
         '404': { description: Tenant or customer not found, deleted or belonging to another tenant }
+  /staff/me/company:
+    get:
+      summary: Read only the display name of the company from the staff session
+      x-permissions: ['branch:read']
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Current tenant display name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name: { type: string }
+        '403': { description: Tenant staff required }
+        '404': { description: Company not found }
   /staff/me/branch:
     get:
       summary: Read the caller's active primary branch
@@ -1278,6 +1295,30 @@ components:
         plan: { type: string, description: Informational only }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        contractSummary:
+          allOf:
+            - $ref: '#/components/schemas/TenantContractSummary'
+          readOnly: true
+          description: Included on GET /tenants only; current legal revisions, not commercial subscription periods.
+    TenantContractSummary:
+      type: object
+      required: [total, recent]
+      properties:
+        total: { type: integer, minimum: 0, description: Number of legal contracts at their current revision }
+        recent:
+          type: array
+          maxItems: 2
+          description: Latest signedOn descending, number ascending and revision descending; current revisions only.
+          items:
+            type: object
+            required: [id, number, revision, startsOn, endsOn, status]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: string }
+              revision: { type: integer, minimum: 1 }
+              startsOn: { type: string, format: date }
+              endsOn: { type: string, format: date }
+              status: { type: string, enum: [UPCOMING, ACTIVE, EXPIRED, TERMINATED] }
     CreateTenant:
       type: object
       additionalProperties: false

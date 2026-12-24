@@ -25,7 +25,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed:dev": "prisma generate --no-hints && nest build && prisma db seed",
     "db:migrate:dev": "prisma migrate dev",
-    "db:check-drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code"
+    "db:check-drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
+    "qr:backfill-public": "node scripts/backfill-public-qr.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

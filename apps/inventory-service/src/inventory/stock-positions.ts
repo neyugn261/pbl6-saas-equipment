@@ -13,6 +13,27 @@ export const coordinates = (r: Coordinates) => ({
   bin: r.bin?.trim() ?? '',
 });
 
+export async function occupiedPosition(
+  tx: Tx, tenantId: string, warehouseId: string, input: Coordinates,
+) {
+  const { shelf, level, bin } = coordinates(input);
+  const position = await tx.stockPosition.findFirst({
+    where: {
+      tenantId,
+      stock: { warehouseId },
+      shelf: { equals: shelf, mode: 'insensitive' },
+      level: { equals: level, mode: 'insensitive' },
+      bin: { equals: bin, mode: 'insensitive' },
+      OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }],
+    },
+    select: { stock: { select: { part: { select: { name: true, sku: true } } } } },
+  });
+  if (!position) return null;
+  const { name, sku } = position.stock.part;
+  const location = [`Kệ ${shelf}`, `tầng ${level}`, bin && `ô ${bin}`].filter(Boolean).join(', ');
+  return `${location} đã có ${name} (${sku}). Vui lòng nhập vị trí khác.`;
+}
+
 export async function positionSummary(tx: Tx, stockId: string) {
   const rows = await tx.stockPosition.findMany({
     where: {

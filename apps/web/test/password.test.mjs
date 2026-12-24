@@ -46,6 +46,8 @@ test('the reissue page requires the emailed password and matching new passwords'
     'react-router-dom': { Link: 'link', useLocation: () => ({ hash: `#challenge=${challengeId}` }) },
     'lucide-react': { ArrowLeft: 'icon' }, '../components/PageTitle': {}, '../components/PasswordField': { PasswordField: 'password-field' },
     '../api/client': tab.client, '../auth/session': tab.session, '../auth/password': auth,
+    '../auth/entry': tab.load('auth/entry.ts'),
+    '../features/public/PlatformLoginExperience': 'platform-layout',
     './AuthStory': { AuthBrand: 'brand' }, './password-pages.css': {},
   })
   const page = ReissuedPasswordPage()
@@ -84,6 +86,8 @@ test('the forgot password form sends only the email by default', async () => {
     '../components/PasswordField': { PasswordField: 'password-field' },
     '../api/client': tab.client, '../auth/session': { useSession: () => ({ profile: null }) },
     '../auth/password': auth, './AuthStory': { __esModule: true, default: 'auth-story' },
+    '../auth/entry': tab.load('auth/entry.ts'),
+    '../features/public/PlatformLoginExperience': 'platform-layout',
     './password-pages.css': {},
   })
   const render = () => host.render(ForgotPasswordPage)
@@ -140,4 +144,19 @@ test('change password sends the active token and does not clear it on failure', 
   assert.equal(cleared, 1)
   assert.equal(calls.at(-1).url, '/gateway/api/identity/auth/change-password')
   assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer access-token')
+})
+
+test('platform recovery preserves the platform shell and the correct return entry',()=>{
+  const host=hooks(),tab=webTab(async()=>{})
+  const {ForgotPasswordPage}=tab.load('routes/PasswordPages.tsx',{
+    react:host.react,'react/jsx-runtime':host.jsx,
+    'react-router-dom':{Link:'link',Navigate:'navigate',useLocation:()=>({pathname:'/platform/forgot-password',hash:''})},
+    'lucide-react':{},'../components/PageTitle':{PageTitle:'page-title'},'../components/PasswordField':{},
+    '../api/client':tab.client,'../auth/session':{useSession:()=>({profile:null})},'../auth/password':{},
+    '../auth/entry':tab.load('auth/entry.ts'),'./AuthStory':{},'./password-pages.css':{},
+    '../features/public/PlatformLoginExperience':'platform-layout',
+  })
+  const tree=host.render(ForgotPasswordPage)
+  assert.equal(tree.type,'platform-layout')
+  assert.equal(nodes(tree,n=>n.type==='page-title')[0].props.back.to,'/platform/login')
 })

@@ -38,6 +38,7 @@ model DocumentSequence {
 /// warranty_check_result: IN_WARRANTY | OUT_OF_WARRANTY | NO_WARRANTY.
 model ServiceRequest {
   issues CustomerIssueReport[]
+  onsite Boolean @default(false)
   /// NULL means unallocated legacy/central queue, never unrestricted branch access.
   branchId                String?                      @map("branch_id") @db.Uuid
   assessmentHistory       WarrantyAssessmentHistory[]

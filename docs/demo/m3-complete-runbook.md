@@ -269,19 +269,19 @@ inbox trả 200 nhưng rỗng là bằng chứng fan-out thành công.
 |---|---|---|
 | 1 | Customer User mở `/portal/equipment`, chọn `DEMO-ASSET-01` | Đúng customer, model, serial, bảo hành; không có `DEMO-ASSET-03` |
 | 2 | Tạo SR mới tại `/portal/requests/new`, thiết bị 01, loại REPAIR, NORMAL, title có marker lần chạy | SR number thật, trạng thái NEW; ghi lại SR number |
-| 3 | Mở inbox Customer, manager, dispatcher | Requester và staff đúng audience nhận event Created; không yêu cầu mọi customer đều nhận |
-| 4 | Manager mở SR, bấm xem xét/kiểm tra bảo hành rồi tiếp nhận | NEW → REVIEWING → ACCEPTED, snapshot IN_WARRANTY và history thật |
+| 3 | Mở inbox Customer, manager | Requester và staff đúng audience nhận event Created; không yêu cầu mọi customer đều nhận |
+| 4 | Quản lý bắt đầu xử lý và xem thời hạn | NEW → REVIEWING. Kỹ thuật viên xác định phạm vi sau khi kiểm tra máy |
 | 5 | Manager chọn tạo WO từ chính SR | WO number thật, CREATED; sau event SR thành PROCESSING. Ghi lại WO number |
-| 6 | Dispatcher mở WO, đặt lịch phù hợp nếu cần, phân công DEMO-TECH-01 | ASSIGNED, history phân công; Technician có thông báo assignment |
+| 6 | Service Manager mở WO, đặt lịch phù hợp nếu cần, phân công DEMO-TECH-01 | ASSIGNED, history phân công; Technician có thông báo assignment |
 | 7 | Technician nhận lệnh, bắt đầu di chuyển, bắt đầu công việc | ACCEPTED → TRAVELLING → IN_PROGRESS theo `allowedActions`; có thể hold/resume với lý do |
-| 8 | Inventory Staff mở giao dịch kho, chọn đúng WO/kho/part, xuất số lượng phù hợp | Một ISSUE trên ledger, một usage; không còn operation chờ đối soát cho WO trước complete |
+| 8 | Kỹ thuật viên chẩn đoán, chọn lỗi thuộc bảo hành và linh kiện. Kho mở phiếu tự tạo và xác nhận xuất | Kiểm tra phiếu, giao dịch xuất và số lượng đã cấp |
 | 9 | Technician upload `internal-evidence.png` vào phần tệp WO khi đang IN_PROGRESS | Prepare → PUT storage → finalize; tệp INTERNAL, dữ liệu còn sau refresh |
 | 10 | Inventory Staff tải phụ tùng theo WO, trả phần chưa sử dụng, tình trạng GOOD, có ghi chú | Một RETURN, số dư/ledger đổi đúng; không trả vượt outstanding |
-| 11 | Technician nhập sự cố, nguyên nhân nội bộ, giải pháp, result RESOLVED và customerSummary rồi hoàn tất | WO COMPLETED, có service report; refresh Customer SR đến RESOLVED |
+| 11 | Kỹ thuật viên đồng bộ phiếu, bắt đầu sửa, lập báo cáo, hoàn tất checklist, lấy chữ ký nghiệm thu và hoàn thành | Lệnh hoàn tất và yêu cầu tự đóng khi đã khắc phục |
 | 12 | Technician upload `customer-result.pdf` ở phần tệp báo cáo đã tồn tại | Report attachment ban đầu INTERNAL; không upload lại tệp WO khi WO đã terminal |
 | 13 | Manager mở báo cáo, đổi riêng `customer-result.pdf` sang CUSTOMER | Tệp kết quả được công bố; `internal-evidence.png` giữ INTERNAL |
-| 14 | Customer mở SR RESOLVED, xem summary và file kết quả rồi tải | Chỉ có summary được phép và file CUSTOMER; tải được byte thật từ MinIO; không có report note/WO route nội bộ |
-| 15 | Customer xác nhận hoàn thành | SR CLOSED, lịch sử có người xác nhận/mốc thời gian; thông báo theo SR scope |
+| 14 | Customer mở SR CLOSED, xem summary và file kết quả rồi tải | Chỉ có summary được phép và file CUSTOMER; tải được byte thật từ MinIO; không có report note/WO route nội bộ |
+| 15 | Khách xem lịch sử và kết quả | Không phải duyệt báo giá hay ký nghiệm thu lần nữa trên portal |
 | 16 | Manager mở `/app/reports`, chọn khoảng ngày chứa lượt demo | Summary API thật: created/completed và trạng thái đúng. Khoảng ngày UI chuyển theo Asia/Ho_Chi_Minh, không cộng số từ list phân trang |
 
 Gợi ý nội dung report: sự cố “Bộ lọc bẩn, máy báo lỗi”; giải pháp “Vệ sinh và thay
@@ -333,13 +333,13 @@ Số lượng là decimal string. Notification bị marker blocker thì chỉ ch
 
 ### Ngoài bảo hành
 
-- Tạo SR **khác** cho DEMO-ASSET-02; manager review thấy OUT_OF_WARRANTY.
-- Lập báo giá một dòng LABOR hoặc PART, nhập quantity/unitPrice dạng decimal,
-  currency VND, `validUntil` ở tương lai theo thời gian hiện tại, rồi gửi.
-- Customer **Admin** xem và approve (hoặc reject trong một SR riêng). Customer
-  User không thay cho Customer Admin khi duyệt giá.
-- Manager tiếp tục accept/create WO khi server cho phép. Không demo hóa đơn,
-  thanh toán hoặc VAT. Không dùng báo giá hết hạn rồi kỳ vọng chỉ cần refresh là duyệt được.
+- Tạo yêu cầu cho DEMO-ASSET-02. Quản lý kiểm tra thời hạn và phân công kỹ thuật viên.
+- Kỹ thuật viên bắt đầu công việc, chẩn đoán, chọn phương án có phí và linh kiện từ kho.
+- Kiểm tra đơn giá từ kho và một lần phí nhân công 100.000 ₫.
+- Khách đồng thuận và ký trên thiết bị của kỹ thuật viên. Kiểm tra phiếu tự tạo tại kho.
+- Thử từ chối trên một ca khác và kiểm tra không có phiếu kho.
+- Quản lý xem lại báo giá. Khách theo dõi trên portal và không phải ký lại.
+
 
 ### Bảo trì
 

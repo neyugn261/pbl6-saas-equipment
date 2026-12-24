@@ -209,7 +209,7 @@ function TenantContractDetail({ tenantId, contractId }: { tenantId: string; cont
           <p>Chấm dứt có hiệu lực ngay và hủy toàn bộ kỳ tương lai đã ký thuộc cùng số hợp đồng. Hợp đồng độc lập khác được giữ nguyên. Không tính hoàn tiền.</p>
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button ws-button--secondary" onClick={() => setDialog(null)}>Hủy</button>
-            <button type="submit" className="ws-button">Xác nhận chấm dứt</button>
+            <button type="submit" className="ws-button platform-danger">{action.busy ? "Đang xử lý…" : "Xác nhận chấm dứt"}</button>
           </div>
         </fieldset>
       </form>
@@ -232,7 +232,7 @@ function ContractEditor({ path, plan, contract, close, saved, legacy = false }: 
       const field = form.get(key)
       if (field === '' || (field instanceof File && field.size === 0)) form.delete(key)
     }
-    if (legacy && !window.confirm('Xác nhận giá/quota và kỳ chính dựa trên thỏa thuận đã có? Thời hạn pháp lý gốc được giữ nguyên.')) return
+    if (legacy && !window.confirm('Xác nhận giá, hạn mức và kỳ thuê bao chính theo thỏa thuận đã có? Thời hạn hợp đồng được giữ nguyên.')) return
     void action.run(async () => saved(await api.organization<TenantContract>(path, { method: 'POST', body: legacy ? Object.fromEntries([...form].filter(([key]) => key !== 'file')) : form })))
   }
   return <AdminDialog title={legacy ? 'Xác nhận điều khoản hiện hữu' : contract ? `Gia hạn ${contract.number}` : 'Thêm hợp đồng'}
@@ -289,7 +289,7 @@ function ContractForm({ contract, plan, busy, cancel, save, changed, legacy }: {
         </div>
         <div className="ws-form-actions admin-form-actions">
           <button type="button" className="ws-button ws-button--secondary" onClick={cancel}>Hủy</button>
-          <button type="submit" className="ws-button">{contract ? 'Lưu gia hạn' : 'Lưu hợp đồng'}</button>
+          <button type="submit" className="ws-button">{busy ? 'Đang lưu…' : contract ? 'Lưu gia hạn' : 'Lưu hợp đồng'}</button>
         </div>
       </fieldset>
     </form>

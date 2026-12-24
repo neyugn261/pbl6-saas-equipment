@@ -5,8 +5,10 @@ import { PageTitle } from '../components/PageTitle'
 import { PasswordField } from '../components/PasswordField'
 import { ApiError } from '../api/client'
 import { useSession } from '../auth/session'
+import { loginPathForArea, sessionAreaForPath } from '../auth/entry'
 import { changePassword, forgotPassword, passwordProblem, resetPassword, resetReissuedPassword } from '../auth/password'
 import AuthStory, { AuthBrand } from './AuthStory'
+import PlatformLoginExperience from '../features/public/PlatformLoginExperience'
 import './password-pages.css'
 
 function errorMessage(error: unknown) {
@@ -27,7 +29,8 @@ function challengeFromHash(hash: string) {
 
 export function ForgotPasswordPage() {
   const { profile } = useSession()
-  const { hash } = useLocation()
+  const { hash, pathname } = useLocation()
+  const loginPath = loginPathForArea(sessionAreaForPath(pathname))
   const linkedChallenge = challengeFromHash(hash)
   const [email, setEmail] = useState('')
   const [challengeId, setChallengeId] = useState(linkedChallenge)
@@ -37,7 +40,7 @@ export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
-  if (profile && !linkedChallenge && !done) return <Navigate to="/login" replace />
+  if (profile && !linkedChallenge && !done) return <Navigate to={loginPath} replace />
 
   async function requestCode(event: FormEvent) {
     event.preventDefault()
@@ -66,16 +69,16 @@ export function ForgotPasswordPage() {
     finally { setBusy(false) }
   }
 
-  return <div className="m1-login password-recovery">
-    <AuthStory />
-    <main className="m1-card m1-form password-recovery__card">
+  const content = <section className={loginPath === '/platform/login' ? 'platform-auth-recovery' : 'm1-card m1-form password-recovery__card'}>
       <span className="m1-eyebrow">KHÔI PHỤC TÀI KHOẢN</span>
-      <PageTitle title="Quên mật khẩu?" back={{ to: '/login', label: 'Về đăng nhập' }} />
+      <PageTitle title="Quên mật khẩu?" back={{ to: loginPath, label: 'Về đăng nhập' }} />
       <p className="password-recovery__intro">Nhập email đăng nhập để yêu cầu mã xác nhận và đặt mật khẩu mới.</p>
       {error && <p role="alert" className="m1-error">{error}</p>}
       {done ? <div className="password-recovery__success" role="status">
         <strong>Đã đặt lại mật khẩu</strong>
         <p>Đăng nhập lại bằng mật khẩu mới để tiếp tục công việc.</p>
+        <Link to={loginPath}>Về đăng nhập</Link>
+        {loginPath === '/login' && <p><Link to="/platform/login">Đăng nhập quản trị nền tảng</Link></p>}
       </div> : <>
         <section className="password-recovery__step" aria-label="Yêu cầu mã xác nhận">
           <h2>Nhận mã xác nhận</h2>
@@ -97,8 +100,10 @@ export function ForgotPasswordPage() {
           </form>
         </section>}
       </>}
-    </main>
-  </div>
+    </section>
+  return loginPath === '/platform/login'
+    ? <PlatformLoginExperience>{content}</PlatformLoginExperience>
+    : <div className="m1-login password-recovery"><AuthStory />{content}</div>
 }
 
 export function ReissuedPasswordPage() {

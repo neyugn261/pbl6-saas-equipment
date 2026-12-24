@@ -188,7 +188,7 @@ async function main() {
     const directory = path.join(root, 'tmp');
     fs.mkdirSync(directory, { recursive: true });
     const lines = ['# Demo UX Minh — dữ liệu local', '', `Kiểm tra: ${new Date().toISOString()}`, '',
-      'Mã doanh nghiệp: MP. Mật khẩu lấy từ SEED_DEMO_PASSWORD trong .env.',
+      'Đăng nhập bằng email và mật khẩu từ SEED_DEMO_PASSWORD trong .env.',
       'Dữ liệu có nhãn DEMO UX. Hồ sơ lô là nháp; WO là khảo sát. Chưa có producer báo giá, không giả lập khách đã duyệt.', '',
       '| Trang | Link |', '| --- | --- |',
       `| Danh sách bàn giao | [Mở trang](${web.origin}/app/equipment-registrations) |`,

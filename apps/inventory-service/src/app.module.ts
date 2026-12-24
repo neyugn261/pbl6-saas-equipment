@@ -27,6 +27,9 @@ import { InventoryRequestsController } from './part-requests/requests.controller
 import { InventoryRequestsRepository } from './part-requests/requests.repository';
 import { InventoryRequestsService } from './part-requests/requests.service';
 
+import { PendingRestockController, RestockController } from './inventory/restock.controller';
+import { RestockService } from './inventory/restock';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -47,6 +50,7 @@ import { InventoryRequestsService } from './part-requests/requests.service';
     }),
   ],
   controllers: [
+    RestockController, PendingRestockController,
     WarehouseOperationsController,
     EstimatePartsController,
     InventoryRequestsController,
@@ -56,6 +60,7 @@ import { InventoryRequestsService } from './part-requests/requests.service';
     ServicePartsController,
   ],
   providers: [
+    RestockService,
     WarehouseOperationsService, WarehouseScopeGuard,
     EstimatePartsService,
     { provide: APP_INTERCEPTOR, useClass: PricingVisibilityInterceptor },

@@ -1,0 +1,55 @@
+.visit-review {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--shop-ink, #242e2d);
+}
+.visit-review p {
+  margin: 0;
+  line-height: 1.55;
+}
+.visit-amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.visit-amount > :last-child {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.visit-total {
+  border-top: 1px solid var(--shop-line, #cdd4cb);
+  padding-top: 12px;
+  font-size: 1.08em;
+}
+.visit-review summary {
+  color: var(--shop-accent, #a74b26);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.visit-review li {
+  margin-block: 8px;
+}
+.visit-review textarea {
+  display: block;
+  width: 100%;
+  min-height: 90px;
+  margin: 8px 0;
+}
+.visit-review :focus-visible {
+  outline: 2px solid var(--shop-accent, #a74b26);
+  outline-offset: 2px;
+}
+.visit-review > strong {
+  color: var(--shop-muted, #596762);
+  font-size: 0.9rem;
+}
+.visit-total {
+  color: var(--shop-accent, #a74b26);
+}
+.visit-review summary:focus-visible {
+  outline-offset: 1px;
+}

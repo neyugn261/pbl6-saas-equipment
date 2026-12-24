@@ -609,6 +609,9 @@ export default function ServiceManagerWorkOrder() {
               ...(row.accessInfo ? [{ label: "Liên hệ và tiếp cận", value: value(row.accessInfo) }] : []),
               ...(row.requestNo ? [{ label: "Nguồn công việc", value: [row.issueCode, row.requestNo, row.workOrderNo].filter(Boolean).join(" → ") }] : []),
             ]} />
+            {profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER') && (
+              <ManagerOrderActions key={`${id}:${revision}`} order={row} id={id} refresh={refresh} />
+            )}
             {row.status !== "CANCELLED" && (
               <ServiceProgress status={row.status} />
             )}
@@ -670,12 +673,12 @@ export default function ServiceManagerWorkOrder() {
                             xác nhận.
                           </p>
                         </ServiceCard>
-                        <ManagerOrderActions
+                        {!(profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER')) && <ManagerOrderActions
                           key={`${id}:${revision}`}
                           order={row}
                           id={id}
                           refresh={refresh}
-                        />
+                        />}
                       </div>
                       <aside className="sd-stack">
                         <ServiceCard title="Thiết bị & khách hàng">

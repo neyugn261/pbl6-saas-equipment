@@ -173,9 +173,11 @@ class _WorkCalendarState extends State<WorkCalendar> {
           key: const Key('calendar-range'),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Lịch dự kiến theo ngày bắt đầu · Giờ Việt Nam (UTC+7). Chưa phải lịch hẹn đã xác nhận với khách hàng.',
+        Text(
+          'Lịch dự kiến theo ngày bắt đầu. Hãy xác nhận giờ hẹn với khách trước khi đi.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
+        const SizedBox(height: 16),
         if (view.mode != CalendarMode.day && !view.wholePeriod)
           TextButton(
             onPressed: () => setState(() => view.wholePeriod = true),

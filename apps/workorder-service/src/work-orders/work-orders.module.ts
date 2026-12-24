@@ -1,3 +1,4 @@
+import { OnsiteController, VisitSummaryController } from './onsite.controller';
 import { Module } from '@nestjs/common';
 import { ReferencesModule } from '../references/references.module';
 import { WorkOrdersRepository } from './work-orders.repository';
@@ -19,6 +20,8 @@ import {
     WorkOrderWorkflowService,
   ],
   controllers: [
+    OnsiteController,
+    VisitSummaryController,
     OrderBranchController,
     WorkOrdersController,
     InternalWorkOrdersController,

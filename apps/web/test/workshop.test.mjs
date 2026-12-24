@@ -159,6 +159,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
     "features/workspace/ServiceManagerShell.tsx",
     {
       '../../routes/SiteIssues':{PendingCount:'count'},
+        "../platform/platform-shell.css": {},
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": {
@@ -175,6 +176,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
       "../notifications/NotificationInbox": {
         NotificationBell: "NotificationBell",
       },
+      "./workspace-data": { useWorkspaceData: () => ({}) },
       "./role-workspace": roles,
       "./BranchManagement": { BranchScopeNotice: "BranchScopeNotice" },
     },
@@ -210,6 +212,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
       "features/workspace/ServiceManagerShell.tsx",
       {
       '../../routes/SiteIssues':{PendingCount:'count'},
+        "../platform/platform-shell.css": {},
         react: h.react,
         "react/jsx-runtime": h.jsx,
         "react-router-dom": {
@@ -224,6 +227,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
             profile: {
               fullName: "Nguyễn Minh",
               roles: [role],
+              customerId: customer ? "customer-1" : null,
               userType: customer
                 ? "CUSTOMER"
                 : platform
@@ -236,11 +240,24 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
         "../notifications/NotificationInbox": {
           NotificationBell: "NotificationBell",
         },
+        "./workspace-data": { useWorkspaceData: (area, path) => {
+          if (!path) return {};
+          assert.ok(!platform);
+          if (area === "inventory") {
+            assert.equal(role, "INVENTORY_STAFF");
+            return { data: { items: [{ name: "Kho Đà Nẵng" }] } };
+          }
+          assert.equal(path, customer ? "/customers/customer-1" : "/staff/me/company");
+          return { data: { name: "Công ty An Phúc" } };
+        } },
         "./role-workspace": roles,
         "./BranchManagement": { BranchScopeNotice: "BranchScopeNotice" },
       },
     );
     const tree = Shell({ children: "Route" });
+    const header = JSON.stringify(nodes(tree, n => n.type === "header")[0]);
+    assert.equal(header.includes("Công ty An Phúc"), !platform);
+    assert.equal(header.includes("Kho Đà Nẵng"), role === "INVENTORY_STAFF");
     const links = nodes(tree, (n) => n.type === "a" || n.type === "NavLink")
       .map((n) => n.props.to)
       .filter(Boolean);

@@ -66,6 +66,41 @@ void main() {
   }
 
   testWidgets(
+    'home recommendation opens the assigned job without mutating it',
+    (t) async {
+      await open(t);
+      expect(find.text('Việc tiếp theo'), findsOneWidget);
+      await tap(t, find.text('Công việc từ API'));
+      expect(find.text('Chi tiết công việc'), findsOneWidget);
+      expect(
+        f.requests.where(
+          (r) => r.url.path.startsWith('/api/workorders/') && r.method != 'GET',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets('job filters collapse without losing search or status', (
+    t,
+  ) async {
+    await open(t);
+    await tap(t, find.text('Đang thực hiện').first);
+    await t.enterText(find.byKey(const Key('jobs-search')), 'WO-REAL');
+    final toggle = find.byKey(const Key('jobs-filter-toggle'));
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    await tap(t, toggle);
+    expect(find.byType(DropdownButton<String>), findsNWidgets(3));
+    await tap(t, toggle);
+    final filters = t.widget<PersonalJobs>(find.byType(PersonalJobs)).filters!;
+    expect(filters.status, 'IN_PROGRESS,TRAVELLING');
+    expect(filters.query, 'WO-REAL');
+    await tap(t, find.text('Xóa lọc'));
+    expect(filters.status, isEmpty);
+    expect(filters.query, 'WO-REAL');
+  });
+
+  testWidgets(
     'history, query and filters survive loading, outage, retry and foreground',
     (t) async {
       await open(t);
@@ -250,7 +285,6 @@ void main() {
         Brightness.dark,
       );
       await f.controller.login(
-        tenantCode: 'DEMO',
         email: 'technician@demo.local',
         password: 'test-only',
       );

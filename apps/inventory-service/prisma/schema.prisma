@@ -40,6 +40,7 @@ model ProcessedEvent {
 
 /// status: ACTIVE | INACTIVE.
 model Part {
+  restockLines RestockLine[]
   groupName         String?             @map("group_name") @db.VarChar(100)
   manufacturer      String?             @db.VarChar(150)
   manufacturerCode  String?             @map("manufacturer_code") @db.VarChar(100)
@@ -76,6 +77,7 @@ model Part {
 
 /// status: ACTIVE | INACTIVE.
 model Warehouse {
+  restocks RestockRequest[]
   assignments       WarehouseAssignment[]
   outgoingTransfers WarehouseTransfer[]   @relation("TransferSource")
   incomingTransfers WarehouseTransfer[]   @relation("TransferDestination")
@@ -262,6 +264,9 @@ model InventoryAudit {
 /// No bearer token is stored. An unresolved ISSUE must be retried with a current
 /// authorized caller; it never expires automatically or releases on a timer.
 model InventoryOperation {
+  restockId String? @map("restock_id") @db.Uuid
+  restock RestockRequest? @relation(fields: [tenantId,restockId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  @@index([tenantId,restockId])
   id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId             String             @map("tenant_id") @db.Uuid
   key                  String             @db.Uuid
@@ -422,6 +427,8 @@ model WarehouseTransfer {
   sourceWarehouseId      String       @map("source_warehouse_id") @db.Uuid
   destinationWarehouseId String       @map("destination_warehouse_id") @db.Uuid
   partId                 String       @map("part_id") @db.Uuid
+  equipmentModelId       String?      @map("equipment_model_id") @db.Uuid
+  equipmentModelCode     String?      @map("equipment_model_code") @db.VarChar(100)
   partRequestId          String?      @map("part_request_id") @db.Uuid
   sourceWarehouse        Warehouse    @relation("TransferSource", fields: [tenantId, sourceWarehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_source_fk")
   destinationWarehouse   Warehouse    @relation("TransferDestination", fields: [tenantId, destinationWarehouseId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction, map: "transfer_destination_fk")
@@ -511,4 +518,53 @@ model StockBatch {
   @@unique([warehouseId, partId, traceCode])
   @@index([tenantId, partId, expiresOn])
   @@map("stock_batches")
+}
+
+model RestockRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  warehouseId String @map("warehouse_id") @db.Uuid
+  warehouse Warehouse @relation(fields:[tenantId,warehouseId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  code String @db.VarChar(40)
+  status String @default("DRAFT") @db.VarChar(24)
+  version Int @default(1)
+  reason String
+  neededOn DateTime? @map("needed_on") @db.Date
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lines RestockLine[]
+  history RestockHistory[]
+  receipts InventoryOperation[]
+  @@unique([tenantId,id])
+  @@unique([tenantId,code])
+  @@index([tenantId,warehouseId,status])
+  @@map("restock_requests")
+}
+model RestockLine {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  request RestockRequest @relation(fields:[tenantId,requestId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  partId String? @map("part_id") @db.Uuid
+  part Part? @relation(fields:[tenantId,partId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  snapshot Json
+  requested Decimal @db.Decimal(12,2)
+  approved Decimal? @db.Decimal(12,2)
+  note String?
+  @@unique([requestId,partId])
+  @@index([tenantId,requestId])
+  @@map("restock_lines")
+}
+model RestockHistory {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  request RestockRequest @relation(fields:[tenantId,requestId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  actorId String @map("actor_id") @db.Uuid
+  action String @db.VarChar(24)
+  note String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([tenantId,requestId])
+  @@map("restock_history")
 }

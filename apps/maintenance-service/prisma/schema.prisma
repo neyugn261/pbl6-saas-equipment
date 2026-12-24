@@ -37,7 +37,7 @@ model MaintenancePackage {
 model MaintenancePlan {
   planningInputHash String? @map("planning_input_hash") @db.Char(64)
   setupGroup      MaintenanceSetupGroup? @relation(fields: [tenantId, setupGroupId], references: [tenantId, registrationId], onDelete: Restrict, onUpdate: NoAction)
-  commitment      MaintenanceCommitment? @relation(fields: [tenantId, commitmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  commitment      MaintenanceCommitment? @relation(fields: [tenantId, commitmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maintenance_plans_commitment_fkey")
   branchId        String?                @map("branch_id") @db.Uuid
   scheduleMode    String                 @default("RECURRING") @map("schedule_mode") @db.VarChar(20)
   maxOccurrences  Int?                   @map("max_occurrences")

@@ -1,10 +1,6 @@
 /** Idempotent illustrative catalogue. Never updates prices chosen by an administrator. */
 async function seedPlatformSubscriptions(runtime, platformToken) {
-  const plans = [
-    { code: 'BASIC', name: 'Basic', monthlyPrice: 499000, equipmentLimit: 500, userLimit: 10, branchLimit: 1 },
-    { code: 'STANDARD', name: 'Standard', monthlyPrice: 1499000, equipmentLimit: 3000, userLimit: 50, branchLimit: 5 },
-    { code: 'PREMIUM', name: 'Premium', monthlyPrice: 2999000, equipmentLimit: 10000, userLimit: 150, branchLimit: 20 },
-  ];
+  const plans = require('./subscription-plans.json');
   for (const plan of plans) {
     const result = await runtime.api('GET', `/api/organization/platform/plans?q=${plan.code}&pageSize=100`, platformToken);
     if (!result.items.some(row => row.code === plan.code)) await runtime.api('POST', '/api/organization/platform/plans', platformToken,

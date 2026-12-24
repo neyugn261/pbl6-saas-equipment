@@ -57,7 +57,7 @@ Mật khẩu của tài khoản seed là giá trị `SEED_DEMO_PASSWORD` dùng k
 
 | Vai trò | Email | Mã doanh nghiệp / phạm vi |
 | --- | --- | --- |
-| Platform Admin | `platform.admin@pbl6.local` | Bỏ trống mã doanh nghiệp |
+| Platform Admin | `platform.admin@pbl6.local` | Mở `/platform/login`; chỉ nhập email và mật khẩu |
 | Tenant Admin | `tenant.admin@demo.local` | `MP`, toàn doanh nghiệp |
 | Service Manager | `service.manager@demo.local` | `MP`, HCM; dùng cho kịch bản nhập file |
 | Service Manager | `service.manager.dn@demo.local` | `MP`, Đà Nẵng |
@@ -86,7 +86,7 @@ Email chính của ba khách hàng trong seed và email người liên hệ đư
 
 ## 4. File 1 — thêm model và bảo hành
 
-1. Đăng nhập `service.manager@demo.local`, mã `MP`.
+1. Đăng nhập `service.manager@demo.local`.
 2. Mở **Chính sách & gói dịch vụ → Nhập model và bảo hành**.
 3. Bấm **Tải file bảo hành model**. File mới tên `SERVIO-01-Model-moi-va-bao-hanh-demo.xlsx`.
 4. Chọn file vừa tải, chờ kiểm tra rồi bấm **Nhập danh mục**.
@@ -107,6 +107,12 @@ Popup nhắc **Đã thêm lô 3 model mới**. Chuông thông báo của Service
 Nhập lại file: 0 tạo mới, 4 model trùng, 4 bảo hành giữ nguyên; không tạo thêm lời nhắc lô mới. Muốn demo cập nhật bảo hành, đổi nội dung và tăng `policyVersion` từ 1 lên 2; hệ thống báo bảo hành cập nhật và phiên bản trước → sau. Không sửa nội dung mà giữ nguyên mã/phiên bản.
 
 ## 5. Tạo gói bảo trì cho ba model mới
+
+**Cách nhanh trên Dev** — Sau khi nhập file 01, dùng tài khoản Service Manager mở **Bàn làm việc → Model cần gói bảo trì** hoặc **Chính sách và gói dịch vụ**. Bấm **Tạo gói bảo trì demo → Tạo các gói còn thiếu**. Nút xử lý ba gói trong bảng bên dưới, kể cả khi bạn đang lọc danh sách model.
+
+Kiểm tra kết quả từng gói trước khi nhập file 02. Nếu thiếu model, nhập bổ sung rồi chạy lại. Nút giữ nguyên các mã gói đã có, kể cả gói đã ngừng áp dụng. Nếu phiên bản 1 không còn hiệu lực, cần đối chiếu lại file 02. Các gói tạo thành công được lưu ngay trong doanh nghiệp đang đăng nhập.
+
+**Cách thủ công**
 
 Từ Bàn làm việc, bấm **Cấu hình gói bảo trì**, rồi **Tạo gói bảo trì** trong chi tiết model. Nhập đúng mã gói để file 2 đối chiếu được:
 
@@ -145,12 +151,12 @@ Nếu cơ sở mới chưa được phân bổ chi nhánh, thiết bị và quy�
 
 ## 7. Tenant Admin tạo tài khoản khách hàng mới
 
-1. Đăng xuất Service Manager; đăng nhập `tenant.admin@demo.local`, mã `MP`.
+1. Đăng xuất Service Manager; đăng nhập `tenant.admin@demo.local`.
 2. Chờ thông báo **Khách hàng mới cần mời quản trị viên**. Bấm thông báo để mở phần tài khoản đại diện của Minh Châu.
 3. Kiểm tra tên **Nguyễn Minh Châu** và email **customer.new@demo.local** lấy từ file 2. Không dùng email đại diện của An Phúc cho Minh Châu.
 4. Bấm gửi lời mời/tạo tài khoản đại diện. Trạng thái lúc này là **Chờ kích hoạt**.
 5. Trong development, dùng **Mở link kích hoạt (dev/test)** nếu đã bật xuất token; người dùng tự đặt mật khẩu và hoàn tất kích hoạt.
-6. Đăng nhập `customer.new@demo.local`, mã `MP`, bằng mật khẩu vừa đặt. Kiểm tra chỉ thấy ba thiết bị của Minh Châu, không thấy thiết bị An Phúc.
+6. Đăng nhập `customer.new@demo.local` bằng mật khẩu vừa đặt. Kiểm tra chỉ thấy ba thiết bị của Minh Châu, không thấy thiết bị An Phúc.
 
 `@demo.local` là địa chỉ giả lập, không phải hộp thư Internet để nhận email thật. Nếu cần demo gửi thư thực tế, cấu hình SMTP và dùng địa chỉ bạn kiểm soát. Thông báo gửi đến Tenant Admin là thông báo trong Servio; nó khác thư kích hoạt gửi cho khách hàng.
 

@@ -53,22 +53,13 @@ async function snapshot(urls) {
       if (name === "service-request") {
         result[name].cases = (
           await db.query(
-            "SELECT id, status, active_work_order_id FROM service_requests ORDER BY id",
-          )
-        ).rows;
-        result[name].estimateParts = (
-          await db.query(
-            `SELECT r.title, e.status, i.part_id, i.part_sku, i.unit_price::text
-             FROM cost_estimate_items i
-             JOIN cost_estimates e ON e.id = i.estimate_id AND e.tenant_id = i.tenant_id
-             JOIN service_requests r ON r.id = e.request_id AND r.tenant_id = e.tenant_id
-             WHERE i.item_type = 'PART' ORDER BY r.title, e.revision_no, i.id`,
+            "SELECT id, status, onsite, active_work_order_id FROM service_requests ORDER BY id",
           )
         ).rows;
       }
       if (name === "workorder")
         result[name].orders = (
-          await db.query("SELECT id, status FROM work_orders ORDER BY id")
+          await db.query("SELECT id, status, onsite FROM work_orders ORDER BY id")
         ).rows;
       if (name === "asset")
         result[name].warranties = (
@@ -95,24 +86,26 @@ async function main() {
   const before = await snapshot(r.urls);
   assert.equal(before.identity.users, catalog.users.length + 2 + catalog.administration.staffInvitations.length);
   assert.equal(before.organization.customer_sites, 6);
-  assert.equal(before.organization.tenant_contracts, 7);
+  assert.equal(before.organization.tenant_contracts, 9);
   assert.equal(before.organization.tenant_contract_attachments, 1);
   assert.equal(before.asset.equipment_handovers, 0);
   assert.equal(before.asset.equipment_registrations, 12);
   assert.equal(before.workorder.service_reports, 2);
   assert.equal(before.workorder.report_attachments, 2);
-  assert.equal(before.workorder.work_order_attachments, 1);
+  assert.equal(before.workorder.work_order_attachments, 4);
+  assert.ok(before["service-request"].cases.every(row => row.onsite));
+  assert.equal(before["service-request"].cost_estimates, 0);
+  const visits = before.workorder.orders.map(row => row.onsite).filter(Boolean);
+  assert.equal(visits.length, 4);
+  assert.equal(visits.filter(v => v.ticket).length, 2);
+  const quote = visits.find(v => v.step === "QUOTE");
   const fuse = catalog.parts[1];
-  assert.deepEqual(
-    before["service-request"].estimateParts.filter((item) => item.status === "SENT"),
-    [{
-      title: catalog.cases.find((fixture) => fixture.target === "ESTIMATE").title,
-      status: "SENT",
-      part_id: fuse.id,
-      part_sku: fuse.sku,
-      unit_price: fuse.standardPrice,
-    }],
-  );
+  assert.equal(quote.proposal.lines[0].partId, fuse.id);
+  assert.equal(quote.proposal.lines[0].unitPrice, Number(fuse.standardPrice));
+  assert.equal(quote.proposal.total, 100000 + Number(fuse.standardPrice));
+  assert.ok(!quote.ticket && !quote.proposal.signed);
+  assert.ok(visits.some(v => v.proposal.signed && v.ticket));
+  assert.equal(visits.filter(v => v.proposal.total === 0).length, 2);
   await seed(["--strict"]);
   assert.deepEqual(
     await snapshot(r.urls),

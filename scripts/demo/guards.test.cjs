@@ -114,3 +114,14 @@ test("each sample site has valid location paths and stable equipment links", () 
   for (const device of catalog.equipment)
     assert.equal(byId.get(device.locationId)?.customerSiteId, device.customerSiteId);
 });
+
+test("inter-warehouse demo staff belong to one warehouse in their branch", () => {
+  const staff = catalog.users.filter(user => user.role === "INVENTORY_STAFF");
+  assert.equal(staff.length, 2);
+  assert.equal(new Set(catalog.warehouses.map(w => w.id)).size, 2);
+  for (const user of staff) {
+    const warehouses = catalog.warehouses.filter(w => w.email === user.email);
+    assert.equal(warehouses.length, 1);
+    assert.equal(warehouses[0].branchId, user.branchId);
+  }
+});

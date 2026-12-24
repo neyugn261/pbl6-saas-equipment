@@ -1,3 +1,4 @@
+import { hydrateVisit } from './visit-warranty';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import { dataScope, type Principal } from '@pbl6/auth';
@@ -41,7 +42,9 @@ export class WorkOrdersService {
     return { ...page, items: await this.display(p, page.items) };
   }
   async detail(p: Principal, id: string) {
-    return (await this.display(p, [await this.repo.detail(p, id)]))[0];
+    const order = await this.repo.detail(p, id);
+    await hydrateVisit(this.refs, p.accessToken, order);
+    return (await this.display(p, [order]))[0];
   }
   private async display<T extends {
     equipmentId: string; customerId: string; customerSiteId: string | null;
@@ -99,13 +102,17 @@ export class WorkOrdersService {
     );
     if (!source || !sameUuid(source.id, serviceRequestId))
       throw missing('SERVICE_REQUEST_NOT_FOUND');
-    const effectiveType = inputType ?? source.type;
+    const effectiveType = inputType ?? (source.onsite ? 'REPAIR' : source.type);
     if (!WO_TYPES.includes(effectiveType))
       throw invalid(
         'INVALID_WORK_ORDER_TYPE',
         `Work Order type must be one of: ${WO_TYPES.join(', ')}`,
       );
-    if (effectiveType === 'INSPECTION') {
+    if (source.onsite) {
+      if (!p.permissions.has('service_request:review') || !source.warrantyResult ||
+          source.status !== 'REVIEWING' || effectiveType !== 'REPAIR')
+        throw invalid('ONSITE_NOT_READY', 'Cần tiếp nhận, kiểm tra thời hạn và phân công lệnh sửa chữa.');
+    } else if (effectiveType === 'INSPECTION') {
       if (!['REVIEWING', 'ACCEPTED'].includes(source.status))
         throw invalid(
           'SERVICE_REQUEST_NOT_READY_FOR_INSPECTION',

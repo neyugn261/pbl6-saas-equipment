@@ -52,12 +52,12 @@ export class AuthRepository {
   }
 
   /**
-   * Finds the account for an email inside one login scope: a tenant, or the
-   * platform scope when tenantId is null. Raw SQL so the lookup matches the
-   * case-insensitive unique index uq_users_email.
+   * Null selects platform accounts. Undefined selects business accounts by
+   * email across tenants. An ID limits lookup to that tenant. Raw SQL matches
+   * the case-insensitive unique index uq_users_email.
    */
   async findLoginCandidate(
-    tenantId: string | null,
+    tenantId: string | null | undefined,
     email: string,
   ): Promise<UserWithRoles | null> {
     const rows =
@@ -65,9 +65,13 @@ export class AuthRepository {
         ? await this.prisma.$queryRaw<{ id: string }[]>`
             SELECT id FROM users
             WHERE tenant_id IS NULL AND lower(email) = lower(${email})`
-        : await this.prisma.$queryRaw<{ id: string }[]>`
-            SELECT id FROM users
-            WHERE tenant_id = ${tenantId}::uuid AND lower(email) = lower(${email})`;
+        : tenantId === undefined
+          ? await this.prisma.$queryRaw<{ id: string }[]>`
+              SELECT id FROM users
+              WHERE tenant_id IS NOT NULL AND lower(email) = lower(${email})`
+          : await this.prisma.$queryRaw<{ id: string }[]>`
+              SELECT id FROM users
+              WHERE tenant_id = ${tenantId}::uuid AND lower(email) = lower(${email})`;
     if (rows.length === 0) {
       return null;
     }

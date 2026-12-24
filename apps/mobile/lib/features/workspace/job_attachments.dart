@@ -39,7 +39,8 @@ class JobAttachmentsState extends State<JobAttachments> {
   bool get busy =>
       _busy || _picking || _restoring || (_pending?.inFlight ?? false);
   bool get blocksCompletion =>
-      (_picking && !_pickingReport) || (_pending != null && !_pending!.report);
+      (_picking && !_pickingReport) ||
+      (_pending != null && !_pending!.report && !_pending!.isSignature);
   String get _base => '${WorkspaceRepository.wo}/work-orders/${widget.orderId}';
   AttachmentClient? get client => widget.repo.attachments;
   void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -51,6 +52,16 @@ class JobAttachmentsState extends State<JobAttachments> {
     unawaited(_restore());
   }
 
+  @override
+  void didUpdateWidget(covariant JobAttachments oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision &&
+        !busy &&
+        (_pending == null || _pending!.isSignature)) {
+      unawaited(_restore());
+    }
+  }
+
   Future<void> _restore() async {
     try {
       final attempt =
@@ -59,7 +70,7 @@ class JobAttachmentsState extends State<JobAttachments> {
       if (!mounted) return;
       setState(() {
         _pending = attempt;
-        if (attempt != null) {
+        if (attempt != null && !attempt.isSignature) {
           _selectionFailed = false;
           widget.repo.pendingUploads[widget.orderId] = attempt;
         }
@@ -403,7 +414,17 @@ class JobAttachmentsState extends State<JobAttachments> {
                 },
           child: const Text('Khôi phục lần chọn tệp'),
         ),
-      if (_pending != null) ...[
+      if (_pending?.isSignature == true) ...[
+        Notice(
+          _pending!.fileName.startsWith('signature-quote-')
+              ? 'Chữ ký báo giá chưa gửi xong. Mở báo giá để tiếp tục.'
+              : 'Chữ ký nghiệm thu chưa gửi xong. Mở báo cáo để tiếp tục.',
+        ),
+        TextButton(
+          onPressed: busy ? null : () => _abort(),
+          child: const Text('Hủy lần tải chữ ký'),
+        ),
+      ] else if (_pending != null) ...[
         Text(
           _pending!.fileName,
           style: Theme.of(context).textTheme.titleMedium,

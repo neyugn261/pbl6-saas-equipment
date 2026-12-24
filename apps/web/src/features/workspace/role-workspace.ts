@@ -28,7 +28,7 @@ export const roleNames: Record<WorkspaceRole, string> = {
 };
 export const staffCreationRoles = ["SERVICE_MANAGER", "INVENTORY_STAFF", "TECHNICIAN"] as const;
 export const roleDescriptions: Record<
-  WorkspaceRole,
+  Exclude<WorkspaceRole, "INVENTORY_STAFF">,
   { title: string; description: string }
 > = {
   PLATFORM_ADMIN: {
@@ -56,10 +56,6 @@ export const roleDescriptions: Record<
     description:
       "Xem việc được giao, cập nhật tiến độ và ghi nhận kết quả thực hiện.",
   },
-  INVENTORY_STAFF: {
-    title: "Mỗi phụ tùng đều có hành trình rõ ràng",
-    description: "Kiểm soát tồn kho, giao nhận và các giao dịch cần đối soát.",
-  },
   CUSTOMER_ADMIN: {
     title: "Thiết bị của bạn được chăm sóc ra sao?",
     description:
@@ -84,7 +80,7 @@ const links: NavigationItem[] = [
   ...[['site','Tổng quan'],['site-equipment','Thiết bị'],['issues','Báo lỗi cơ sở'],['notifications','Thông báo'],['profile','Tài khoản']].map(([key,label]):NavigationItem=>({path:'/portal/'+key,label,group:'Cơ sở',icon:'MapPin',roles:['CUSTOMER_SITE_MANAGER']})),
   { path: '/admin/registration-requests', label: 'Yêu cầu đăng ký', group: 'Quản lý kinh doanh', icon: 'ClipboardList', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/plans', label: 'Gói thuê bao', group: 'Quản lý kinh doanh', icon: 'Layers', roles: ['PLATFORM_ADMIN'] },
-  { path: '/admin/contracts', label: 'Hợp đồng', group: 'Quản lý kinh doanh', icon: 'FileText', roles: ['PLATFORM_ADMIN'] },
+  { path: '/admin/upgrade-requests', label: 'Đề xuất nâng cấp', group: 'Quản lý kinh doanh', icon: 'ArrowUpRight', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/usage', label: 'Mức sử dụng', group: 'Quản trị nền tảng', icon: 'BarChart3', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/tenant-admins', label: 'Quản trị viên doanh nghiệp', group: 'Quản trị nền tảng', icon: 'Users', roles: ['PLATFORM_ADMIN'] },
   { path: '/app/public-qr-inquiries', label: 'Báo lỗi QR chờ xác minh', group: 'Công việc dịch vụ', icon: 'ClipboardList', roles: ['SERVICE_MANAGER'] },
@@ -201,6 +197,7 @@ const links: NavigationItem[] = [
     icon: "Users",
     roles: ["TENANT_ADMIN"],
   },
+  { path: '/app/subscription', label: 'Gói dịch vụ', group: 'Quản trị doanh nghiệp', icon: 'Layers', roles: ['TENANT_ADMIN'] },
   {
     path: "/portal/equipment",
     label: "Thiết bị của chúng tôi",

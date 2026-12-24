@@ -37,6 +37,7 @@ export class WarehouseScopeGuard implements CanActivate {
         !(
           /^\/warehouses(?:\/[0-9a-f-]+)?$/i.test(request.path) ||
           request.path.startsWith('/warehouse-assignments/') ||
+          /^\/warehouses\/[0-9a-f-]+\/restocks\/[0-9a-f-]+\/action$/i.test(request.path) ||
           /^\/part-requests\/[0-9a-f-]+\/warehouse$/i.test(request.path)
         )
       )

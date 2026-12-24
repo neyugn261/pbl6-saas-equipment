@@ -8,10 +8,18 @@ info:
     their side effects: docs/architecture/state-machines.md (Accepted).
     A transition not allowed from the current status returns
     409 `INVALID_STATE_TRANSITION` with `details: { from, action }`.
+    REPAIR and WARRANTY follow ADR 0034. After review the manager assigns
+    a technician. Estimates and consent are handled on the work order.
+    The following estimate rules apply to independent non-onsite requests.
     Estimate `validUntil` is a calendar date in Asia/Ho_Chi_Minh. A SENT
-    estimate lazily becomes EXPIRED after that calendar date; the Service
-    Request remains AWAITING_CUSTOMER_APPROVAL pending a replacement workflow
-    decision. An expired estimate cannot be approved.
+    estimate lazily becomes EXPIRED after that calendar date. If it is the
+    latest revision, no live replacement exists and no open Work Order is
+    recorded, the Service Request returns from AWAITING_CUSTOMER_APPROVAL to
+    REVIEWING atomically with system-authored history and a status event
+    (ADR 0033). Existing EXPIRED requests stuck waiting are reconciled too.
+    Reads of list/summary reconcile within the authenticated tenant/customer/branch
+    scope before status filtering/counting; detail/estimate reads and draft creation
+    also reconcile. No scheduler is required. An expired estimate cannot be approved.
     CUSTOMER accounts only see requests of their own customer (ADR 0003) and
     only `CUSTOMER` comments. Only CUSTOMER_ADMIN and CUSTOMER_USER create new
     Service Requests; SERVICE_MANAGER is explicitly denied creation but keeps
@@ -68,6 +76,7 @@ paths:
     get:
       tags: [Requests]
       summary: List service requests
+      description: Reconciles due/legacy expired estimates within the authenticated scope before filtering and counting, so recovered requests appear in REVIEWING.
       x-permissions: [service_request:read]
       parameters:
         - { name: branchId, in: query, description: Tenant Admin branch filter; staff cannot widen their own branch, schema: { type: string, format: uuid } }
@@ -134,6 +143,7 @@ paths:
     get:
       tags: [Requests]
       summary: Summarize requests using the list filters and authorization scope
+      description: Reconciles due/legacy expired estimates within the authenticated scope before grouping, using the same expiration recovery as the list API.
       x-permissions: [service_request:read]
       parameters:
         - { name: customerId, in: query, description: Ignored for CUSTOMER accounts, schema: { type: string, format: uuid } }
@@ -225,6 +235,7 @@ paths:
     get:
       tags: [Requests]
       summary: Request detail with warranty snapshot and live estimate
+      description: Reconciles due/legacy expired estimates and reads the updated request before returning status, liveEstimate and allowedActions.
       x-permissions: [service_request:read]
       responses:
         "200":
@@ -499,7 +510,7 @@ paths:
       tags: [Cost estimates]
       summary: All revisions, newest first (CUSTOMER accounts never see DRAFT)
       x-permissions: [service_request:read]
-      description: Performs lazy expiration of a SENT estimate whose validUntil is before today's Asia/Ho_Chi_Minh date.
+      description: Performs lazy expiration of a SENT estimate whose validUntil is before today's Asia/Ho_Chi_Minh date. Atomically returns an eligible waiting request to REVIEWING and recovers legacy EXPIRED requests; keeps previous revisions and hides DRAFT from customers (ADR 0033).
       responses:
         "200":
           description: Revisions
@@ -514,7 +525,7 @@ paths:
       tags: [Cost estimates]
       summary: Create a DRAFT revision (n+1)
       x-permissions: [cost_estimate:manage]
-      description: Allowed while the Service Request is REVIEWING or COST_REJECTED after a staff warranty snapshot other than IN_WARRANTY. The request is locked while allocating a revision number.
+      description: Allowed while the Service Request is REVIEWING or COST_REJECTED and the recorded warranty/incident assessment permits an estimate. Reconciles due/legacy expired estimates first, allowing a waiting request to recover to REVIEWING without opening detail first. The request is locked while allocating the next revision number; old EXPIRED revisions are retained and concurrent creation permits only one live revision.
       requestBody:
         required: true
         content:
@@ -581,7 +592,7 @@ paths:
       tags: [Cost estimates]
       summary: SENT → SUPERSEDED and a new DRAFT revision; request → REVIEWING
       x-permissions: [cost_estimate:manage]
-      description: Creates the next draft by copying the sent revision's items and editable metadata. Expiration is checked under the request/estimate locks; an expired SENT estimate commits EXPIRED and returns 409 ESTIMATE_EXPIRED.
+      description: Creates the next draft by copying the sent revision's items and editable metadata. Expiration is checked under the request/estimate locks; an expired estimate commits EXPIRED and the eligible request's REVIEWING transition before returning 409 ESTIMATE_EXPIRED. No replacement draft is created by that failed revise; use the existing create-draft endpoint after recovery. Old EXPIRED revisions also return ESTIMATE_EXPIRED without disturbing a newer live revision.
       responses:
         "201": { $ref: "#/components/responses/Estimate" }
         "409": { $ref: "#/components/responses/InvalidTransition" }
@@ -592,7 +603,7 @@ paths:
       summary: SENT → APPROVED; request → ACCEPTED (customer side)
       x-permissions: [cost_estimate:respond]
       x-user-types: [CUSTOMER]
-      description: A customer can approve only an estimate belonging to their customer. If expired, the estimate is marked EXPIRED and approval returns 409; the Service Request remains AWAITING_CUSTOMER_APPROVAL. Approval enqueues CostEstimatePartsSnapshot.v1 (APPROVED, linked PART lines) in the same transaction; cancelling, rejecting or reopening the request for a new estimate later enqueues a WITHDRAWN snapshot (ADR 0029).
+      description: A customer can approve only an estimate belonging to their customer. If expired, the estimate is marked EXPIRED and the eligible waiting request returns to REVIEWING with system-authored history/outbox in the same transaction, then approval returns 409 ESTIMATE_EXPIRED with no customer response. Repeating approval on an EXPIRED revision returns the same error and does not disturb a replacement. Approval of a valid SENT estimate enqueues CostEstimatePartsSnapshot.v1 (APPROVED, linked PART lines) in the same transaction; cancelling, rejecting or reopening the request for a new estimate later enqueues a WITHDRAWN snapshot (ADR 0029).
       responses:
         "200": { $ref: "#/components/responses/Estimate" }
         "409":
@@ -607,7 +618,7 @@ paths:
       summary: SENT → REJECTED; request → COST_REJECTED (customer side)
       x-permissions: [cost_estimate:respond]
       x-user-types: [CUSTOMER]
-      description: Expiration is checked under the request/estimate locks. An expired SENT estimate commits EXPIRED and returns 409 ESTIMATE_EXPIRED, without a customer response or Service Request transition.
+      description: Expiration is checked under the request/estimate locks. An expired estimate commits EXPIRED and the eligible request's REVIEWING transition, then returns 409 ESTIMATE_EXPIRED without a customer response or rejection comment. Repeating on an EXPIRED revision does not disturb a newer live revision.
       requestBody: { $ref: "#/components/requestBodies/OptionalReason" }
       responses:
         "200": { $ref: "#/components/responses/Estimate" }
@@ -855,6 +866,7 @@ components:
           updatedAt,
         ]
       properties:
+        onsite: { type: boolean, readOnly: true, description: Technician diagnosis and consent on the work order }
         branchId: { type: [string, 'null'], format: uuid, description: Responsible branch; null is the central allocation queue }
         id: { type: string, format: uuid }
         requestNo: { type: string, examples: [SR-2026-0001] }
@@ -900,6 +912,9 @@ components:
       required:
         [id, requestNo, status, title, customerId, equipmentId, type, priority]
       properties:
+        onsite: { type: boolean, readOnly: true }
+        warrantyResult: { type: [string, "null"], readOnly: true }
+        policy: { type: [object, "null"], readOnly: true }
         id: { type: string, format: uuid }
         requestNo: { type: string }
         status: { $ref: "#/components/schemas/Status" }
