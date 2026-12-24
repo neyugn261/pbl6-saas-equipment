@@ -207,6 +207,7 @@ class WorkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SoftCard(
     onTap: onTap,
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -218,7 +219,7 @@ class WorkCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-            const Icon(Icons.arrow_outward_rounded, size: 18),
+            const Icon(Icons.chevron_right_rounded, size: 22),
           ],
         ),
         const SizedBox(height: 10),
@@ -230,14 +231,31 @@ class WorkCard extends StatelessWidget {
           children: [
             statusPill(order.status),
             Pill(label(text(order.data, 'type')), color: AppColors.muted),
-            Pill(label(text(order.data, 'priority')), color: AppColors.muted),
+            Pill(
+              label(text(order.data, 'priority')),
+              color: ['HIGH', 'URGENT'].contains(order.data['priority'])
+                  ? AppColors.berry
+                  : AppColors.muted,
+            ),
           ],
         ),
         const SizedBox(height: 14),
-        Text(
-          order.start == null
-              ? 'Chưa xếp lịch'
-              : dateText(order.start, time: true),
+        Row(
+          children: [
+            Icon(
+              Icons.schedule_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                order.start == null
+                    ? 'Chưa xếp lịch'
+                    : dateText(order.start, time: true),
+              ),
+            ),
+          ],
         ),
         if (order.end != null)
           Text(

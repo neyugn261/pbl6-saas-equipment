@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../ui/components.dart';
-import '../../ui/theme.dart';
 import 'job_reads.dart';
 import 'read_widgets.dart';
 import 'workspace_repository.dart';
@@ -17,6 +16,7 @@ class EquipmentReads extends StatefulWidget {
 }
 
 class _EquipmentReadsState extends State<EquipmentReads> {
+  bool _showFilters = false;
   String _q = '', _warranty = '', _status = '', _condition = '';
   Json? _customer, _site;
   int _page = 1, _revision = 0;
@@ -42,12 +42,16 @@ class _EquipmentReadsState extends State<EquipmentReads> {
       if (_customer != null) 'customerId': text(_customer!, 'id'),
       if (_site != null) 'siteId': text(_site!, 'id'),
     };
+    final filterCount =
+        [_condition, _status, _warranty].where((v) => v.isNotEmpty).length +
+        (_customer == null ? 0 : 1) +
+        (_site == null ? 0 : 1);
     return ReadList(
       refresh: () async => setState(() => _revision++),
       children: [
         PageHeading(
           'Thiết bị',
-          subtitle: 'Dữ liệu trong phạm vi quyền của tài khoản',
+          subtitle: 'Tìm theo mã, tên máy hoặc mở biểu tượng QR để tra cứu.',
           action: RoundIcon(
             Icons.qr_code_scanner,
             label: 'Tra QR',
@@ -76,82 +80,102 @@ class _EquipmentReadsState extends State<EquipmentReads> {
           },
         ),
         Wrap(
-          spacing: 12,
-          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            _filter('Bảo hành', _warranty, const [
-              'IN_WARRANTY',
-              'OUT_OF_WARRANTY',
-              'NO_WARRANTY',
-            ], (v) => _warranty = v),
-            _filter('Trạng thái', _status, const [
-              'ACTIVE',
-              'INACTIVE',
-              'RETIRED',
-            ], (v) => _status = v),
-            _filter('Vận hành', _condition, const [
-              'UNKNOWN',
-              'OPERATIONAL',
-              'DEGRADED',
-              'NOT_OPERATIONAL',
-            ], (v) => _condition = v),
-            OutlinedButton(
-              onPressed: () async {
-                final result = await Navigator.of(context).push<Json>(
-                  MaterialPageRoute(
-                    builder: (_) => CustomerPicker(repo: widget.repo),
-                  ),
-                );
-                if (mounted && result != null) {
-                  setState(() {
-                    _customer = result;
-                    _site = null;
-                    _page = 1;
-                  });
-                }
-              },
-              child: Text(
-                _customer == null ? 'Khách hàng' : text(_customer!, 'name'),
-              ),
+            TextButton.icon(
+              key: const Key('equipment-filter-toggle'),
+              onPressed: () => setState(() => _showFilters = !_showFilters),
+              icon: Icon(_showFilters ? Icons.expand_less : Icons.tune_rounded),
+              label: Text(_showFilters ? 'Thu gọn' : 'Bộ lọc'),
             ),
-            if (_customer != null)
+            if (!_showFilters && filterCount > 0)
+              Text(
+                '$filterCount bộ lọc đang dùng',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
+        if (_showFilters)
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _filter('Bảo hành', _warranty, const [
+                'IN_WARRANTY',
+                'OUT_OF_WARRANTY',
+                'NO_WARRANTY',
+              ], (v) => _warranty = v),
+              _filter('Trạng thái', _status, const [
+                'ACTIVE',
+                'INACTIVE',
+                'RETIRED',
+              ], (v) => _status = v),
+              _filter('Vận hành', _condition, const [
+                'UNKNOWN',
+                'OPERATIONAL',
+                'DEGRADED',
+                'NOT_OPERATIONAL',
+              ], (v) => _condition = v),
               OutlinedButton(
                 onPressed: () async {
                   final result = await Navigator.of(context).push<Json>(
                     MaterialPageRoute(
-                      builder: (_) => SitePicker(
-                        repo: widget.repo,
-                        customerId: text(_customer!, 'id'),
-                      ),
+                      builder: (_) => CustomerPicker(repo: widget.repo),
                     ),
                   );
                   if (mounted && result != null) {
                     setState(() {
-                      _site = result;
+                      _customer = result;
+                      _site = null;
                       _page = 1;
                     });
                   }
                 },
                 child: Text(
-                  _site == null ? 'Địa điểm khách hàng' : text(_site!, 'name'),
+                  _customer == null ? 'Khách hàng' : text(_customer!, 'name'),
                 ),
               ),
-            if (_customer != null ||
-                _site != null ||
-                _warranty.isNotEmpty ||
-                _status.isNotEmpty ||
-                _condition.isNotEmpty)
-              TextButton(
-                onPressed: () => setState(() {
-                  _customer = null;
-                  _site = null;
-                  _warranty = _status = _condition = '';
-                  _page = 1;
-                }),
-                child: const Text('Xóa bộ lọc'),
-              ),
-          ],
-        ),
+              if (_customer != null)
+                OutlinedButton(
+                  onPressed: () async {
+                    final result = await Navigator.of(context).push<Json>(
+                      MaterialPageRoute(
+                        builder: (_) => SitePicker(
+                          repo: widget.repo,
+                          customerId: text(_customer!, 'id'),
+                        ),
+                      ),
+                    );
+                    if (mounted && result != null) {
+                      setState(() {
+                        _site = result;
+                        _page = 1;
+                      });
+                    }
+                  },
+                  child: Text(
+                    _site == null
+                        ? 'Địa điểm khách hàng'
+                        : text(_site!, 'name'),
+                  ),
+                ),
+              if (_customer != null ||
+                  _site != null ||
+                  _warranty.isNotEmpty ||
+                  _status.isNotEmpty ||
+                  _condition.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _customer = null;
+                    _site = null;
+                    _warranty = _status = _condition = '';
+                    _page = 1;
+                  }),
+                  child: const Text('Xóa bộ lọc'),
+                ),
+            ],
+          ),
         ReadView<PageData<Equipment>>(
           requestKey: '${widget.revision}/$_revision/$query',
           load: () => widget.repo.equipmentPage(query),
@@ -224,13 +248,23 @@ class EquipmentSummary extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(
-          Icons.precision_manufacturing_outlined,
-          size: 36,
-          color: AppColors.teal,
+        Row(
+          children: [
+            Icon(
+              Icons.precision_manufacturing_outlined,
+              size: 28,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                equipment.name,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(equipment.name, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(equipment.code),
         Text('Serial: ${text(equipment.data, 'serialNumber')}'),
@@ -742,7 +776,7 @@ class _QrReadScreenState extends State<QrReadScreen> {
     child: ReadList(
       children: [
         const Notice(
-          'Nhập token hoặc dán đường dẫn QR để tra cứu có xác thực. Camera sẽ được kết nối ở bước tiếp theo.',
+          'Nhập token hoặc dán đường dẫn QR để tra cứu có xác thực. ',
         ),
         TextField(
           controller: _code,

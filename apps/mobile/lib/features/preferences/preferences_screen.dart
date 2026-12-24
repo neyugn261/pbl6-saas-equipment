@@ -69,6 +69,15 @@ class MobileHelpScreen extends StatelessWidget {
           },
         ),
         DataCard(
+          'Sửa chữa tại hiện trường',
+          fields: {
+            'Chẩn đoán': 'Mở công việc, kiểm tra thiết bị và đính kèm ảnh ở tab Tệp. Ghi nguyên nhân, phương án và đối chiếu điều khoản bảo hành.',
+            'Báo giá': 'Nếu có phí, đưa khách xem tổng tiền và ký trực tiếp. Khi thay đổi chi phí, lập phiên bản mới để khách ký lại.',
+            'Nhận linh kiện': 'Theo dõi số lượng còn thiếu trên phiếu. Khi nhận hàng từ kho, chọn Cập nhật cấp phát.',
+            'Nghiệm thu': 'Sau khi sửa, lập báo cáo và lấy chữ ký nghiệm thu riêng. Nếu mất mạng, giữ nguyên màn hình và thử gửi lại.',
+          },
+        ),
+        DataCard(
           'Lịch dự kiến',
           fields: {
             'Ngày / Tuần / Tháng': 'Chọn ngày để xem các công việc bắt đầu trong ngày. Có thể xem cả tuần/tháng và bật lịch sử cá nhân.',
@@ -120,7 +129,7 @@ class AppInformationScreen extends StatelessWidget {
     child: ReadList(
       children: [
         const DataCard(
-          'PBL6 Technician',
+          'Servio',
           fields: {
             'Mục đích': 'Thực hiện dịch vụ sửa chữa, bảo hành và bảo trì thiết bị theo phân công.',
             'Dữ liệu': 'Sử dụng quyền truy cập của tài khoản đang đăng nhập.',

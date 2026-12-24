@@ -42,6 +42,7 @@ class PersonalJobs extends StatefulWidget {
 }
 
 class _PersonalJobsState extends State<PersonalJobs> {
+  bool _expanded = false;
   late final JobFilters _filter;
   late final TextEditingController _search;
   @override
@@ -68,6 +69,12 @@ class _PersonalJobsState extends State<PersonalJobs> {
 
   @override
   Widget build(BuildContext context) {
+    final activeFilters = [
+      if (_filter.status.isNotEmpty) label(_filter.status),
+      if (_filter.priority.isNotEmpty) label(_filter.priority),
+      if (_filter.type.isNotEmpty) label(_filter.type),
+      if (_filter.dates != null) 'Theo ngày',
+    ];
     final data =
         (_filter.history ? widget.work.history : widget.work.current).where((
           w,
@@ -127,8 +134,19 @@ class _PersonalJobsState extends State<PersonalJobs> {
           key: const Key('jobs-search'),
           controller: _search,
           maxLength: 100,
-          decoration: const InputDecoration(
-            hintText: 'Mã WO hoặc tiêu đề',
+          decoration: InputDecoration(
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Xóa tìm kiếm',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() {
+                      _search.clear();
+                      _filter.query = '';
+                      _filter.page = 1;
+                    }),
+                  ),
+            hintText: 'Tìm theo mã hoặc tên công việc',
             prefixIcon: Icon(Icons.search),
             counterText: '',
           ),
@@ -138,85 +156,115 @@ class _PersonalJobsState extends State<PersonalJobs> {
           }),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: [
-            _dropdown('Trạng thái', _filter.status, const [
-              'CREATED',
-              'IN_PROGRESS,TRAVELLING',
-              'ASSIGNED',
-              'ACCEPTED',
-              'TRAVELLING',
-              'IN_PROGRESS',
-              'ON_HOLD',
-              'COMPLETED',
-              'CANCELLED',
-            ], (v) => _filter.status = v),
-            _dropdown('Loại', _filter.type, const [
-              'REPAIR',
-              'WARRANTY',
-              'MAINTENANCE',
-              'INSPECTION',
-            ], (v) => _filter.type = v),
-            _dropdown('Ưu tiên', _filter.priority, const [
-              'LOW',
-              'NORMAL',
-              'HIGH',
-              'URGENT',
-            ], (v) => _filter.priority = v),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.date_range),
-              label: Text(
-                _filter.dates == null
-                    ? 'Khoảng lịch'
-                    : '${dateText(_filter.dates!.start)} – ${dateText(_filter.dates!.end)}',
+            Expanded(
+              child: Text(
+                '${data.length} công việc',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              onPressed: () async {
-                final now = businessToday();
-                final selected = await showDateRangePicker(
-                  context: context,
-                  initialDateRange: _filter.dates,
-                  firstDate: DateTime(now.year - 10),
-                  lastDate: DateTime(now.year + 10),
-                );
-                if (mounted && selected != null) {
-                  setState(() {
-                    _filter.dates = DateTimeRange(
-                      start: DateTime.utc(
-                        selected.start.year,
-                        selected.start.month,
-                        selected.start.day,
-                      ),
-                      end: DateTime.utc(
-                        selected.end.year,
-                        selected.end.month,
-                        selected.end.day,
-                      ),
-                    );
-                    _filter.page = 1;
-                  });
-                }
-              },
             ),
-            if (_filter.dates != null)
+            TextButton.icon(
+              key: const Key('jobs-filter-toggle'),
+              onPressed: () => setState(() => _expanded = !_expanded),
+              icon: Icon(_expanded ? Icons.expand_less : Icons.tune_rounded),
+              label: Text(_expanded ? 'Thu gọn' : 'Bộ lọc'),
+            ),
+          ],
+        ),
+        if (activeFilters.isNotEmpty)
+          Row(
+            children: [
+              Expanded(child: Text(activeFilters.join(' · '))),
               TextButton(
                 onPressed: () => setState(() {
+                  _filter.status = _filter.type = _filter.priority = '';
+                  _filter.completedToday = false;
                   _filter.dates = null;
                   _filter.page = 1;
                 }),
-                child: const Text('Bỏ ngày'),
+                child: const Text('Xóa lọc'),
               ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text(
-          _filter.history
-              ? 'Các công việc từng được phân công, hiện không còn là phân công của bạn (bao gồm hoàn thành, hủy, từ chối hoặc gỡ phân công).'
-              : 'Chỉ công việc đang được phân công cho tài khoản này.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
+            ],
+          ),
+        if (_expanded)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _dropdown('Trạng thái', _filter.status, const [
+                'CREATED',
+                'IN_PROGRESS,TRAVELLING',
+                'ASSIGNED',
+                'ACCEPTED',
+                'TRAVELLING',
+                'IN_PROGRESS',
+                'ON_HOLD',
+                'COMPLETED',
+                'CANCELLED',
+              ], (v) => _filter.status = v),
+              _dropdown('Loại', _filter.type, const [
+                'REPAIR',
+                'WARRANTY',
+                'MAINTENANCE',
+                'INSPECTION',
+              ], (v) => _filter.type = v),
+              _dropdown('Ưu tiên', _filter.priority, const [
+                'LOW',
+                'NORMAL',
+                'HIGH',
+                'URGENT',
+              ], (v) => _filter.priority = v),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.date_range),
+                label: Text(
+                  _filter.dates == null
+                      ? 'Khoảng lịch'
+                      : '${dateText(_filter.dates!.start)} – ${dateText(_filter.dates!.end)}',
+                ),
+                onPressed: () async {
+                  final now = businessToday();
+                  final selected = await showDateRangePicker(
+                    context: context,
+                    initialDateRange: _filter.dates,
+                    firstDate: DateTime(now.year - 10),
+                    lastDate: DateTime(now.year + 10),
+                  );
+                  if (mounted && selected != null) {
+                    setState(() {
+                      _filter.dates = DateTimeRange(
+                        start: DateTime.utc(
+                          selected.start.year,
+                          selected.start.month,
+                          selected.start.day,
+                        ),
+                        end: DateTime.utc(
+                          selected.end.year,
+                          selected.end.month,
+                          selected.end.day,
+                        ),
+                      );
+                      _filter.page = 1;
+                    });
+                  }
+                },
+              ),
+              if (_filter.dates != null)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _filter.dates = null;
+                    _filter.page = 1;
+                  }),
+                  child: const Text('Bỏ ngày'),
+                ),
+            ],
+          ),
+        if (_filter.history)
+          Text(
+            'Các công việc đã kết thúc hoặc không còn giao cho bạn.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        const SizedBox(height: 10),
         if (data.isEmpty)
           const Notice('Không có công việc phù hợp.')
         else

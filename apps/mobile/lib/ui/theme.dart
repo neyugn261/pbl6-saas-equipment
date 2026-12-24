@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 abstract final class AppColors {
   static const ink = Color(0xff171a1b);
-  static const muted = Color(0xff828889);
-  static const paper = Color(0xfff5f6f4);
-  static const line = Color(0xffeceeed);
+  static const muted = Color(0xff626973);
+  static const paper = Color(0xfff4f5f9);
+  static const line = Color(0xffdde1e9);
   static const teal = Color(0xff619fa3);
   static const peach = Color(0xfff6b77e);
   static const berry = Color(0xffad5678);
@@ -23,8 +23,8 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
   final dark = brightness == Brightness.dark;
   final ink = dark ? const Color(0xffedf0ee) : AppColors.ink;
   final muted = dark ? const Color(0xffb3bcb9) : AppColors.muted;
-  final surface = dark ? const Color(0xff141918) : Colors.white;
-  final paper = dark ? const Color(0xff202725) : AppColors.paper;
+  final surface = dark ? const Color(0xff14151c) : Colors.white;
+  final paper = dark ? const Color(0xff21232e) : AppColors.paper;
   final line = dark ? const Color(0xff3e4945) : AppColors.line;
   final primary = dark ? const Color(0xffc1b7ff) : AppColors.violet;
   final teal = dark ? const Color(0xff9bd2d2) : AppColors.teal;
@@ -46,9 +46,9 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
     ),
     textTheme: TextTheme(
       headlineLarge: TextStyle(
-        fontSize: 34,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -1.2,
+        fontSize: 28,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.8,
         color: ink,
       ),
       headlineMedium: TextStyle(
@@ -104,21 +104,21 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: paper,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(color: teal),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(15),
         borderSide: const BorderSide(color: AppColors.berry),
       ),
       hintStyle: TextStyle(color: muted, fontSize: 14),
@@ -128,7 +128,7 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
         backgroundColor: primary,
         foregroundColor: dark ? const Color(0xff25195c) : Colors.white,
         minimumSize: const Size(0, 52),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
@@ -137,30 +137,30 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
         foregroundColor: ink,
         minimumSize: const Size(0, 50),
         side: BorderSide(color: line),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: teal),
+      style: TextButton.styleFrom(foregroundColor: primary),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: ink,
-      height: 76,
+      indicatorColor: primary.withValues(alpha: .13),
+      height: 70,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w400,
-          color: states.contains(WidgetState.selected) ? ink : muted,
+          color: states.contains(WidgetState.selected) ? primary : muted,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
-          size: 22,
-          color: states.contains(WidgetState.selected) ? surface : muted,
+          size: 24,
+          color: states.contains(WidgetState.selected) ? primary : muted,
         ),
       ),
     ),

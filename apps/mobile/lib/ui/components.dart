@@ -227,7 +227,7 @@ class SoftCard extends StatelessWidget {
                   Theme.of(context).colorScheme.surfaceContainerLow,
                 ))
         : color,
-    borderRadius: BorderRadius.circular(26),
+    borderRadius: BorderRadius.circular(20),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
@@ -271,6 +271,13 @@ class Pill extends StatelessWidget {
   final Color color;
   final bool filled;
   final IconData? icon;
+  Color _foreground(BuildContext context) {
+    if (filled) return Colors.white;
+    return Theme.of(context).brightness == Brightness.dark
+        ? Color.lerp(color, Colors.white, .50)!
+        : Color.lerp(color, Colors.black, .30)!;
+  }
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -282,20 +289,16 @@ class Pill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(
-            icon,
-            size: 12,
-            color: filled ? Colors.white : readableAccent(context, color),
-          ),
+          Icon(icon, size: 12, color: _foreground(context)),
           const SizedBox(width: 5),
         ],
         Flexible(
           child: Text(
             text,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: filled ? Colors.white : readableAccent(context, color),
+              color: _foreground(context),
             ),
           ),
         ),
@@ -327,17 +330,17 @@ class ChoicePills extends StatelessWidget {
             selected: i == selected,
             showCheckmark: false,
             onSelected: (_) => onSelected(i),
-            selectedColor: Theme.of(context).colorScheme.onSurface,
+            selectedColor: Theme.of(context).colorScheme.primary,
             backgroundColor: Theme.of(context).colorScheme.surface,
             side: BorderSide(
               color: i == selected
-                  ? Theme.of(context).colorScheme.onSurface
+                  ? Theme.of(context).colorScheme.primary
                   : Theme.of(context).colorScheme.outlineVariant,
             ),
             shape: const StadiumBorder(),
             labelStyle: TextStyle(
               color: i == selected
-                  ? Theme.of(context).colorScheme.surface
+                  ? Theme.of(context).colorScheme.onPrimary
                   : Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 12,
               fontWeight: FontWeight.w500,
@@ -542,7 +545,7 @@ class EquipmentArt extends StatelessWidget {
     height: height,
     decoration: BoxDecoration(
       color: equipment.color.withValues(alpha: .1),
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: BorderRadius.circular(20),
     ),
     child: Stack(
       alignment: Alignment.center,
