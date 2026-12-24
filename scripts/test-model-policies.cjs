@@ -1664,7 +1664,6 @@ async function main() {
       {
         env: {
           ...process.env,
-          POLICY_TEST_TENANT: tenantCodeA,
           POLICY_TEST_PASSWORD: password,
           POLICY_TEST_ORDER: mobileOrder.workOrderNo,
           POLICY_TEST_GATEWAY: String(ports.gateway),

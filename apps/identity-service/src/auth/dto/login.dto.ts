@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   Length,
@@ -20,10 +21,14 @@ export class LoginDto {
   @Length(1, 128)
   password: string;
 
-  /** Omit for the platform scope (Platform Admin). */
+  /** Required only by older enterprise clients. */
   @IsOptional()
   @Transform(trim)
   @IsString()
   @Length(1, 50)
   tenantCode?: string;
+
+  @IsOptional()
+  @IsIn(['business'])
+  scope?: 'business';
 }

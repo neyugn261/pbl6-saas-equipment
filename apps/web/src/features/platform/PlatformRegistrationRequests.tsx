@@ -711,7 +711,7 @@ function RequestEditor({
               <div className="ws-form-grid">
                 <Field
                   name="tenantCode"
-                  label="Mã đăng nhập doanh nghiệp"
+                  label="Mã doanh nghiệp"
                   required
                   pattern="[A-Z0-9][A-Z0-9-]{1,49}"
                 />

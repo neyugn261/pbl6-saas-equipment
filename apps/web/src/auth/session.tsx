@@ -85,13 +85,12 @@ async function json<T>(path: string, init: RequestInit): Promise<T> {
 export async function login(input: {
   email: string
   password: string
-  tenantCode?: string
 }): Promise<Profile> {
   clearTokens()
   const epoch = sessionGeneration
   const result = await json<Tokens & { user: Profile }>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify(input),
+    body: JSON.stringify(area === 'business' ? { ...input, scope: 'business' } : input),
   })
   if (epoch !== sessionGeneration) {
     await revoke(result.refreshToken)

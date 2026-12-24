@@ -93,9 +93,9 @@ if not a.reuse_test_apk:
 apk=ROOT/'apps/mobile/build/app/outputs/flutter-apk/app-debug.apk'
 tested_apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest()
 adb('install','-r',str(apk));adb('shell','pm','clear',PACKAGE)
-adb('shell','am','start','-n',PACKAGE+'/.MainActivity');wait('Đăng nhập để bắt đầu')
+adb('shell','am','start','-n',PACKAGE+'/.MainActivity');wait('Chào bạn!')
 tenant=state['tenants'][0];orders=state['orders']
-for i,value in enumerate([tenant['code'],tenant['technician'],state['password']]):
+for i,value in enumerate([tenant['technician'],state['password']]):
     fields=[n for n in tree().iter('node') if n.get('class')=='android.widget.EditText']
     tap(fields[i]);write(value,clear=i==0);hide_keyboard()
 click('Đăng nhập');wait('Hôm nay của bạn')
@@ -124,7 +124,7 @@ click('Cá nhân');click('Giao diện');click('Theo hệ thống')
 adb('shell','cmd','uimode','night','yes');time.sleep(1);assert_dark('system-dark',True)
 adb('shell','cmd','uimode','night','no');time.sleep(1);assert_dark('system-light',False)
 click('Tối');back();click('Đăng xuất');wait('Đăng xuất khỏi ứng dụng?');screenshot('logout-drafts-policy')
-click('Ở lại');wait('Cá nhân');click('Đăng xuất');click('Đăng xuất');wait('Đăng nhập để bắt đầu');assert_dark('dark-login-after-logout',True)
+click('Ở lại');wait('Cá nhân');click('Đăng xuất');click('Đăng xuất');wait('Chào bạn!');assert_dark('dark-login-after-logout',True)
 result={'status':'PASS','baseCommit':state['baseCommit'],'testedApkSha256':tested_apk_sha256,'device':a.device,
  'version':{'name':version,'build':build},'businessDay':today,
  'cases':['real Identity login','history and query survive refresh','return from WO preserves filters','foreground preserves filters',

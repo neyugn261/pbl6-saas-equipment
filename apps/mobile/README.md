@@ -210,7 +210,7 @@ trước khi gửi chữ ký. Không xóa dữ liệu ứng dụng để xử l�
 ## Đăng nhập và vòng đời session
 
 Start backend theo root README. Seed Identity dev tạo tài khoản
-`technician@demo.local`, tenant `DEMO`, mật khẩu từ SEED_DEMO_PASSWORD của môi
+`technician@demo.local`, mật khẩu từ SEED_DEMO_PASSWORD của môi
 trường backend. Nhập trên form; app không chứa sẵn mật khẩu. Dùng tài khoản
 TENANT_STAFF ACTIVE có role TECHNICIAN. Tài khoản khác bị từ chối trên app và
 session vừa cấp được yêu cầu revoke; backend vẫn thực thi RBAC/tenant scope.

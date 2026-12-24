@@ -86,7 +86,7 @@ Email chính của ba khách hàng trong seed và email người liên hệ đư
 
 ## 4. File 1 — thêm model và bảo hành
 
-1. Đăng nhập `service.manager@demo.local`, mã `MP`.
+1. Đăng nhập `service.manager@demo.local`.
 2. Mở **Chính sách & gói dịch vụ → Nhập model và bảo hành**.
 3. Bấm **Tải file bảo hành model**. File mới tên `SERVIO-01-Model-moi-va-bao-hanh-demo.xlsx`.
 4. Chọn file vừa tải, chờ kiểm tra rồi bấm **Nhập danh mục**.
@@ -151,12 +151,12 @@ Nếu cơ sở mới chưa được phân bổ chi nhánh, thiết bị và quy�
 
 ## 7. Tenant Admin tạo tài khoản khách hàng mới
 
-1. Đăng xuất Service Manager; đăng nhập `tenant.admin@demo.local`, mã `MP`.
+1. Đăng xuất Service Manager; đăng nhập `tenant.admin@demo.local`.
 2. Chờ thông báo **Khách hàng mới cần mời quản trị viên**. Bấm thông báo để mở phần tài khoản đại diện của Minh Châu.
 3. Kiểm tra tên **Nguyễn Minh Châu** và email **customer.new@demo.local** lấy từ file 2. Không dùng email đại diện của An Phúc cho Minh Châu.
 4. Bấm gửi lời mời/tạo tài khoản đại diện. Trạng thái lúc này là **Chờ kích hoạt**.
 5. Trong development, dùng **Mở link kích hoạt (dev/test)** nếu đã bật xuất token; người dùng tự đặt mật khẩu và hoàn tất kích hoạt.
-6. Đăng nhập `customer.new@demo.local`, mã `MP`, bằng mật khẩu vừa đặt. Kiểm tra chỉ thấy ba thiết bị của Minh Châu, không thấy thiết bị An Phúc.
+6. Đăng nhập `customer.new@demo.local` bằng mật khẩu vừa đặt. Kiểm tra chỉ thấy ba thiết bị của Minh Châu, không thấy thiết bị An Phúc.
 
 `@demo.local` là địa chỉ giả lập, không phải hộp thư Internet để nhận email thật. Nếu cần demo gửi thư thực tế, cấu hình SMTP và dùng địa chỉ bạn kiểm soát. Thông báo gửi đến Tenant Admin là thông báo trong Servio; nó khác thư kích hoạt gửi cho khách hàng.
 

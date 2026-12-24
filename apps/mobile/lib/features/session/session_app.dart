@@ -132,7 +132,6 @@ class _LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<_LoginPage> {
   final _form = GlobalKey<FormState>();
-  final _tenant = TextEditingController(text: 'DEMO');
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _obscure = true;
@@ -140,11 +139,7 @@ class _LoginPageState extends State<_LoginPage> {
   Future<void> _submit() async {
     if (widget.session.busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    await widget.session.login(
-      tenantCode: _tenant.text,
-      email: _email.text,
-      password: _password.text,
-    );
+    await widget.session.login(email: _email.text, password: _password.text);
     if (mounted && widget.session.phase == SessionPhase.authenticated) {
       _password.clear();
     }
@@ -152,7 +147,6 @@ class _LoginPageState extends State<_LoginPage> {
 
   @override
   void dispose() {
-    _tenant.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -212,22 +206,6 @@ class _LoginPageState extends State<_LoginPage> {
                       _Notice(widget.session.message!),
                       const SizedBox(height: 16),
                     ],
-                    TextFormField(
-                      key: const Key('tenant'),
-                      controller: _tenant,
-                      enabled: !widget.session.busy,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.business),
-                        labelText: 'Mã doanh nghiệp',
-                      ),
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      validator: (v) =>
-                          v == null || v.trim().isEmpty || v.trim().length > 50
-                          ? 'Nhập mã doanh nghiệp (tối đa 50 ký tự).'
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
                     TextFormField(
                       key: const Key('email'),
                       controller: _email,

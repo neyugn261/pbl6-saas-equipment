@@ -285,7 +285,6 @@ void main() {
         Brightness.dark,
       );
       await f.controller.login(
-        tenantCode: 'DEMO',
         email: 'technician@demo.local',
         password: 'test-only',
       );

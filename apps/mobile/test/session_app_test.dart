@@ -31,6 +31,7 @@ void main() {
 
   testWidgets('validates form locally, password is obscured', (tester) async {
     await open(tester);
+    expect(find.byType(TextFormField), findsNWidgets(2));
     expect(
       tester
           .widget<TextFormField>(find.byKey(const Key('password')))

@@ -6,7 +6,6 @@ const fs = require("node:fs/promises");
 module.exports = async function ({
   root,
   ports,
-  tenantCode,
   password,
   modelId,
   registrationId,
@@ -70,7 +69,6 @@ module.exports = async function ({
         page = await context.newPage();
       pages.push(page);
       await page.goto(base + "/login");
-      await page.getByLabel("Mã doanh nghiệp").fill(tenantCode);
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
       await page

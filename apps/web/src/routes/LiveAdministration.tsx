@@ -362,7 +362,7 @@ function TenantProfile({ tenant, saved }: { tenant: Tenant; saved: (tenant: Tena
   </div>}>
     <div className="tenant-profile-metadata">
       <ServiceFacts items={[
-        { label: 'Mã đăng nhập', value: tenant.code },
+        { label: 'Mã doanh nghiệp', value: tenant.code },
         { label: 'Ngày tham gia', value: new Date(tenant.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) },
         { label: 'Cập nhật gần nhất', value: tenant.updatedAt ? new Date(tenant.updatedAt).toLocaleString('vi-VN') : '—' },
       ]} />

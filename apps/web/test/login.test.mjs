@@ -31,20 +31,18 @@ test('platform door contains no enterprise code or role checkbox and submits onl
   assert.equal(p.navigations[0][0],'/admin/dashboard')
 })
 
-test('business door requires a company code, has no platform switch and preserves a valid deep link',async()=>{
+test('business door asks only for email and password and preserves a valid deep link',async()=>{
   const p=page('business',{search:'?next=%2Fportal%2Fqr%2Fabc%2Fsecure'})
-  const tenant=nodes(p.render(),n=>n.props?.name==='tenantCode')[0]
-  assert.ok(tenant.props.required);assert.equal(tenant.props.value,'')
-  assert.equal(nodes(p.render(),n=>n.props?.type==='checkbox').length,0)
-  p.fill('tenantCode',' MP ');p.fill('email','Staff@Example.Test');p.fill('password','secret')
+  assert.equal(nodes(p.render(),n=>n.props?.name==='tenantCode'||n.props?.type==='checkbox').length,0)
+  p.fill('email','Staff@Example.Test');p.fill('password','secret')
   await p.submit()
-  assert.deepEqual(p.calls[0].input,{email:'staff@example.test',password:'secret',tenantCode:'MP'})
+  assert.deepEqual(p.calls[0].input,{email:'staff@example.test',password:'secret'})
   assert.equal(p.navigations[0][0],'/portal/qr/abc/secure')
 })
 
 test('login failure stays on the form, translates credential errors and permits a retry without duplicate submissions',async()=>{
   let release
-  const p=page('platform',{login:()=>new Promise((_,reject)=>{release=reject})})
+  const p=page('business',{login:()=>new Promise((_,reject)=>{release=reject})})
   p.fill('email','admin@example.test');p.fill('password','secret')
   const flight=p.submit();p.submit()
   assert.equal(p.calls.length,1);assert.ok(nodes(p.render(),n=>n.type==='fieldset')[0].props.disabled)
