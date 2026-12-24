@@ -984,7 +984,6 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     const row = (await create('2')).body,
       key = randomUUID();
     const recoveryUserId = randomUUID();
-    await db.warehouseAssignment.create({data:{tenantId,userId:recoveryUserId,userName:'Recovery staff',warehouseId,assignedBy:randomUUID()}});
     const recoveryStaff = signTestAccessToken({
       role: 'INVENTORY_STAFF',
       tenantId,
@@ -992,6 +991,10 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     });
     reserveDown = true;
     expect((await issue(row, '2', key)).status).toBe(503);
+    await db.warehouseAssignment.update({
+      where: { tenantId_userId: { tenantId, userId: stockUserId } },
+      data: { userId: recoveryUserId, userName: 'Recovery staff' },
+    });
     reserveDown = false;
     await api(
       'post',

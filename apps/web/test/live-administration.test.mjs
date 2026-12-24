@@ -5,7 +5,7 @@ import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs'
 import { pageTitleUI } from './helpers/service-detail.mjs'
 
 function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId: null, roles: ['TENANT_ADMIN'], userType: 'TENANT_STAFF',
-  }, params = {},
+  }, params = {}, search = '',
 ) {
   const tab = webTab(fetch), host = hooks(), navigations = []
   tab.session.useSession = () => ({ profile })
@@ -43,7 +43,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     'lucide-react': { ArrowRight: 'icon', Building2: 'icon', Mail: 'icon', MapPin: 'icon', Pencil: 'icon', Plus: 'icon', UserCog: 'icon', UserPlus: 'icon' },
     'react-router-dom': { Link: 'link', useNavigate: () => (path) => navigations.push(path), useParams: () => params,
       useSearchParams: () => {
-        const [query, setQuery] = host.react.useState(() => new URLSearchParams())
+        const [query, setQuery] = host.react.useState(() => new URLSearchParams(search))
         return [query, next => setQuery(new URLSearchParams(next))]
       },
       },
@@ -324,6 +324,17 @@ test('tenant staff creation retries only branch assignment after an invited acco
     { url: '/gateway/api/organization/branches/branch-a/users', body: { userId: 'staff', isPrimary: true } },
     { url: '/gateway/api/organization/branches/branch-a/users', body: { userId: 'staff', isPrimary: true } },
   ])
+})
+
+test('warehouse shortcut preselects inventory staff only for the current invitation', () => {
+  const { host, pages } = setup(() => Response.json({items: [], total: 0}), undefined, {}, '?add=staff&staffRole=INVENTORY_STAFF')
+  const render = () => host.render(pages.UsersPage)
+  const dialog = () => nodes(render(), n => n.type === 'staff-create-dialog')[0]
+  assert.equal(dialog().props.defaultRole, 'INVENTORY_STAFF')
+  dialog().props.close()
+  nodes(render().props.actions, n => n.type === 'button' && strings(n.props.children).includes('Thêm nhân viên'))[0].props.onClick()
+  assert.equal(dialog().props.defaultRole, undefined)
+  host.unmount()
 })
 
 test('tenant staff creation opens on the users list and refreshes the current filter when a user is created', async () => {

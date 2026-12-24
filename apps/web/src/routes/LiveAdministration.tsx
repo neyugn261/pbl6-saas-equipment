@@ -633,7 +633,11 @@ export function UsersPage({ site }: { site?: Site } = {}) {
     }
     const next = new URLSearchParams(params)
     if (open) next.set('add', 'staff')
-    else next.delete('add')
+    else {
+      next.delete('add')
+      next.delete('staffRole')
+      next.delete('staffBranch')
+    }
     setParams(next, { replace: true })
   }
   const query = new URLSearchParams({ page: String(page), pageSize: '20', q })
@@ -670,7 +674,10 @@ export function UsersPage({ site }: { site?: Site } = {}) {
       </>
   const table = <>
       {addingStaff && (
-        <StaffCreateDialog customerSite={customerSite} close={() => showStaffDialog(false)} onCreated={() => { setPage(1); refresh(value => value + 1) }} />
+        <StaffCreateDialog customerSite={customerSite}
+          defaultRole={isTenantAdmin && params.get('staffRole') === 'INVENTORY_STAFF' ? 'INVENTORY_STAFF' : undefined}
+          defaultBranchId={isTenantAdmin && params.get('staffRole') === 'INVENTORY_STAFF' ? params.get('staffBranch') : null}
+          close={() => showStaffDialog(false)} onCreated={() => { setPage(1); refresh(value => value + 1) }} />
       )}
       {isTenantAdmin && showInvitations && <StaffInvitations close={() => setShowInvitations(false)}
         onRemoved={() => { setPage(1); refresh(value => value + 1) }} />}

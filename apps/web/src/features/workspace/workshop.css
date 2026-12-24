@@ -1766,7 +1766,7 @@ body:has(.workshop-shell) {
 }
 .workshop-readiness {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0 0 23px;
   border: 1px solid var(--shop-line);
   background: var(--shop-paper);
@@ -1779,7 +1779,7 @@ body:has(.workshop-shell) {
   border-right: 1px solid var(--shop-line);
   min-width: 0;
 }
-.workshop-readiness > div:nth-child(4) {
+.workshop-readiness > div:nth-child(3) {
   border-right: 0;
 }
 .workshop-readiness small {
@@ -2579,10 +2579,14 @@ body:has(.workshop-shell) {
 }
 .dossier-editor-body small { color: var(--shop-muted); font-size: 12px; }
 .dossier-editor-body .sd-specs {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--shop-line);
   padding: 14px;
-  border-color: var(--shop-line);
   border-radius: var(--shop-radius);
 }
+.dossier-editor-body .sd-specs summary { cursor: pointer; color: var(--shop-muted); }
+.dossier-editor-body .sd-specs[open] summary { margin-bottom: 12px; }
 .workshop-shell .dossier-editor-body button.dossier-remove { color: var(--shop-hover); }
 .dossier-dialog form > .m1-error {
   padding: 8px 20px;
@@ -2636,7 +2640,7 @@ body:has(.workshop-shell) {
 .equipment-dossier-warranty-section,
 .equipment-dossier-contacts { margin-top: 20px; }
 .equipment-dossier :is(.equipment-dossier-specifications, .equipment-dossier-warranty-section, .equipment-dossier-contacts) > h3 { margin: 0 0 12px; color: var(--shop-ink); font-size: 14px; font-weight: 600; }
-.equipment-dossier-specifications + .sd-notice { margin: 18px 0 0; padding: 14px; }
+.equipment-dossier .equipment-dossier-specifications + .sd-notice { margin: 18px 0 0; padding: 14px; }
 .equipment-dossier :is(.equipment-dossier-hint, .equipment-dossier-specifications > p) { margin: 0; color: var(--shop-muted); font-size: 12px; line-height: 1.7; }
 .equipment-dossier-warranties,
 .equipment-dossier-contact-list,
@@ -2855,12 +2859,8 @@ body:has(.workshop-shell) {
   box-shadow: 0 0 0 3px #a74b2622;
 }
 @media (max-width: 1050px) {
-  .workshop-readiness,
   .workshop-closeout {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .workshop-readiness > div:nth-child(2) {
-    border-right: 0;
   }
 }
 @media (max-width: 640px) {

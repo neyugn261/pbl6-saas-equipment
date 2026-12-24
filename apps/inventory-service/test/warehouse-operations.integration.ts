@@ -182,10 +182,24 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
     refs.branchUsers.mockResolvedValueOnce([
       { userId: userA, isPrimary: true },
     ]);
-    await service.assign(admin, userA, { warehouseId: b, reason: 'Điều động' });
+    const keeperB = await db.warehouseAssignment.findFirstOrThrow({where:{tenantId,warehouseId:b}});
+    await expect(service.assign(admin, userA, { warehouseId: b, reason: 'Điều động', expectedAssignmentId: keeperB.id })).rejects.toThrow();
+    const keeperA = await db.warehouseAssignment.findFirstOrThrow({where:{tenantId,warehouseId:a}});
+    const candidates = [randomUUID(), randomUUID()];
+    const primary = candidates.map(userId => ({userId, isPrimary:true}));
+    refs.branchUsers.mockResolvedValueOnce(primary).mockResolvedValueOnce(primary);
+    const result = await Promise.allSettled(candidates.map(userId => service.assign(admin, userId, {
+      warehouseId: a, expectedAssignmentId: keeperA.id, reason: 'Bàn giao',
+    })));
+    expect(result.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    const replacement = await db.warehouseAssignment.findFirstOrThrow({where:{tenantId,warehouseId:a}});
+    expect(candidates).toContain(replacement.userId);
+    await guard.canActivate(context(principal(replacement.userId, 'INVENTORY_STAFF', branchA)));
     await expect(guard.canActivate(context(staffA))).rejects.toThrow();
+    await expect(service.assign(admin, userA, {warehouseId:a, reason:'Thiếu xác nhận'})).rejects.toThrow();
     await service.assign(admin, userA, {
       warehouseId: a,
+      expectedAssignmentId: replacement.id,
       reason: 'Trở lại kho A',
     });
     await guard.canActivate(context(staffA));
@@ -203,7 +217,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
           unit: 'cái',
           quantity: '10',
           shelf: 'A1',
-          level: '2',
+          level: '2', bin: '001',
         },
       ],
     };
@@ -229,8 +243,8 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
       inventory.receiveBatch(staffB, randomUUID(), b, {
         ...body,
         lines: [
-          { sku: '000123', quantity: '1', shelf: 'A1', level: '2' },
-          { sku: 'INVALID', quantity: '1' },
+          { sku: '000123', quantity: '1', shelf: 'A1', level: '2', bin:'001' },
+          { sku: 'INVALID', quantity: '1', shelf:'A1',level:'2',bin:'002' },
         ],
       }),
     ).rejects.toThrow();
@@ -433,7 +447,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
           serialNumber: '0000001',
           expiresOn: '2027-12-31',
           shelf: 'A1',
-          level: '2',
+          level: '2', bin:'002',
         },
       ],
     });
@@ -447,7 +461,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
             quantity: '1',
             serialNumber: '0000001',
             expiresOn: '2027-12-31',
-          },
+          shelf:'A1',level:'2',bin:'002',},
         ],
       }),
     ).rejects.toMatchObject({ response: { code: 'DUPLICATE_SERIAL' } });
@@ -459,7 +473,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
           sku: tracked.sku,
           quantity: '1',
           serialNumber: '0000002',
-          expiresOn: '2020-01-01',
+          expiresOn: '2020-01-01', shelf:'A1',level:'2',bin:'002',
         },
       ],
     });
@@ -486,7 +500,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
     const sku = 'SHORT-' + received;
     await inventory.receiveBatch(staffA, randomUUID(), a, {
       receivedOn: '2026-11-28', documentReference: sku,
-      lines: [{ sku, name: 'Van', unit: 'cái', quantity: '5', shelf: 'A', level: '1' }],
+      lines: [{ sku, name: 'Van', unit: 'cái', quantity: '5', shelf: 'A', level: '1', bin:sku }],
     });
     const valve = await db.part.findFirstOrThrow({ where: { tenantId, sku } });
     const doc = await service.createDocument(staffB, randomUUID(), {
@@ -581,7 +595,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
     await inventory.receiveBatch(staffB, randomUUID(), b, {
       receivedOn: '2026-11-28',
       documentReference: 'NK-DIRECT',
-      lines: [{ sku: '000123', quantity: '2', shelf: 'A1', level: '2' }],
+      lines: [{ sku: '000123', quantity: '2', shelf: 'A1', level: '2', bin:'001' }],
     });
     const created = (await service.create(staffA, randomUUID(), {
       sourceWarehouseId: b,
@@ -706,14 +720,17 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
  expect(sku).toMatch(/^PT-/);
  const close={action:'complete',version:3};
  await expect(service.action(actor,a,d.id,close)).rejects.toThrow();
- const input={receivedOn:'2025-01-01',documentReference:d.code,restockId:d.id,lines:[{sku,quantity:'1',shelf:'R',level:'1'},{sku,quantity:'2',shelf:'R',level:'2'}]};
+ const input={receivedOn:'2025-01-01',documentReference:d.code,restockId:d.id,lines:[{sku,quantity:'1',shelf:'R',level:'1',bin:'001'},{sku,quantity:'2',shelf:'R',level:'2',bin:'001'}]};
  await expect(inventory.receiveBatch(actor,randomUUID(),a,{...input,lines:[{...input.lines[0],sku:'UNKNOWN'}]})).rejects.toThrow();
  const key=randomUUID();
  await inventory.receiveBatch(actor,key,a,input);
  await inventory.receiveBatch(actor,key,a,input);
+ await expect(inventory.previewReceipt(actor,a,input)).rejects.toMatchObject({response:{code:'RESTOCK_ALREADY_RECEIVED'}});
+ await expect(inventory.receiveBatch(actor,randomUUID(),a,input)).rejects.toMatchObject({response:{code:'RESTOCK_ALREADY_RECEIVED'}});
  const result=(await service.list(actor,a)).find(r=>r.id===d.id)!;
  expect(result.lines[0].received).toBe('3');
  const open=(await service.open(actor,a)).find(r=>r.id===d.id)!;
+ expect(open.hasReceipt).toBe(true);
  expect(open.lines[0]).toMatchObject({partId:item.partId,difference:'-1'});
  const options=await service.options(actor,a);
  expect(options.groups).toContain('Relay');
@@ -726,7 +743,7 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
  await expect(inventory.receiveBatch(actor,randomUUID(),a,input)).rejects.toThrow();
  expect((await db.stock.findFirstOrThrow({where:{tenantId,warehouseId:a,partId:item.partId!}})).quantity.toString()).toBe('3');
  });
-  it('revises a draft, approves fewer units, and closes exact receipts without an explanation',async()=>{
+  it('allows one concurrent receipt after revision and closes an exact delivery without a reason',async()=>{
  const service=new RestockService(db,refs as unknown as ReferencesClient);
  const actor={...staffA,inventoryWarehouseId:a};
  const item=await repo.createPart(tenantId,{name:'Motor '+randomUUID(),unit:'cái'},userA);
@@ -740,13 +757,14 @@ describe('Warehouse assignment, receipts and inter-branch movements (PostgreSQL)
  const line=await db.restockLine.findFirstOrThrow({where:{requestId:d.id}});
  const decision={action:'approve',version:5,decisions:[{id:line.id,quantity:'3',note:'Đủ cho tháng này'}]};
  await service.action(admin,a,d.id,decision);
- const receive=(quantity:string,linked=true)=>inventory.receiveBatch(actor,randomUUID(),a,{receivedOn:'2025-01-01',documentReference:d.code,...(linked?{restockId:d.id}:{}),lines:[{sku:item.sku,quantity,shelf:'X',level:'3'}]});
+ const receive=(quantity:string,linked=true)=>inventory.receiveBatch(actor,randomUUID(),a,{receivedOn:'2025-01-01',documentReference:d.code,...(linked?{restockId:d.id}:{}),lines:[{sku:item.sku,quantity,shelf:'X',level:'3',bin:'001'}]});
  await receive('9',false);
- await receive('1');
- await receive('2');
+ const submissions=await Promise.allSettled([receive('3'), receive('3')]);
+ expect(submissions.filter(s=>s.status==='fulfilled')).toHaveLength(1);
+ expect(submissions.find(s=>s.status==='rejected')).toMatchObject({reason:{response:{code:'RESTOCK_ALREADY_RECEIVED'}}});
  const r=(await service.list(actor,a)).find(x=>x.id===d.id)!;
  expect(r.status).toBe('WAITING');
- expect(r.receipts).toHaveLength(2);
+ expect(r.receipts).toHaveLength(1);
  expect(r.lines[0].received).toBe('3');
  expect(r.discrepancy).toBe(false);
  await service.action(actor,a,d.id,{action:'complete',version:r.version});

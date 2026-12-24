@@ -14,7 +14,7 @@ import "../platform/platform-shell.css";
 
 const groupNames: Record<string, string> = {
   "Công việc dịch vụ": "Dịch vụ kỹ thuật",
-  "Khách hàng & thiết bị": "Khách hàng & thiết bị",
+  "Khách hàng & thiết bị": "Khách hàng",
   "Kho phụ tùng": "Kho phụ tùng",
   "Tiện ích": "Tiện ích",
 };
@@ -176,7 +176,7 @@ export default function ServiceManagerShell({
           </Link>
         ))}
       </nav>
-      {!dashboard && <nav className="workshop-local-nav" aria-label={activeGroup}>
+      {!dashboard && <nav className="workshop-local-nav" aria-label={(platform ? platformGroupNames : groupNames)[activeGroup] ?? activeGroup}>
         {localLinks.map((item) => (
           <NavLink key={item.path} to={item.path}>
             {item.label}

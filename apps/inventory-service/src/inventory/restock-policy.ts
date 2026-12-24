@@ -14,6 +14,7 @@ export async function verifyLinkedReceipt(
       id: request.restockId,
     },
     include: {
+      receipts: { select: { id: true }, take: 1 },
       lines: {
         where: { approved: { gt: 0 } },
         select: { part: { select: { sku: true } } },
@@ -23,6 +24,11 @@ export async function verifyLinkedReceipt(
   if (!row) throw notFound();
   if (row.status !== 'WAITING')
     throw conflict('RESTOCK_CLOSED', 'Phiếu không còn chờ phụ tùng.');
+  if (row.receipts.length)
+    throw conflict(
+      'RESTOCK_ALREADY_RECEIVED',
+      'Phiếu đã nhập kho. Hãy tải lại phiếu để kiểm tra và hoàn tất.',
+    );
   const allowed = new Set(row.lines.map((line) => line.part?.sku));
   if (request.lines.some((line) => !line.sku || !allowed.has(line.sku)))
     throw invalid(

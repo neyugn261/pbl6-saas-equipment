@@ -23,7 +23,6 @@ import {
   equipmentExportColumns,
   equipmentFilters,
   equipmentViewParams,
-  operationalLabels,
   registrationLabels,
   scopeEquipmentFilters,
   sellerHandoverLabels,
@@ -199,7 +198,6 @@ export default function EquipmentDirectory({
     ["modelId"],
     ["q"],
     ["status"],
-    ["operationalStatus"],
     ["warranty"],
     ["registrationStatus"],
     ["deliveryMethod"],
@@ -226,9 +224,6 @@ export default function EquipmentDirectory({
       : "",
     search ? `Tìm: ${search}` : "",
     filters.status ? `Trạng thái: ${statusLabels[filters.status]}` : "",
-    filters.operationalStatus
-      ? `Vận hành: ${operationalLabels[filters.operationalStatus]}`
-      : "",
     filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
     filters.registrationStatus && canManage
       ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}`
@@ -401,7 +396,6 @@ export default function EquipmentDirectory({
         location: item.locationDisplay?.name ?? "",
         locationCode: item.locationDisplay?.code ?? "",
         status: item.status,
-        operationalStatus: item.operationalStatus ?? "UNKNOWN",
         purchaseDate: item.purchaseDate ?? "",
         handoverDate: item.handoverDate ?? "",
         installationDate: item.installationDate ?? "",
@@ -851,7 +845,6 @@ export default function EquipmentDirectory({
                       canManage={!!canManage}
                       columns={visibleColumns}
                       selected={!!selected[item.id]}
-                      operationalLabels={operationalLabels}
                       onSelect={(checked) =>
                         setSelected((current) => {
                           const next = { ...current };

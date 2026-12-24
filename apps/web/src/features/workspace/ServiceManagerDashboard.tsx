@@ -31,6 +31,7 @@ type SetupModel = {
 const tabs = [
   { key: "model-setup", label: "Model cần gói bảo trì" },
   { key: "services", label: "Dịch vụ cần xử lý" },
+  { key: "coordination", label: "Kiểm tra điều phối" },
   { key: "planning", label: "Lô cần hoàn tất lịch" },
 ] as const;
 const serviceQueues = [
@@ -77,16 +78,19 @@ const serviceQueues = [
 ] as const;
 
 function ServiceQueue({
+  coordination,
   revision,
   refresh,
 }: {
+  coordination: boolean;
   revision: number;
   refresh: () => void;
 }) {
-  const [selected, select] = useState("review"),
+  const queues = serviceQueues.filter(q => coordination === (q.key === "accepted"));
+  const [selected, select] = useState(coordination ? "accepted" : "review"),
     [page, setPage] = useState(1);
   const queue =
-    serviceQueues.find((item) => item.key === selected) ?? serviceQueues[0];
+    queues.find((item) => item.key === selected) ?? queues[0];
   const params = new URLSearchParams({
     status: queue.status,
     page: String(page),
@@ -100,7 +104,7 @@ function ServiceQueue({
   );
   return (
     <ServiceCard
-      title="Dịch vụ cần xử lý"
+      title={coordination ? "Yêu cầu đã tiếp nhận" : "Dịch vụ cần xử lý"}
       flushBody
       actions={
         <Link
@@ -111,7 +115,7 @@ function ServiceQueue({
         </Link>
       }
     >
-      <div className="service-desk-filter">
+      {!coordination && <div className="service-desk-filter">
         <label>
           Nhóm công việc
           <select
@@ -121,14 +125,14 @@ function ServiceQueue({
               setPage(1);
             }}
           >
-            {serviceQueues.map((item) => (
+            {queues.map((item) => (
               <option key={item.key} value={item.key}>
                 {item.label}
               </option>
             ))}
           </select>
         </label>
-      </div>
+      </div>}
       <DataState {...state} retry={refresh}>
         {state.data && (
           <>
@@ -154,7 +158,7 @@ function ServiceQueue({
                         <Link
                           className="ws-text-link"
                           to={`${queue.to}/${row.id}`}
-                          state={{ returnTo: '/app/dashboard?tab=services' }}
+                          state={{ returnTo: coordination ? "/app/dashboard?tab=coordination" : "/app/dashboard?tab=services" }}
                         >
                           {value(row.requestNo ?? row.workOrderNo, "Mở hồ sơ")}
                         </Link>
@@ -175,7 +179,7 @@ function ServiceQueue({
                         <Link
                           className="ws-text-link"
                           to={`${queue.to}/${row.id}`}
-                          state={{ returnTo: '/app/dashboard?tab=services' }}
+                          state={{ returnTo: coordination ? "/app/dashboard?tab=coordination" : "/app/dashboard?tab=services" }}
                         >
                           {queue.area === 'requestsLive' ? 'Xử lý yêu cầu' : 'Xem chi tiết'}
                         </Link>
@@ -225,7 +229,6 @@ export function ModelSetupQueue({
   return (
     <ServiceCard
       title="Model cần gói bảo trì"
-      description="Model đã có bảo hành nhưng chưa có gói bảo trì hoạt động. Model có 0 thiết bị vẫn có thể cấu hình gói."
       flushBody
       actions={
         <div className="sd-header-actions">
@@ -358,6 +361,7 @@ export default function ServiceManagerDashboard() {
     "/planning-queue?planningState=WAITING_PLANNING&page=1&pageSize=5",
     revision,
   );
+  const accepted = useWorkspaceData<Page<Row>>("requestsLive", "/service-requests?status=ACCEPTED&page=1&pageSize=1", revision);
   const serviceStates = [requests, orders, pausedOrders, results];
   const metrics: DeskMetric[] = [
     {
@@ -382,6 +386,10 @@ export default function ServiceManagerDashboard() {
       to: "/dashboard?tab=services",
     },
     {
+      key: "coordination", label: "Kiểm tra điều phối", hint: "Yêu cầu đã tiếp nhận", unit: "yêu cầu",
+      state: accepted, count: accepted.data?.total, to: "/dashboard?tab=coordination",
+    },
+    {
       key: "planning",
       label: "Lô cần hoàn tất lịch",
       unit: "lô",
@@ -393,19 +401,18 @@ export default function ServiceManagerDashboard() {
   return (
     <div className="ws-page service-desk">
       <header className="page-title-header">
-        <PageTitle title="Bàn làm việc" />
+        <PageTitle title="Quản lý dịch vụ" />
       </header>
-      <DeskNavigation metrics={metrics} active={tab} />
+      <DeskNavigation metrics={metrics} active={tab} links={[[ "Yêu cầu dịch vụ", "/app/service-requests" ], ["Lệnh công việc","/app/work-orders?view=list"],["Kế hoạch bảo trì","/app/maintenance"]]} >
       {tab === "model-setup" && (
         <ModelSetupQueue revision={revision} refresh={refresh} />
       )}
-      {tab === "services" && (
-        <ServiceQueue revision={revision} refresh={refresh} />
+      {(tab === "services" || tab === "coordination") && (
+        <ServiceQueue key={tab} coordination={tab==="coordination"} revision={revision} refresh={refresh} />
       )}
       {tab === "planning" && (
         <ServiceCard
           title="Lô cần hoàn tất lịch bảo trì"
-          description="Các lô đã chọn gói nhưng chưa lập đủ lịch. Hoàn tất theo lô và model bằng gói đã chọn khi tiếp nhận."
           flushBody
           actions={
             <Link
@@ -483,6 +490,7 @@ export default function ServiceManagerDashboard() {
           </DataState>
         </ServiceCard>
       )}
+      </DeskNavigation>
     </div>
   );
 }

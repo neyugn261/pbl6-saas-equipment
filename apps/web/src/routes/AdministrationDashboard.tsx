@@ -1,10 +1,14 @@
 import { SubscriptionUpgradeNotice, PlatformUpgradeQueue } from '../features/platform/SubscriptionUpgrade';
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, type LucideIcon } from 'lucide-react'
 import { api, getViewKey } from '../api/client'
 import { getSessionGeneration } from '../auth/session'
-import { StaffBranchAssignment } from '../features/workspace/BranchManagement'
+import { PageTitle } from "../components/PageTitle"
+import { StatusBadge } from "../components/Badges"
+import { DeskNavigation } from "../features/workspace/DeskNavigation"
+import { closedCaseStatuses } from "../features/workspace/service-detail-data"
+import { Allocation, type CaseRow, StaffBranchAssignment } from '../features/workspace/BranchManagement'
 import { ServiceCard } from '../features/workspace/ServiceDetailUI'
 import type { Page } from '../types/domain'
 import { Pager, Screen, State } from './administration-ui'
@@ -155,65 +159,98 @@ function useAdminQueue<T>(load: (active: () => boolean) => Promise<T>, revision:
     : { value: null, error: '', loading: true }
 }
 
+const requestQueue = (active: () => boolean) => readAll(page =>
+  api.requestsLive<Page<CaseRow>>('/service-requests?unallocated=true&pageSize=100&page='+page), active)
+const orderQueue = (active: () => boolean) => readAll(page =>
+  api.workorders<Page<CaseRow>>('/work-orders?unallocated=true&pageSize=100&page='+page), active)
+
 export function TenantAdministrationDashboard() {
-  const [query] = useSearchParams()
+  const [query, setQuery] = useSearchParams()
   const [revision, refresh] = useState(0)
   const [editing, edit] = useState<Staff | null>(null)
-  const queue = query.get('queue') === 'staff' ? 'staff' : 'customers'
-  const pendingRestocks = useDirectory<{code:string;warehouseId:string;warehouse:{name:string}}[]>('inventory','/restocks/pending',revision)
+  const [allocation, allocate] = useState<{row: CaseRow; area: 'requestsLive'|'workorders'} | null>(null)
+  const [search, find] = useState('')
+  const [page, turn] = useState(1)
+  const pending = useDirectory<{code:string;warehouseId:string;warehouse:{name:string}}[]>('inventory','/restocks/pending',revision)
   const customers = useAdminQueue(customerWork, revision)
   const staff = useAdminQueue(unassignedStaff, revision)
-  const requests = useDirectory<Page<unknown>>('requestsLive', '/service-requests?unallocated=true&pageSize=1', revision)
-  const orders = useDirectory<Page<unknown>>('workorders', '/work-orders?unallocated=true&pageSize=1', revision)
-  const reload = () => refresh(value => value + 1)
-  return <Screen title="Bàn làm việc quản trị doanh nghiệp" actions={
-    <Link className="ws-button ws-button--secondary" to="/app/inventory/warehouses"><Warehouse size={16} /> Quản lý kho</Link>
-  }>
+  const requests = useAdminQueue(requestQueue, revision)
+  const orders = useAdminQueue(orderQueue, revision)
+  function reload() {
+    allocate(null)
+    edit(null)
+    refresh(v => v+1)
+  }
+  const cases = (area: 'requestsLive'|'workorders', rows: CaseRow[] | null) =>
+    (rows ?? []).filter(row => !row.branchId && !closedCaseStatuses.includes(row.status)).map(row => ({
+      key:'allocation', code:row.requestNo || row.workOrderNo || '', name:row.title,
+      note:area === 'requestsLive' ? 'Yêu cầu dịch vụ' : 'Lệnh công việc',
+      status:'Chưa phân bổ', id:area+row.id,
+      action:<button className="ws-text-link" onClick={()=>allocate({area,row})}>Phân bổ</button>
+    }))
+  const tasks = [
+    ...cases('requestsLive',requests.value), ...cases('workorders',orders.value),
+    ...(pending.value ?? []).map(row=>({
+      key:'restock', id:row.code, code:row.code, name:row.warehouse.name, note:'Bổ sung phụ tùng', status:'Chờ duyệt',
+      action:<Link className="ws-text-link" to={'/app/inventory/warehouses/'+row.warehouseId+'?tab=restock&code='+encodeURIComponent(row.code)}>Xem phiếu</Link>
+    })),
+    ...(customers.value ?? []).map(row=>({
+      key:'customers', id:row.customer.id, code:row.customer.code, name:row.customer.name, note:row.count+' hồ sơ thiết bị',
+      status:row.representatives.some(member => member.status === 'INVITED') ? 'Chờ kích hoạt' : 'Cần mời đại diện',
+      action:<Link className="ws-text-link" to={'/app/organization/customers/'+row.customer.id+'/representative'}>Đại diện</Link>
+    })),
+    ...(staff.value ?? []).map(row=>({
+      key:'staff',id:row.id,code:row.email,name:row.fullName,note:'Nhân viên',status:'Chưa gán',
+      action:<button className="ws-text-link" aria-expanded={editing?.id===row.id} onClick={()=>edit(editing?.id===row.id?null:row)}>Gán chi nhánh</button>
+    }))
+  ]
+  const groups = [
+    {key:'allocation', label:'Phân bổ dịch vụ',hint:'Yêu cầu và lệnh',icon:ClipboardList,state:{loading:requests.loading||orders.loading,error:requests.error||orders.error}},
+    {key:'restock',label:'Duyệt đề xuất kho',hint:'Phiếu bổ sung phụ tùng',icon:Warehouse,state:pending},
+    {key:'customers',label:'Tài khoản đại diện',hint:'Khách cần tài khoản',icon:UserRoundPlus,state:customers},
+    {key:'staff',label:'Gán chi nhánh',hint:'Nhân viên chưa gán',icon:Users,state:staff},
+  ]
+  const selected=groups.find(g=>g.key===query.get('queue'))
+  const metrics=groups.map(g=>({...g,unit:'việc',count:tasks.filter(t=>t.key===g.key).length,
+    to:'/app/dashboard'+(selected===g?'':'?queue='+g.key)}))
+  const results=tasks.filter(t=>(!selected||t.key===selected.key)&&
+    [t.code,t.name,t.note,t.status].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+  const current=Math.min(page,Math.max(1,Math.ceil(results.length/6)))
+  const sources=[requests,orders,pending,customers,staff]
+  return <div className="ws-page service-desk">
+    <header className="page-title-header">
+      <PageTitle title="Bàn làm việc" />
+      <div className="desk-actions">
+        <button className="ws-button ws-button--secondary" onClick={reload}>Làm mới</button>
+        <Link className="ws-button" to="/app/organization/users?add=staff"><Plus size={16}/>Thêm nhân viên</Link>
+      </div>
+    </header>
     <SubscriptionUpgradeNotice />
-    <nav className="admin-queues" aria-label="Việc quản trị doanh nghiệp">
-      <QueueLink to="/app/dashboard?queue=customers" label="Khách cần tài khoản" total={customers.value?.length} icon={UserRoundPlus} selected={queue === 'customers'} />
-      <QueueLink to="/app/dashboard?queue=staff" label="Nhân viên chưa gán chi nhánh" total={staff.value?.length} icon={Users} selected={queue === 'staff'} />
-      <QueueLink to="/app/organization/service-branches" label="Yêu cầu cần phân bổ" total={requests.value?.total} icon={ClipboardList} />
-      <QueueLink to="/app/organization/service-branches?queue=orders" label="Lệnh cần phân bổ" total={orders.value?.total} icon={Wrench} />
-    </nav>
-    {pendingRestocks.error && <State {...pendingRestocks} retry={reload} />}
-    {!!pendingRestocks.value?.length && <ServiceCard title={`Đề xuất bổ sung phụ tùng chờ duyệt (${pendingRestocks.value.length})`}>
-      <ul className="admin-work-list">{pendingRestocks.value.map(r=><li key={r.code}>
-        <Link className="ws-text-link" to={`/app/inventory/warehouses/${r.warehouseId}?tab=restock&code=${r.code}`}>{r.code} · {r.warehouse.name}</Link>
-      </li>)}</ul>
-    </ServiceCard>}
-    {requests.error && <State {...requests} retry={reload} />}
-    {orders.error && <State {...orders} retry={reload} />}
-    <ServiceCard title={queue === 'customers' ? 'Khách cần tài khoản đại diện' : 'Nhân viên chưa gán chi nhánh'}>
-      {queue === 'customers' ? <>
-        <State {...customers} retry={reload} />
-        {customers.value && (
-          customers.value.length ? <ul className="admin-work-list">
-            {customers.value.map(row => <li key={row.customer.id}>
-              <div className="admin-row-content">
-                <Link className="ws-text-link" to={`/app/organization/customers/${row.customer.id}/representative`}>{row.customer.name}</Link>
-                <small>{row.customer.code} · {row.count} hồ sơ thiết bị</small>
-              </div>
-              <span className="admin-row-meta">{row.representatives.some(member => member.status === 'INVITED') ? 'Chờ kích hoạt' : 'Cần mời đại diện'}</span>
-            </li>)}
-          </ul> : <p>Không có khách hàng cần cấp tài khoản.</p>
-        )}
-      </> : <>
-        <State {...staff} retry={reload} />
-        {staff.value && (
-          staff.value.length ? <ul className="admin-work-list">
-            {staff.value.map(row => <li key={row.id}>
-              <div className="admin-row-content"><strong>{row.fullName}</strong><small>{row.email}</small></div>
-              <button type="button" className="ws-button ws-button--secondary" aria-expanded={editing?.id === row.id}
-                onClick={() => edit(editing?.id === row.id ? null : row)}>
-                {editing?.id === row.id ? 'Đóng' : 'Gán chi nhánh'}
-              </button>
-              {editing?.id === row.id && <div className="admin-row-expanded"><StaffBranchAssignment
-                userId={row.id} technician={row.roles.includes('TECHNICIAN')} /></div>}
-            </li>)}
-          </ul> : <p>Tất cả nhân viên vận hành đã được gán chi nhánh.</p>
-        )}
-      </>}
-    </ServiceCard>
-  </Screen>
+    {allocation && <Allocation {...allocation} close={()=>allocate(null)} onSaved={reload}/>}
+    <DeskNavigation metrics={metrics} active={selected?.key??''} links={[
+      ['Quản lý chi nhánh','/app/organization/branches'],['Quản lý người dùng','/app/organization/users'],
+      ['Quản lý kho','/app/inventory/warehouses'],['Phân bổ dịch vụ','/app/organization/service-branches']
+    ]}>
+      <ServiceCard title={selected?.label??'Công việc cần xử lý'} flushBody actions={<div className="desk-actions">
+        {selected && <button className="ws-text-link" onClick={()=>setQuery({})}>Xem tất cả</button>}
+        <input type="search" value={search} aria-label="Tìm công việc" placeholder="Tìm mã hoặc tên…" onChange={e=>{find(e.target.value);turn(1);edit(null)}}/>
+      </div>}>
+        {sources.map((source,index)=>source.error && <State key={index} loading={false} error={source.error} retry={reload}/>)}
+        {editing && <div className="desk-assignment"><strong>{editing.fullName}</strong>
+          <StaffBranchAssignment key={editing.id} userId={editing.id} technician={editing.roles.includes('TECHNICIAN')} onSaved={reload}/>
+          <button className="ws-text-link" onClick={()=>edit(null)}>Đóng</button></div>}
+        <div className="service-desk-table"><table>
+          <thead><tr><th>Công việc</th><th>Thông tin</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <tbody>{results.slice((current-1)*6,current*6).map(t=><tr key={t.key+t.id}>
+            <td><strong>{t.name}</strong><small>{t.code}</small></td><td>{t.note}</td>
+            <td><StatusBadge status={t.key==='restock'?'PENDING':'NEW'} label={t.status}/></td><td>{t.action}</td>
+          </tr>)}
+          {!results.length && <tr><td colSpan={4} className="service-desk-empty">{sources.some(s=>s.loading)?'Đang tải…':sources.some(s=>s.error)?'Chưa tải đủ dữ liệu.':'Không có công việc phù hợp.'}</td></tr>}
+          </tbody></table></div>
+        <div className="desk-footer"><span>{results.length} công việc · Trang {current}/{Math.max(1,Math.ceil(results.length/6))}</span>
+          <button className="ws-button ws-button--secondary" disabled={current===1} onClick={()=>{edit(null);turn(current-1)}}>Trước</button>
+          <button className="ws-button ws-button--secondary" disabled={current*6>=results.length} onClick={()=>{edit(null);turn(current+1)}}>Sau</button></div>
+      </ServiceCard>
+    </DeskNavigation>
+  </div>
 }

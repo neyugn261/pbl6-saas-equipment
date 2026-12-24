@@ -6,7 +6,7 @@ import { getSessionGeneration, useSession } from "../../auth/session";
 import { ExcelImportReview, type ExcelReviewRow } from "../equipment/ExcelImportReview";
 import { downloadBlob, makeCsv, makeXlsxWorkbook } from "../equipment/spreadsheet";
 import "../equipment/excel-import.css";
-import { ReceiptPositions, type Choice } from "./ReceiptPositions";
+import { ReceiptPositions, positionIssues, type Choice } from "./ReceiptPositions";
 import { InventoryDialog } from "./InventoryDialog";
 import { StockMutation } from "./stock-mutation";
 import { partFieldLabels, priceText } from "./prices";
@@ -162,7 +162,7 @@ export function WarehouseReceipt({
 }: {
   warehouse: { id: string; name: string; status: string };
   onSaved: () => void;
-  requests?: {id:string;code:string;status:string}[]; fixedId?:string;
+  requests?: {id:string;code:string;status:string;hasReceipt?:boolean;receipts?:unknown[]}[]; fixedId?:string;
 }) {
   const { profile } = useSession();
   const generation = getSessionGeneration();
@@ -173,6 +173,8 @@ export function WarehouseReceipt({
   const dialog = useRef<HTMLDialogElement>(null);
   const working = useRef(false);
   const [linked,setLinked]=useState(fixedId??"");
+  const eligible = requests.filter(r => r.status === "WAITING" && !r.hasReceipt && !r.receipts?.length);
+  const unavailable = !!linked && !eligible.some(r => r.id === linked);
   const [positions,setPositions]=useState<{parsed:ReceiptFile;choices:Choice[]}>();
   const [file, setFile] = useState<File>();
   const [review, setReview] = useState<{
@@ -188,7 +190,7 @@ export function WarehouseReceipt({
   const [result, setResult] = useState<ReceiptResponse>();
   const busy = reading || saving;
   const skipped = review?.details.filter(row => row.issues?.length).length ?? 0;
-  const canSubmit = Boolean(review?.valid && (!skipped || excludeErrors));
+  const canSubmit = Boolean(!unavailable && review?.valid && (!skipped || excludeErrors));
 
   function openImport() {
     setPositions(undefined); setLinked(fixedId??"");
@@ -214,7 +216,7 @@ export function WarehouseReceipt({
   }
 
   async function checkFile(corrected?:ReceiptFile) {
-    if (!file || working.current || pending) return;
+    if (!file || working.current || pending || unavailable) return;
     working.current = true;
     setReading(true);
     setError("");
@@ -227,10 +229,13 @@ export function WarehouseReceipt({
       if (invalidReference) throw new Error(invalidReference);
       if(parsed.restockCode && !requests.some(r=>r.id===linked&&r.code===parsed.restockCode))
         throw new Error("Hãy chọn đúng phiếu "+parsed.restockCode+" trước khi nhập.");
-      if(parsed.lines.some(l=>!l.shelf || !l.level)){
-        const options=await api.inventory<{positions:Choice[]}>(`/warehouses/${warehouse.id}/restocks/options`).catch(()=>({positions:[]}));
-        if(getSessionGeneration()===generation)setPositions({parsed,choices:options.positions});
-        return;
+      if (!corrected && parsed.lines.length) {
+        const {positions: choices} = await api.inventory<{positions:Choice[]}>(`/warehouses/${warehouse.id}/restocks/options`);
+        if (getSessionGeneration() !== generation) return;
+        if (positionIssues(parsed.lines, parsed.rowNumbers, choices).some(Boolean)) {
+          setPositions({parsed, choices});
+          return;
+        }
       }
       const body = {...receiptBody(parsed), ...(linked?{restockId:linked}:{})};
       if (new TextEncoder().encode(JSON.stringify(body)).byteLength > 100 * 1024)
@@ -346,13 +351,16 @@ export function WarehouseReceipt({
               <p className="excel-import-intro">Xác nhận lại phiếu nhập đang chờ để kiểm tra kết quả.</p>
             ) : (
               <>
-                {requests.some(r=>r.status==="WAITING") && <label>Phiếu đề xuất liên quan
+                {(eligible.length > 0 || unavailable) && <label>Phiếu đề xuất liên quan
                   <select disabled={busy||!!fixedId} value={linked} onChange={e=>{setLinked(e.target.value);setReview(undefined);setError("")}}>
                     <option value="">Nhập kho độc lập</option>
-                    {requests.filter(r=>r.status==="WAITING").map(r=><option key={r.id} value={r.id}>{r.code}</option>)}
+                    {unavailable && <option value={linked} disabled>Phiếu không còn nhận hàng</option>}
+                    {eligible.map(r=><option key={r.id} value={r.id}>{r.code}</option>)}
                   </select></label>}
+                {unavailable ? <p role="alert">Phiếu đã nhập kho hoặc không còn chờ phụ tùng. Vui lòng kiểm tra lại phiếu.</p> :
+                  linked && <p className="excel-import-intro">Mỗi phiếu chỉ được nhập kho một lần. Hãy kiểm tra tất cả các dòng trước khi xác nhận.</p>}
                 <p className="excel-import-intro">
-                  Nếu thiếu kệ hoặc tầng, bạn có thể bổ sung khi kiểm tra file.
+                  Mỗi dòng cần đủ kệ, tầng và ô. Bạn có thể bổ sung vị trí khi kiểm tra file.
                   Điền ngày thực nhập và số chứng từ hoặc ghi chú ở sheet Thông tin phiếu.
                   Ở sheet Phụ tùng, mã đã có được nhập thêm vào tồn kho. Mã mới cần tên và đơn vị.
                   {" "}Cột <strong>compatibleModelCodes</strong> chứa mã model tương thích, cách nhau bằng dấu chấm phẩy
@@ -416,7 +424,7 @@ export function WarehouseReceipt({
             </button>
             {!result && !positions && (
               <button type="submit" className="ws-button"
-                disabled={busy || (!pending && (!file || (!!review?.valid && !canSubmit)))}>
+                disabled={busy || (!pending && (unavailable || !file || (!!review?.valid && !canSubmit)))}>
                 {saving ? "Đang nhập…" : pending ? "Xác nhận lại giao dịch"
                   : reading ? "Đang kiểm tra…" : review?.valid
                     ? `Xác nhận ${review.body.lines.length} dòng hợp lệ` : "Kiểm tra danh sách"}

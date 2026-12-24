@@ -22,6 +22,9 @@ export class AssignmentInput {
   @IsUUID() warehouseId: string;
   @IsString() @MinLength(1) @MaxLength(2000) reason: string;
 }
+export class KeeperAssignmentInput extends AssignmentInput {
+  @IsOptional() @IsUUID() expectedAssignmentId?: string;
+}
 export class PositionQuery {
   @IsString() @MinLength(1) @MaxLength(50) shelf: string;
   @IsString() @MinLength(1) @MaxLength(50) level: string;

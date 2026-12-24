@@ -13,13 +13,11 @@ import { isPositiveQuantity, serviceLabels } from "./service-detail-data";
 
 export default function WorkOrderReadiness({
   order,
-  equipment,
   parts,
   partsUnavailable,
   revision = 0,
 }: {
   order: Row;
-  equipment?: Row;
   parts?: Row[];
   partsUnavailable?: boolean;
   revision?: number;
@@ -43,16 +41,6 @@ export default function WorkOrderReadiness({
   const unreconciled = parts?.filter((item) =>
     isPositiveQuantity(item.quantityUnreconciled),
   ).length;
-  const condition =
-    (
-      {
-        UNKNOWN: "Chưa xác nhận tình trạng",
-        OPERATIONAL: "Đã xác nhận hoạt động",
-        DEGRADED: "Đã xác nhận suy giảm",
-        NOT_OPERATIONAL: "Đã xác nhận không hoạt động",
-      } as Record<string, string>
-    )[String(equipment?.operationalStatus)] ??
-    "Chưa tải được tình trạng vận hành";
   const canRecover = profile?.roles.some((role) =>
     ["TENANT_ADMIN", "INVENTORY_STAFF"].includes(role),
   );
@@ -93,15 +81,6 @@ export default function WorkOrderReadiness({
             report.data?.customerSummary ?? report.data?.customerNote,
             "Kết quả được ghi trong báo cáo dịch vụ.",
           )}
-        </span>
-      </div>
-      <div>
-        <small>Tình trạng vận hành của máy</small>
-        <strong>{condition}</strong>
-        <span>
-          {equipment?.operationalStatusUpdatedAt
-            ? `Xác nhận ${formatDate(equipment.operationalStatusUpdatedAt, true)}`
-            : "Không tự suy ra từ việc hoàn tất lệnh."}
         </span>
       </div>
       <div>

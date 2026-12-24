@@ -26,11 +26,11 @@ type Warehouse = {
   branchId: string;
   status: string;
 };
-type Assignment = {
+export type Assignment = {
+  id: string;
   userId: string;
   userName: string;
   warehouseId: string;
-  warehouse: Warehouse;
 };
 type Transfer = {
   id: string;
@@ -82,227 +82,87 @@ const documentStatuses = {
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Không thể hoàn tất thao tác.";
 
-export function WarehouseAssignmentPanel({
-  warehouseId,
-  onSaved,
-}: {
-  warehouseId?: string;
-  onSaved?: () => void;
+export function WarehouseAssignmentDialog({ warehouse, assignments, close, saved }: {
+  warehouse: Warehouse & { branchName?: string | null; branchCode?: string | null };
+  assignments: Assignment[];
+  close: () => void;
+  saved: () => void;
 }) {
-  const { profile } = useSession();
-  const admin = profile?.roles.includes("TENANT_ADMIN");
-  const [revision, setRevision] = useState(0),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
-  const [selectedWarehouse, setSelectedWarehouse] = useState(warehouseId ?? "");
-  const [staffSearch, setStaffSearch] = useState("");
-  const warehouses = useWorkspaceData<Page<Warehouse>>(
-    "inventory",
-    admin ? "/warehouses?pageSize=100&status=ACTIVE" : null,
-    revision,
+  const current = assignments.find(a => a.warehouseId === warehouse.id);
+  const [search, setSearch] = useState("");
+  const [userId, setUserId] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const lock = useRef(false);
+  const staff = useWorkspaceData<Page<{ id: string; fullName: string; email: string; roles: string[]; status: string }>>(
+    "identity", `/users?pageSize=100&role=INVENTORY_STAFF&status=ACTIVE&q=${encodeURIComponent(search.trim())}`, revision,
   );
-  const users = useWorkspaceData<
-    Page<{ id: string; fullName: string; roles: string[]; status: string }>
-  >(
-    "identity",
-    admin
-      ? `/users?pageSize=100&role=INVENTORY_STAFF&status=ACTIVE&q=${encodeURIComponent(staffSearch)}`
-      : null,
-    revision,
+  const members = useWorkspaceData<{userId: string; isPrimary: boolean}[]>(
+    "organization", `/branches/${warehouse.branchId}/users`, revision,
   );
-  const selectedBranch = warehouses.data?.items.find(
-    (w) => w.id === selectedWarehouse,
-  )?.branchId;
-  const branchUsers = useWorkspaceData<
-    { userId: string; isPrimary: boolean }[]
-  >(
-    "organization",
-    admin && selectedBranch ? `/branches/${selectedBranch}/users` : null,
-    revision,
-  );
-  const assignments = useWorkspaceData<Assignment[]>(
-    "inventory",
-    admin ? "/warehouse-assignments" : null,
-    revision,
-  );
-  const history = useWorkspaceData<
-    Page<{
-      id: string;
-      createdAt: string;
-      actorId: string;
-      after: { userName?: string; warehouseId?: string; reason?: string };
-    }>
-  >(
-    "inventory",
-    admin ? "/warehouse-assignment-history?pageSize=20" : null,
-    revision,
-  );
-  if (!admin) return null;
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const values = Object.fromEntries(new FormData(e.currentTarget));
+  const assigned = new Set(assignments.map(a => a.userId));
+  const primary = new Set(members.data?.filter(m => m.isPrimary).map(m => m.userId));
+  const choices = staff.data?.items.filter(u => u.status === "ACTIVE" &&
+    u.roles.includes("INVENTORY_STAFF") && primary.has(u.id) && !assigned.has(u.id)) ?? [];
+  const loading = staff.loading || members.loading;
+  const failed = staff.error || members.error;
+  const valid = !loading && !failed && choices.some(u => u.id === userId) && reason.trim().length > 0;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!valid || lock.current) return;
+    const generation = getSessionGeneration();
+    lock.current = true;
     setBusy(true);
     setError("");
     try {
-      const result = await api.inventory<{ warning?: string }>(
-        `/warehouse-assignments/${values.userId}`,
-        {
-          method: "PUT",
-          body: { warehouseId: values.warehouseId, reason: values.reason },
-        },
-      );
-      setNotice(
-        result.warning ??
-          "Đã cập nhật phân công. Quyền áp dụng từ lần truy cập kế tiếp.",
-      );
-      setRevision((v) => v + 1);
-      onSaved?.();
+      await api.inventory(`/warehouse-assignments/${userId}`, {
+        method: "PUT",
+        body: {warehouseId: warehouse.id, expectedAssignmentId: current?.id, reason: reason.trim()},
+      });
+      if (generation === getSessionGeneration()) saved();
     } catch (cause) {
       setError(errorText(cause));
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
   return (
-    <section className="m1-card inventory-ops-card">
-      <h2>Phân công thủ kho</h2>
-      <p>
-        Mỗi nhân viên được phân công một kho thuộc chi nhánh chính của mình.
-      </p>
-      <DataState {...assignments} retry={() => setRevision((v) => v + 1)}>
-        <ul className="inventory-assignees">
-          {assignments.data
-            ?.filter((a) => !warehouseId || a.warehouseId === warehouseId)
-            .map((a) => (
-              <li key={a.userId}>
-                <strong>{a.userName}</strong>
-                <span>{a.warehouse.name}</span>
-              </li>
-            ))}
-        </ul>
-      </DataState>
-      {warehouses.error && <p role="alert">{warehouses.error}</p>}
-      {users.error && <p role="alert">{users.error}</p>}
-      {branchUsers.error && <p role="alert">{branchUsers.error}</p>}
-      {warehouses.data?.items
-        .filter(
-          (w) =>
-            !assignments.loading &&
-            !assignments.error &&
-            !assignments.data?.some((a) => a.warehouseId === w.id),
-        )
-        .map((w) => (
-          <p className="inventory-warning" key={w.id}>
-            {w.name}: chưa có nhân viên được phân công. Kiểm tra tồn và phiếu mở
-            trước khi tiếp tục.
-          </p>
-        ))}
-      <form onSubmit={(e) => void save(e)}>
-        <fieldset
-          className="inventory-ops-form"
-          disabled={busy || warehouses.loading}
-        >
-          <label>
-            Kho
-            <select
-              name="warehouseId"
-              value={selectedWarehouse}
-              onChange={(e) => setSelectedWarehouse(e.target.value)}
-              required
-            >
-              <option value="">Chọn kho</option>
-              {warehouses.data?.items.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} · {w.code}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Tìm nhân viên
-            <input
-              value={staffSearch}
-              onChange={(e) => setStaffSearch(e.target.value)}
-              placeholder="Tên hoặc email thủ kho"
-            />
-          </label>
-          <label>
-            Nhân viên
-            <select
-              key={selectedWarehouse + staffSearch}
-              name="userId"
-              disabled={
-                !selectedBranch ||
-                branchUsers.loading ||
-                !!branchUsers.error ||
-                users.loading
-              }
-              required
-            >
-              <option value="">
-                {selectedBranch
-                  ? "Chọn thủ kho cùng chi nhánh"
-                  : "Chọn kho trước"}
-              </option>
-              {users.data?.items
-                .filter(
-                  (u) =>
-                    u.status === "ACTIVE" &&
-                    u.roles.includes("INVENTORY_STAFF") &&
-                    branchUsers.data?.some(
-                      (b) => b.userId === u.id && b.isPrimary,
-                    ),
-                )
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName}
-                    {!assignments.data?.some((a) => a.userId === u.id)
-                      ? " · cần phân công"
-                      : ""}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Lý do phân công/thay đổi
-            <input name="reason" required maxLength={2000} />
-          </label>
-          <button
-            className="ws-button"
-            disabled={
-              busy ||
-              !selectedBranch ||
-              users.loading ||
-              branchUsers.loading ||
-              !!branchUsers.error ||
-              !!users.error
-            }
-          >
-            Lưu phân công
-          </button>
-        </fieldset>
+    <InventoryDialog title={current ? "Thay đổi thủ kho" : "Phân công thủ kho"}
+      context={`${warehouse.name} · ${warehouse.branchName || warehouse.branchCode || "Chi nhánh phụ trách"}`}
+      busy={busy} onClose={close}>
+      <form className="inventory-dialog-form" onSubmit={submit}>
+        <div className="inventory-dialog-body">
+          <fieldset className="inventory-dialog-content" disabled={busy}>
+            <p>Thủ kho hiện tại <strong>{current?.userName ?? "Chưa phân công"}</strong></p>
+            <label className="ws-label">Tìm nhân viên
+              <input type="search" placeholder="Tên hoặc email" value={search}
+                onChange={e => { setSearch(e.target.value); setUserId(""); }} />
+            </label>
+            <label className="ws-label">Thủ kho mới
+              <select required value={userId} disabled={loading || !!failed || !choices.length} onChange={e => setUserId(e.target.value)}>
+                <option value="">{loading ? "Đang tải…" : failed ? "Không tải được nhân viên" : choices.length ? "Chọn nhân viên" : "Không có nhân viên phù hợp"}</option>
+                {choices.map(u => <option key={u.id} value={u.id}>{u.fullName} · {u.email}</option>)}
+              </select>
+              <small>Chỉ chọn nhân viên kho đã kích hoạt, cùng chi nhánh chính và chưa phụ trách kho khác.</small>
+            </label>
+            {failed && <button type="button" className="ws-text-link" onClick={() => setRevision(v => v + 1)}>Thử tải lại</button>}
+            {!busy && <div><Link className="ws-text-link" to={`/app/organization/users?add=staff&staffRole=INVENTORY_STAFF&staffBranch=${warehouse.branchId}`}>+ Thêm nhân viên kho</Link></div>}
+            <label className="ws-label">{current ? "Lý do thay đổi" : "Lý do phân công"}
+              <input required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />
+            </label>
+            {current && <small>Sau khi xác nhận, {current.userName} sẽ mất quyền phụ trách kho này. Thủ kho mới tiếp tục xử lý các phiếu đang mở.</small>}
+            {error && <p role="alert" className="m1-error">{error}</p>}
+          </fieldset>
+        </div>
+        <footer className="ws-actions inventory-dialog-footer">
+          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
+          <button type="submit" className="ws-button" disabled={busy || !valid}>{busy ? "Đang lưu…" : current ? "Xác nhận thay đổi" : "Xác nhận phân công"}</button>
+        </footer>
       </form>
-      {error && (
-        <p role="alert" className="m1-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      <details>
-        <summary>Lịch sử phân công thủ kho</summary>
-        <DataState {...history} retry={() => setRevision((v) => v + 1)}>
-          {history.data?.items.map((h) => (
-            <p key={h.id}>
-              {formatDate(h.createdAt, true)} · {h.after.userName} →{" "}
-              {warehouses.data?.items.find((w) => w.id === h.after.warehouseId)
-                ?.name ?? "Kho đã phân công"}{" "}
-              · {h.after.reason}
-            </p>
-          ))}
-        </DataState>
-      </details>
-    </section>
+    </InventoryDialog>
   );
 }
 
@@ -1229,13 +1089,11 @@ export function WarehouseTabs({
   showRestock = false,
   active,
   onSelect,
-  showAssignment = true,
   showQuarantine = false,
 }: {
   active: string;
   onSelect: (v: string) => void;
   showRestock?: boolean;
-  showAssignment?: boolean;
   showQuarantine?: boolean;
 }) {
   return (
@@ -1246,10 +1104,8 @@ export function WarehouseTabs({
         ["support", "Hỗ trợ liên kho"],
         ...(showRestock?[["restock","Đề xuất bổ sung"]]:[]),
         ["quarantine", "Hàng cách ly"],
-        ["assignment", "Phân công"],
       ]
-        .filter(([v]) => (showAssignment || v !== "assignment") &&
-          (showQuarantine || v !== "quarantine"))
+        .filter(([v]) => showQuarantine || v !== "quarantine")
         .map(([v, l]) => (
           <button
             key={v}

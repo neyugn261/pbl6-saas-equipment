@@ -1,3 +1,4 @@
+export const closedCaseStatuses = ["COMPLETED", "CANCELLED", "CLOSED", "RESOLVED", "REJECTED"];
 import type { Row } from "./workspace-data";
 export const serviceLabels: Record<string, string> = {
   LABOR: "Nhân công",

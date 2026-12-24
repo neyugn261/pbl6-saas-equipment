@@ -1,13 +1,69 @@
 import { useState } from "react";
 import type { ReceiptLine } from "./warehouse-receipt-data";
 
-type Position = { shelf: string; level: string; bin: string };
-export type Choice = Position & { sku: string };
-const blank = { shelf: "", level: "", bin: "" };
-const label = (p: Position) =>
-  [p.shelf, p.level, p.bin].filter(Boolean).join(" / ");
-const valid = (p: Position) => !!p.shelf.trim() && !!p.level.trim();
-const position = ({ shelf, level, bin }: Position) => ({ shelf, level, bin });
+const fields = ["shelf", "level", "bin"] as const;
+const labels = { shelf: "Kệ", level: "Tầng", bin: "Ô" };
+type Position = Pick<ReceiptLine, (typeof fields)[number]>;
+export type Choice = Required<Position> & { sku: string };
+const normalize = (v?: string) => v?.trim().toUpperCase() ?? "";
+const key = (p: Position) => JSON.stringify(fields.map((f) => normalize(p[f])));
+const complete = (p: Position) => fields.every((f) => normalize(p[f]));
+const label = (p: Position) => fields.map((f) => p[f]).join(" / ");
+
+export function positionIssues(
+  lines: ReceiptLine[],
+  numbers: number[],
+  choices: Choice[],
+) {
+  const issues = lines.map(() => "");
+  const seen = new Map<string, number>();
+  const occupied = new Map<string, Choice[]>();
+  for (const choice of choices) {
+    const slot = key(choice);
+    occupied.set(slot, [...(occupied.get(slot) ?? []), choice]);
+  }
+  const traces = new Map<string, number>();
+  lines.forEach((line, i) => {
+    if (!complete(line)) {
+      issues[i] = "Cần nhập đủ kệ, tầng và ô.";
+      return;
+    }
+    const slot = key(line);
+    const taken = occupied.get(slot)?.find((c) => c.sku !== line.sku);
+    if (taken) {
+      issues[i] =
+        "Vị trí này đang có phụ tùng " + taken.sku + ". Chọn vị trí khác.";
+      return;
+    }
+    const previous = seen.get(slot);
+    if (
+      previous !== undefined &&
+      (!line.sku || lines[previous].sku !== line.sku)
+    ) {
+      issues[i] =
+        "Trùng vị trí với phụ tùng khác ở dòng " + numbers[previous] + ".";
+      issues[previous] =
+        "Trùng vị trí với phụ tùng khác ở dòng " + numbers[i] + ".";
+    } else seen.set(slot, i);
+    if (!line.sku) return;
+    const trace = JSON.stringify([
+      slot,
+      line.sku,
+      line.lotNumber,
+      line.serialNumber,
+      line.expiresOn,
+    ]);
+    const same = traces.get(trace);
+    if (same !== undefined) {
+      issues[same] = "Trùng mã, lô và vị trí với dòng " + numbers[i] + ".";
+      issues[i] =
+        "Trùng mã, lô và vị trí với dòng " +
+        numbers[same] +
+        ". Gộp số lượng trong file hoặc chọn vị trí khác.";
+    } else traces.set(trace, i);
+  });
+  return issues;
+}
 
 export function ReceiptPositions({
   lines,
@@ -22,175 +78,115 @@ export function ReceiptPositions({
   onApply: (lines: ReceiptLine[]) => void;
   back: () => void;
 }) {
-  const [rows, setRows] = useState(() =>
-    lines.flatMap((l, index) =>
-      l.shelf && l.level
-        ? []
-        : [
-            {
-              index,
-              selected: true,
-              shelf: l.shelf ?? "",
-              level: l.level ?? "",
-              bin: l.bin ?? "",
-            },
-          ],
-    ),
+  const [draft, setDraft] = useState(lines);
+  const [editable] = useState(() =>
+    positionIssues(lines, numbers, choices).map(Boolean),
   );
-  const [batch, setBatch] = useState(blank);
-  const [error, setError] = useState("");
-  const options = [
-    ...new Map(choices.map((p) => [JSON.stringify(position(p)), p])).values(),
-  ];
-  const missing = rows.filter((p) => !valid(p)).length;
-  function inputs(p: Position, update: (next: Position) => void, key: string) {
-    return (
-      <div className="restock-fields">
-        <select
-          aria-label={"Vị trí đã có " + key}
-          value=""
-          onChange={(e) => {
-            if (e.target.value)
-              update(position(options[Number(e.target.value)]));
-          }}
-        >
-          <option value="">Chọn hoặc nhập mới</option>
-          {options.map((o, i) => (
-            <option key={i} value={i}>
-              {label(o)}
-            </option>
-          ))}
-        </select>
-        {(["shelf", "level", "bin"] as const).map((field, i) => {
-          const name = ["Kệ *", "Tầng *", "Ô"][i];
-          return (
-            <input
-              key={field}
-              maxLength={50}
-              aria-label={name + " " + key}
-              placeholder={name}
-              value={p[field]}
-              onChange={(e) =>
-                update({ ...position(p), [field]: e.target.value })
-              }
-            />
-          );
-        })}
-      </div>
+  const issues = positionIssues(draft, numbers, choices);
+  const options = (line: ReceiptLine) =>
+    choices.filter((c) => c.sku === line.sku && complete(c));
+  function update(i: number, p: Position) {
+    setDraft(
+      draft.map((l, j) =>
+        j === i ? { ...l, shelf: p.shelf, level: p.level, bin: p.bin } : l,
+      ),
+    );
+  }
+  function suggest() {
+    setDraft(
+      draft.map((line) => {
+        if (complete(line)) return line;
+        const matches = options(line).filter((c) =>
+          fields.every(
+            (f) =>
+              !normalize(line[f]) || normalize(line[f]) === normalize(c[f]),
+          ),
+        );
+        if (matches.length !== 1) return line;
+        const { shelf, level, bin } = matches[0];
+        return { ...line, shelf, level, bin };
+      }),
     );
   }
   function apply() {
-    const output = lines.map((l) => ({ ...l }));
-    for (const r of rows)
-      output[r.index] = {
-        ...output[r.index],
-        shelf: r.shelf.trim(),
-        level: r.level.trim(),
-        bin: r.bin.trim() || undefined,
-      };
-    const keys = new Set<string>();
-    for (const l of output) {
-      if (!l.sku) continue;
-      const key = JSON.stringify([
-        l.sku,
-        l.lotNumber,
-        l.serialNumber,
-        l.expiresOn,
-        l.shelf,
-        l.level,
-        l.bin,
-      ]);
-      if (keys.has(key)) {
-        setError(
-          "Trùng mã, lô và vị trí của " +
-            l.sku +
-            ". Chọn vị trí khác hoặc gộp dòng trong Excel.",
-        );
-        return;
-      }
-      keys.add(key);
-    }
-    onApply(output);
+    if (issues.some(Boolean)) return;
+    onApply(
+      draft.map((l) => ({
+        ...l,
+        shelf: l.shelf!.trim(),
+        level: l.level!.trim(),
+        bin: l.bin!.trim(),
+      })),
+    );
   }
   return (
-    <section className="restock-panel" aria-label="Bổ sung vị trí lưu kho">
+    <section className="receipt-positions">
       <h3>Bổ sung vị trí lưu kho</h3>
       <p>
-        Còn {missing} / {rows.length} dòng thiếu kệ hoặc tầng. Ô có thể để
-        trống.
+        Mỗi vị trí chỉ chứa một mã phụ tùng. Có thể nhập thêm cùng mã vào vị trí
+        cũ.
       </p>
-      <div className="restock-tools">
-        <label>
-          <input
-            type="checkbox"
-            checked={rows.every((r) => r.selected)}
-            onChange={(e) =>
-              setRows(rows.map((r) => ({ ...r, selected: e.target.checked })))
-            }
-          />{" "}
-          Chọn tất cả
-        </label>
-        {inputs(batch, setBatch, "hàng loạt")}
-        <button
-          type="button"
-          className="ws-button ws-button--secondary"
-          disabled={!valid(batch) || !rows.some((r) => r.selected)}
-          onClick={() =>
-            setRows(rows.map((r) => (r.selected ? { ...r, ...batch } : r)))
-          }
-        >
-          Gán cho {rows.filter((r) => r.selected).length} dòng
-        </button>
-        <button
-          type="button"
-          className="ws-button ws-button--secondary"
-          onClick={() =>
-            setRows(
-              rows.map((r) => {
-                const matches = choices.filter(
-                  (c) =>
-                    c.sku === lines[r.index].sku &&
-                    (!r.shelf || r.shelf === c.shelf) &&
-                    (!r.level || r.level === c.level) &&
-                    (!r.bin || r.bin === c.bin),
-                );
-                return r.selected && !valid(r) && matches.length === 1
-                  ? { ...r, ...position(matches[0]) }
-                  : r;
-              }),
-            )
-          }
-        >
-          Gợi ý theo mã có một vị trí
-        </button>
-      </div>
-      {rows.map((r) => (
-        <div className="restock-row" key={r.index}>
-          <label>
-            <input
-              type="checkbox"
-              checked={r.selected}
-              onChange={() =>
-                setRows(
-                  rows.map((x) =>
-                    x === r ? { ...x, selected: !x.selected } : x,
-                  ),
-                )
-              }
-            />
-            Dòng {numbers[r.index]} ·{" "}
-            {lines[r.index].sku || lines[r.index].name} · SL{" "}
-            {lines[r.index].quantity}
-          </label>
-          {inputs(
-            r,
-            (p) => setRows(rows.map((x) => (x === r ? { ...x, ...p } : x))),
-            "dòng " + numbers[r.index],
-          )}
-        </div>
-      ))}
-      {error && <p role="alert">{error}</p>}
-      <div className="restock-tools">
+      <button
+        type="button"
+        className="ws-button ws-button--secondary"
+        onClick={suggest}
+      >
+        Tự động gợi ý vị trí
+      </button>
+      {draft.map((line, i) => {
+        if (!editable[i]) return null;
+        const list = options(line);
+        const row = "dòng " + numbers[i];
+        return (
+          <div className="receipt-position-row" key={i}>
+            <strong>
+              Dòng {numbers[i]} · {line.sku || line.name} · SL {line.quantity}
+            </strong>
+            <div className="receipt-position-inputs">
+              <label className="ws-label">
+                Vị trí của mã này
+                <select
+                  aria-label={"Vị trí đã có " + row}
+                  value={
+                    list.some((c) => key(c) === key(line)) ? key(line) : ""
+                  }
+                  disabled={!list.length}
+                  onChange={(e) =>
+                    update(i, list.find((c) => key(c) === e.target.value) ?? {})
+                  }
+                >
+                  <option value="">Nhập vị trí mới</option>
+                  {list.map((c) => (
+                    <option key={key(c)} value={key(c)}>
+                      {label(c)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {fields.map((f) => (
+                <label className="ws-label" key={f}>
+                  {labels[f]} *
+                  <input
+                    required
+                    maxLength={50}
+                    aria-label={labels[f] + " * " + row}
+                    value={line[f] ?? ""}
+                    onChange={(e) =>
+                      update(i, { ...line, [f]: e.target.value })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            {issues[i] && (
+              <p role="alert" className="m1-error">
+                {issues[i]}
+              </p>
+            )}
+          </div>
+        );
+      })}
+      <div className="ws-actions">
         <button
           className="ws-button ws-button--secondary"
           type="button"
@@ -199,9 +195,9 @@ export function ReceiptPositions({
           Quay lại
         </button>
         <button
-          type="button"
           className="ws-button"
-          disabled={missing > 0}
+          type="button"
+          disabled={issues.some(Boolean)}
           onClick={apply}
         >
           Lưu vị trí và kiểm tra

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminDialog } from "../../routes/administration-ui";
 import { useDirectory, type DirectoryRow } from "../../routes/registration-data";
 import type { CustomerRecord, Page } from "../../types/domain";
-import { deliveryMethodLabels, operationalLabels, registrationLabels, sellerHandoverLabels, type EquipmentFilters } from "./list-view";
+import { deliveryMethodLabels, registrationLabels, sellerHandoverLabels, type EquipmentFilters } from "./list-view";
 
 const dateRanges = [
   { label: "Ngày mua", from: "purchaseFrom", to: "purchaseTo" },
@@ -88,13 +88,6 @@ export default function EquipmentAdvancedFilters({ initial, canFilterCustomer, c
           <fieldset className="equipment-filter-group">
             <legend>Tình trạng thiết bị</legend>
             <div className="equipment-filter-grid equipment-filter-grid--status">
-              <label>
-                <span>Tình trạng vận hành</span>
-                <select value={draft.operationalStatus} onChange={event => update({ operationalStatus: event.target.value })}>
-                  <option value="">Tất cả</option>
-                  {Object.entries(operationalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
               <label>
                 <span>Tình trạng lắp đặt</span>
                 <select value={draft.installationDateMissing} onChange={event => update({ installationDateMissing: event.target.value })}>

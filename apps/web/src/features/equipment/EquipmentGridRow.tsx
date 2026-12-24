@@ -12,7 +12,6 @@ export default function EquipmentGridRow({
   columns,
   selected,
   onSelect,
-  operationalLabels,
 }: {
   item: EquipmentRecord;
   portal: boolean;
@@ -20,7 +19,6 @@ export default function EquipmentGridRow({
   columns: string[];
   selected: boolean;
   onSelect: (checked: boolean) => void;
-  operationalLabels: Record<string, string>;
 }) {
   const maintenance = item.maintenanceChoice;
   const frequencyUnit = (
@@ -156,16 +154,13 @@ export default function EquipmentGridRow({
       ),
     },
     status: {
-      label: "Trạng thái / vận hành",
+      label: "Trạng thái",
       content: (
         <div className="equipment-status-cell">
           <StatusBadge
             status={item.status}
             label={equipmentLifecycleLabel(item.status)}
           />
-          <small>
-            {operationalLabels[item.operationalStatus || "UNKNOWN"]}
-          </small>
         </div>
       ),
     },

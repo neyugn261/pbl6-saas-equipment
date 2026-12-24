@@ -243,6 +243,7 @@ export class InventoryRequestsRepository {
       ...scope,
       workOrderId: q.workOrderId?.toLowerCase(),
       status: q.status,
+      ...(q.warehouseId ? { AND: { warehouseId: q.warehouseId.toLowerCase() } } : {}),
     };
     const [items, total] = await this.db.$transaction(
       [
@@ -416,8 +417,10 @@ export class InventoryRequestsRepository {
     const where = {
       tenantId: scope.tenantId,
       branchId: scope.branchId,
+      warehouseId: scope.warehouseId,
       workOrderId: q.workOrderId?.toLowerCase(),
       status: q.status,
+      ...(q.warehouseId ? { AND: { warehouseId: q.warehouseId.toLowerCase() } } : {}),
       ...(scope.requestedBy
         ? {
             OR: [

@@ -196,7 +196,7 @@ export class ReceiptLine extends PartDetails {
   @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?:string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) shelf?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) level?: string;
-  @ValidateIf(supplied) @IsString() @MaxLength(50) bin?: string;
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) bin?: string;
   @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
   @Matches(QUANTITY) quantity: string;
   @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(200)

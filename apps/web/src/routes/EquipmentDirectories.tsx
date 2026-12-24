@@ -2,7 +2,7 @@ import { SiteBranchRouting } from "../features/workspace/BranchManagement";
 import EquipmentDirectory from "../features/equipment/EquipmentDirectory";
 import SiteLocationTree from '../features/workspace/LocationTreeView';
 import TableToolbar from '../features/workspace/TableToolbar';
-import CustomerOverview, { CustomerMaintenance } from '../features/workspace/CustomerOverview';
+import CustomerOverview from '../features/workspace/CustomerOverview';
 import {
   ServiceCard,
   ServiceSections,
@@ -177,11 +177,6 @@ function CustomerWorkspace({ id }: { id?: string }) {
               key: "services",
               label: "Yêu cầu & lệnh",
               content: <CustomerServicePanel customerId={id} />,
-            },
-            {
-              key: "maintenance",
-              label: "Bảo trì",
-              content: <CustomerMaintenance customerId={id} />,
             },
           ]} />
         )}

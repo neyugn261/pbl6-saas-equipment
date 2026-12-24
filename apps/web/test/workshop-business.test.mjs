@@ -178,7 +178,7 @@ test("work order location uses its stored site and location even if equipment ha
   );
 });
 
-test("completed work, partial repair, operational status and customer confirmation remain distinct", () => {
+test("completed work, partial repair and customer confirmation remain distinct without manual status", () => {
   const s = fixture("WorkOrderReadiness", (path) =>
     ready(
       path?.endsWith("/service-report")
@@ -195,10 +195,10 @@ test("completed work, partial repair, operational status and customer confirmati
     parts: [{ quantityUnreconciled: "0.000000000000000001" }],
   });
   const text = JSON.stringify(tree);
+  assert.doesNotMatch(text, /Tình trạng vận hành của máy|Chưa xác nhận tình trạng/);
   for (const value of [
     "Đã kết thúc công việc",
     "Mới xử lý một phần",
-    "Chưa xác nhận tình trạng",
     "Đang chờ xác nhận kết quả",
     "1 dòng phụ tùng còn lượng chưa đối soát",
   ])
@@ -353,6 +353,8 @@ test("customer dashboard switches focus to named equipment records and uses the 
         ].map((name) => [name, name]),
       ),
       "../../auth/session": session,
+      "./OperationsDesk": { default:"OperationsDesk" },
+      "./staff-desk.css": {},
       "./ServiceManagerDashboard": { default: "ServiceManagerDashboard" },
       "./InventoryStaffDashboard": { default: "InventoryStaffDashboard" },
       "../../routes/AdministrationDashboard": {
@@ -392,6 +394,16 @@ test("customer dashboard switches focus to named equipment records and uses the 
       },
     },
   );
+  const original = session.useSession;
+  session.useSession = () => ({profile:{roles:["TENANT_ADMIN"],userType:"TENANT_STAFF"}});
+  const admin = Dashboard();
+  assert.equal(nodes(admin,n=>n.type==="a").length,5);
+  assert.equal(nodes(admin,n=>n.type==="tenant-admin-dashboard").length,1);
+  session.useSession = () => ({profile:{roles:["TECHNICIAN"],userType:"TENANT_STAFF"}});
+  const own = Dashboard();
+  assert.equal(nodes(own,n=>n.type==="nav").length,0);
+  assert.equal(nodes(own,n=>n.props.desk==="technician" && !n.props.admin).length,1);
+  session.useSession = original;
   const root = Dashboard(),
     render = () => h.render(root.type, root.props);
   let tree = render();

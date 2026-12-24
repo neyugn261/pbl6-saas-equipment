@@ -25,8 +25,81 @@ function inventoryPages(tab, h, overrides = {}) {
     './PartPricing': { PartPricing: 'part-pricing' },
     './prices': tab.load('features/inventory/prices.ts'),
     ...overrides,
-  })
+  }, { FormData: Map })
 }
+
+test('warehouse directory shows assigned staff and edits only allowed fields for tenant admins', async () => {
+  const warehouse = { id: 'w1', name: 'Kho HCM', branchName: 'HCM', code: 'K1', status: 'ACTIVE' }
+  const calls = []
+  const tab = webTab((url, options) => {
+    if (options.method === 'PATCH') calls.push([url, JSON.parse(options.body)])
+    return Response.json({ items: [warehouse], total: 1 })
+  })
+  const h = hooks()
+  let admin = true
+  tab.session.useSession = () => ({ profile: {roles:[admin ? 'TENANT_ADMIN' : 'SERVICE_MANAGER']} })
+  const { InventoryWarehousesPage } = inventoryPages(tab, h, {
+    'react-router-dom': { Link: 'link', useSearchParams: () => [new URLSearchParams()] },
+    '../workspace/workspace-data': { useWorkspaceData: (_, path) => {
+      assert.equal(path, admin ? '/warehouse-assignments' : null)
+      return {data: [{id:'a1',warehouseId:'w1',userName:'An'}, {id:'a2',warehouseId:'w2',userName:'Chi'}]}
+    } },
+  })
+  const render = () => h.render(InventoryWarehousesPage)
+  render()
+  await settle()
+  const tree = render()
+  assert.equal(nodes(tree,n=>n.type==='assignment-panel').length,0)
+  assert.equal(nodes(tree,n=>n.props['data-label']==='Thủ kho')[0].props.children,'An')
+  assert.equal(nodes(tree,n=>n.props.title==='Thay đổi thủ kho')[0].props.disabled,false)
+  nodes(tree,n=>n.props['aria-label']==='Chỉnh sửa Kho HCM')[0].props.onClick()
+  const editor = nodes(render(),n=>n.type?.name==='EditWarehouseDialog')[0]
+  const dialog = hooks().render(editor.type,editor.props)
+  await nodes(dialog,n=>n.type==='form')[0].props.onSubmit({
+    preventDefault(){}, currentTarget:[['name','  Kho mới '],['address',''],['status','ACTIVE'],['code','K2']],
+  })
+  assert.equal(calls.length,1)
+  assert.ok(calls[0][0].endsWith('/warehouses/w1'))
+  assert.deepEqual(calls[0][1],{name:'Kho mới',address:null,status:'ACTIVE'})
+  render()
+  await settle()
+  admin = false
+  assert.equal(nodes(render(),n=>n.props.title==='Chỉnh sửa thông tin kho'||n.props['data-label']==='Thủ kho').length,0)
+  h.unmount()
+})
+
+test('keeper handover limits candidates and confirms the displayed assignment', async () => {
+  const h = hooks(), calls = []
+  const tab = webTab((url, options) => {
+    calls.push([url,JSON.parse(options.body)])
+    return Response.json({})
+  })
+  const items = ['old','other','new','inactive','wrong','secondary'].map(id => ({
+    id, fullName:id, roles:[id==='wrong'?'TECHNICIAN':'INVENTORY_STAFF'], status:id==='inactive'?'INACTIVE':'ACTIVE',
+  }))
+  const { WarehouseAssignmentDialog } = tab.load('features/inventory/WarehouseOperations.tsx', {
+    react:h.react, 'react/jsx-runtime':h.jsx, 'react-router-dom':{Link:'link'},
+    '../../api/client':tab.client, '../../components/Badges':{}, '../../auth/session':tab.session,
+    '../workspace/workspace-data':{useWorkspaceData:area => ({data:area==='identity'?{items}:
+      items.map(u=>({userId:u.id,isPrimary:u.id!=='secondary'}))})},
+    '../workspace/WorkspaceUI':{}, '../workspace/ui-values':{}, './stock-mutation':tab.stock,
+    './warehouse-operations.css':{}, 'lucide-react':{}, './InventoryDialog':{InventoryDialog:'dialog'}, './SupportDocumentForm':{},
+  })
+  let saved = false
+  const render = () => h.render(WarehouseAssignmentDialog, {
+    warehouse:{id:'w1',name:'Kho A',branchId:'b1'},
+    assignments:[{id:'a1',userId:'old',warehouseId:'w1'},{id:'a2',userId:'other',warehouseId:'w2'}],
+    saved(){saved=true},
+  })
+  assert.deepEqual(nodes(render(),n=>n.type==='option').map(n=>n.props.value),['','new'])
+  assert.equal(nodes(render(),n=>n.type==='link')[0].props.to,'/app/organization/users?add=staff&staffRole=INVENTORY_STAFF&staffBranch=b1')
+  nodes(render(),n=>n.type==='select')[0].props.onChange({target:{value:'new'}})
+  nodes(render(),n=>n.type==='input').at(-1).props.onChange({target:{value:'Bàn giao'}})
+  await nodes(render(),n=>n.type==='form')[0].props.onSubmit({preventDefault(){}})
+  assert.equal(saved,true)
+  assert.ok(calls[0][0].endsWith('/warehouse-assignments/new'))
+  assert.deepEqual(calls[0][1],{warehouseId:'w1',expectedAssignmentId:'a1',reason:'Bàn giao'})
+})
 
 const transactionPage = (tab, h) => inventoryPages(tab, h).InventoryTransactionsPage
 
@@ -256,7 +329,16 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
       posts.push({ url, body: JSON.parse(options.body) })
       return new Promise(resolve => { completePost = () => resolve(Response.json({ id: 'created' })) })
     }
-    if (url.includes('/warehouses?')) listReads++
+    if (url.includes('/branches?')) return Response.json({items:[
+      {id:'branch-1', status:'ACTIVE'}, {id:'branch-2',status:'ACTIVE'}, {id:'branch-3',status:'INACTIVE'},
+    ],total:3})
+    if (url.includes('/warehouses?')) {
+      listReads++
+      if (url.includes('pageSize=100')) return Response.json({
+        items: [url.includes('page=2&') ? {branchId:'branch-2',status:'INACTIVE'} : {branchId:posts.length ? 'branch-1' : 'branch-4',status:'ACTIVE'}],
+        total:2,
+      })
+    }
     return Response.json({ items: [], total: 0, page: 1, pageSize: 20 })
   })
   tab.session.useSession = () => ({profile:{id:'admin',tenantId:'tenant',roles:['TENANT_ADMIN'],userType:'TENANT_STAFF'}})
@@ -286,9 +368,10 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
   })
   let tree = h.render(InventoryWarehousesPage)
   await settle(); tree = h.render(InventoryWarehousesPage)
-  const open = () => {
+  const open = async () => {
     nodes(tree, node => node.type === 'page-heading')[0].props.actions.props.onClick()
     tree = h.render(InventoryWarehousesPage)
+    await settle(); tree = h.render(InventoryWarehousesPage)
   }
   const change = (field, value) => {
     const form = nodes(tree, node => node.type === 'form')[0]
@@ -296,13 +379,16 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
     controls[field].props.onChange({ target: { value } })
     tree = h.render(InventoryWarehousesPage)
   }
-  open()
+  await open()
+  const select = nodes(tree, n => n.type === 'select')[0]
+  assert.equal(select.props.value, 'branch-1')
+  assert.deepEqual(nodes(select, n => n.type === 'option').map(n => n.props.value), ['', 'branch-1'])
   change(0, 'branch-1'); change(1, 'KHO-02'); change(2, 'Kho phụ tùng'); change(3, 'Đà Nẵng')
   nodes(tree, node => node.type === 'button' && node.props.children === 'Hủy')[0].props.onClick()
   tree = h.render(InventoryWarehousesPage)
   assert.equal(posts.length, 0)
   assert.equal(nodes(tree, node => node.type === 'fieldset').length, 0)
-  open()
+  await open()
   const readsBeforeSave = listReads
   const submit = nodes(tree, node => node.type === 'form')[0].props.onSubmit
   submit({ preventDefault() {} })
@@ -318,6 +404,10 @@ test('warehouse creation preserves the canceled draft and refreshes the list aft
   await settle(); tree = h.render(InventoryWarehousesPage)
   assert.equal(nodes(tree, node => node.type === 'fieldset').length, 0)
   assert.ok(listReads > readsBeforeSave)
+  await open()
+  const emptyForm = nodes(tree, node => node.type === 'form')[0]
+  assert.equal(nodes(emptyForm, node => node.type === 'select').length, 0)
+  assert.equal(nodes(emptyForm, node => node.props.type === 'submit')[0].props.disabled, true)
   h.unmount()
 })
 
@@ -326,11 +416,11 @@ test('warehouse import parses known and new SKUs and reports duplicate or malfor
   const { readWarehouseReceipt } = tab.load('features/inventory/warehouse-receipt-data.ts', {
     '../equipment/spreadsheet': tab.load('features/equipment/spreadsheet.ts'),
   })
-  const file = new File(['sku,quantity,name,unit,allowFractional,shelf,level\n001,4,,,,A1,2\nNEW,"2,5",Ống dẫn,m,true,B1,1\n001,1,,,,A1,2\nBAD,0,,,,A1,2'], 'nhap-kho.csv')
+  const file = new File(['sku,quantity,name,unit,allowFractional,shelf,level,bin\n001,4,,,,A1,2,001\nNEW,"2,5",Ống dẫn,m,true,B1,1,001\n001,1,,,,A1,2,001\nBAD,0,,,,A1,2'], 'nhap-kho.csv')
   const { lines, errors } = await readWarehouseReceipt(file)
   assert.deepEqual(JSON.parse(JSON.stringify(lines)), [
-    { shelf:'A1',level:'2',sku: '001', quantity: '4' },
-    { shelf:'B1',level:'1',sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: true },
+    { shelf:'A1',level:'2',bin:'001',sku: '001', quantity: '4' },
+    { shelf:'B1',level:'1',bin:'001',sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: true },
   ])
   assert.equal(errors[0].row, 4)
   assert.match(errors[0].message, /trùng/)
@@ -351,6 +441,7 @@ test('warehouse imports only the confirmed Excel rows and shows server receipt t
     ],
   }
   const tab = webTab((url, options) => {
+    if (url.endsWith('/restocks/options')) return Response.json({positions:[]})
     posts.push({ url, body: JSON.parse(options.body) })
     if (url.endsWith('/preview')) return Response.json({ rows: [
       { status: 'EXISTING', name: 'Bộ lọc', unit: 'cái' },
@@ -369,10 +460,10 @@ test('warehouse imports only the confirmed Excel rows and shows server receipt t
           { field: 'documentReference', value: 'PN-001' },
         ],
         'Phụ tùng': [
-          { sku: '001', quantity: '4', shelf: 'A1', level: '2', compatibleModelCodes: 'M1; M2; M1' },
-          { sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: 'true', shelf: 'B1', level: '1' },
+          { sku: '001', quantity: '4', shelf: 'A1', level: '2', bin:'001', compatibleModelCodes: 'M1; M2; M1' },
+          { sku: 'NEW', quantity: '2.5', name: 'Ống dẫn', unit: 'm', allowFractional: 'true', shelf: 'B1', level: '1', bin:'001' },
           { sku: 'BAD', quantity: '0', shelf: 'A1', level: '2' },
-          { sku: 'ERROR', quantity: '1', shelf: 'A1', level: '3', compatibleModelCodes: 'M1; UNKNOWN' },
+          { sku: 'ERROR', quantity: '1', shelf: 'A1', level: '3', bin:'001', compatibleModelCodes: 'M1; UNKNOWN' },
         ],
       }),
     },
@@ -389,12 +480,16 @@ test('warehouse imports only the confirmed Excel rows and shows server receipt t
     '../equipment/spreadsheet': { ...spreadsheet, downloadBlob: blob => { errorFile = blob } },
     '../equipment/excel-import.css': {},
     './InventoryDialog': { InventoryDialog: 'inventory-dialog' },
-    './ReceiptPositions': {ReceiptPositions:'positions'}, './stock-mutation': tab.stock, './warehouse-receipt-data': data,
+    './ReceiptPositions': tab.load('features/inventory/ReceiptPositions.tsx', {react:h.react,'react/jsx-runtime':h.jsx}), './stock-mutation': tab.stock, './warehouse-receipt-data': data,
     './prices': tab.load('features/inventory/prices.ts'),
   })
   let refreshes = 0
   const props = {
     warehouse: { id: path.split('/')[2], name: 'Kho chính', status: 'ACTIVE' },
+    requests: [
+      { id: 'waiting', code: 'DXBS-1', status: 'WAITING', hasReceipt: false },
+      { id: 'received', code: 'DXBS-2', status: 'WAITING', hasReceipt: true },
+    ],
     onSaved: () => { refreshes++ },
   }
   const render = () => h.render(WarehouseReceipt, props)
@@ -405,6 +500,8 @@ test('warehouse imports only the confirmed Excel rows and shows server receipt t
   assert.equal(triggers.length, 1)
   triggers[0].props.onClick()
   tree = render()
+  assert.equal(nodes(tree, n => n.type === 'option' && n.props.value === 'waiting').length, 1)
+  assert.equal(nodes(tree, n => n.type === 'option' && n.props.value === 'received').length, 0)
   const fileInput = nodes(tree, node => node.type === 'input' && node.props.type === 'file')[0]
   fileInput.props.onChange({ target: { files: [new File(['xlsx'], 'phu-tung.xlsx')] } })
   await settle(); tree = render()
@@ -425,7 +522,7 @@ test('warehouse imports only the confirmed Excel rows and shows server receipt t
   const csv = await errorFile.text()
   assert.match(csv, /"BAD".*"4"/)
   assert.match(csv, /"ERROR".*"M1; UNKNOWN".*"5".*không tồn tại: UNKNOWN/)
-  assert.doesNotMatch(csv, /"001"/)
+  assert.doesNotMatch(csv, /^"001",/m)
   submit()
   assert.equal(posts.length, 1)
   nodes(tree, node => node.props.type === 'checkbox')[0].props.onChange({ target: { checked: true } })
