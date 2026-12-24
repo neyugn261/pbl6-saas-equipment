@@ -218,7 +218,9 @@ paths:
       tags: [Auth]
       summary: Login
       description: |
-        Tenant users must supply `tenantCode`; Platform Admin omits it.
+        Business clients send `scope: business` with email and password.
+        Older clients can still send a `tenantCode` to restrict the lookup.
+        Platform Admin login sends only email and password.
         Responds with an access token (JWT), a refresh token (opaque) and
         the caller's profile.
       security: []
@@ -231,7 +233,7 @@ paths:
               tenant:
                 summary: Tenant staff login
                 value:
-                  tenantCode: ACME-VN
+                  scope: business
                   email: alice@acme.vn
                   password: Correct#Pass1
               platform:
@@ -1066,16 +1068,21 @@ components:
       properties:
         tenantCode:
           type: string
+          minLength: 1
           maxLength: 50
-          description: Required for TENANT_STAFF and CUSTOMER; omit for PLATFORM_STAFF.
+          description: Legacy business selector. Restricts the lookup when supplied.
           example: ACME-VN
+        scope:
+          type: string
+          enum: [business]
+          description: Selects TENANT_STAFF and CUSTOMER accounts by email when no tenant code is supplied.
         email:
           type: string
           format: email
           maxLength: 255
         password:
           type: string
-          minLength: 8
+          minLength: 1
           maxLength: 128
           writeOnly: true
 

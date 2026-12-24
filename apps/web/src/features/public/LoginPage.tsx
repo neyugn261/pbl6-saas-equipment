@@ -13,7 +13,6 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
   const navigate = useNavigate(), location = useLocation()
   const next = safeLoginReturn(new URLSearchParams(location.search).get('next'), area)
   const platform = area === 'platform'
-  const [tenantCode, setTenantCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -30,14 +29,13 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
     try {
       const user = await login({
         email: email.trim().toLowerCase(), password,
-        ...(platform ? {} : { tenantCode: tenantCode.trim() }),
       })
       setProfile(user)
       navigate(next ?? home(user.roles), { replace: true })
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : ''
       setError(message === 'Invalid tenant code, email or password'
-        ? platform ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.' : 'Mã doanh nghiệp, email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
+        ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
         : message || 'Chưa thể đăng nhập. Vui lòng thử lại.')
     } finally {
       pending.current = false; setBusy(false)
@@ -52,13 +50,6 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
       {!platform && <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>}
       {error && <p className="m1-error" role="alert" ref={alert} tabIndex={-1}>{error}</p>}
       <fieldset className="public-auth-fields" disabled={busy}>
-        {!platform && <label>
-          <span id="login-tenant-label">Mã doanh nghiệp</span>
-          <input required name="tenantCode" autoComplete="off" autoCapitalize="characters" spellCheck={false}
-            maxLength={50} placeholder="Mã do doanh nghiệp cung cấp" aria-labelledby="login-tenant-label"
-            aria-describedby="login-tenant-hint" value={tenantCode} onChange={e => setTenantCode(e.target.value)} />
-          <small id="login-tenant-hint">Dành cho nhân viên và khách hàng của doanh nghiệp. Không phải mã số thuế.</small>
-        </label>}
         <label>
           <span>Email</span>
           <input required type="email" name="email" autoComplete={autocomplete + 'username'}

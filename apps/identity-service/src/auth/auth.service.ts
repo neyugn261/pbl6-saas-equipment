@@ -54,8 +54,8 @@ function customerIdOf(user: UserWithRoles): string | null {
 export interface LoginInput {
   email: string;
   password: string;
-  /** Selects the login scope. Absent = platform scope (Platform Admin). */
   tenantCode?: string;
+  scope?: 'business';
 }
 
 @Injectable()
@@ -69,17 +69,15 @@ export class AuthService {
   ) {}
 
   /**
-   * Tenant users log in with tenant code + email + password; Platform Admin
-   * logs in without a tenant code (ADR 0001). The tenant code only selects
-   * the scope; tenant_id in the token always comes from the stored account.
+   * Business clients can use the globally unique email. The original tenant
+   * code still limits the lookup for older clients. Requests without either
+   * selector use the platform login. Claims come from the stored account.
    */
   async login(input: LoginInput, client: ClientContext): Promise<LoginResult> {
     let tenant: TenantDirectory | null = null;
     let user: UserWithRoles | null = null;
 
-    if (input.tenantCode === undefined) {
-      user = await this.repository.findLoginCandidate(null, input.email);
-    } else {
+    if (input.tenantCode != null) {
       tenant = await this.repository.findTenantByCode(input.tenantCode);
       if (tenant) {
         user = await this.repository.findLoginCandidate(
@@ -87,6 +85,9 @@ export class AuthService {
           input.email,
         );
       }
+    } else {
+      const tenantId = input.scope === 'business' ? undefined : null;
+      user = await this.repository.findLoginCandidate(tenantId, input.email);
     }
 
     // Always run the password check so unknown accounts are not faster to reject.
@@ -102,6 +103,9 @@ export class AuthService {
     }
 
     // Statuses are revealed only after the password has been proven.
+    if (user.tenantId !== null && tenant === null) {
+      tenant = await this.repository.findTenantById(user.tenantId);
+    }
     this.assertCanAuthenticate(user, tenant);
 
     const { token, hash } = this.tokens.generateRefreshToken();

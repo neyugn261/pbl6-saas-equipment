@@ -4,7 +4,7 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
-module.exports = async function ({ root, ports, tenantCode, password, model, customer, site, call, A, manager, dbs, drain, evidence }) {
+module.exports = async function ({ root, ports, password, model, customer, site, call, A, manager, dbs, drain, evidence }) {
   const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const socket = net.createServer();
   await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
@@ -19,7 +19,6 @@ module.exports = async function ({ root, ports, tenantCode, password, model, cus
   let browser, staff, portal;
   const login = async (page, email) => {
     await page.goto(`${base}/login`);
-    await page.getByLabel('Mã doanh nghiệp').fill(tenantCode);
     await page.getByLabel('Email', { exact: true }).fill(email);
     await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();

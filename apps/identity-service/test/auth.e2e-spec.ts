@@ -67,9 +67,9 @@ describe('Identity auth API (e2e)', () => {
   });
 
   describe('POST /auth/login', () => {
-    it('logs in a tenant user and issues tokens with tenant context', async () => {
+    it('logs in a tenant user by email and issues tokens with tenant context', async () => {
       const res = await login({
-        tenantCode: 'TENANT-A',
+        scope: 'business',
         email: 'staff@example.com',
         password: PASSWORD,
       }).expect(200);
@@ -126,7 +126,7 @@ describe('Identity auth API (e2e)', () => {
 
     it('matches the email case-insensitively', async () => {
       await login({
-        tenantCode: 'TENANT-A',
+        scope: 'business',
         email: 'STAFF@Example.com',
         password: PASSWORD,
       }).expect(200);
@@ -224,6 +224,25 @@ describe('Identity auth API (e2e)', () => {
           password: PASSWORD,
         }).expect(401);
       });
+
+      it('does not issue a platform session at the business login', async () => {
+        const response = await login({
+          scope: 'business',
+          email: 'admin@platform.local',
+          password: PASSWORD,
+        }).expect(401);
+        expect(response.body.code).toBe('INVALID_CREDENTIALS');
+        expect(await prisma.authSession.count()).toBe(0);
+      });
+
+      it('checks the tenant code when it is supplied by an older client', async () => {
+        await login({
+          scope: 'business',
+          tenantCode: 'TENANT-B',
+          email: 'staff@example.com',
+          password: PASSWORD,
+        }).expect(401);
+      });
     });
 
     describe('account and tenant status', () => {
@@ -304,7 +323,7 @@ describe('Identity auth API (e2e)', () => {
           data: { status: 'SUSPENDED' },
         });
         const res = await login({
-          tenantCode: 'TENANT-A',
+          scope: 'business',
           email: 'staff@example.com',
           password: PASSWORD,
         }).expect(403);
@@ -317,7 +336,7 @@ describe('Identity auth API (e2e)', () => {
     const loginTenantA = async () =>
       (
         await login({
-          tenantCode: 'TENANT-A',
+          scope: 'business',
           email: 'staff@example.com',
           password: PASSWORD,
         }).expect(200)

@@ -6,18 +6,18 @@
 
 Giao diện quản trị dùng cùng tông cam đất và nền trung tính với khu vực nghiệp vụ. Trang đăng nhập là một form gọn ở giữa, không có nội dung giới thiệu nền tảng. Trong hồ sơ đăng ký, hai xác nhận trước khi phê duyệt được trình bày theo hàng ngang: ô chọn và nội dung cùng dòng; vẫn phải xác nhận đủ trước khi phê duyệt.
 
-Nhân viên và khách hàng của doanh nghiệp tiếp tục dùng **/login**, nhập mã doanh nghiệp + email + mật khẩu. Hai khu vực giữ phiên độc lập: có thể mở đồng thời, đăng xuất bên này không đăng xuất bên kia. Khi mở liên kết của khu vực khác trong cùng tab, trang tải lại để khôi phục đúng phiên.
+Nhân viên và khách hàng của doanh nghiệp tiếp tục dùng **/login**, nhập email và mật khẩu. Hai khu vực giữ phiên độc lập: có thể mở đồng thời, đăng xuất bên này không đăng xuất bên kia. Khi mở liên kết của khu vực khác trong cùng tab, trang tải lại để khôi phục đúng phiên.
 
 Trong hồ sơ từng doanh nghiệp:
 
 - **Tổng quan / Mức sử dụng** chỉ hiển thị thuê bao và số đếm thiết bị, tài khoản nội bộ, chi nhánh. Platform Admin không có tab tra cứu khách hàng/nhân viên/serial xuyên tenant.
-- **Thông tin** hiển thị hồ sơ doanh nghiệp, mã đăng nhập và ngày tham gia theo giờ Việt Nam. Đổi trạng thái cần lý do; không tự khóa tenant khi hết hợp đồng/vượt quota.
+- **Thông tin** hiển thị hồ sơ doanh nghiệp, mã doanh nghiệp và ngày tham gia theo giờ Việt Nam. Đổi trạng thái cần lý do; không tự khóa tenant khi hết hợp đồng/vượt quota.
 - Tài khoản đang mời hiển thị tình trạng gửi email và hạn kích hoạt. Lời mời hết hạn, đã bị vô hiệu hóa hoặc không có liên kết kích hoạt hợp lệ không được liệt kê trong danh sách thành viên doanh nghiệp và khách hàng. Tài khoản đã tham gia vẫn được liệt kê dù liên kết kích hoạt cũ đã hết hạn; ngày kích hoạt hiển thị nếu có. Tài khoản tạm khóa/vô hiệu hóa vẫn có thể tra cứu theo trạng thái.
 - Liên kết khách hàng cập nhật sau khi Identity nhận sự kiện membership. Tài khoản Customer User chưa có liên kết được nhận diện theo người mời; nếu đã có liên kết thì dùng liên kết hiện tại.
 
 Quy trình mời và quản lý TenantAdmin giữ trong tab **Quản trị viên** và trang tập trung `/admin/tenant-admins`. **Lịch sử quản trị** ghi từ khi triển khai V3, không bao gồm lịch sử cũ chưa từng được lưu.
 
-1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Điền mã đăng nhập, tên hiển thị, họ tên và email của quản trị viên đầu tiên. Bấm **Tạo và gửi lời mời** để tạo doanh nghiệp và xếp email kích hoạt vào hàng gửi.
+1. Tại **Bàn làm việc nền tảng**, chọn **Thêm doanh nghiệp**. Điền mã doanh nghiệp, tên hiển thị, họ tên và email của quản trị viên đầu tiên. Bấm **Tạo và gửi lời mời** để tạo doanh nghiệp và xếp email kích hoạt vào hàng gửi.
 2. Mở tab **Hợp đồng** trong hồ sơ doanh nghiệp. Nút **Tải hợp đồng mẫu** nằm cạnh **Thêm hợp đồng**. Khi thêm, nhập thông tin hai bên, ngày ký, thời hạn và phạm vi. Có thể đính kèm PDF tối đa 2 MiB. Bấm số hợp đồng để mở trang chi tiết, tải PDF, gia hạn hoặc chấm dứt và xem **Lịch sử phiên bản**.
 3. Mở **Quản trị viên doanh nghiệp** và mời Tenant Admin bằng email của người được giao quản trị. Nếu danh mục tài khoản đang đồng bộ, làm mới trang và thao tác trên doanh nghiệp đã lưu. Theo dõi gửi email, hạn kích hoạt và gửi lại khi cần.
 4. Với quản trị viên đang hoạt động có hộp thư thật, chọn **Cấp lại mật khẩu**. Servio gửi email chứa liên kết và mật khẩu tạm dùng một lần trong 30 phút. Người nhận mở liên kết, nhập mật khẩu tạm trong thư, nhập mật khẩu mới và nhập lại mật khẩu mới. Mật khẩu đổi sau khi lưu thành công. Luồng này dùng cấu hình SMTP và khóa mã hóa thư của Identity.
@@ -70,7 +70,7 @@ Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Ser
 |---|---|---|
 | `platform.admin@pbl6.local`, tại `/platform/login` | **Bàn làm việc nền tảng → Doanh nghiệp chờ kích hoạt** | **Thiết bị Thành Đạt** (`TD-TECH`) có hồ sơ đầy đủ và đại diện đang chờ kích hoạt. Mở tab **Quản trị viên** để xem hoặc gửi lại lời mời. |
 | Cùng tài khoản Platform Admin | **Hợp đồng sắp hết hạn** | `TD-001` còn 21 ngày ở lần seed đầu, có bản gia hạn và PDF đính kèm. `TD-002`, `TD-003` và `TD-004` nằm trong các bộ lọc chưa hiệu lực, hết hạn và chấm dứt. Minh Phát có thêm hợp đồng `PBL6-DEMO-MP`. |
-| `tenant.admin@demo.local`, mã `MP` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
+| `tenant.admin@demo.local` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
 | Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu cần phân bổ** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
 | Cùng tài khoản Tenant Admin | **Người dùng → Lời mời nhân viên** | Xem lời mời đã gửi, đã kích hoạt hoặc hết hiệu lực. Thu hồi lời mời của **Nguyễn Gia Linh** để thử luồng. |
 
@@ -109,7 +109,7 @@ Platform Admin mở **Quản lý kinh doanh → Yêu cầu đăng ký**, tra c�
 
 Nếu bước lời mời lỗi, dùng **Thử lại / đối soát lời mời** hoặc mở tab Quản trị viên của doanh nghiệp để xử lý. Không tạo lại doanh nghiệp/hợp đồng. Đã xếp hàng hoặc đã đối soát tài khoản không đồng nghĩa email đã gửi hoặc người nhận đã kích hoạt.
 
-Trang `/login` dành cho nhân viên/khách hàng, dùng giao diện đồng bộ homepage và yêu cầu mã doanh nghiệp được cấp. Platform Admin có trang `/platform/login` riêng với giao diện quản trị và chỉ nhập email/mật khẩu. Không còn ô **Tài khoản nền tảng**. Kiểm tra loại tài khoản, role và phạm vi dữ liệu vẫn được thực hiện ở backend.
+Trang `/login` dành cho nhân viên/khách hàng, dùng email và mật khẩu. Platform Admin có trang `/platform/login` riêng với giao diện quản trị và chỉ nhập email/mật khẩu. Không còn ô **Tài khoản nền tảng**. Kiểm tra loại tài khoản, role và phạm vi dữ liệu vẫn được thực hiện ở backend.
 
 Từ trang quản trị, **Quên mật khẩu?** mở `/platform/forgot-password`, giữ nhận diện giao diện và đường về `/platform/login`. Các liên kết kích hoạt/khôi phục đã gửi trước đây vẫn dùng được; màn hình khôi phục chung có thêm đường đăng nhập nền tảng sau khi hoàn tất. Lần đầu dùng bản mới, Platform Admin cần đăng nhập lại ở địa chỉ riêng; không tự chuyển phiên cũ vốn lưu chung với doanh nghiệp.
 

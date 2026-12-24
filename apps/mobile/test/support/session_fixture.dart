@@ -95,7 +95,6 @@ class SessionFixture {
   Future<void> login() async {
     await controller.restore();
     await controller.login(
-      tenantCode: ' DEMO ',
       email: ' technician@demo.local ',
       password: 'test-only-password',
     );

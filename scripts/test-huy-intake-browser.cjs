@@ -18,7 +18,6 @@ async function port() {
 module.exports = async function ({
   root,
   ports,
-  tenantCode,
   password,
   email,
   customerEmail,
@@ -199,19 +198,8 @@ module.exports = async function ({
         "document.querySelector('input[type=password]')",
         "Login form absent",
       );
-      const inputs = await evaluate(
-        "[...document.querySelectorAll('form input')].map(i=>({type:i.type,name:i.name,id:i.id}))",
-      );
-      assert.ok(
-        inputs.length >= 3,
-        "Expected tenant/email/password login inputs",
-      );
-      await fill("form input:nth-of-type(1)", tenantCode).catch(async () => {});
-      // Select by type and label-independent DOM order inside the actual form.
-      await evaluate(
-        `(()=>{const fields=[...document.querySelectorAll('form input')].filter(i=>['text','email','password'].includes(i.type));for(const [index,value] of ${JSON.stringify([tenantCode, email, password])}.entries()){const input=fields[index];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()`,
-      );
-      if (account !== email) await fill("form input[type=email]", account);
+      await fill('form input[name="email"]', account);
+      await fill('form input[name="password"]', password);
       await evaluate("document.querySelector('form').requestSubmit()");
       await until("!location.pathname.includes('login')", "Login failed");
     };

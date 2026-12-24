@@ -34,7 +34,7 @@ TTL của ADR 0004. Không hỗ trợ SMS trong changeset này.
 | Method | Path | Auth | Body | Result |
 |---|---|---|---|---|
 | `GET` | `/health` | — | — | `200 {status, database}` / `503` |
-| `POST` | `/auth/login` | — | `{email, password, tenantCode?}` | `200` tokens + profile |
+| `POST` | `/auth/login` | — | `{email, password, scope?, tenantCode?}` | `200` tokens + profile |
 | `POST` | `/auth/refresh` | — | `{refreshToken}` | `200` new token pair |
 | `POST` | `/auth/logout` | — | `{refreshToken}` | `204` (always) |
 | `POST` | `/auth/change-password` | Bearer | `{currentPassword, newPassword}` | `204` / revoke Identity sessions |
@@ -76,10 +76,7 @@ rejected with 400.
 
 ## Behaviour
 
-**Login scope (ADR 0001).** Tenant users send `tenantCode`; Platform Admin
-omits it. The code is resolved through the local `tenant_directory` read model
-and only selects where to look up the email (case-insensitive). `tenant_id` in
-the token always comes from the stored account — never from the request.
+**Login scope (ADR 0001).** Business clients send `scope: business` and use the account's globally unique email. Older clients can still provide `tenantCode` to limit the lookup to one tenant. Platform Admin clients send email and password. Identity loads the tenant's status from `tenant_directory` and uses the stored account's tenant ID in the token.
 Wrong password, unknown email and unknown tenant code return the same 401;
 account/tenant status is revealed (403) only after the password is proven.
 

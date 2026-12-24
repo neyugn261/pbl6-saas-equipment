@@ -60,9 +60,6 @@ module.exports = async function runBranchBrowser(fixture) {
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(origin + "/login");
-      await page
-        .getByLabel("Mã doanh nghiệp", { exact: true })
-        .fill(fixture.tenantCode);
       await page.getByLabel("Email", { exact: true }).fill(email);
       await page.getByLabel("Mật khẩu", { exact: true }).fill(fixture.password);
       await page
