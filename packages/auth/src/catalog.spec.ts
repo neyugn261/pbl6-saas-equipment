@@ -50,9 +50,11 @@ describe('RBAC catalog', () => {
     expect(permissionsOf(['NOPE']).size).toBe(0);
   });
 
-  it('lets both customer roles read their own customer (ADR 0006)', () => {
+  it('limits members to assigned sites and their own reports', () => {
     expect(ROLE_PERMISSIONS.CUSTOMER_ADMIN).toContain('customer:read');
-    expect(ROLE_PERMISSIONS.CUSTOMER_USER).toContain('customer:read');
+    expect(ROLE_PERMISSIONS.CUSTOMER_USER).not.toContain('customer:read');
+    expect(ROLE_PERMISSIONS.CUSTOMER_USER).toContain('site_member:self');
+    expect(ROLE_PERMISSIONS.CUSTOMER_USER).toContain('issue_report:create');
   });
 
   it('lets customers create requests but not Service Managers', () => {
@@ -62,7 +64,7 @@ describe('RBAC catalog', () => {
     expect(ROLE_PERMISSIONS.CUSTOMER_ADMIN).toContain(
       'service_request:create',
     );
-    expect(ROLE_PERMISSIONS.CUSTOMER_USER).toContain(
+    expect(ROLE_PERMISSIONS.CUSTOMER_USER).not.toContain(
       'service_request:create',
     );
     expect(ROLE_PERMISSIONS.SERVICE_MANAGER).toContain('service_request:read');

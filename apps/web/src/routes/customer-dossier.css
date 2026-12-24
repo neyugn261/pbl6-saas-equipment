@@ -134,7 +134,33 @@
 
 .customer-dossier :is(.ws-error, .ws-skeleton) { margin: 16px; }
 .customer-dossier .ws-table a { word-break: break-word; }
-.customer-dossier__maintenance .registration-picker { max-width: 550px; min-width: 0; margin: 0; }
+.customer-services :is(.sd-card, .sd-card-body) { min-width: 0; }
+.customer-services .ws-table-wrap { max-width: 100%; overflow-x: auto; }
+.customer-services .ws-table { min-width: 980px; table-layout: fixed; }
+.customer-services .ws-table th { text-transform: uppercase; }
+.customer-services .ws-table th:first-child { width: 24%; }
+.customer-services .ws-table th:nth-child(2) { width: 21%; }
+.customer-services .ws-table th:nth-child(5) { width: 19%; }
+.customer-services .ws-table :is(th, td):last-child {
+  width: 108px;
+  text-align: center;
+  white-space: nowrap;
+}
+.customer-services .ws-table td { overflow-wrap: anywhere; }
+.customer-services .ws-table td :is(strong, small) { display: block; margin-top: 4px; }
+.customer-services .registration-directory__pagination { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 700px) {
+  .customer-services .ws-table { display: table; }
+  .customer-services .ws-table thead { display: table-header-group; }
+  .customer-services .ws-table tbody { display: table-row-group; }
+  .customer-services .ws-table tbody tr { display: table-row; border: 0; }
+  .customer-services .ws-table td {
+    display: table-cell;
+    padding: 14px 20px !important;
+    border-bottom: 1px solid var(--shop-line);
+  }
+  .customer-services .ws-table td::before { display: none; }
+}
 .registration-directory :is(th, td).customer-directory__action { width: 1%; white-space: nowrap; text-align: center; }
 .registration-page .customer-dossier .equipment-filter-card { margin: 0; }
 .registration-page .customer-dossier .equipment-results-card { padding: 0; overflow: hidden; }

@@ -99,6 +99,7 @@ model Warehouse {
 
   @@unique([tenantId, code])
   @@unique([tenantId, id])
+  @@unique([tenantId, branchId], map: "warehouses_tenant_branch_key")
   @@index([tenantId, branchId, status], map: "idx_warehouses_tenant_branch")
   @@map("warehouses")
 }
@@ -415,6 +416,7 @@ model WarehouseAssignment {
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([tenantId, userId])
+  @@unique([tenantId, warehouseId], map: "warehouse_assignments_one_keeper")
   @@map("warehouse_assignments")
 }
 

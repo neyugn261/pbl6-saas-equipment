@@ -26,7 +26,7 @@ export const NOTIFICATION_BUSINESS_CONSUMER =
   'notification-service.business-events';
 
 export const NOTIFICATION_BUSINESS_EVENTS = [
-  Events.EquipmentMoved, Events.CustomerIssueReported, Events.CustomerIssueUpdated,
+  Events.CustomerSiteCreated, Events.EquipmentMoved, Events.CustomerIssueReported, Events.CustomerIssueUpdated,
   Events.ModelCatalogueImported,
   Events.EquipmentHandoverChanged,
   Events.CustomerRepresentativeRequested,
@@ -207,6 +207,29 @@ export class NotificationEventsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async handle(envelope: EventEnvelope): Promise<void> {
+    if (isEvent(envelope, Events.CustomerSiteCreated)) {
+      const { tenantId, eventId, eventType, payload } = envelope;
+      if (!tenantId || envelope.aggregateId !== payload.siteId) throw new Error('Invalid customer site');
+      await this.prisma.$transaction(async tx => {
+        const receipt = await tx.processedEvent.createMany({
+          data: [{ eventId, eventType, consumer: NOTIFICATION_BUSINESS_CONSUMER }], skipDuplicates: true,
+        });
+        if (!receipt.count) return;
+        const recipients = new Map<string, Recipient>();
+        await this.addStaffByRoles(tx, tenantId, ['TENANT_ADMIN'], recipients);
+        if (!recipients.size) throw new Error('Waiting for tenant admin recipients');
+        for (const { userId } of recipients.values()) {
+          await tx.notification.create({ data: {
+            tenantId, userId, sourceEventId: eventId, channel: 'IN_APP', type: eventType,
+            title: 'Cơ sở mới cần phân bổ chi nhánh',
+            content: 'Kiểm tra chi nhánh phục vụ cơ sở ' + payload.siteCode + ' trong hồ sơ khách hàng.',
+            status: 'SENT', sentAt: new Date(),
+            payload: { resourceType: 'CUSTOMER_SITES', resourceId: payload.customerId },
+          } });
+        }
+      });
+      return;
+    }
     if (isEvent(envelope, Events.EquipmentMoved)) {
       const { tenantId, eventId, eventType, payload } = envelope;
       const { customerId, equipmentId, customerSiteId, siteMove } = payload;
@@ -245,14 +268,21 @@ export class NotificationEventsService {
       const {tenantId,eventType,eventId,payload}=envelope;
       if(!tenantId||envelope.aggregateId!==payload.reportId)throw new Error('Invalid issue event');
       const {customerId,customerSiteId,reportId,reportCode,reportedBy,displayStatus,revision}=payload;
-      const admin=eventType==='CustomerIssueReported';
-      const labels={PENDING:'Chờ xử lý',FORWARDED:'Đã chuyển nhà cung cấp',PROCESSING:'Đang xử lý',COMPLETED:'Đã hoàn thành',CLOSED_INTERNAL:'Đã đóng nội bộ',REJECTED:'Yêu cầu bị từ chối hoặc hủy'};
+      const siteInbox=displayStatus==='SITE_PENDING';
+      const admin=eventType==='CustomerIssueReported' && !siteInbox;
+      const labels={SITE_PENDING:'Chờ quản lý cơ sở xác minh',SITE_REJECTED:'Quản lý cơ sở đã từ chối',PENDING:'Chờ xử lý',FORWARDED:'Đã chuyển nhà cung cấp',PROCESSING:'Đang xử lý',COMPLETED:'Đã hoàn thành',CLOSED_INTERNAL:'Đã đóng nội bộ',REJECTED:'Yêu cầu bị từ chối hoặc hủy'};
       await this.prisma.$transaction(async tx=>{
         const receipt=await tx.processedEvent.createMany({data:[{eventId,eventType,consumer:NOTIFICATION_BUSINESS_CONSUMER}],skipDuplicates:true});
         if(!receipt.count)return;
-        const users=await tx.recipientSnapshot.findMany({where:{tenantId,userType:'CUSTOMER',...(admin?{customerId}:{userId:reportedBy}),roleCodes:{array_contains:[admin?'CUSTOMER_ADMIN':'CUSTOMER_SITE_MANAGER']}}});
-        if(!users.length||(!admin&&!users[0].membershipId))throw new Error('Waiting for issue recipients');
-        const recipients=users.filter(u=>u.accountStatus==='ACTIVE' && u.customerId===customerId && u.membershipStatus==='ACTIVE' && (admin||u.customerSiteId===customerSiteId));
+        const users=await tx.recipientSnapshot.findMany({where:{
+          tenantId,userType:'CUSTOMER',customerId,
+          ...(siteInbox?{customerSiteId,roleCodes:{array_contains:['CUSTOMER_SITE_MANAGER']}}:
+            admin?{roleCodes:{array_contains:['CUSTOMER_ADMIN']}}:{userId:reportedBy}),
+        }});
+        if(!users.length) throw new Error('Waiting for issue recipients');
+        const recipients=users.filter(u=>u.accountStatus==='ACTIVE' && u.customerId===customerId &&
+          u.membershipStatus==='ACTIVE' && (admin || (u.customerSiteId===customerSiteId ||
+          (!siteInbox && Array.isArray(u.roleCodes) && (u.roleCodes.includes('CUSTOMER_USER') || u.roleCodes.includes('CUSTOMER_ADMIN'))))));
         if(!recipients.length)return;
         await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0)) IS NULL AS locked',reportId);
         for(const u of recipients){

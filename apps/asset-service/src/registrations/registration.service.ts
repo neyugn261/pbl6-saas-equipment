@@ -1,5 +1,5 @@
 import { importedWarranty, sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
-import type { WarrantyPolicyBody } from '@pbl6/event-contracts';
+import { validWarrantyPolicy, warrantyEnd, type WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import {
   BadGatewayException,
@@ -485,6 +485,54 @@ export class RegistrationService {
     };
     const row = transaction ? await write(transaction) : await this.db.$transaction(write);
     return this.view(row, p);
+  }
+  async confirmReceipt(p: Principal, equipmentId: string) {
+    if (!p.permissions.has('equipment_handover:respond') || !p.roles.includes('CUSTOMER_ADMIN') || !dataScope(p).customerId) throw new NotFoundException();
+    return this.db.$transaction(async tx => {
+      const eq = await this.lockEquipment(p,equipmentId,tx);
+      const row = await tx.equipmentRegistration.findUnique({
+        where:{tenantId_equipmentId:{tenantId:eq.tenantId,equipmentId}},
+      });
+      if (!row || !row.importedCommitment || row.status !== 'DRAFT' || row.handoverId ||
+          row.sellerWorkflow || row.policyPreview || eq.currentHandoverId || eq.handoverDate ||
+          eq.status !== 'OUT_OF_SERVICE' || !row.deliveryMethod)
+        throw conflict('RECEIPT_UNAVAILABLE','Thiết bị không còn chờ xác nhận nhận hàng.');
+      const terms = sellerTerms(row.importedCommitment);
+      if (terms.sellerHandoverStatus !== 'PENDING') throw conflict('RECEIPT_UNAVAILABLE','Hồ sơ không chờ giao.');
+      const actualDate = todayInVietnam();
+      if (eq.purchaseDate && dateString(eq.purchaseDate)! > actualDate) invalidInput('Ngày mua sau ngày nhận.');
+      maintenanceCommitment(terms,actualDate);
+      let warranty = importedWarranty(terms,{handoverDate:actualDate,purchaseDate:dateString(eq.purchaseDate) ?? undefined});
+      const revision = terms.warranty.snapshot?.modelWarrantyRevisionId;
+      let modelPolicy: {id:string;body:WarrantyPolicyBody}|undefined;
+      if(revision && terms.warranty.status==='UNKNOWN'){
+        if(!isUUID(revision)) invalidInput('Mã chính sách không hợp lệ.');
+        const policy=await tx.modelWarrantyRevision.findFirst({where:{id:revision,tenantId:eq.tenantId,modelId:eq.modelId,status:{in:['PUBLISHED','RETIRED']}}});
+        if(!policy || !validWarrantyPolicy(policy.body) || policy.body.mode!=='APPLY')
+          throw conflict('INVALID_POLICY','Không xác định được chính sách bảo hành khi nhập thiết bị.');
+        modelPolicy={id:policy.id,body:policy.body};
+        warranty={mode:'CREATE',startDate:actualDate,endDate:warrantyEnd(actualDate,policy.body.durationMonths),
+          warrantyType:'MODEL_POLICY',terms:policy.body.terms};
+        terms.warranty.status='YES';
+      }
+      if (await tx.warranty.count({where:{tenantId:eq.tenantId,equipmentId,status:'ACTIVE'}}))
+        throw conflict('EXISTING_WARRANTY','Thiết bị đã có bảo hành.');
+      const warrantyId = warranty.mode === 'CREATE' ? (await tx.warranty.create({data:{
+        tenantId:eq.tenantId,equipmentId,startDate:dbDate(warranty.startDate),endDate:dbDate(warranty.endDate),
+        warrantyType:warranty.warrantyType,terms:warranty.terms,
+        ...(modelPolicy?{policyVersionId:modelPolicy.id,policySnapshot:json(modelPolicy.body)}:
+          {policySnapshot:json(sellerWarrantySnapshot(terms,row.id,warranty.startDate,warranty.endDate))}),
+      }})).id : null;
+      const now = new Date();
+      await tx.equipmentRegistration.update({where:{id:row.id,version:row.version},data:{
+        ...this.choiceData(warranty,this.storedMaintenance(row)),status:'COMPLETED',warrantyId,
+        submittedAt:now,submittedBy:p.userId,completedAt:now,completedBy:p.userId,
+        updatedBy:p.userId,version:{increment:1},importedCommitment:json({...terms,sellerHandoverStatus:'DELIVERED'}),
+      }});
+      await tx.equipment.update({where:{id:equipmentId},data:{status:'ACTIVE',handoverDate:dbDate(actualDate),handoverRequired:false}});
+      await this.audit(tx,eq,p,'CUSTOMER_RECEIPT_CONFIRMED',row.id,{handoverDate:actualDate,confirmedAt:now.toISOString(),warrantyId});
+      return {equipmentId,status:'ACTIVE',handoverDate:actualDate};
+    });
   }
   async recordSellerDelivery(tx: Tx, p: Principal, registrationId: string, equipmentId: string, actualDate: string,
     modelPolicy?: { id: string; body: WarrantyPolicyBody }) {

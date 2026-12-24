@@ -302,6 +302,10 @@ model WarrantyAssessmentHistory {
 }
 
 model CustomerIssueReport {
+  @@index([tenantId,reportedBy,createdAt], map: "issue_rate")
+  siteReview String? @map("site_review")
+  siteReviewedBy String? @map("site_reviewed_by") @db.Uuid
+  siteNote String? @map("site_note")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid

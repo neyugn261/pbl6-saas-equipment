@@ -92,6 +92,8 @@ async function seed(options = {}) {
     await ownerSeed("identity", "recipient:bootstrap", catalog.tenant.id);
     await r.idle();
     for (const u of options.strict ? loginAccounts : catalog.users) {
+      // A previous demo may have replaced or revoked this assignment.
+      if (u.role === 'CUSTOMER_SITE_MANAGER' && !options.strict) continue;
       const login = await api("POST", "/api/identity/auth/login", null, {
         ...(u.userType === "PLATFORM_STAFF"
           ? {}

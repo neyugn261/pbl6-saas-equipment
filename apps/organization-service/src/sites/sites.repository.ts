@@ -1,5 +1,6 @@
+import { Events, enqueueEvent } from '@pbl6/event-contracts';
 import { retireManager } from '../memberships/site-manager.controller';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import {
   CustomerSite,
   Location,
@@ -180,13 +181,17 @@ export class SitesRepository {
     });
   }
 
-  createSite(data: Prisma.CustomerSiteUncheckedCreateInput,
-  ): Promise<CustomerSite> {
+  createSite(data: Prisma.CustomerSiteUncheckedCreateInput): Promise<CustomerSite> {
     return this.prisma.$transaction(async (tx) => {
-      const site = await tx.customerSite.create({ data: { ...data, routingVersion: 1 },
-      });
-      if (site.deletedAt || site.status!=='ACTIVE') await retireManager(tx,site.id);
+      const site = await tx.customerSite.create({ data: { ...data, routingVersion: 1 } });
       await enqueueSiteRouting(tx, site);
+      if (!site.defaultServicingBranchId && site.status === 'ACTIVE') {
+        await enqueueEvent(tx, Events.CustomerSiteCreated, {
+          tenantId: site.tenantId,
+          aggregateId: site.id,
+          payload: { siteId: site.id, customerId: site.customerId, siteCode: site.code },
+        });
+      }
       return site;
     });
   }
@@ -198,7 +203,12 @@ export class SitesRepository {
     return this.prisma.$transaction(async (tx) => {
       const site = await tx.customerSite.update({ where: { id }, data: { ...data, routingVersion: { increment: 1 } },
       });
-      if (site.deletedAt || site.status!=='ACTIVE') await retireManager(tx,site.id);
+      if (data.status === 'INACTIVE' && await tx.customerSiteMember.count({
+        where: { customerSiteId: id, status: { in: ['ACTIVE', 'PENDING'] } },
+      })) {
+        throw new ConflictException('Hãy thu hồi quyền nhân viên và xử lý các yêu cầu đang chờ trước khi ngừng cơ sở.');
+      }
+      if (site.deletedAt || site.status !== 'ACTIVE') await retireManager(tx, site.id);
       await enqueueSiteRouting(tx, site);
       return site;
     });

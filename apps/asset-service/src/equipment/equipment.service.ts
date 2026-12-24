@@ -76,7 +76,7 @@ function displayReference(row: DisplayName | undefined): EquipmentDisplayReferen
   };
 }
 
-type RegistrationContext = { id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
+type RegistrationContext = { handoverId?:string|null; sellerWorkflow?:unknown; policyPreview?:unknown; id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
 type SellerImportSummary = {
   deliveryMethod?: string | null;
   handoverStatus?: 'DELIVERED' | 'PENDING';
@@ -100,6 +100,7 @@ function sellerImportSummary(registration: RegistrationContext | null | undefine
 }
 
 export interface EquipmentResponse {
+  pendingReceipt?:boolean;
   batchCode?: string | null;
   maintenanceChoice?: {
     status: string;
@@ -142,6 +143,9 @@ export function equipmentResponse(
   const imported = terms?.source === 'SELLER_WORKBOOK' ? terms : undefined;
   const maintenance = imported?.maintenance;
   return {
+    pendingReceipt: imported?.sellerHandoverStatus === 'PENDING' && row.status === 'OUT_OF_SERVICE' &&
+      !row.handoverDate && !row.currentHandoverId && row.registration?.status === 'DRAFT' &&
+      !!row.registration.deliveryMethod && !row.registration.handoverId && !row.registration.sellerWorkflow && !row.registration.policyPreview,
     ...(!customer ? { batchCode: imported?.batchCode ?? null } : {}),
     ...(maintenance ? { maintenanceChoice: {
       status: maintenance.status,

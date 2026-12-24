@@ -1,7 +1,7 @@
 import applianceModels from "../../../../../scripts/demo/appliance-catalogue.json";
 import type { WorkbookSheet } from "./spreadsheet";
 
-export const customerSiteColumns = ["customerCode", "customerName", "taxCode", "customerAddress", "siteCode", "siteName", "siteAddress", "contactCode", "contactName", "contactPosition", "contactPhone", "contactEmail", "handoverContact", "customerAdminName", "customerAdminEmail"];
+export const customerSiteColumns = ["customerCode", "customerName", "siteCode", "siteName", "siteAddress"];
 export const equipmentColumns = ["batchCode", "documentNo", "documentDate", "deliveryMethod", "deliveryEvidence", "customerCode", "siteCode", "locationCode", "locationName", "locationPath", "manufacturerCode", "manufacturerName", "categoryCode", "categoryName", "modelCode", "modelName", "displayName", "serialNumber", "assetCode", "purchaseDate", "actualHandoverDate", "installationDate", "commissionedDate", "sellerHandoverStatus", "warrantySource", "maintenanceStatus", "maintenancePackageCode", "maintenancePackageRevision"];
 
 export const modelWarrantyColumns = ['manufacturerCode','manufacturerName','categoryCode','categoryName','modelCode','modelName','policyCode','policyVersion','warrantyStatus','startBasis','durationMonths','scope','coveredCauses','exclusions','customerTerms'];
@@ -24,9 +24,9 @@ export function serviceHandoverWorkbook(): WorkbookSheet[] {
     { name: "Thiết bị bàn giao", headers: equipmentColumns, rows: [] },
     { name: "Hướng dẫn", headers: ["Bước", "Nội dung"], rows: [
       { "Bước": "1", "Nội dung": "Nhập file 01 để có model và bảo hành; tạo gói bảo trì trên trang Chính sách và gói dịch vụ trước khi nhập thiết bị." },
-      { "Bước": "2", "Nội dung": "Nhập khách hàng/cơ sở và từng thiết bị: mã lô, hãng, loại, model, serial và ngày bàn giao. warrantySource dùng CATALOGUE." },
+      { "Bước": "2", "Nội dung": "Tra mã khách hàng và cơ sở đã tạo trên Portal. Chỉ nhập sheet Thiết bị bàn giao với mã lô, hãng, loại, model, serial và ngày bàn giao. warrantySource dùng CATALOGUE." },
       { "Bước": "3", "Nội dung": "maintenancePackageCode và maintenancePackageRevision phải khớp gói của model. Để trống cả hai nếu không chọn bảo trì. Không nhập lại thời hạn, chu kỳ, giá hoặc checklist trong file này." },
-      { "Bước": "Vị trí", "Nội dung": "locationPath theo BUILDING > FLOOR > AREA > ROOM, bỏ cấp trống; để trống toàn bộ nếu chỉ biết cơ sở." },
+      { "Bước": "Vị trí", "Nội dung": "Chỉ dùng mã vị trí có sẵn trong cơ sở. Có thể để trống toàn bộ thông tin vị trí." },
     ] },
   ];
 }

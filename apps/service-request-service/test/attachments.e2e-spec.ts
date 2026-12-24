@@ -22,7 +22,7 @@ describe('C4 HTTP security (fake database and upstream transport)', () => {
   let fetchMock: jest.SpyInstance;
   const lookup = jest.fn();
   const token = signTestAccessToken({
-    role: 'CUSTOMER_USER',
+    role: 'CUSTOMER_ADMIN',
     tenantId,
     customerId,
   });
@@ -70,18 +70,19 @@ describe('C4 HTTP security (fake database and upstream transport)', () => {
   );
   it.each([
     {
-      role: 'CUSTOMER_USER' as const,
+      role: 'CUSTOMER_ADMIN' as const,
       tenantId,
       customerId: otherId,
       status: 404,
     },
     {
-      role: 'CUSTOMER_USER' as const,
+      role: 'CUSTOMER_ADMIN' as const,
       tenantId: otherId,
       customerId,
       status: 404,
     },
-    { role: 'CUSTOMER_USER' as const, tenantId, customerId: null, status: 403 },
+    { role: 'CUSTOMER_ADMIN' as const, tenantId, customerId: null, status: 403 },
+    { role: 'CUSTOMER_USER' as const, tenantId, customerId, status: 403 },
     { role: 'INVENTORY_STAFF' as const, tenantId, status: 403 },
   ])(
     'blocks out-of-scope or unauthorized caller %p',
@@ -102,7 +103,7 @@ describe('C4 HTTP security (fake database and upstream transport)', () => {
       .expect(404);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it.each(['CUSTOMER_USER', 'SERVICE_MANAGER'] as const)(
+  it.each(['CUSTOMER_ADMIN', 'SERVICE_MANAGER'] as const)(
     'authorizes %s before calling source with original context',
     async (role) => {
       const caller = signTestAccessToken({ role, tenantId, customerId });
@@ -117,7 +118,7 @@ describe('C4 HTTP security (fake database and upstream transport)', () => {
         where: {
           id: requestId,
           tenantId,
-          ...(role === 'CUSTOMER_USER' ? { customerId } : { branchId: FIXTURE_BRANCH }),
+          ...(role === 'CUSTOMER_ADMIN' ? { customerId } : { branchId: FIXTURE_BRANCH }),
         },
       });
       expect(lookup.mock.invocationCallOrder[0]).toBeLessThan(

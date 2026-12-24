@@ -48,11 +48,11 @@ export const menu: { path: string; label: string; roles: Role[] }[] = [
 
 export const creators: Role[] = [
   'CUSTOMER_ADMIN',
-  'CUSTOMER_USER',
 ]
 export const has = (roles: readonly string[], allowed: readonly string[]) =>
   roles.some((role) => allowed.includes(role))
 export const home = (roles: string[]) =>
   roles.includes('PLATFORM_ADMIN') ? '/admin/dashboard'
+    : roles.includes('CUSTOMER_USER') ? '/portal/member'
     : roles.includes('CUSTOMER_SITE_MANAGER') ? '/portal/site'
     : menu.some((item) => has(roles, item.roles)) ? '/dashboard' : '/403'

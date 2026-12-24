@@ -29,6 +29,8 @@ export class LocationsService {
     input: CreateLocationDto,
   ): Promise<LocationResponse> {
     const site = await this.sites.load(scope, siteId);
+    if (site.status !== 'ACTIVE' || (scope.customerSiteId && scope.customerSiteId !== siteId))
+      throw notFound('SITE_NOT_FOUND', 'Site not found');
     const location = await this.repository.inLockedSite(site.id, async (tree) => {
       if (input.parentId) await this.assertParent(tree, input.parentId);
       return tree.create({ ...input, tenantId: scope.tenantId, customerSiteId: site.id });
@@ -79,6 +81,8 @@ export class LocationsService {
   private async load(scope: DataScope, id: string): Promise<Location> {
     const location = await this.repository.findLocation(scope.tenantId, id);
     if (!location) throw notFound('LOCATION_NOT_FOUND', 'Location not found');
+    if (scope.customerSiteId && location.customerSiteId !== scope.customerSiteId)
+      throw notFound('LOCATION_NOT_FOUND', 'Location not found');
     assertCustomerVisible(scope, location.customerSite.customerId, 'LOCATION_NOT_FOUND');
     return location;
   }

@@ -48,7 +48,6 @@ type Dossier = {
   equipment: Row & { sellerImport?: import('../types/domain').SellerImportSummary };
   warranties: Row[];
   calendarCoverage: Row | null;
-  operationalCondition: Row;
   profileCompleteness: {
     missingFields: string[];
     legacyHistoryMayBeIncomplete: boolean;
@@ -70,6 +69,7 @@ const asText = (value: unknown) =>
   value == null || value === "" ? "—" : String(value);
 const statusLabel: Record<string, string> = {
   ...serviceLabels,
+  SELLER_COMMITMENT: "Cam kết bảo hành của bên bán",
   CREATED: "Mới tạo",
   ASSIGNED: "Đã phân công",
   ACCEPTED: "Đã nhận",
@@ -134,12 +134,6 @@ const eventLabel = (value: unknown) => {
     : (historyEventLabel[key] ??
         statusLabel[key] ??
         key.replaceAll("_", " ").toLowerCase());
-};
-const operationalLabels: Record<string, string> = {
-  UNKNOWN: "Chưa xác nhận tình trạng vận hành",
-  OPERATIONAL: "Hoạt động",
-  DEGRADED: "Suy giảm",
-  NOT_OPERATIONAL: "Không hoạt động",
 };
 const date = (value: unknown) => {
   if (!value) return "—";
@@ -473,10 +467,7 @@ function LinkedRows({
   );
 }
 
-type EditorMode = "profile" | "condition";
-
 function EquipmentEditor({
-  mode,
   close,
   equipmentId,
   equipment,
@@ -484,7 +475,6 @@ function EquipmentEditor({
 }: {
   equipmentId: string;
   equipment: Row;
-  mode: EditorMode;
   close: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -504,11 +494,6 @@ function EquipmentEditor({
   const [purchaseDate, setPurchaseDate] = useState(String(equipment.purchaseDate ?? "").slice(0, 10));
   const [handoverDate, setHandoverDate] = useState(String(equipment.handoverDate ?? "").slice(0, 10));
   const [installationDate, setInstallationDate] = useState(String(equipment.installationDate ?? "").slice(0, 10));
-  const [operationalStatus, setOperationalStatus] = useState(
-    String(equipment.operationalStatus ?? "UNKNOWN"),
-  );
-  const [reason, setReason] = useState("");
-  const [customerNote, setCustomerNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -569,44 +554,17 @@ function EquipmentEditor({
     }
   }
 
-  async function confirmCondition(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    if (!reason.trim()) {
-      setError("Cần nhập lý do cho mỗi lần xác nhận tình trạng vận hành.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.assetM2(`/equipment/${equipmentId}`, {
-        method: "PATCH",
-        body: {
-          operationalStatus,
-          reason: reason.trim(),
-          customerNote: customerNote.trim() || null,
-        },
-      });
-      onSaved("Đã xác nhận tình trạng vận hành.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <AdminDialog
-      title={mode === "profile" ? "Chỉnh sửa hồ sơ thiết bị" : "Xác nhận tình trạng vận hành"}
+      title="Chỉnh sửa hồ sơ thiết bị"
       description={asText(equipment.assetCode)}
-      className={`dossier-dialog dossier-dialog--${mode}`}
+      className="dossier-dialog dossier-dialog--profile"
       busy={busy}
       close={close}
     >
-      <form onSubmit={mode === "profile" ? submitProfile : confirmCondition}>
+      <form onSubmit={submitProfile}>
         <div className="dossier-editor-scroll">
         <fieldset disabled={busy} className="dossier-editor-body">
-          {mode === "profile" ? (
-          <>
             <label>
               Tên hiển thị
               <input
@@ -615,8 +573,8 @@ function EquipmentEditor({
                 onChange={(e) => setDisplayName(e.target.value)}
               />
             </label>
-            <fieldset className="sd-specs">
-              <legend>Thông số kỹ thuật</legend>
+            <details className="sd-specs">
+              <summary>Thông số kỹ thuật (tùy chọn)</summary>
               {specs.map((item, index) => (
                 <div className="sd-spec-row" key={index}>
                   <label>
@@ -707,7 +665,7 @@ function EquipmentEditor({
               >
                 + Thêm thông số
               </button>
-            </fieldset>
+            </details>
             <label>
               Ngày mua
               <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
@@ -728,48 +686,13 @@ function EquipmentEditor({
                 onChange={(e) => setCommissionedDate(e.target.value)}
               />
             </label>
-          </>
-          ) : (
-          <>
-            <label>
-              Tình trạng
-              <select
-                value={operationalStatus}
-                onChange={(e) => setOperationalStatus(e.target.value)}
-              >
-                <option value="UNKNOWN">Chưa rõ</option>
-                <option value="OPERATIONAL">Hoạt động</option>
-                <option value="DEGRADED">Suy giảm</option>
-                <option value="NOT_OPERATIONAL">Không hoạt động</option>
-              </select>
-            </label>
-            <label>
-              Lý do xác nhận
-              <textarea
-                required
-                maxLength={2000}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <small>Ví dụ: Thiết bị chạy ổn định sau khi thay linh kiện.</small>
-            </label>
-            <label>
-              Ghi chú cho khách hàng (nếu có)
-              <textarea
-                maxLength={2000}
-                value={customerNote}
-                onChange={(e) => setCustomerNote(e.target.value)}
-              />
-            </label>
-          </>
-          )}
         </fieldset>
         </div>
         {error && <p role="alert" className="m1-error">{error}</p>}
         <footer className="admin-form-actions">
           <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
           <button disabled={busy} type="submit" className="ws-button">
-            {busy ? "Đang lưu…" : mode === "profile" ? "Lưu hồ sơ" : "Xác nhận"}
+            {busy ? "Đang lưu…" : "Lưu hồ sơ"}
           </button>
         </footer>
       </form>
@@ -812,7 +735,7 @@ function DossierRecords({ items, path, equipmentId, label }: {
 }
 
 export function DossierPage() {
-  const [editor, setEditor] = useState<EditorMode | null>(null);
+  const [editing, setEditing] = useState(false);
   const { id } = useParams();
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
@@ -822,6 +745,9 @@ export function DossierPage() {
   );
   const dossier = state.value;
   const sellerImport = dossier?.equipment.sellerImport;
+  const missingFields = dossier?.profileCompleteness.missingFields.filter(
+    field => field !== "technicalSpecifications",
+  ) ?? [];
   const base = profile?.userType === "CUSTOMER" ? "/portal" : "/app";
   const canManageEquipment =
     profile?.userType === "TENANT_STAFF" &&
@@ -848,22 +774,21 @@ export function DossierPage() {
                 {dossier.equipment.registrationStatus === "COMPLETED" ? "Xem biên nhận" : "Hoàn thiện bàn giao và bảo hành"}
               </Link>
             )}
-            {canEdit && <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => setEditor("profile")}>Chỉnh sửa hồ sơ</button>}
+            {canEdit && <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => setEditing(true)}>Chỉnh sửa hồ sơ</button>}
           </>
         )}
         status={dossier?.equipment.status}
-        statusLabel={equipmentLifecycleLabel(dossier?.equipment.status)}
+        statusLabel={dossier?.equipment.pendingReceipt ? 'Chờ bàn giao' : equipmentLifecycleLabel(dossier?.equipment.status)}
       />
       {notice && <p role="status">{notice}</p>}
-      {editor && canEdit && dossier && id && (
+      {editing && canEdit && dossier && id && (
         <EquipmentEditor
           key={id}
-          mode={editor}
-          close={() => setEditor(null)}
+          close={() => setEditing(false)}
           equipmentId={id}
           equipment={dossier.equipment}
           onSaved={message => {
-            setEditor(null);
+            setEditing(false);
             setNotice(message);
             setRevision(value => value + 1);
           }}
@@ -876,153 +801,94 @@ export function DossierPage() {
               items={[
                 {
                   key: "profile",
-                  label: "Thông tin & bảo hành",
+                  label: "Thông tin thiết bị",
                   content: (
                     <div className="equipment-dossier-profile">
                       <div className="sd-stack">
-                      <ServiceCard title="Thông tin thiết bị">
-                        <ServiceFacts items={[
-                          { label: "Ngày mua", value: date(dossier.equipment.purchaseDate) },
-                          { label: "Ngày đưa vào vận hành", value: date(dossier.equipment.commissionedDate) },
-                          { label: "Ngày bàn giao", value: date(dossier.equipment.handoverDate) },
-                          { label: "Ngày lắp đặt", value: date(dossier.equipment.installationDate) },
-                        ]} />
-                        <section className="equipment-dossier-specifications">
-                          <h3>Thông số kỹ thuật</h3>
-                          <BusinessValues data={dossier.equipment.technicalSpecifications} />
-                        </section>
-                        {dossier.profileCompleteness.missingFields.length >
-                          0 && (
-                          <ServiceNotice title="Hồ sơ còn thiếu thông tin">
-                            <p>
-                            {dossier.profileCompleteness.missingFields
-                              .map((field) => serviceLabels[field] ?? field)
-                              .join(", ")}
+                        <ServiceCard title="Thông tin thiết bị">
+                          <ServiceFacts items={[
+                            { label: "Ngày mua", value: date(dossier.equipment.purchaseDate) },
+                            { label: "Ngày đưa vào vận hành", value: date(dossier.equipment.commissionedDate) },
+                            { label: "Ngày bàn giao", value: date(dossier.equipment.handoverDate) },
+                            { label: "Ngày lắp đặt", value: date(dossier.equipment.installationDate) },
+                          ]} />
+                          {Object.keys(dossier.equipment.technicalSpecifications ?? {}).length > 0 && (
+                            <section className="equipment-dossier-specifications">
+                              <h3>Thông số kỹ thuật</h3>
+                              <BusinessValues data={dossier.equipment.technicalSpecifications} />
+                            </section>
+                          )}
+                          {missingFields.length > 0 && (
+                            <ServiceNotice title="Hồ sơ còn thiếu thông tin">
+                              <p>{missingFields.map(field => serviceLabels[field] ?? field).join(", ")}</p>
+                            </ServiceNotice>
+                          )}
+                        </ServiceCard>
+                        {sellerImport && <ServiceCard title="Dữ liệu bàn giao từ bên bán">
+                          <ServiceFacts items={[
+                            { label: "Hình thức giao", value: sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : sellerImport.deliveryMethod === "CUSTOMER_SITE" ? "Tại cơ sở khách hàng" : "Chưa ghi nhận" },
+                            { label: "Trạng thái theo file", value: sellerImport.handoverStatus === "DELIVERED" ? "Đã giao" : sellerImport.handoverStatus === "PENDING" ? "Chờ giao" : "Chưa ghi nhận" },
+                            { label: "Chứng từ", value: asText(sellerImport.documentNo), hint: sellerImport.documentDate },
+                            { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
+                            { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
+                            ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
+                          ]} />
+                        </ServiceCard>}
+                        {(canManageEquipment || canPrintAsCustomer) && id && (
+                          <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} customerView={canPrintAsCustomer} />
+                        )}
+                        {canManageEquipment &&
+                          dossier.equipment.status === "RETIRED" && (
+                            <p className="equipment-dossier-hint">
+                              Thiết bị đã ngừng sử dụng. Không thể cập nhật hồ sơ.
                             </p>
-                          </ServiceNotice>
-                        )}
-                      </ServiceCard>
-                      {sellerImport && <ServiceCard title="Dữ liệu bàn giao từ bên bán">
-                        <ServiceFacts items={[
-                          { label: "Hình thức giao", value: sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : sellerImport.deliveryMethod === "CUSTOMER_SITE" ? "Tại cơ sở khách hàng" : "Chưa ghi nhận" },
-                          { label: "Trạng thái theo file", value: sellerImport.handoverStatus === "DELIVERED" ? "Đã giao" : sellerImport.handoverStatus === "PENDING" ? "Chờ giao" : "Chưa ghi nhận" },
-                          { label: "Chứng từ", value: asText(sellerImport.documentNo), hint: sellerImport.documentDate },
-                          { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
-                          { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
-                          ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
-                        ]} />
-                      </ServiceCard>}
-                      {(canManageEquipment || canPrintAsCustomer) && id && (
-                        <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)}
-                          customerView={canPrintAsCustomer} />
-                      )}
-                      {canManageEquipment &&
-                        dossier.equipment.status === "RETIRED" && (
-                          <p className="equipment-dossier-hint">
-                            Thiết bị đã ngừng sử dụng; không thể chỉnh hồ sơ
-                            hoặc xác nhận tình trạng.
-                          </p>
-                        )}
+                          )}
                       </div>
                       <div className="sd-stack">
-                      <ServiceCard title="Bảo hành và tình trạng" actions={canEdit && (
-                        <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => setEditor("condition")}>
-                          Xác nhận tình trạng
-                        </button>
-                      )}>
-                        <ServiceFacts items={[
-                          {
-                            label: "Bảo hành theo lịch",
-                            value: dossier.calendarCoverage?.result ? <StatusBadge status={String(dossier.calendarCoverage.result)} label={asText(statusLabel[String(dossier.calendarCoverage.result)] ?? dossier.calendarCoverage.result)} /> : "Chưa có dữ liệu",
-                            hint: "Quyết định bảo hành của từng yêu cầu được lưu riêng khi xét duyệt.",
-                          },
-                          {
-                            label: "Tình trạng vận hành",
-                            value: <>{operationalLabels[String(dossier.operationalCondition.status)] ?? asText(dossier.operationalCondition.status)}{Boolean(dossier.operationalCondition.confirmedAt) && <small>Xác nhận {date(dossier.operationalCondition.confirmedAt)}</small>}</>,
-                            hint: "Xác nhận này không bảo đảm tình trạng hiện tại của thiết bị.",
-                          },
-                        ]} />
-                        <section className="equipment-dossier-warranty-section">
-                          <h3>Hồ sơ bảo hành</h3>
-                          {dossier.warranties.length ? (
-                            <ul className="equipment-dossier-warranties">
-                              {dossier.warranties.map(w => (
-                                <li key={String(w.id)}>
-                                  <div className="equipment-dossier-warranty-heading">
-                                    <strong>{statusLabel[String(w.warrantyType)] ?? asText(w.warrantyType)}</strong>
-                                    <StatusBadge status={String(w.status)} label={statusLabel[String(w.status)] ?? asText(w.status)} />
-                                  </div>
-                                  <ServiceFacts items={[
-                                    { label: "Từ ngày", value: date(w.startDate) },
-                                    { label: "Đến ngày", value: date(w.endDate) },
-                                  ]} />
-                                  <Link className="ws-text-link" to={`${base}/warranties/${w.id}/history`}>Xem lịch sử bảo hành</Link>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : <p className="equipment-dossier-hint">Chưa có hồ sơ bảo hành được ghi nhận.</p>}
-                        </section>
-                        {profile?.userType !== "CUSTOMER" &&
-                          Boolean(dossier.equipment.modelId) && (
-                            <Link
-                              className="ws-text-link"
-                              to={`/app/models/${dossier.equipment.modelId}/history`}
-                            >
-                              Lịch sử model
-                            </Link>
-                          )}
-                      </ServiceCard>
-                      <ServiceCard title="Khách hàng và vị trí">
-                        <ServiceFacts items={[
-                          { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
-                          { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
-                          { label: "Vị trí hiện tại", value: (dossier.equipment.locationDisplay as { name?: string } | null)?.name ||
-                            (dossier.equipment.locationId ? "Chưa tải được tên vị trí" : "Chưa gán vị trí") },
-                          ...(dossier.equipment.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: new Date(String(dossier.equipment.lastMovedAt)).toLocaleString("vi-VN") }] : []),
-                        ]} />
-                        <section className="equipment-dossier-contacts">
-                        <h3>Người liên hệ</h3>
-                        <Source section={dossier.contacts}>
-                          {(rows) => (
-                            rows.length ? <ul className="equipment-dossier-contact-list">
-                              {rows.map((row) => (
-                                <li key={String(row.id)}>
-                                  <strong>{asText(row.name)}</strong>
-                                  {Boolean(row.phone) && (
-                                    <a href={`tel:${row.phone}`}>
-                                      {asText(row.phone)}
-                                    </a>
-                                  )}
-                                  {Boolean(row.email) && (
-                                    <>
-                                      <a href={`mailto:${row.email}`}>
-                                        {asText(row.email)}
+                        <ServiceCard title="Khách hàng và vị trí">
+                          <ServiceFacts items={[
+                            { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
+                            { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
+                            ...(dossier.location.status === "AVAILABLE" && (!dossier.location.data || !dossier.location.data.name) ? [] : [{ label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> }]),
+                            { label: "Vị trí hiện tại", value: (dossier.equipment.locationDisplay as { name?: string } | null)?.name || (dossier.equipment.locationId ? "Chưa tải được tên vị trí" : "Chưa gán vị trí") },
+                            ...(dossier.equipment.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: new Date(String(dossier.equipment.lastMovedAt)).toLocaleString("vi-VN") }] : []),
+                          ]} />
+                          <section className="equipment-dossier-contacts">
+                          <h3>Người liên hệ</h3>
+                          <Source section={dossier.contacts}>
+                            {(rows) => (
+                              rows.length ? <ul className="equipment-dossier-contact-list">
+                                {rows.map((row) => (
+                                  <li key={String(row.id)}>
+                                    <strong>{asText(row.name)}</strong>
+                                    {Boolean(row.phone) && (
+                                      <a href={`tel:${row.phone}`}>
+                                        {asText(row.phone)}
                                       </a>
-                                    </>
-                                  )}
-                                </li>
-                              ))}
-                            </ul> : <p className="equipment-dossier-hint">Chưa có người liên hệ được ghi nhận.</p>
-                          )}
-                        </Source>
-                        </section>
-                      </ServiceCard>
+                                    )}
+                                    {Boolean(row.email) && (
+                                      <>
+                                        <a href={`mailto:${row.email}`}>
+                                          {asText(row.email)}
+                                        </a>
+                                      </>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul> : <p className="equipment-dossier-hint">Chưa có người liên hệ được ghi nhận.</p>
+                            )}
+                          </Source>
+                          </section>
+                        </ServiceCard>
                       </div>
                     </div>
                   ),
                 },
                 {
-                  key: "policy",
-                  label: "Chính sách áp dụng",
-                  content: id && (
-                    <AppliedPolicyPanel key={id} equipmentId={id} />
-                  ),
-                },
-                {
                   key: "services",
-                  label: "Dịch vụ & bảo trì",
+                  label: "Dịch vụ",
                   content: (
-                    <div className="m2-grid equipment-services">
+                    <div className="sd-stack">
                       <ServiceCard title="Yêu cầu dịch vụ" flushBody>
                         <Source section={dossier.requests}>
                           {(page) => (
@@ -1050,82 +916,144 @@ export function DossierPage() {
                           )}
                         </Source>
                       </ServiceCard>
-                      <ServiceCard title="Bảo trì">
-                        <div className="equipment-maintenance">
-                          <EquipmentPlanningContextCard
-                            equipmentId={id!}
-                            onCommitted={() => setRevision((v) => v + 1)}
-                          />
-                          <Source section={dossier.maintenance}>
-                            {(row) => (
-                              <>
-                                <div
-                                  className="equipment-maintenance-summary"
-                                  role="group"
-                                  aria-label="Tổng quan bảo trì"
-                                >
-                                  <div>
-                                    <span>Kỳ đến hạn kế tiếp</span>
-                                    <strong>
-                                      {date((row.nextDue as Row | null)?.date)}
-                                    </strong>
-                                  </div>
-                                  <div data-warning={Number(row.overdueOpenTaskCount) > 0}>
-                                    <span>Công việc quá hạn</span>
-                                    <strong>{asText(row.overdueOpenTaskCount)}</strong>
-                                  </div>
-                                </div>
-                                <h3>Tình trạng kế hoạch</h3>
-                                {Object.keys((row.planCounts as Row | null) ?? {}).length ? (
-                                  <ul className="equipment-maintenance-plans">
-                                    {Object.entries((row.planCounts as Row | null) ?? {}).map(([status, count]) => (
-                                      <li key={status}>
-                                        <span>{statusLabel[status] ?? status}</span>
-                                        <span className="equipment-maintenance-count">
-                                          {asText(count)}
-                                        </span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : <p>Chưa có kế hoạch bảo trì.</p>}
-                              </>
-                            )}
-                          </Source>
-                          <section
-                            className="equipment-maintenance-activity"
-                            aria-label="Lịch sử bảo trì"
-                          >
-                            <h3>Hoạt động gần đây</h3>
-                            <Source section={dossier.maintenanceHistory}>
-                              {(page) => (
+                    </div>
+                  ),
+                },
+                {
+                  key: "policy",
+                  label: "Bảo hành & bảo trì",
+                  content: (
+                    <div className="sd-stack">
+                      <div className="equipment-dossier-profile">
+                        <ServiceCard title="Bảo hành">
+                          <ServiceFacts items={[
+                            {
+                              label: "Bảo hành theo lịch",
+                              value: dossier.calendarCoverage?.result ? <StatusBadge status={String(dossier.calendarCoverage.result)} label={asText(statusLabel[String(dossier.calendarCoverage.result)] ?? dossier.calendarCoverage.result)} /> : "Chưa có dữ liệu",
+                              hint: "Quyết định bảo hành của từng yêu cầu được lưu riêng khi xét duyệt.",
+                            },
+                          ]} />
+                          <section className="equipment-dossier-warranty-section">
+                            <h3>Hồ sơ bảo hành</h3>
+                            {dossier.warranties.length ? (
+                              <ul className="equipment-dossier-warranties">
+                                {dossier.warranties.map(w => (
+                                  <li key={String(w.id)}>
+                                    <div className="equipment-dossier-warranty-heading">
+                                      <strong>{statusLabel[String(w.warrantyType)] ?? asText(w.warrantyType)}</strong>
+                                      <StatusBadge status={String(w.status)} label={statusLabel[String(w.status)] ?? asText(w.status)} />
+                                    </div>
+                                    <ServiceFacts items={[
+                                      { label: "Từ ngày", value: date(w.startDate) },
+                                      { label: "Đến ngày", value: date(w.endDate) },
+                                    ]} />
+                                    <Link className="ws-text-link" to={`${base}/warranties/${w.id}/history`}>Xem lịch sử bảo hành</Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : <p className="equipment-dossier-hint">Chưa có hồ sơ bảo hành được ghi nhận.</p>}
+                          </section>
+                          {sellerImport && (
+                            <ServiceFacts items={[
+                              { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
+                              { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
+                              ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
+                            ]} />
+                          )}
+                        </ServiceCard>
+                        <ServiceCard title="Bảo trì">
+                          <div className="equipment-maintenance">
+                            <EquipmentPlanningContextCard
+                              equipmentId={id!}
+                              onCommitted={() => setRevision((v) => v + 1)}
+                            />
+                            <Source section={dossier.maintenance}>
+                              {(row) => (
                                 <>
-                                  <HistoryRows items={page.items} compact />
-                                  <div className="equipment-maintenance-links">
-                                    <Link to={`${base}/equipment/${id}/maintenance-history`}>
-                                      Xem toàn bộ lịch sử bảo trì ({page.total})
-                                    </Link>
+                                  <div
+                                    className="equipment-maintenance-summary"
+                                    role="group"
+                                    aria-label="Tổng quan bảo trì"
+                                  >
+                                    <div>
+                                      <span>Kỳ đến hạn kế tiếp</span>
+                                      <strong>
+                                        {date((row.nextDue as Row | null)?.date)}
+                                      </strong>
+                                    </div>
+                                    <div data-warning={Number(row.overdueOpenTaskCount) > 0}>
+                                      <span>Công việc quá hạn</span>
+                                      <strong>{asText(row.overdueOpenTaskCount)}</strong>
+                                    </div>
                                   </div>
+                                  <h3>Tình trạng kế hoạch</h3>
+                                  {Object.keys((row.planCounts as Row | null) ?? {}).length ? (
+                                    <ul className="equipment-maintenance-plans">
+                                      {Object.entries((row.planCounts as Row | null) ?? {}).map(([status, count]) => (
+                                        <li key={status}>
+                                          <span>{statusLabel[status] ?? status}</span>
+                                          <span className="equipment-maintenance-count">
+                                            {asText(count)}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : <p>Chưa có kế hoạch bảo trì.</p>}
                                 </>
                               )}
                             </Source>
-                          </section>
-                          {(profile?.userType !== "CUSTOMER" ||
-                            profile.roles.includes("CUSTOMER_ADMIN")) && (
-                            <nav className="equipment-maintenance-links" aria-label="Tra cứu bảo trì">
-                              <Link
-                                to={`${base}/equipment/${id}/maintenance-plans`}
-                              >
-                                Xem kế hoạch
-                              </Link>
-                              <Link
-                                to={`${base}/equipment/${id}/maintenance-tasks`}
-                              >
-                                Xem công việc
-                              </Link>
-                            </nav>
-                          )}
-                        </div>
-                      </ServiceCard>
+                            <section
+                              className="equipment-maintenance-activity"
+                              aria-label="Lịch sử bảo trì"
+                            >
+                              <h3>Hoạt động gần đây</h3>
+                              <Source section={dossier.maintenanceHistory}>
+                                {(page) => (
+                                  <>
+                                    <HistoryRows items={page.items} compact />
+                                    <div className="equipment-maintenance-links">
+                                      <Link to={`${base}/equipment/${id}/maintenance-history`}>
+                                        Xem toàn bộ lịch sử bảo trì ({page.total})
+                                      </Link>
+                                    </div>
+                                  </>
+                                )}
+                              </Source>
+                            </section>
+                            {(profile?.userType !== "CUSTOMER" ||
+                              profile.roles.includes("CUSTOMER_ADMIN")) && (
+                              <nav className="equipment-maintenance-links" aria-label="Tra cứu bảo trì">
+                                <Link
+                                  to={`${base}/equipment/${id}/maintenance-plans`}
+                                >
+                                  Xem kế hoạch
+                                </Link>
+                                <Link
+                                  to={`${base}/equipment/${id}/maintenance-tasks`}
+                                >
+                                  Xem công việc
+                                </Link>
+                              </nav>
+                            )}
+                          </div>
+                        </ServiceCard>
+                      </div>
+                      {id && <AppliedPolicyPanel key={id} equipmentId={id} />}
+                    </div>
+                  ),
+                },
+                {
+                  key: "service-parts",
+                  label: "Phụ tùng",
+                  content: id ? (
+                    <EquipmentPartsHistory key={id} equipmentId={id} />
+                  ) : null,
+                },
+                {
+                  key: "history",
+                  label: "Lịch sử",
+                  content: (
+                    <div className="sd-stack">
                       <ServiceCard title="Dịch vụ ghi nhận gần nhất">
                         <p>
                           {dossier.latestRecordedService.entry
@@ -1136,14 +1064,6 @@ export function DossierPage() {
                         </p>
                         <p>Dữ liệu có thể cập nhật chậm hơn lệnh công việc.</p>
                       </ServiceCard>
-                    </div>
-                  ),
-                },
-                {
-                  key: "history",
-                  label: "Lịch sử đã ghi nhận",
-                  content: (
-                    <div className="sd-stack">
                       <ServiceNotice title="Phạm vi lịch sử được tổng hợp">
                         <p>
                           Gồm thay đổi hồ sơ thiết bị, trạng thái yêu cầu và kết
@@ -1158,16 +1078,18 @@ export function DossierPage() {
                         <Link className="ws-text-link equipment-section-link" to={`${base}/equipment/${id}/timeline`}>
                           Xem tất cả ({dossier.timelinePreview.total})
                         </Link>
+                          {profile?.userType !== "CUSTOMER" &&
+                            Boolean(dossier.equipment.modelId) && (
+                              <Link
+                                className="ws-text-link"
+                                to={`/app/models/${dossier.equipment.modelId}/history`}
+                              >
+                                Lịch sử model
+                              </Link>
+                            )}
                       </ServiceCard>
                     </div>
                   ),
-                },
-                {
-                  key: "service-parts",
-                  label: "Phụ tùng đã sử dụng",
-                  content: id ? (
-                    <EquipmentPartsHistory key={id} equipmentId={id} />
-                  ) : null,
                 },
               ]}
             />
@@ -2868,9 +2790,7 @@ export function MaintenanceRecordPage() {
                         ]}
                       />
                       <p>
-                        Ngày dự kiến chưa phải lịch hẹn đã xác nhận. Công việc
-                        hoàn tất không tự xác nhận tình trạng vận hành của thiết
-                        bị.
+                        Ngày dự kiến chưa phải lịch hẹn đã xác nhận.
                       </p>
                     </Card>
                   )}

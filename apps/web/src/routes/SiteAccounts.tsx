@@ -1,259 +1,172 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import { passwordProblem } from '../auth/password';
 import { useDirectory, errorText } from './registration-data';
+import { AdminDialog, Field } from './administration-ui';
 import './site-issues.css';
-function accountError(err: unknown, mode: string) {
-  if (!(err instanceof ApiError) || err.code !== 'VALIDATION_FAILED') return errorText(err);
-  const messages = new Map([
-    ['email', 'Email đăng nhập không hợp lệ. Hãy kiểm tra lại địa chỉ email.'],
-    ['fullName', 'Họ và tên cần từ 1 đến 150 ký tự.'],
-    ['phone', 'Số điện thoại dài tối đa 30 ký tự.'],
-    ['customerSiteId', 'Cơ sở không hợp lệ. Hãy tải lại trang và chọn lại cơ sở.'],
-    ['provisionKey', 'Hãy tải lại trang rồi thử cấp tài khoản lại.'],
-  ]);
-  const details = Array.isArray(err.details) ? err.details : [];
-  if (details.some(item => String(item).includes('temporaryPassword'))) {
-    if (mode === 'new') return 'Dịch vụ tài khoản đang chạy phiên bản cũ. Hãy cập nhật Identity Service để gửi lời mời qua email.';
-    if (mode === 'reset') return 'Mật khẩu tạm cần có chữ hoa, chữ thường, số và ký tự đặc biệt.';
-  }
-  const errors = details.map(item => messages.get(String(item).split(' ')[0])).filter(Boolean);
-  return [...new Set(errors)].join(' ') || 'Dữ liệu tài khoản không hợp lệ. Hãy kiểm tra lại các trường đã nhập.';
-}
-type Site = { id: string; name: string; status?: string };
+
+type Site = { id: string; name: string; code: string; status: string };
 type Manager = {
-  id: string;
-  fullName: string;
-  email: string;
-  status: string;
-  provisionSiteId: string;
+  id: string; fullName: string; email: string; status: string;
   customerLink?: { status: string; customerSiteId: string };
-  assignment?: string;
 };
-export function SiteAccounts({ site }: { site: Site }) {
-  const dialog = useRef<HTMLDialogElement>(null),
-    [rev, reload] = useState(0),
-    [error, fail] = useState(''),
-    [busy, wait] = useState(false),
-    [visible, show] = useState(false),
-    [mode, select] = useState(''),
-    [key, next] = useState(() => crypto.randomUUID());
-  const path = '/sites/' + site.id + '/manager',
-    current = useDirectory<{
-      manager: { userId: string; revision: number } | null;
-    }>('organization', path, rev);
-  const users = useDirectory<Manager[]>('identity', '/site-managers', rev);
-  const link = current.value?.manager,
-    account = users.value?.find((u) => u.id === link?.userId);
-  const options = users.value?.filter(
-    (u) =>
-      (u.status === 'ACTIVE' || u.status === 'INVITED') &&
-      u.customerLink?.status !== 'ACTIVE' &&
-      u.id !== link?.userId,
-  );
-  function open() {
-    select(link ? 'view' : 'new');
-    show(false);
-    fail('');
-    dialog.current?.showModal();
-  }
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget,
-      data = new FormData(form);
+type Assignment = { status: string; manager: { userId: string; revision: number } | null };
+const pathFor = (id: string) => '/sites/' + id + '/manager';
+
+function inviteError(err: unknown) {
+  if (!(err instanceof ApiError) || err.code !== 'VALIDATION_FAILED') return errorText(err);
+  const details = Array.isArray(err.details) ? err.details.join(' ') : '';
+  if (details.includes('email')) return 'Email nhận lời mời không hợp lệ.';
+  if (details.includes('phone')) return 'Số điện thoại dài tối đa 30 ký tự.';
+  return 'Kiểm tra lại họ tên, email và cơ sở được chọn.';
+}
+
+export function ManagerInviteDialog({ sites, close, changed }: {
+  sites: Site[]; close: () => void; changed: () => void;
+}) {
+  const [available, setAvailable] = useState<Site[] | null>(null);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState<{ id: string; site: Site } | null>(null);
+  const [request, remember] = useState<{ signature: string; key: string }>();
+  useEffect(() => {
+    let live = true;
+    const active = sites.filter(site => site.status === 'ACTIVE');
+    void Promise.all(active.map(site => api.organization<Assignment>(pathFor(site.id))))
+      .then(rows => {
+        if (live) setAvailable(active.filter((_, i) => rows[i].status === 'ACTIVE' && !rows[i].manager));
+      }).catch(err => { if (live) fail(errorText(err)); });
+    return () => { live = false; };
+  }, [sites]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    const site = pending?.site ?? available?.find(item => item.id === data.get('customerSiteId'));
+    if (!site) return;
     wait(true);
     fail('');
     try {
-      let temporaryPassword: string | undefined;
-      if (mode === 'reset') {
-        temporaryPassword = String(data.get('password') ?? '');
-        const problem = passwordProblem(temporaryPassword);
-        if (problem) throw new Error(problem);
-        if (temporaryPassword !== data.get('confirmation'))
-          throw new Error('Mật khẩu xác nhận chưa khớp.');
-      }
-      const expected = link
-        ? { expectedUserId: link.userId, revision: link.revision }
-        : {};
-      if (mode === 'new') {
-        const fullName = String(data.get('name') ?? '').trim();
-        if (!fullName) throw new Error('Vui lòng nhập họ và tên.');
-        const result = await api.identity<Manager>('/site-managers', {
-          method: 'POST',
-          body: {
-            provisionKey: key,
-            customerSiteId: site.id,
-            fullName,
-            email: String(data.get('email') ?? '').trim(),
-            phone: String(data.get('phone') ?? '').trim() || undefined,
-          },
+      if (pending) {
+        await api.organization(pathFor(site.id), { method: 'PUT', body: { userId: pending.id } });
+      } else {
+        const fullName = String(data.get('fullName') ?? '').trim();
+        if (!fullName) throw new Error('Vui lòng nhập họ tên.');
+        const fields = { fullName, email: String(data.get('email') ?? '').trim().toLowerCase(),
+          phone: String(data.get('phone') ?? '').trim() || undefined, customerSiteId: site.id };
+        const signature = JSON.stringify(fields);
+        const key = request?.signature === signature ? request.key : crypto.randomUUID();
+        remember({ signature, key });
+        const result = await api.identity<Manager & { assignment: 'SYNCING' | 'PENDING' }>('/site-managers', {
+          method: 'POST', body: { ...fields, provisionKey: key },
         });
-        next(crypto.randomUUID());
-        form.reset();
         if (result.assignment === 'PENDING') {
-          select('assign');
-          throw new Error('Đã xếp hàng gửi lời mời. Hãy thử phân công lại.');
+          setPending({ id: result.id, site });
+          changed();
+          return;
         }
-      } else if (mode === 'assign')
-        await api.organization(path, {
-          method: 'PUT',
-          body: { ...expected, userId: data.get('userId') },
-        });
-      else if (mode === 'revoke')
-        await api.organization(path, { method: 'DELETE', body: expected });
-      else
-        await api.identity(
-          '/site-managers/' +
-            link?.userId +
-            '/' +
-            (mode === 'lock' ? 'lock' : 'reset-temporary-password'),
-          {
-            method: 'POST',
-            body: mode === 'lock' ? undefined : { temporaryPassword },
-          },
-        );
-      dialog.current?.close();
-      select('');
+      }
+      setNotice('Đã ghi nhận lời mời và gán quản lý cho ' + site.name + '. Người nhận tự đặt mật khẩu qua email kích hoạt.');
+      changed();
     } catch (err) {
-      fail(accountError(err, mode));
+      fail(inviteError(err));
     } finally {
       wait(false);
-      reload((v) => v + 1);
     }
   }
-  return (
-    <>
-      {account?.fullName ||
-        (link
-          ? 'Đang đồng bộ'
-          : current.loading
-            ? 'Đang tải…'
-            : 'Chưa phân công')}{' '}
-      {account?.status === 'INVITED' ? ' · Chờ kích hoạt' : ''}
-      {account?.status === 'SUSPENDED' ? ' · Đã khóa' : ''}
-      {current.error || users.error ? (
-        <button onClick={() => reload((v) => v + 1)}>Thử lại</button>
-      ) : (
-        <button
-          className="site-action"
-          disabled={!current.value || site.status !== 'ACTIVE'}
-          onClick={open}
-        >
-          {link ? 'Xem / Thay đổi' : '+ Cấp tài khoản'}
+  const ready = Boolean(available?.length);
+  return <AdminDialog title="Mời quản lý" busy={busy} close={close}>
+    <form className="live-form admin-form" onSubmit={submit}>
+      {error && <p role="alert" className="m1-error">{error}</p>}
+      {notice ? <p role="status" className="admin-dialog-context">{notice}</p>
+        : pending ? <p role="status">Lời mời đã được tạo nhưng chưa gán được {pending.site.name}. Thử lại để hoàn tất phân công mà không gửi thêm email.</p>
+        : !available ? !error && <p role="status">Đang kiểm tra cơ sở…</p>
+        : !ready ? <p>Không có cơ sở đang hoạt động còn trống. Hãy thêm cơ sở hoặc thu hồi phân công hiện tại trước khi mời người mới.</p>
+        : <fieldset className="ws-form-grid" disabled={busy}>
+          <Field name="fullName" label="Họ tên" required max={150} />
+          <Field name="email" label="Email nhận lời mời" type="email" required max={255} />
+          <Field name="phone" label="Số điện thoại" type="tel" max={30} />
+          <label><span>Cơ sở phụ trách <span className="admin-required" aria-hidden="true">*</span></span>
+            <select name="customerSiteId" required defaultValue={available.length === 1 ? available[0].id : ''}>
+              <option value="" disabled>Chọn cơ sở</option>
+              {available.map(site => <option key={site.id} value={site.id}>{site.name} · {site.code}</option>)}
+            </select>
+          </label>
+        </fieldset>}
+      <div className="ws-form-actions admin-form-actions">
+        <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>
+          {notice || pending || !ready ? 'Đóng' : 'Hủy'}
         </button>
-      )}
-      <dialog className="site-dialog" ref={dialog} onClose={() => select('')}>
-        <h2>
-          {mode === 'new' ? 'Thêm nhân viên quản lý cơ sở' : 'Quản lý cơ sở'} ·{' '}
-          {site.name}
-        </h2>
-        {account && (
-          <p>
-            {account.fullName} · {account.email}
-          </p>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {mode === 'view' ? (
-          <>
-            <button onClick={() => select('assign')}>Thay người</button>
-            <button onClick={() => select('revoke')}>Thu hồi</button>
-            <button onClick={() => select('lock')}>Khóa tài khoản</button>
-            {account?.status !== 'INVITED' && <button onClick={() => select('reset')}>Cấp lại mật khẩu</button>}
-          </>
-        ) : (
-          mode && (
-            <form key={mode} onSubmit={submit}>
-              {mode === 'new' && (
-                <>
-                  <p>Người nhận mở liên kết trong email để tự đặt mật khẩu trong vòng 24 giờ.</p>
-                  <label>
-                    Họ và tên
-                    <input required name="name" maxLength={150} />
-                  </label>
-                  <label>
-                    Email đăng nhập
-                    <input required type="email" name="email" maxLength={255} />
-                  </label>
-                  <label>
-                    Số điện thoại
-                    <input name="phone" maxLength={30} />
-                  </label>
-                  <label>
-                    Cơ sở phụ trách
-                    <select disabled>
-                      <option>{site.name}</option>
-                    </select>
-                  </label>
-                </>
-              )}
-              {mode === 'reset' && (
-                <>
-                  <small>
-                    8–128 ký tự, tối đa 72 byte, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.
-                  </small>
-                  <label>
-                    Mật khẩu tạm
-                    <input
-                      type={visible ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      name="password"
-                      autoComplete="new-password"
-                    />
-                  </label>
-                  <button type="button" onClick={() => show(!visible)}>
-                    {visible ? 'Ẩn' : 'Hiện'} mật khẩu
-                  </button>
-                  <label>
-                    Xác nhận mật khẩu
-                    <input
-                      type="password"
-                      required
-                      name="confirmation"
-                      autoComplete="new-password"
-                    />
-                  </label>
-                </>
-              )}
-              {mode === 'assign' && (
-                <label>
-                  Nhân viên chờ phân công
-                  <select required name="userId">
-                    <option value="">Chọn tài khoản</option>
-                    {options?.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.fullName} · {o.email}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {mode === 'assign' && link && !options?.length && (
-                <p>
-                  Chưa có tài khoản chờ. Thu hồi phân công để cấp tài khoản mới.
-                </p>
-              )}
-              <button disabled={busy}>
-                {mode === 'new'
-                  ? 'Gửi lời mời'
-                  : mode === 'lock'
-                    ? 'Xác nhận khóa'
-                    : mode === 'revoke'
-                      ? 'Xác nhận thu hồi'
-                      : 'Xác nhận'}
-              </button>
-              {mode === 'new' && !!options?.length && (
-                <button type="button" onClick={() => select('assign')}>
-                  Gán tài khoản chờ ({options.length})
-                </button>
-              )}
-            </form>
-          )
-        )}
-        <button disabled={busy} onClick={() => dialog.current?.close()}>
-          Hủy
-        </button>
-      </dialog>
-    </>
-  );
+        {!notice && (ready || pending) && <button className="ws-button ws-button--primary" disabled={busy} type="submit">
+          {busy ? 'Đang xử lý…' : pending ? 'Thử gán lại' : 'Gửi lời mời'}
+        </button>}
+      </div>
+    </form>
+  </AdminDialog>;
+}
+
+export function SiteAccounts({ site, detail = false }: { site: Site; detail?: boolean }) {
+  const [rev, reload] = useState(0);
+  const [mode, select] = useState<'view' | 'assign' | 'revoke' | 'lock' | 'invite' | null>(null);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const current = useDirectory<Assignment>('organization', pathFor(site.id), rev);
+  const users = useDirectory<Manager[]>('identity', '/site-managers', rev);
+  const link = current.value?.manager;
+  const account = users.value?.find(user => user.id === link?.userId);
+  const options = users.value?.filter(user => ['ACTIVE', 'INVITED'].includes(user.status) &&
+    user.customerLink?.status !== 'ACTIVE' && user.id !== link?.userId) ?? [];
+  function close() { select(null); fail(''); reload(v => v + 1); }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const expected = link ? { expectedUserId: link.userId, revision: link.revision } : {};
+    wait(true);
+    fail('');
+    try {
+      if (mode === 'assign') await api.organization(pathFor(site.id), {
+        method: 'PUT', body: { ...expected, userId: data.get('userId') },
+      });
+      else if (mode === 'revoke' && link)
+        await api.organization(pathFor(site.id), { method: 'DELETE', body: expected });
+      else if (mode === 'lock' && link)
+        await api.identity('/site-managers/' + link.userId + '/lock', { method: 'POST' });
+      close();
+    } catch (err) { fail(errorText(err)); } finally { wait(false); }
+  }
+  if (current.error || users.error) return <button className="site-action" onClick={close}>Tải lại quản lý</button>;
+  if (current.loading || users.loading) return <span role="status">Đang tải…</span>;
+  const active = site.status === 'ACTIVE';
+  return <>
+    {link ? account?.fullName || 'Đang đồng bộ' : 'Chưa phân công'}
+    {account?.status === 'INVITED' && <small>Chờ kích hoạt</small>}
+    {account?.status === 'SUSPENDED' && <small>Đã khóa</small>}{' '}
+    {active && link && <button className="site-action" onClick={() => select('view')}>Xem / Thay đổi</button>}
+    {active && !link && detail && <button className="site-action" onClick={() => select('invite')}>Mời quản lý</button>}
+    {active && !link && options.length > 0 && <button className="site-action" onClick={() => select('assign')}>Gán quản lý có sẵn</button>}
+    {mode === 'invite' ? <ManagerInviteDialog sites={[site]} close={close} changed={close} />
+      : mode && <AdminDialog title={'Quản lý · ' + site.name} close={close} busy={busy}>
+        <form className="live-form admin-form" onSubmit={submit}>
+          {error && <p role="alert">{error}</p>}
+          {account && <p>{account.fullName} · {account.email}</p>}
+          {mode === 'assign' && <label>Quản lý chưa phân công
+            <select required name="userId" defaultValue="">
+              <option value="" disabled>Chọn quản lý</option>
+              {options.map(o => <option key={o.id} value={o.id}>{o.fullName} · {o.email}</option>)}
+            </select>
+          </label>}
+          {mode === 'lock' && <p>Khóa tài khoản và kết thúc các phiên đăng nhập của quản lý này?</p>}
+          {mode === 'revoke' && <p>Thu hồi quyền quản lý cơ sở này?</p>}
+          <div className="ws-form-actions admin-form-actions">
+            <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Đóng</button>
+            {mode === 'view' ? <>
+              {account?.status === 'ACTIVE' && <button className="ws-button" type="button" onClick={() => select('lock')}>Khóa</button>}
+              <button className="ws-button" type="button" onClick={() => select('revoke')}>Thu hồi phân công</button>
+              {options.length > 0 && <button className="ws-button" type="button" onClick={() => select('assign')}>Thay quản lý</button>}
+            </> : <button className="ws-button ws-button--primary" type="submit" disabled={busy}>Xác nhận</button>}
+          </div>
+        </form>
+      </AdminDialog>}
+  </>;
 }

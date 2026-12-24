@@ -143,12 +143,12 @@ test('KPI drilldown sends the exact report interval and technician ID, with an a
   assert.ok(reads[0].startsWith('/reports/technicians/tech/work-orders?'))
 })
 
-test('service managers cannot use the Web create-request capability while both customer roles keep it', () => {
+test('only customer admins can submit requests from the portal', () => {
   const tab = webTab(async () => {})
   const { creators, has } = tab.load('auth/access.ts')
   assert.equal(has(['SERVICE_MANAGER'], creators), false)
   assert.equal(has(['CUSTOMER_ADMIN'], creators), true)
-  assert.equal(has(['CUSTOMER_USER'], creators), true)
+  assert.equal(has(['CUSTOMER_USER'], creators), false)
 })
 
 test('CSV parser keeps serial zeros and reports physical lines after quoted content and blank rows', async () => {

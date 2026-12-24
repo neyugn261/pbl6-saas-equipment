@@ -1,5 +1,7 @@
 # ADR 0004 — Token verification, permissions and service-to-service calls
 
+> Site operations under [ADR 0035](0035-site-members-and-customer-receipt.md) validate live sessions and site access. A customer_id claim alone cannot authorize member QR access. The manager role requires an active site assignment with matching revision.
+
 - Status: Accepted (M0; change through a PR to this ADR)
 - Date: 2026-10-17
 - Audit findings: ISS-03, ISS-14 (decisions DEC-03, DEC-04, DEC-12)

@@ -18,7 +18,8 @@ batch updates for purchase/handover/installation dates and location, scoped filt
 equipment exports, public QR lookup
 and a branch-scoped unverified inquiry queue. See [ADR 0024](../../docs/decisions/0024-minh-ux-bulk-pricing-public-qr.md),
 [API supplement](../../docs/api/minh-ux.yaml) and [demo/handoff](../../docs/reports/2026-11-19-minh-ux-handoff.md).
-Bulk import does not automatically activate warranties or replace customer acceptance.
+Eligible DELIVERED workbook rows complete on import and apply the recorded warranty. For eligible PENDING rows, CUSTOMER_ADMIN calls POST /equipment/{id}/confirm-receipt. The server records the actor, Vietnam handover date and applicable coverage atomically. Separate handover requests retain their own workflow.
+CUSTOMER_USER reads /qr/member/equipment/list and /qr/member/{token} under active site grants. See [ADR 0035](../../docs/decisions/0035-site-members-and-customer-receipt.md).
 Purchase date is stored independently from actual handover and warranty start. The 2,000-row cap is a technical request limit; asynchronous processing and load evidence remain follow-up work.
 
 Seed hệ thống chuẩn: từ root chạy `pnpm demo:seed`; để xóa dữ liệu local và nạp lại chạy `pnpm demo:reset` khi backend đã dừng. [Catalog, 14 tài khoản và kịch bản hai chi nhánh](../../docs/user-guide/demo-data.md). Các seed riêng bên dưới phục vụ chuẩn bị danh mục của từng service.

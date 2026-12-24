@@ -1,5 +1,18 @@
 # Ghi nhận bàn giao thiết bị
 
+## Thiết bị nhập Excel
+
+| Dữ liệu khi nhập | Xử lý |
+|---|---|
+| DELIVERED, có ngày giao thực tế | Dòng đủ điều kiện hoàn tất hồ sơ và kích hoạt máy khi nhập. Không cần khách xác nhận lại. |
+| PENDING, để trống ngày giao | Máy đủ điều kiện hiện **Chờ bàn giao**. Customer Admin vào **Thiết bị**, chọn **Xác nhận đã nhận thiết bị**, kiểm tra serial và địa điểm trước khi xác nhận. |
+
+Ngày xác nhận theo giờ Việt Nam là ngày giao thực tế cho máy PENDING. Hệ thống lưu người xác nhận, hoàn tất hồ sơ và kích hoạt máy. Bảo hành HANDOVER tính từ ngày này. PURCHASE và FIXED giữ mốc đã khai. Dùng cờ pendingReceipt để nhận biết máy chờ nhận. Không suy ra từ OUT_OF_SERVICE hoặc từ hình thức giao.
+
+Xem [hướng dẫn khách hàng](customer.md) và [quy tắc nhập](../api/seller-workbook-columns.md).
+
+## Hồ sơ bàn giao lập riêng
+
 1. Chọn khách hàng và địa điểm khách đặt thiết bị.
 2. Chọn thiết bị/Model, nhập serial, ngày bàn giao thực tế và **hình thức bàn giao**.
 3. Xem và áp dụng chính sách Model. Bảo hành, bảo trì tính từ ngày bàn giao, kể cả khi khách xác nhận muộn hơn.

@@ -47,6 +47,7 @@ export interface TenantRecord {
   status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
 }
 export interface EquipmentRecord {
+  pendingReceipt?: boolean;
   batchCode?: string | null
   maintenanceChoice?: { status: string; packageCode?: string; packageRevision?: string; name?: string; frequencyValue?: string; frequencyUnit?: string }
   displayName?: string | null

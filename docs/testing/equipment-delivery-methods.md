@@ -1,5 +1,7 @@
 # Nghiệm thu hình thức bàn giao — 09/11/2026
 
+> Các ca dưới đây kiểm tra phiếu bàn giao riêng. Khi nhận máy PENDING nhập từ Excel, dùng [ca 01–03](site-issues.md) theo [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md).
+
 Nhánh triển khai: `feature/equipment-handover-methods`, từ `develop` tại `7a6b5d9`.
 Thiết kế: [ADR 0021](../decisions/0021-registration-delivery-methods.md).
 

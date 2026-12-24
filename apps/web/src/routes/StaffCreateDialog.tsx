@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { getSessionGeneration } from '../auth/session'
 import { StaffBranchPicker, type Branch } from '../features/workspace/BranchManagement'
@@ -7,7 +7,9 @@ import { AdminDialog, Feedback, Field } from './administration-ui'
 import { useMutation, values } from './administration-form'
 import { ActivationLink, type AccountInvitation } from './TenantProvisioning'
 
-export default function StaffCreateDialog({ close, onCreated, customerSite }: {
+export default function StaffCreateDialog({ close, onCreated, customerSite, defaultRole, defaultBranchId }: {
+  defaultBranchId?: string | null
+  defaultRole?: 'INVENTORY_STAFF'
   close: () => void
   onCreated: () => void
   customerSite?: { id: string; name: string; customerId: string }
@@ -15,6 +17,18 @@ export default function StaffCreateDialog({ close, onCreated, customerSite }: {
   const [branch, selectBranch] = useState<Branch | null>(null)
   const [invitation, setInvitation] = useState<AccountInvitation | null>(null)
   const [assigned, setAssigned] = useState(false)
+  const [role, setRole] = useState<string>(defaultRole ?? '')
+  const [loadingBranch, setLoadingBranch] = useState(Boolean(defaultBranchId))
+  useEffect(() => {
+    if (!defaultBranchId) return
+    let active = true
+    const generation = getSessionGeneration()
+    void api.organization<Branch>(`/branches/${encodeURIComponent(defaultBranchId)}`).then(row => {
+      if (active && generation === getSessionGeneration() && row.id === defaultBranchId && row.status === 'ACTIVE') selectBranch(row)
+    }, () => { /* The branch picker remains available for manual selection. */ })
+      .finally(() => { if (active) setLoadingBranch(false) })
+    return () => { active = false }
+  }, [defaultBranchId])
   const action = useMutation()
   const branchId = customerSite?.id ?? branch?.id
   const branchName = customerSite?.name ?? branch?.name
@@ -54,6 +68,9 @@ export default function StaffCreateDialog({ close, onCreated, customerSite }: {
             Chi nhánh <strong>{branchName}</strong>.
           </p>
           <ActivationLink token={invitation.activationToken} />
+          {!customerSite && role === 'INVENTORY_STAFF' && (
+            <p className="admin-dialog-context">Sau khi nhân viên kích hoạt tài khoản, vào danh sách kho và chọn “Phân công thủ kho” hoặc “Thay đổi thủ kho” tại kho của chi nhánh này.</p>
+          )}
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button" disabled={action.busy} onClick={close}>Xong</button>
           </div>
@@ -75,14 +92,15 @@ export default function StaffCreateDialog({ close, onCreated, customerSite }: {
             <Field name="email" label="Email nhận lời mời" type="email" required max={255} />
             {!customerSite && <label className="ws-full">
               <span>Vai trò <span className="admin-required" aria-hidden="true">*</span></span>
-              <select name="role" defaultValue="" required>
+              <select name="role" value={role} onChange={event => setRole(event.target.value)} required>
                 <option value="" disabled>Chọn vai trò</option>
                 {staffCreationRoles.map(role => <option value={role} key={role}>{roleNames[role]}</option>)}
               </select>
             </label>}
           </fieldset>
           {customerSite ? <p className="admin-dialog-context">Chi nhánh <strong>{customerSite.name}</strong></p> : <fieldset disabled={action.busy}>
-            <StaffBranchPicker selected={branch} onSelect={selectBranch} disabled={action.busy} />
+            {loadingBranch ? <p role="status">Đang tải chi nhánh…</p> :
+              <StaffBranchPicker selected={branch} onSelect={selectBranch} disabled={action.busy} />}
           </fieldset>}
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={close}>

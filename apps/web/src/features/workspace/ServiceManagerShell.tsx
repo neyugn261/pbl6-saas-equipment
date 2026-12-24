@@ -15,7 +15,7 @@ import "../platform/platform-shell.css";
 
 const groupNames: Record<string, string> = {
   "Công việc dịch vụ": "Dịch vụ kỹ thuật",
-  "Khách hàng & thiết bị": "Khách hàng & thiết bị",
+  "Khách hàng & thiết bị": "Khách hàng",
   "Kho phụ tùng": "Kho phụ tùng",
   "Tiện ích": "Tiện ích",
 };
@@ -36,7 +36,9 @@ export default function ServiceManagerShell({
   const navigate = useNavigate();
   const companyPath = profile?.userType === "TENANT_STAFF"
     ? "/staff/me/company"
-    : profile?.userType === "CUSTOMER" && profile.customerId
+    : profile?.userType === 'CUSTOMER' && profile.customerId && !profile.roles.includes('CUSTOMER_ADMIN')
+      ? '/site-members/company'
+    : profile?.roles.includes('CUSTOMER_ADMIN') && profile.customerId
       ? `/customers/${profile.customerId}`
       : null;
   const assigned = profile?.userType === "TENANT_STAFF" &&
@@ -71,9 +73,9 @@ export default function ServiceManagerShell({
     item.path.endsWith("/equipment-history"),
   );
   const footerPath =
-    role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
+    role==='CUSTOMER_USER'?'/portal/member':role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
     (platform ? "/admin/tenants" : "/app/inventory/warehouses");
-  const footerLabel = role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
+  const footerLabel = role==='CUSTOMER_USER'?'Thiết bị của cơ sở':role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
     ? (profile.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện đã ghi nhận' : 'Lịch sử thiết bị đã ghi nhận')
     : platform
       ? "Doanh nghiệp sử dụng"
@@ -177,10 +179,10 @@ export default function ServiceManagerShell({
           </Link>
         ))}
       </nav>
-      {!dashboard && <nav className="workshop-local-nav" aria-label={activeGroup}>
+      {!dashboard && <nav className="workshop-local-nav" aria-label={(platform ? platformGroupNames : groupNames)[activeGroup] ?? activeGroup}>
         {localLinks.map((item) => (
           <NavLink key={item.path} to={item.path}>
-            {item.label}{item.path==='/portal/issues' && role==='CUSTOMER_ADMIN' && <PendingCount/>}
+            {item.label}{item.path==='/portal/issues' && role!=='CUSTOMER_USER' && <PendingCount/>}
           </NavLink>
         ))}
       </nav>}

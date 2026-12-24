@@ -12,6 +12,8 @@ import './site-issues.css';
 
 export const reports = '/service-requests/issue-reports';
 const states = {
+  SITE_PENDING:'Chờ quản lý cơ sở xác minh',
+  SITE_REJECTED:'Cơ sở từ chối',
   PENDING: 'Chờ xử lý',
   FORWARDED: 'Đã chuyển nhà cung cấp',
   PROCESSING: 'Đang xử lý',
@@ -32,6 +34,7 @@ export type Issue = {
   awaitingConfirmation?: boolean;
   displayStatus: keyof typeof states;
   reviewNote?: string;
+  siteNote?: string;
   photos: { id: string }[];
   serviceRequestId?: string;
   requestNo?: string;
@@ -145,7 +148,7 @@ function Pager({
 }
 export function IssueInbox() {
   const { profile } = useSession(),
-    admin = profile?.roles.includes('CUSTOMER_ADMIN');
+    admin = profile?.roles.includes('CUSTOMER_ADMIN'), manager=profile?.roles.includes('CUSTOMER_SITE_MANAGER');
   const [params, set] = useSearchParams(),
     id = params.get('id');
   const [filter, change] = useState(''),
@@ -169,6 +172,16 @@ export function IssueInbox() {
       rev,
     ),
     row = detail.value;
+  async function triage(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const form=new FormData(e.currentTarget);
+    wait(true);fail('');
+    try{
+      await api.requestsLive(reports+'/'+id+'/triage',{method:'POST',body:{decision:form.get('decision'),reviewNote:form.get('note')}});
+      window.dispatchEvent(new Event('issues-changed'));
+      reload(v=>v+1);
+    }catch(err){fail(errorText(err))}finally{wait(false)}
+  }
   async function close(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     wait(true);
@@ -188,7 +201,7 @@ export function IssueInbox() {
   }
   return (
     <section className="site-work">
-      <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi từ cơ sở' : 'Báo lỗi cơ sở'} /></header>
+      <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi từ cơ sở' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi'} /></header>
       {id ? (
         <button
           onClick={() => {
@@ -326,7 +339,13 @@ export function IssueInbox() {
               path={reports + '/' + row.id + '/attachments/' + f.id}
             />
           ))}
-          {row.reviewNote && (
+          {row.siteNote && <p><b>Phản hồi của quản lý cơ sở</b><br/>{row.siteNote}</p>}
+          {manager && row.displayStatus==='SITE_PENDING' && <form onSubmit={triage}>
+            <label>Kết quả xác minh<select name="decision"><option value="ESCALATED">Chuyển quản trị khách hàng</option><option value="CLOSED">Đã xử lý nội bộ</option><option value="REJECTED">Từ chối báo lỗi</option></select></label>
+            <label>Ghi chú xác minh<textarea required name="note" maxLength={2000}/></label>
+            <button disabled={busy}>Lưu kết quả</button>
+          </form>}
+          {row.reviewNote && row.reviewNote!==row.siteNote && (
             <p>
               <b>Phản hồi của quản trị viên</b>
               <br />
@@ -375,7 +394,7 @@ function EquipmentInfo({ item }: { item: EquipmentRecord }) {
         {item.warranty?.endDate}
       </p>
       <p className="site-status">
-        <StatusBadge status={item.status} />
+        <StatusBadge status={item.status} label={item.pendingReceipt?"Chờ bàn giao":undefined} />
         <StatusBadge status={item.operationalStatus || 'UNKNOWN'} label={{ UNKNOWN: 'Chưa ghi nhận vận hành', OPERATIONAL: 'Vận hành bình thường', DEGRADED: 'Vận hành hạn chế', NOT_OPERATIONAL: 'Không vận hành' }[item.operationalStatus || 'UNKNOWN']} />
       </p>
     </>

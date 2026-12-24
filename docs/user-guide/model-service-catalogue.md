@@ -1,5 +1,7 @@
 # Hai file Excel: danh mục model và thiết bị bàn giao
 
+> Sau khi nhập, đối chiếu [cách xử lý DELIVERED và PENDING](equipment-delivery-methods.md).
+
 Bộ demo thao tác hiện tại tải trên UI gồm **4 model (3 mới, 1 trùng)** và **6 thiết bị (khách cũ và khách mới)**. Xem [hướng dẫn chạy demo từng bước](catalogue-demo-walkthrough.md).
 
 Mở **Chính sách và gói dịch vụ** (`/app/service-catalogue`). Quyền nhập danh mục: quản trị doanh nghiệp hoặc quản lý dịch vụ; quyền tạo gói: quản lý dịch vụ.

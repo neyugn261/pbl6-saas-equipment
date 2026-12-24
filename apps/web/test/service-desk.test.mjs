@@ -26,6 +26,7 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
   });
   const jsx = (type, props) => type === navigation.DeskNavigation ? type(props) : { type, props };
   const { default: InventoryDesk } = tab.load("features/workspace/InventoryStaffDashboard.tsx", {
+    "../../components/Badges": { StatusBadge: "badge" },
     react: h.react,
     "react/jsx-runtime": { ...h.jsx, jsx, jsxs: jsx },
     "react-router-dom": { Link: "a", useSearchParams: () => [params, (next) => { params = new URLSearchParams(next); }] },
@@ -45,6 +46,11 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
       const data = {
         "/warehouses": { items: assigned ? [warehouse] : [] },
         "/warehouses/warehouse-1/desk": counts,
+        "/warehouses/warehouse-1/restocks/open": [
+          { id: "r1", code: "DXBS-1", status: "WAITING", lines: [{}, {}] },
+          { id: "r2", code: "DXBS-2", status: "RETURNED", lines: [{}] },
+          { id: "r3", code: "DXBS-3", status: "WAITING", hasReceipt: true, lines: [{}] },
+        ],
         "/part-requests": { items: [], total: 0 },
         "/return-requests": { items: [{ id: "return-1", requestNo: "PT-01", reason: "Trả phần dư", workOrderNo: "WO-474" }], total: 3 },
         "/warehouse-support-documents": filter.get("queue") === "incoming"
@@ -58,9 +64,9 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
   let tree = h.render(InventoryDesk);
   const metrics = nodes(tree, (n) => n.props.className === "service-desk-metric");
   const navigationTabs = nodes(tree, (n) => n.props.className === "service-desk-tabs")[0];
-  assert.equal(nodes(tree, (n) => n.type === "page-title")[0].props.title, "Bàn làm việc");
+  assert.equal(nodes(tree, (n) => n.type === "page-title")[0].props.title, "Kho phụ tùng");
   assert.deepEqual(metrics.map((n) => n.props.to), nodes(navigationTabs, (n) => n.type === "a").map((n) => n.props.to));
-  assert.deepEqual(metrics.map((n) => nodes(n, (child) => child.type === "strong")[0].props.children), [3, 4, 1]);
+  assert.deepEqual(metrics.map((n) => nodes(n, (child) => child.type === "strong")[0].props.children), [3, 4, 1, 3]);
   assert.equal(reads.at(-1).endpoint, "/return-requests");
   assert.equal(reads.at(-1).filter.get("status"), "OPEN");
   assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/requests/return-requests/return-1?kind=return&status=OPEN").length);
@@ -90,6 +96,31 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
   assert.equal(reads.at(-1).filter.get("quarantined"), "true");
   assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/warehouses/warehouse-1?tab=quarantine&partId=part-1").length);
 
+  assert.equal(metrics[3].props.to, "/dashboard?tab=restock");
+  params = new URLSearchParams("tab=restock");
+  reads.length = 0;
+  tree = h.render(InventoryDesk);
+  assert.equal(filter().props.value, "returned");
+  assert.deepEqual(nodes(filter(), n => n.type === "option").map(text), [
+    "Cần sửa (1)", "Đã nhập kho (1)", "Chờ phụ tùng (1)", "Nháp (0)", "Chờ duyệt (0)",
+  ]);
+  assert.ok(nodes(tree, n => n.props.to === "/app/inventory/warehouses/warehouse-1?tab=restock&code=DXBS-2").length);
+  assert.ok(!reads.some(r => r.endpoint === "/stocks"));
+  filter().props.onChange({target:{value:"waiting"}});
+  tree = h.render(InventoryDesk);
+  assert.ok(nodes(tree, n => n.props.to === "/app/inventory/warehouses/warehouse-1?tab=restock&code=DXBS-1").length);
+  assert.equal(nodes(tree,n=>n.type==="badge")[0].props.status,"WAITING");
+  filter().props.onChange({target:{value:"received"}});
+  tree = h.render(InventoryDesk);
+  assert.equal(nodes(tree,n=>n.type==="badge")[0].props.label,"Đã nhập kho");
+  assert.ok(nodes(tree,n=>n.props.to?.endsWith("&code=DXBS-3")).length);
+
+  params = new URLSearchParams("desk=inventory&tab=parts&queue=return");
+  tree = h.render(InventoryDesk, {admin:true});
+  assert.equal(reads.at(-1).filter.get("warehouseId"), warehouse.id);
+  assert.equal(nodes(tree,n=>n.props.className==="service-desk-metric")[2].props.to,
+    "/dashboard?tab=stock&desk=inventory&warehouseId=warehouse-1");
+  assert.equal(nodes(tree,n=>n.props["aria-label"]==="Kho").length,1);
   assigned = false;
   reads.length = 0;
   tree = h.render(InventoryDesk);
@@ -245,7 +276,7 @@ test("dashboard notification deep link selects model setup and avoids the legacy
     tree = f.render();
   assert.equal(
     nodes(tree, (n) => n.type === "page-title")[0].props.title,
-    "Bàn làm việc",
+    "Quản lý dịch vụ",
   );
   assert.ok(nodes(tree, (n) => n.type === f.mod.ModelSetupQueue).length);
   assert.equal(
@@ -267,17 +298,17 @@ test("dashboard notification deep link selects model setup and avoids the legacy
     tree,
     (n) => n.props.className === "service-desk-metric",
   );
-  assert.equal(nodes(tree, (n) => n.props.className === "service-desk-tabs").length, 0);
+  assert.equal(nodes(tree, (n) => n.props.className === "service-desk-tabs").length, 1);
   assert.deepEqual(
     metrics.map((n) => n.props.to),
-    ["/dashboard?tab=model-setup", "/dashboard?tab=services", "/dashboard?tab=planning"],
+    ["/dashboard?tab=model-setup", "/dashboard?tab=services", "/dashboard?tab=coordination", "/dashboard?tab=planning"],
   );
   assert.equal(metrics[0].props["aria-current"], "page");
   assert.deepEqual(
     metrics.map(
       (n) => nodes(n, (child) => child.type === "strong")[0].props.children,
     ),
-    [2, 0, 2],
+    [2, 0, 0, 2],
   );
   assert.equal(metrics[0].props["data-pending"], "true");
   assert.equal(metrics[1].props["data-pending"], undefined);
@@ -386,7 +417,7 @@ test("model setup supports zero devices, scoped search/pagination and returns to
     0,
   );
 });
-test("service queue selects a request in place and opens its current workflow", () => {
+test("service queue lists requests and opens their current workflow", () => {
   const f = setup();
   Object.assign(f.serviceTotals, { review: 2, accepted: 4, results: 1 });
   f.setTab("services");
@@ -394,17 +425,13 @@ test("service queue selects a request in place and opens its current workflow", 
   let tree = f.services(component);
   assert.deepEqual(nodes(tree, (n) => n.type === "option").map(text), [
     "Yêu cầu cần tiếp nhận (2)",
-    "Đã tiếp nhận — kiểm tra điều phối (4)",
     "Lệnh chờ phân công (0)",
     "Công việc tạm dừng (0)",
     "Kết quả chờ xác nhận (1)",
   ]);
-  const detail = () => nodes(tree, (n) => n.props.className === "service-desk-detail")[0];
-  assert.match(text(detail()), /Máy không khởi động/);
-  nodes(tree, (n) => n.props.className === "workshop-queue-item")[1].props.onClick();
-  tree = f.services(component);
-  assert.match(text(detail()), /Mất kết nối.*Lỗi mạng sau khi khởi động/);
-  const action = nodes(detail(), (n) => n.type === "a")[0];
+  assert.match(text(tree), /Máy không khởi động/);
+  assert.match(text(tree), /Mất kết nối/);
+  const action = nodes(tree, (n) => n.type === "a" && n.props.to === "/app/service-requests/sr-2")[0];
   assert.equal(action.props.to, "/app/service-requests/sr-2");
   assert.equal(action.props.state.returnTo, "/app/dashboard?tab=services");
   nodes(tree, (n) => n.type === "select")[0].props.onChange({ target: { value: "dispatch" } });

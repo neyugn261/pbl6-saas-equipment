@@ -91,12 +91,130 @@ module.exports = async function ({
     403,
   );
   console.log("PASS initial password and scope");
+  const member = await fixtureUser("CUSTOMER_USER",tenantId,"member@site.test",customer.id);
+  const token = await login(member.email);
+  await dbs.identity.$transaction(tx=>enqueueRecipientSnapshot(tx,member.id));
+  for (const actor of [token,right]){
+    const company=await call('GET','/api/organization/site-members/company',actor);
+    assert.deepEqual(Object.keys(company),['name']);
+    assert.ok(company.name);
+  }
+  const qr = await call('POST',E+'/'+eqB.id+'/qr-codes',users.managerB.token,{},201);
+  const lookup='/api/assets/qr/member/'+qr.token;
+  const membership='/api/organization/site-members/'+siteB.id;
+  const input={...content,equipmentId:eqB.id,qrToken:qr.token};
+  assert.equal((await call('GET',lookup,token)).membership,'NONE');
+  await call('GET','/api/assets/qr/'+qr.token,left,undefined,404);
+  assert.equal((await call('GET','/api/assets/qr/'+qr.token,right)).id,eqB.id);
+  await call('POST',R,token,input,403);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await call('POST', membership + '/join', token, {}, 201), { status: 'PENDING' });
+  }
+  await call('POST',R,token,input,403);
+  await call('GET',membership,left,undefined,403);
+  const pendingMembers = await call('GET', membership, right);
+  assert.equal(pendingMembers.length, 1);
+  const [entry] = pendingMembers;
+  const decision=membership+'/'+entry.id+'/decision';
+  await call('POST',decision,right,{status:'ACTIVE'},201);
+  assert.equal((await call('GET',lookup,token)).id,eqB.id);
+  await call('POST',R,token,{...input,equipmentId:eqA.id},404);
+  const created=await call('POST',R,token,input,201);
+  assert.equal(created.displayStatus,'SITE_PENDING');
+  const queryB = new URLSearchParams({ siteId: siteB.id, displayStatus: 'SITE_PENDING', pageSize: '1' });
+  const queue = await call('GET', R + '?' + queryB, token);
+  assert.equal(queue.total, 1);
+  assert.equal(queue.items[0].id, created.id);
+  assert.ok(!('serviceRequestId' in queue.items[0]));
+  await call('POST', R + '/' + created.id + '/forward', admin, { ...content, type: 'REPAIR' }, 409);
+  await call('POST', '/api/service-requests', token, { ...content, type: 'REPAIR', equipmentId: eqB.id }, 403);
+  await call('POST',R,token,input,409);
+  await call('POST',R+'/'+created.id+'/close',admin,{reviewNote:'too early'},409);
+  await drain(()=>dbs.notification.notification.findFirst({where:{tenantId,userId:b.id,type:'CustomerIssueReported',payload:{path:['resourceId'],equals:created.id}}}));
+  const review={decision:'ESCALATED',reviewNote:'Đã kiểm tra'};
+  await call('POST',R+'/'+created.id+'/triage',left,review,409);
+  await call('POST',R+'/'+created.id+'/triage',right,review,201);
+  await call('POST',R+'/'+created.id+'/triage',right,review,409);
+  await call('POST',R+'/'+created.id+'/close',admin,{reviewNote:'Đã xong'},201);
+  assert.equal((await call('GET',R+'/'+created.id,token)).displayStatus,'CLOSED_INTERNAL');
+  const membersA = '/api/organization/site-members/' + siteA.id;
+  await call('POST', membersA + '/add', left, { email: member.email }, 201);
+  await call('POST', decision, right, { status: 'REVOKED' }, 201);
+  assert.deepEqual(await call('POST', membership + '/join', token, {}, 201), { status: 'REVOKED' });
+  assert.deepEqual(await call('GET', lookup, token), { customerSiteId: siteB.id, membership: 'REVOKED' });
+  const remaining = await call('GET', '/api/assets/qr/member/equipment/list', token);
+  assert.deepEqual(remaining.items.map(item => item.id), [eqA.id]);
+  assert.equal((await call('GET', R + '?siteId=' + siteB.id, token)).total, 0);
+  await call('POST',R,token,input,403);
+  await call('GET',R+'/'+created.id,token,undefined,404);
+  await call('POST',membership+'/add',right,{email:member.email},201);
+  assert.equal((await call('GET',lookup,token)).membership,'ACTIVE');
+  const restored = await call('GET', '/api/assets/qr/member/equipment/list', token);
+  assert.deepEqual(restored.items.map(item => item.id).sort(), [eqA.id, eqB.id].sort());
+  const rejected=await call('POST',R,token,input,201);
+  await call('POST',R+'/'+rejected.id+'/triage',right,{decision:'REJECTED',reviewNote:'Không có lỗi'},201);
+  assert.equal((await call('GET',R+'/'+rejected.id,token)).displayStatus,'SITE_REJECTED');
+  const closed=await call('POST',R,token,input,201);
+  await call('POST',R+'/'+closed.id+'/triage',right,{decision:'CLOSED',reviewNote:'Xử lý tại chỗ'},201);
+  await call('POST',R,token,input,409);
+  console.log('PASS QR membership, scoped notification, duplicate prevention, triage and revocation');
+  const pending=await dbs.asset.equipment.create({data:{
+    tenantId,customerId:customer.id,customerSiteId:siteB.id,modelId:eqB.modelId,assetCode:'PENDING-TEST',serialNumber:'PENDING-TEST',status:'OUT_OF_SERVICE'
+  }});
+  await dbs.asset.equipmentRegistration.create({data:{
+    tenantId,equipmentId:pending.id,createActorId:users.managerB.id,updatedBy:users.managerB.id,
+    createKey:randomUUID(),createRequestHash:'a'.repeat(64),deliveryMethod:'CUSTOMER_SITE',createdWithEquipment:true,
+    importedCommitment:{source:'SELLER_WORKBOOK',sellerHandoverStatus:'PENDING',warranty:{status:'YES',snapshot:{startBasis:'HANDOVER',durationMonths:'12'}},maintenance:{status:'NO'}}
+  }});
+  const receipt=E+'/'+pending.id+'/confirm-receipt';
+  assert.equal((await call('GET',E,admin)).items.find(x=>x.id===pending.id).pendingReceipt,true);
+  await call('POST',receipt,token,{},403);
+  await call('POST',receipt,right,{},403);
+  await call('POST',receipt,otherCustomerToken,{},404);
+  // Either request may win. Check both HTTP results before testing a later replay.
+  const confirm = async () => {
+    const response = await fetch('http://127.0.0.1:' + ports.gateway + receipt, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + admin, 'content-type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(20000),
+    });
+    return { status: response.status, data: await response.json() };
+  };
+  const results = await Promise.all([confirm(), confirm()]);
+  results.sort((a, b) => a.status - b.status);
+  assert.deepEqual(results.map(r => r.status), [200, 409]);
+  assert.equal(results[1].data.code, 'RECEIPT_UNAVAILABLE');
+  const confirmed = results[0].data;
+  assert.equal(confirmed.equipmentId, pending.id);
+  assert.equal(confirmed.status,'ACTIVE');
+  await call('POST',receipt,admin,{},409);
+  const warranty=await dbs.asset.warranty.findFirstOrThrow({where:{tenantId,equipmentId:pending.id}});
+  assert.equal(warranty.startDate.toISOString().slice(0,10),confirmed.handoverDate);
+  const saved=await dbs.asset.equipmentRegistration.findFirstOrThrow({where:{equipmentId:pending.id}});
+  assert.equal(saved.completedBy,customerUser.id);
+  assert.equal(saved.status,'COMPLETED');
+  const receiptScope = { tenantId, equipmentId: pending.id };
+  assert.equal(await dbs.asset.warranty.count({ where: receiptScope }), 1);
+  const audits = await dbs.asset.equipmentHistory.findMany({
+    where: { ...receiptScope, eventType: 'CUSTOMER_RECEIPT_CONFIRMED' },
+  });
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].referenceId, saved.id);
+  assert.equal(audits[0].createdBy, customerUser.id);
+  assert.equal(audits[0].changes.warrantyId, warranty.id);
+  assert.equal(audits[0].changes.handoverDate, confirmed.handoverDate);
+  const vietnamDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  assert.equal(confirmed.handoverDate, vietnamDate.format(saved.completedAt));
+  console.log('PASS concurrent receipt, single audit and warranty, replay and scope');
   const room = (site, name, parentId, type = 'ROOM') =>
-    call('POST', sites + site.id + '/locations', users.managerA.token, { name, parentId, type }, 201);
+    call('POST', sites + site.id + '/locations', admin, { name, parentId, type }, 201);
   const floor = await room(siteA, 'Tầng 1', undefined, 'FLOOR');
   const target = await room(siteA, 'Phòng A', floor.id);
   const inactive = await room(siteA, 'Phòng B', floor.id);
-  await call('PATCH', '/api/organization/locations/' + inactive.id, users.managerA.token, { status: 'INACTIVE' });
+  await call('PATCH', '/api/organization/locations/' + inactive.id, admin, { status: 'INACTIVE' });
   const pathA = E + '/' + eqA.id;
   const move = (token, locationId, status = 200) => call('PATCH', pathA + '/location', token, { locationId }, status);
   await call('GET', sites + siteA.id + '/locations', right, undefined, 404);
@@ -158,6 +276,9 @@ module.exports = async function ({
   const adminB = await fixtureUser('CUSTOMER_ADMIN', otherTenant, 'second@site.test', secondCustomer.id);
   await dbs.identity.$transaction(tx => enqueueRecipientSnapshot(tx, adminB.id));
   const ownerB = await login(adminB.email, tenantCodeB);
+  await call('POST', receipt, ownerB, {}, 404);
+  await call('GET', R + '/' + created.id, ownerB, undefined, 404);
+  await call('GET', membership, ownerB, undefined, 404);
   const userB = await call('POST', M, ownerB, provision(secondSite), 201);
   await drain(() => dbs.identity.userCustomerLink.findFirst({where:{userId: userB.id, status: 'ACTIVE'}}));
   const sessionB = await sign(userB);
@@ -272,13 +393,17 @@ module.exports = async function ({
   const read = await call("GET", "/api/notifications?readStatus=READ", left);
   assert.ok(read.items.some(({ id, readAt }) => id === notification.id && readAt));
   console.log("PASS internal close and recipient");
-  const second = await call(
-    "POST",
-    R,
-    left,
-    { ...content, equipmentId: eqA.id },
-    201,
-  );
+  // Use a fresh member so the earlier rate-limit case cannot affect this race.
+  const author = await fixtureUser('CUSTOMER_USER', tenantId, 'forward@site.test', customer.id);
+  const authorSession = await login(author.email);
+  await call('POST', membersA + '/add', left, { email: author.email }, 201);
+  const qrA = await call('POST', E + '/' + eqA.id + '/qr-codes', users.managerA.token, {}, 201);
+  const second = await call('POST', R, authorSession,
+    { ...content, equipmentId: eqA.id, qrToken: qrA.token }, 201);
+  assert.equal(second.displayStatus, 'SITE_PENDING');
+  const escalated = await call('POST', R + '/' + second.id + '/triage', left, review, 201);
+  assert.equal(escalated.displayStatus, 'PENDING');
+  assert.equal(escalated.siteReview, 'ESCALATED');
   const send = () =>
     call(
       "POST",
@@ -290,6 +415,8 @@ module.exports = async function ({
   const [x, y] = await Promise.all([send(), send()]);
   assert.ok(x.serviceRequestId);
   assert.equal(x.serviceRequestId, y.serviceRequestId);
+  assert.equal(x.status, 'FORWARDED');
+  assert.equal(y.status, 'FORWARDED');
   assert.equal(
     await dbs["service-request"].serviceRequest.count({ where: { tenantId } }),
     1,
@@ -336,8 +463,11 @@ module.exports = async function ({
   const tech = await call('POST', W + '/technicians', manager,
     { userId: users.techA.id, branchId: branchA.id, employeeCode: 'TA' }, 201);
   const issue = await call('POST', R, successor, { ...content, equipmentId: eqA.id }, 201);
-  const forwarded = await call('POST', R + '/' + issue.id + '/forward', admin,
-    { ...content, type: 'REPAIR', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
+  const forwardInspection = () => call('POST', R + '/' + issue.id + '/forward', admin,
+    { ...content, type: 'INSPECTION', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
+  const [forwarded, repeated] = await Promise.all([forwardInspection(), forwardInspection()]);
+  assert.ok(forwarded.serviceRequestId);
+  assert.equal(repeated.serviceRequestId, forwarded.serviceRequestId);
   await call('POST', '/api/service-requests/' + forwarded.serviceRequestId + '/review', manager, {});
   const order = await call('POST', W + '/work-orders', manager, {
     serviceRequestId: forwarded.serviceRequestId, type: 'INSPECTION',
@@ -410,8 +540,8 @@ module.exports = async function ({
     "/api/service-requests",
     normal,
     { ...content, type: "REPAIR", equipmentId: eqB.id },
-    201,
+    403,
   );
-  console.log("PASS forwarding, immediate revocation, CUSTOMER_USER");
+  console.log("PASS forwarding, immediate revocation, CUSTOMER_USER cannot create SR");
   } finally { await cleanup?.(); }
 };

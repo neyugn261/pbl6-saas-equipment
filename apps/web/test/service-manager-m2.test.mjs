@@ -98,7 +98,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
         : { workOrderNo: "WO-01" };
     },
   };
-  const ui = { ...detailUI(tab, h), ServiceSections: ({items})=>h.jsx.jsx('sections',{children:items.map(item=>item.content)}) };
+  const ui = { ...detailUI(tab, h), ServiceSections: ({items})=>h.jsx.jsx('sections',{labels:items.map(item=>item.label),children:items.map(item=>item.content)}) };
   const mod = tab.load("routes/M2Pages.tsx", {
     './administration-ui': { AdminDialog: 'admin-dialog' },
     './equipment-registration.css': {},
@@ -130,7 +130,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
       AppliedPolicyPanel: "applied-policy",
     },
     "../features/workspace/ServiceDetailUI": ui,
-    "../features/workspace/EquipmentPartsHistory": { default: "parts-history" },
+    "../features/workspace/EquipmentPartsHistory": { __esModule: true, default: "parts-history" },
     "../features/workspace/WorkOrderReadiness": { WorkOrderLocation: "work-location" },
     "../features/workspace/TechnicianOrderContext": { default: "technician-context" },
     "../features/workspace/MaintenancePlanningPanel": {
@@ -222,6 +222,29 @@ test("equipment dossier keeps partial failures visible, translates missing field
   );
   assert.equal(visible.includes("(JSON)"), false);
 });
+test("equipment tabs separate services from coverage and omit blank optional specifications", async () => {
+  const s = setup("DossierPage", {
+    ...dossier,
+    equipment: { ...dossier.equipment, technicalSpecifications: {} },
+    profileCompleteness: { missingFields: ["technicalSpecifications"] },
+  });
+  s.render();
+  await settle();
+  const [sections] = nodes(s.render(), n => n.type === "sections");
+  assert.deepEqual(Array.from(sections.props.labels), [
+    "Thông tin thiết bị", "Dịch vụ", "Bảo hành & bảo trì", "Phụ tùng", "Lịch sử",
+  ]);
+  const [info, service, coverage, parts, history] = sections.props.children;
+  assert.doesNotMatch(text(info), /Thông số kỹ thuật|Hồ sơ còn thiếu|Hồ sơ bảo hành/);
+  assert.doesNotMatch(text(info), /tình trạng vận hành|Tình trạng vận hành/);
+  assert.match(text(service), /Yêu cầu dịch vụ.*Lệnh công việc/);
+  assert.doesNotMatch(text(service), /Bảo trì|Hồ sơ bảo hành/);
+  assert.match(text(coverage), /Hồ sơ bảo hành.*Bảo trì/);
+  assert.equal(nodes(coverage, n => n.type === "applied-policy").length, 1);
+  assert.equal(parts.type, "parts-history");
+  assert.match(text(history), /Dòng lịch sử/);
+});
+
 test("customer dossier offers QR printing to customer admins only", async () => {
   for (const role of ["CUSTOMER_ADMIN", "CUSTOMER_USER"]) {
     const s = setup("DossierPage", dossier, "plan", {

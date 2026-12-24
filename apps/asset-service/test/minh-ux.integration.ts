@@ -75,7 +75,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
           _l: unknown,
           p: { tenantId: string },
         ) =>
-          ((c === customerId && [siteId, unallocatedSiteId].includes(s)) || (c === secondCustomerId && s === secondSiteId)) && p.tenantId === tenantId
+          ((c === customerId && (s === siteId || s === unallocatedSiteId)) || (c === secondCustomerId && s === secondSiteId)) && p.tenantId === tenantId
             ? {
                 customerId: c,
                 siteId: s,

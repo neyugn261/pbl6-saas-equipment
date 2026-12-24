@@ -256,6 +256,8 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
   const [revision, setRevision] = useState(0);
   const reload = () => setRevision((v) => v + 1);
   const filter = new URLSearchParams({ page: String(page), pageSize: "20" });
+  const warehouseId = query.get("warehouseId");
+  if (warehouseId) filter.set("warehouseId", warehouseId);
   if (status) filter.set("status", status);
   if (workOrderId) filter.set("workOrderId", workOrderId);
   const state = useWorkspaceData<Page<Issue | Receipt>>(
@@ -281,6 +283,7 @@ export function PartRequestQueue({ embedded = false }: {embedded?: boolean} = {}
         {state.data && <p>{state.data.total.toLocaleString("vi-VN")} phiếu phù hợp</p>}
       </header>
       <div className="ws-toolbar inventory-toolbar part-request-toolbar">
+        {warehouseId && <button className="ws-button ws-button--secondary" onClick={()=>update({warehouseId:"",page:"1"})}>Bỏ lọc kho</button>}
         <label className="ws-label">
           Loại phiếu
           <select

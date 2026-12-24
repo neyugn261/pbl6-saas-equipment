@@ -1,5 +1,9 @@
 # Versioned event catalog
 
+## Customer issue reports
+
+Service Request publishes CustomerIssueReported.v1 for SITE_PENDING or PENDING, including escalation. Other display changes use CustomerIssueUpdated.v1. Payload fields are reportId, reportCode, customerId, customerSiteId, reportedBy, revision, displayStatus and changedAt. See the [event catalog](../../packages/event-contracts/src/catalog.ts), [state mapping](state-machines.md) and [recipient matrix](../api/notification-recipient-matrix.md). Only forwarding creates a linked ServiceRequestCreated.v1.
+
 ## 19/11 UX proposal — approved-parts snapshot
 
 `CostEstimatePartsSnapshot.v1` (producer Service Request, aggregate ServiceRequest).

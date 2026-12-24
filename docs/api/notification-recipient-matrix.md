@@ -1,4 +1,14 @@
-# Notification recipient matrix (M3)
+# Notification recipient matrix
+
+## Internal customer issues
+
+| Event | displayStatus | Recipients in the same tenant |
+|---|---|---|
+| CustomerIssueReported.v1 | SITE_PENDING | Active CUSTOMER_SITE_MANAGER assigned to this customer and site |
+| CustomerIssueReported.v1 | PENDING | Active CUSTOMER_ADMIN of this customer after escalation or direct manager/admin submission |
+| CustomerIssueUpdated.v1 | Other display changes | Eligible original reporter, including CUSTOMER_USER |
+
+Notification checks its recipient snapshot and deduplicates deliveries by event and by report, recipient and revision. A notification never grants access to the report. See [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md).
 
 ## HU-02 update — 14/11/2026
 

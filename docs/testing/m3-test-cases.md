@@ -1,5 +1,7 @@
 # M3 Web acceptance matrix
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 ## Status and execution notes
 
 This matrix covers the Web scope M3-E1–E4. The **Actual status** column records

@@ -73,9 +73,12 @@ const staff: WorkspaceRole[] = [
   "DISPATCHER",
   "TECHNICIAN",
 ];
-const customer: WorkspaceRole[] = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
+const customer: WorkspaceRole[] = ["CUSTOMER_ADMIN"];
 const equipment: WorkspaceRole[] = [...staff, "INVENTORY_STAFF"];
 const links: NavigationItem[] = [
+  {path:'/portal/members',label:'Thành viên cơ sở',group:'Doanh nghiệp của bạn',icon:'Users',roles:['CUSTOMER_ADMIN','CUSTOMER_SITE_MANAGER']},
+  {path:'/portal/member',label:'Thiết bị của cơ sở',group:'Cơ sở',icon:'MapPin',roles:['CUSTOMER_USER']},
+  {path:'/portal/issues',label:'Báo lỗi của tôi',group:'Cơ sở',icon:'ClipboardList',roles:['CUSTOMER_USER']},
   {path:'/portal/issues',label:'Báo lỗi từ cơ sở',group:'Doanh nghiệp của bạn',icon:'ClipboardList',roles:['CUSTOMER_ADMIN']},
   ...[['site','Tổng quan'],['site-equipment','Thiết bị'],['issues','Báo lỗi cơ sở'],['notifications','Thông báo'],['profile','Tài khoản']].map(([key,label]):NavigationItem=>({path:'/portal/'+key,label,group:'Cơ sở',icon:'MapPin',roles:['CUSTOMER_SITE_MANAGER']})),
   { path: '/admin/registration-requests', label: 'Yêu cầu đăng ký', group: 'Quản lý kinh doanh', icon: 'ClipboardList', roles: ['PLATFORM_ADMIN'] },
@@ -242,7 +245,7 @@ const links: NavigationItem[] = [
   },
   {
     path: "/portal/locations",
-    label: "Chi nhánh của doanh nghiệp",
+    label: "Quản lý cơ sở",
     group: "Doanh nghiệp của bạn",
     icon: "MapPin",
     roles: customer,
@@ -273,7 +276,7 @@ const links: NavigationItem[] = [
     label: "Thông báo",
     group: "Tiện ích",
     icon: "Bell",
-    roles: customer,
+    roles: [...customer,"CUSTOMER_USER"],
   },
   {
     path: "/admin/notifications",
@@ -294,7 +297,7 @@ const links: NavigationItem[] = [
     label: "Tài khoản của tôi",
     group: "Tiện ích",
     icon: "UserCog",
-    roles: customer,
+    roles: [...customer,"CUSTOMER_USER"],
   },
   {
     path: "/admin/profile",

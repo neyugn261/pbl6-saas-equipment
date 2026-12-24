@@ -69,7 +69,6 @@ export default function TechnicianOrderContext({
       </ServiceCard>
       <WorkOrderReadiness
         order={order}
-        equipment={equipment.data}
         parts={parts.data}
         partsUnavailable={Boolean(parts.error)}
         revision={revision}

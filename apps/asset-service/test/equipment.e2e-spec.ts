@@ -1,3 +1,5 @@
+import { CatalogueService } from '../src/catalogue/catalogue.service';
+import { DisplayNameLookup } from '@pbl6/service-kit';
 import { randomUUID } from 'node:crypto';
 import { INestApplication, Logger, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -26,8 +28,8 @@ const equipmentId = '00000000-0000-4000-8000-000000000501';
 const staff = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId: tenantA });
 const staffB = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId: tenantB });
 const dispatcher = signTestAccessToken({ role: 'DISPATCHER', tenantId: tenantA });
-const customer = signTestAccessToken({ role: 'CUSTOMER_USER', tenantId: tenantA, customerId: customerA });
-const otherCustomer = signTestAccessToken({ role: 'CUSTOMER_USER', tenantId: tenantA, customerId: customerB });
+const customer = signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId: tenantA, customerId: customerA });
+const otherCustomer = signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId: tenantA, customerId: customerB });
 const now = new Date('2026-10-21T00:00:00.000Z');
 const equipmentRow = (overrides: Record<string, unknown> = {}) => ({
   id: equipmentId, tenantId: tenantA, modelId: modelA, customerId: customerA,
@@ -47,7 +49,7 @@ describe('equipment HTTP contract (e2e)', () => {
   const organization = new FakeOrganizationClient();
   const models = { findScoped: jest.fn() };
   const repository = {
-    list: jest.fn(), findScoped: jest.fn(), findDetail: jest.fn(), warrantyAt: jest.fn(),
+    latestMove: async()=>null, list: jest.fn(), findScoped: jest.fn(), findDetail: jest.fn(), warrantyAt: jest.fn(),
     createWithHistory: jest.fn(), patchWithHistory: jest.fn(), history: jest.fn(),
   };
   const warranties = { list: jest.fn(), add: jest.fn(), void: jest.fn() };
@@ -57,6 +59,12 @@ describe('equipment HTTP contract (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CatalogueService).useValue({
+        assertRegistered: async () => undefined,
+        createEquipment: async (p: {tenantId:string;userId:string;roles:string[]}, input:object) =>
+          repository.createWithHistory(p.tenantId,p.userId,input,p.roles),
+      })
+      .overrideProvider(DisplayNameLookup).useValue({lookup:async()=>new Map()})
       .overrideProvider(PrismaService).useValue(fakePrisma)
       .overrideProvider(EquipmentModelRepository).useValue(models)
       .overrideProvider(EquipmentRepository).useValue(repository)
@@ -86,7 +94,7 @@ describe('equipment HTTP contract (e2e)', () => {
       scope.tenantId === tenantA && id === equipmentId && (scope.customerId === null || scope.customerId === customerA)
         ? { ...equipmentRow(), model: modelRow(), qrCodes: [] } : null);
     repository.list.mockImplementation(async (scope: {tenantId: string; customerId: string | null}) => ({
-      rows: scope.tenantId === tenantA && scope.customerId !== customerB ? [equipmentRow({ warranties: [] })] : [],
+      rows: scope.tenantId === tenantA && scope.customerId !== customerB ? [equipmentRow({model:modelRow(), warranties: [] })] : [],
       total: scope.tenantId === tenantA && scope.customerId !== customerB ? 1 : 0,
       asOfDate: '2026-10-21',
     }));
@@ -187,7 +195,7 @@ describe('equipment HTTP contract (e2e)', () => {
       warranty: { result: 'NO_WARRANTY', warrantyId: null, endDate: null } });
     const ref = await request(app.getHttpServer()).get(`/internal/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${customer}`).expect(200);
-    expect(Object.keys(ref.body).sort()).toEqual(['assetCode', 'customerId', 'customerSiteId', 'defaultServicingBranchId', 'id', 'locationId', 'serviceSetupPending', 'status']);
+    expect(Object.keys(ref.body).sort()).toEqual(['assetCode', 'customerId', 'customerSiteId', 'defaultServicingBranchId', 'id', 'locationId', 'serviceSetupPending', 'snapshotVersion', 'status']);
     expect(ref.body.defaultServicingBranchId).toBe(FIXTURE_BRANCH);
     const history = await request(app.getHttpServer()).get(`/equipment/${equipmentId}/history?page=1&pageSize=5`)
       .set('authorization', `Bearer ${customer}`).expect(200);
@@ -209,11 +217,11 @@ describe('equipment HTTP contract (e2e)', () => {
     await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ customerSiteId: siteB }).expect(200);
     expect(repository.patchWithHistory).toHaveBeenCalledWith(
-      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { customerSiteId: siteB }, undefined, ['SERVICE_MANAGER']);
+      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { customerSiteId: siteB }, undefined, ['SERVICE_MANAGER'], undefined, undefined, undefined);
     await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ locationId: locationA }).expect(200);
     expect(repository.patchWithHistory).toHaveBeenCalledWith(
-      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { locationId: locationA }, siteA, ['SERVICE_MANAGER']);
+      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { locationId: locationA }, siteA, ['SERVICE_MANAGER'], undefined, undefined, undefined);
     const badLocation = await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ customerSiteId: siteB, locationId: locationA }).expect(422);
     expect(badLocation.body.code).toBe('LOCATION_NOT_IN_SITE');
@@ -257,7 +265,7 @@ describe('equipment HTTP contract (e2e)', () => {
   it('returns a calendar warranty projection on list without leaking raw warranty records', async () => {
     const warranty = { id: randomUUID(), startDate: new Date('2026-10-21'), endDate: new Date('2026-10-21'),
       terms: 'not a list field', status: 'ACTIVE' };
-    repository.list.mockResolvedValue({ rows: [equipmentRow({ warranties: [warranty] })], total: 1, asOfDate: '2026-10-21' });
+    repository.list.mockResolvedValue({ rows: [equipmentRow({model:modelRow(), warranties: [warranty] })], total: 1, asOfDate: '2026-10-21' });
     for (const token of [staff, customer]) {
       const { body } = await request(app.getHttpServer()).get('/equipment')
         .set('authorization', `Bearer ${token}`).expect(200);
@@ -323,6 +331,9 @@ describe('equipment HTTP contract (e2e)', () => {
   });
 
   it('requires QR permissions and scope, and returns an opaque portal URL', async () => {
+    const member=signTestAccessToken({role:'CUSTOMER_USER',tenantId:tenantA,customerId:customerA});
+    await request(app.getHttpServer()).get('/equipment').set('authorization','Bearer '+member).expect(403);
+    await request(app.getHttpServer()).get('/qr/'+ 'a'.repeat(32)).set('authorization','Bearer '+member).expect(403);
     await request(app.getHttpServer()).post(`/equipment/${equipmentId}/qr-codes`)
       .set('authorization', `Bearer ${customer}`).expect(403);
     await request(app.getHttpServer()).post(`/equipment/${equipmentId}/qr-codes`)

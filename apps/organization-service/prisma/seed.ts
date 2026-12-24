@@ -10,7 +10,7 @@
 import { config as loadEnv } from 'dotenv';
 import { createPrismaAdapter } from '@pbl6/service-kit/prisma';
 import { PrismaClient } from '../src/generated/prisma/client.js';
-import { DEMO_EMAILS, DEMO_PLATFORM_ADMIN, DEMO_TENANT, seedDemoData } from './seed/demo-data';
+import { DEMO_MEMBERSHIPS, DEMO_EMAILS, DEMO_PLATFORM_ADMIN, DEMO_TENANT, seedDemoData } from './seed/demo-data';
 import { lookUpDemoUsers } from './seed/demo-users';
 const { locations } = require('../../../scripts/demo/catalog.cjs') as { locations: unknown[] };
 
@@ -31,6 +31,11 @@ async function main(): Promise<void> {
     DEMO_TENANT.code,
     [...DEMO_EMAILS, DEMO_PLATFORM_ADMIN.email],
     DEMO_PLATFORM_ADMIN.email,
+    DEMO_MEMBERSHIPS.filter(m => m.role === 'CUSTOMER_SITE_MANAGER').map(manager => {
+      const owner = DEMO_MEMBERSHIPS.find(m => m.role === 'CUSTOMER_ADMIN' && m.customerId === manager.customerId);
+      if (!owner || !manager.customerSiteId) throw new Error('Missing demo owner or site: ' + manager.email);
+      return { email: manager.email, siteId: manager.customerSiteId, owner: owner.email };
+    }),
   );
   const prisma = new PrismaClient({ adapter: createPrismaAdapter(url) });
   try {

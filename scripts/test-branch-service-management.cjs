@@ -410,34 +410,6 @@ async function main() {
     { code: "CUSTOMER", name: "Shared customer" },
     201,
   );
-  const siteA = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    a,
-    { code: "SITE-A", name: "Site A", address: "A" },
-    201,
-  );
-  const siteB = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    b,
-    { code: "SITE-B", name: "Site B", address: "B" },
-    201,
-  );
-  const siteUnknown = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    admin,
-    { code: "SITE-X", name: "Unrouted", address: "X" },
-    201,
-  );
-  await call(
-    "PATCH",
-    `${org}/sites/${siteB.id}`,
-    a,
-    { defaultServicingBranchId: branchA.id },
-    403,
-  );
   const customerUser = await fixtureUser(
     "CUSTOMER_ADMIN",
     tenantId,
@@ -445,6 +417,24 @@ async function main() {
     customer.id,
   );
   const customerToken = await login(customerUser.email);
+  const sitesPath = `${org}/customers/${customer.id}/sites`;
+  await call('POST', sitesPath, a, { name: 'Site A', address: 'A' }, 403);
+  const createSite = (name, address) => call('POST', sitesPath, customerToken, { name, address }, 201);
+  const siteA = await createSite('Site A', 'A');
+  const siteB = await createSite('Site B', 'B');
+  const siteUnknown = await createSite('Unrouted', 'X');
+  assert.match(siteA.code, /^CS-[0-9A-F]{12}$/);
+  assert.equal(siteA.defaultServicingBranchId, null);
+  await call('PATCH', `${org}/sites/${siteA.id}`, customerToken, { defaultServicingBranchId: branchA.id }, 403);
+  await call('PATCH', `${org}/sites/${siteA.id}`, admin, { defaultServicingBranchId: branchA.id });
+  await call('PATCH', `${org}/sites/${siteB.id}`, admin, { defaultServicingBranchId: branchB.id });
+  await call(
+    "PATCH",
+    `${org}/sites/${siteB.id}`,
+    a,
+    { defaultServicingBranchId: branchA.id },
+    403,
+  );
   const otherCustomer = await call(
     "POST",
     org + "/customers",
@@ -459,6 +449,8 @@ async function main() {
     otherCustomer.id,
   );
   const otherCustomerToken = await login(otherCustomerUser.email);
+  await call('POST', sitesPath, otherCustomerToken, { name: 'Outside', address: 'X' }, 404);
+  await call('PATCH', `${org}/sites/${siteA.id}`, otherCustomerToken, { name: 'Outside' }, 404);
   const model = await call(
     "POST",
     A + "/equipment-models",

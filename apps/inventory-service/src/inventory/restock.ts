@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { receiptPositions } from './stock-positions';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   assertBranchAccess,
@@ -130,6 +131,7 @@ export class RestockService {
       id,
       code,
       status,
+      hasReceipt: receipts.length > 0,
       lines: reconcile(lines, receipts).lines.map(
         ({ partId, approved, difference }) => ({
           partId,
@@ -147,29 +149,11 @@ export class RestockService {
         select: { groupName: true },
         distinct: ['groupName'],
       }),
-      this.db.stockPosition.findMany({
-        where: {
-          tenantId,
-          stock: { warehouseId: w },
-          quantity: { gt: 0 },
-          shelf: { not: '' },
-          level: { not: '' },
-        },
-        select: {
-          shelf: true,
-          level: true,
-          bin: true,
-          stock: { select: { part: { select: { sku: true } } } },
-        },
-        distinct: ['stockId', 'shelf', 'level', 'bin'],
-      }),
+      receiptPositions(this.db, tenantId, w),
     ]);
     return {
       groups: groups.map((g) => g.groupName).filter(Boolean),
-      positions: positions.map(({ stock, ...pos }) => ({
-        ...pos,
-        sku: stock.part.sku,
-      })),
+      positions,
     };
   }
   private async lock(

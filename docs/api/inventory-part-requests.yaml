@@ -39,10 +39,11 @@ paths:
     get:
       summary: Paginated scoped queue
       description: >-
-        Filters workOrderId, status, page, pageSize. Inventory Staff/SM see their
+        Filters warehouseId, workOrderId, status, page, pageSize. Inventory Staff/SM see their
         branch; Tenant Admin has read only across tenant. Technician without a WO
         filter sees own requests; with a currently assigned WO may see its requests.
       parameters:
+        - { name: warehouseId, in: query, schema: { type: string, format: uuid }, description: Narrows the authorized warehouse scope }
         - $ref: '#/components/parameters/WorkOrder'
         - $ref: '#/components/parameters/Status'
         - $ref: '#/components/parameters/Page'
@@ -150,6 +151,7 @@ paths:
     get:
       summary: Paginated return queue scoped by tenant, branch and custodian
       parameters:
+        - { name: warehouseId, in: query, schema: { type: string, format: uuid }, description: Narrows the authorized warehouse scope }
         - $ref: '#/components/parameters/WorkOrder'
         - $ref: '#/components/parameters/Status'
         - $ref: '#/components/parameters/Page'

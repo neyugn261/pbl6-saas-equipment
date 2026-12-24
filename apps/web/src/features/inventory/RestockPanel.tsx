@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { api } from "../../api/client";
 import { getSessionGeneration } from "../../auth/session";
 import { useWorkspaceData } from "../workspace/workspace-data";
+import { InventoryDialog } from "./InventoryDialog";
 import { RestockEditor } from "./RestockEditor";
 import { StatusBadge } from "../../components/Badges";
 import { Eye } from "lucide-react";
@@ -45,6 +46,7 @@ export type Restock = {
   id: string;
   code: string;
   status: string;
+  hasReceipt?: boolean;
   reason: string;
   version: number;
   neededOn?: string;
@@ -74,10 +76,13 @@ const labels: Record<string, string> = {
   SUBMITTED: "Chờ duyệt",
   RETURNED: "Cần chỉnh sửa",
   WAITING: "Chờ phụ tùng",
+  RECEIVED: "Đã nhập kho",
   REJECTED: "Đã từ chối",
   CANCELLED: "Đã hủy",
   COMPLETED: "Hoàn tất",
 };
+const displayStatus = (row: Restock) =>
+  row.status === "WAITING" && row.receipts.length ? "RECEIVED" : row.status;
 const date = (v: string) => new Date(v).toLocaleDateString("vi-VN");
 function excel(
   row: Restock,
@@ -93,7 +98,7 @@ function excel(
     warehouse,
     reason: row.reason,
     neededOn: row.neededOn?.slice(0, 10) ?? "",
-    status: labels[row.status],
+    status: labels[displayStatus(row)],
   };
   if (receiving)
     Object.assign(info, {
@@ -197,7 +202,7 @@ export function RestockPanel({
   clear: () => void;
 }) {
   const path = "/warehouses/" + warehouse.id + "/restocks";
-  const [focus, setFocus] = useState("");
+  const [focus, setFocus] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState("");
   const [needed, setNeeded] = useState("");
@@ -213,7 +218,7 @@ export function RestockPanel({
   const [page, setPage] = useState(1);
   const filtered = rows.filter(
     (r) =>
-      (!status || r.status === status) &&
+      (!status || displayStatus(r) === status) &&
       r.code.toLowerCase().includes(query.toLowerCase()),
   );
   const currentPage = Math.min(
@@ -227,7 +232,7 @@ export function RestockPanel({
   }
 
   const row = rows.find((x) =>
-    focus ? x.id === focus : !editing && x.code === initialCode,
+    focus === null ? !editing && x.code === initialCode : x.id === focus,
   );
   const waiting = row?.status === "WAITING";
   const reviewing = admin && row?.status === "SUBMITTED";
@@ -287,7 +292,6 @@ export function RestockPanel({
         },
       );
       if (generation !== getSessionGeneration()) return;
-      resetFilters();
       setFocus(saved.id);
       setEditing(false);
       setNote("");
@@ -339,10 +343,17 @@ export function RestockPanel({
           <div>
             <strong>Đã chọn {picked.length} phụ tùng từ tồn kho</strong>
             {rows.some((item) => item.status === "DRAFT") && (
-              <span>Lập phiếu mới hoặc mở phiếu nháp và chọn “Sửa phiếu” để thêm phụ tùng.</span>
+              <span>
+                Lập phiếu mới hoặc mở phiếu nháp và chọn “Sửa phiếu” để thêm phụ
+                tùng.
+              </span>
             )}
           </div>
-          <button type="button" className="ws-button ws-button--secondary" onClick={clear}>
+          <button
+            type="button"
+            className="ws-button ws-button--secondary"
+            onClick={clear}
+          >
             Bỏ chọn
           </button>
         </div>
@@ -407,13 +418,13 @@ export function RestockPanel({
             aria-label="Danh sách phiếu đề xuất"
             tabIndex={0}
           >
-            <table className="inventory-list-table">
+            <table className="inventory-list-table restock-directory">
               <thead>
                 <tr>
                   <th>Mã phiếu</th>
                   <th>Ngày lập</th>
                   <th>Ngày cần</th>
-                  <th>Số dòng</th>
+                  <th className="inventory-number">Số dòng</th>
                   <th>Trạng thái</th>
                   <th className="inventory-row-actions" scope="col">
                     Thao tác
@@ -424,10 +435,12 @@ export function RestockPanel({
                 {filtered
                   .slice((currentPage - 1) * 20, currentPage * 20)
                   .map((r) => (
-                    <tr key={r.id} aria-selected={row?.id === r.id}>
+                    <tr key={r.id}>
                       <td>
                         <button
-                          className="ws-text-link"
+                          type="button"
+                          className="ws-text-link restock-code"
+                          aria-haspopup="dialog"
                           disabled={busy}
                           onClick={() => choose(r)}
                         >
@@ -436,11 +449,11 @@ export function RestockPanel({
                       </td>
                       <td>{date(r.createdAt)}</td>
                       <td>{r.neededOn ? date(r.neededOn) : "—"}</td>
-                      <td>{r.lines.length}</td>
+                      <td className="inventory-number">{r.lines.length}</td>
                       <td>
                         <StatusBadge
-                          status={r.status}
-                          label={labels[r.status]}
+                          status={displayStatus(r)}
+                          label={labels[displayStatus(r)]}
                         />
                         {r.status === "COMPLETED" && r.discrepancy
                           ? " · Có chênh lệch"
@@ -450,6 +463,7 @@ export function RestockPanel({
                         <button
                           type="button"
                           className="row-icon-action"
+                          aria-haspopup="dialog"
                           disabled={busy}
                           title={"Xem phiếu " + r.code}
                           aria-label={"Xem phiếu " + r.code}
@@ -462,7 +476,9 @@ export function RestockPanel({
                   ))}
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={6}>Không tìm thấy phiếu phù hợp.</td>
+                    <td className="restock-no-results" colSpan={6}>
+                      Không tìm thấy phiếu phù hợp.
+                    </td>
                   </tr>
                 )}
               </tbody>
@@ -495,172 +511,209 @@ export function RestockPanel({
         />
       )}
       {!editing && row && (
-        <>
-          <div className="restock-row">
-            <h3>
-              {row.code}{" "}
-              <StatusBadge status={row.status} label={labels[row.status]} />
-            </h3>
-            <div className="restock-tools">
-              <button
-                type="button"
-                className="ws-text-link"
-                onClick={() => excel(row, warehouse.name, "review")}
-              >
-                Xuất Excel đề xuất
-              </button>
-              {(waiting || row.status === "COMPLETED") && (
+        <InventoryDialog
+          wide
+          title={"Chi tiết phiếu " + row.code}
+          context={warehouse.name}
+          busy={busy}
+          onClose={() => choose()}
+        >
+          <div className="inventory-dialog-body restock-detail">
+            <div className="restock-detail-heading">
+              <StatusBadge status={displayStatus(row)} label={labels[displayStatus(row)]} />
+              <span>Ngày lập · {date(row.createdAt)}</span>
+              <span>Ngày cần · {row.neededOn ? date(row.neededOn) : "—"}</span>
+              <div className="restock-tools">
                 <button
-                  className="ws-text-link"
-                  onClick={() => excel(row, warehouse.name, "buy")}
+                  type="button"
+                  className="ws-button ws-button--secondary"
+                  onClick={() => excel(row, warehouse.name, "review")}
                 >
-                  Danh sách cần mua
+                  Xuất Excel đề xuất
                 </button>
-              )}
-              {waiting &&
-                !admin &&
-                row.lines.some((l) => Number(l.difference) < 0) && (
+                {(waiting || row.status === "COMPLETED") && (
                   <button
-                    className="ws-text-link"
-                    onClick={() => excel(row, warehouse.name, "receive")}
+                    type="button"
+                    className="ws-button ws-button--secondary"
+                    onClick={() => excel(row, warehouse.name, "buy")}
                   >
-                    Tải Excel nhập kho
+                    Danh sách cần mua
                   </button>
                 )}
+                {waiting &&
+                  !admin &&
+                  !row.receipts.length &&
+                  row.lines.some((l) => Number(l.difference) < 0) && (
+                    <button
+                      type="button"
+                      className="ws-button ws-button--secondary"
+                      onClick={() => excel(row, warehouse.name, "receive")}
+                    >
+                      Tải Excel nhập kho
+                    </button>
+                  )}
+              </div>
             </div>
-          </div>
-          <p>{row.reason}</p>
-          {reviewing && row.lines.some((l) => !l.partId) && (
-            <small>
-              Kiểm tra tên, thông số và đơn vị của phụ tùng mới trước khi cấp
-              mã.
-            </small>
-          )}
-          <div className="inventory-table-scroll">
-            <table className="inventory-list-table">
-              <thead>
-                <tr>
-                  <th>Phụ tùng</th>
-                  <th>Đề xuất</th>
-                  <th>Duyệt</th>
-                  <th>Thực nhập</th>
-                  <th>Chênh lệch</th>
-                  <th>Lý do</th>
-                </tr>
-              </thead>
-              <tbody>
-                {row.lines.map((l) => {
-                  const p = l.snapshot;
-                  const choice = decisions[l.id] ?? {
-                    quantity: l.requested,
-                    note: "",
-                  };
-                  function update(change: Partial<typeof choice>) {
-                    setDecisions({
-                      ...decisions,
-                      [l.id]: { ...choice, ...change },
-                    });
-                  }
-                  return (
-                    <tr key={l.id}>
-                      <td>
-                        <strong>{p.name}</strong>
-                        <small>
-                          {[
-                            p.sku ?? "Mới",
-                            p.groupName,
-                            p.manufacturer,
-                            p.manufacturerCode,
-                            p.specifications,
-                            p.description,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </small>
-                      </td>
-                      <td>
-                        {l.requested} {p.unit}
-                      </td>
-                      <td>
-                        {reviewing ? (
-                          <input
-                            aria-label={"Duyệt " + p.name}
-                            type="number"
-                            min="0"
-                            max={l.requested}
-                            step="0.01"
-                            value={choice.quantity}
-                            onChange={(e) =>
-                              update({ quantity: e.target.value })
-                            }
-                          />
-                        ) : (
-                          (l.approved ?? "—")
-                        )}
-                      </td>
-                      <td>{l.received}</td>
-                      <td>
-                        {!Number(l.approved)
-                          ? "—"
-                          : Number(l.difference) > 0
-                            ? "Dư " + l.difference
-                            : Number(l.difference) < 0
-                              ? "Thiếu " + Math.abs(Number(l.difference))
-                              : "Đủ"}
-                      </td>
-                      <td>
-                        {reviewing ? (
-                          <input
-                            aria-label={"Lý do " + p.name}
-                            placeholder="Khi giảm SL"
-                            value={choice.note}
-                            onChange={(e) => update({ note: e.target.value })}
-                          />
-                        ) : (
-                          (l.note ?? "—")
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {reviewing && (
             <p>
-              Nhập 0 để từ chối một dòng. Ghi lý do cho mỗi dòng giảm số lượng.
-              Duyệt sẽ tạo mã cho phụ tùng mới.
+              <strong>Lý do đề xuất</strong> · {row.reason}
             </p>
-          )}
-          {waiting && !admin && (
-            <WarehouseReceipt
-              key={row.id}
-              warehouse={warehouse}
-              onSaved={refresh}
-              requests={[row]}
-              fixedId={row.id}
-            />
-          )}
-          {waiting && !admin && !row.receipts.length && (
-            <small>Nhập kho theo phiếu trước khi hoàn tất.</small>
-          )}
-          {waiting && row.discrepancy && !!row.receipts.length && (
-            <p>
-              Thực nhập khác số lượng duyệt. Có thể nhập tiếp hoặc ghi lý do để
-              hoàn tất và thông báo cho quản trị viên.
-            </p>
-          )}
-          {(reviewing || (waiting && !admin)) && (
-            <label>
-              Ghi chú / lý do
-              <input
-                maxLength={1000}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+            {reviewing && row.lines.some((l) => !l.partId) && (
+              <small>
+                Kiểm tra tên, thông số và đơn vị của phụ tùng mới trước khi cấp
+                mã.
+              </small>
+            )}
+            <div
+              className="inventory-table-scroll restock-lines"
+              role="region"
+              tabIndex={0}
+              aria-label="Phụ tùng đề xuất"
+            >
+              <table className="inventory-list-table">
+                <thead>
+                  <tr>
+                    <th>Phụ tùng</th>
+                    <th>Đề xuất</th>
+                    <th>Duyệt</th>
+                    <th>Thực nhập</th>
+                    <th>Chênh lệch</th>
+                    <th>Lý do</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {row.lines.map((l) => {
+                    const p = l.snapshot;
+                    const choice = decisions[l.id] ?? {
+                      quantity: l.requested,
+                      note: "",
+                    };
+                    function update(change: Partial<typeof choice>) {
+                      setDecisions({
+                        ...decisions,
+                        [l.id]: { ...choice, ...change },
+                      });
+                    }
+                    return (
+                      <tr key={l.id}>
+                        <td>
+                          <strong>{p.name}</strong>
+                          <small>
+                            {[
+                              p.sku ?? "Mới",
+                              p.groupName,
+                              p.manufacturer,
+                              p.manufacturerCode,
+                              p.specifications,
+                              p.description,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </td>
+                        <td>
+                          {l.requested} {p.unit}
+                        </td>
+                        <td>
+                          {reviewing ? (
+                            <input
+                              aria-label={"Duyệt " + p.name}
+                              type="number"
+                              min="0"
+                              max={l.requested}
+                              step="0.01"
+                              value={choice.quantity}
+                              onChange={(e) =>
+                                update({ quantity: e.target.value })
+                              }
+                            />
+                          ) : (
+                            (l.approved ?? "—")
+                          )}
+                        </td>
+                        <td>{l.received}</td>
+                        <td>
+                          {!Number(l.approved)
+                            ? "—"
+                            : Number(l.difference) > 0
+                              ? "Dư " + l.difference
+                              : Number(l.difference) < 0
+                                ? "Thiếu " + Math.abs(Number(l.difference))
+                                : "Đủ"}
+                        </td>
+                        <td>
+                          {reviewing ? (
+                            <input
+                              aria-label={"Lý do " + p.name}
+                              placeholder="Khi giảm SL"
+                              value={choice.note}
+                              onChange={(e) => update({ note: e.target.value })}
+                            />
+                          ) : (
+                            (l.note ?? "—")
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {reviewing && (
+              <p>
+                Nhập 0 để từ chối một dòng. Ghi lý do cho mỗi dòng giảm số
+                lượng. Duyệt sẽ tạo mã cho phụ tùng mới.
+              </p>
+            )}
+            {waiting && !admin && !row.receipts.length && (
+              <WarehouseReceipt
+                key={row.id}
+                warehouse={warehouse}
+                onSaved={refresh}
+                requests={[row]}
+                fixedId={row.id}
               />
-            </label>
-          )}
-          <div className="restock-tools">
+            )}
+            {waiting && !admin && !row.receipts.length && (
+              <small>Mỗi phiếu chỉ được nhập kho một lần. Kiểm tra đủ các dòng trước khi xác nhận nhập.</small>
+            )}
+            {waiting && !!row.receipts.length && (
+              <p className="restock-received" role="status">
+                <strong>Đã nhập kho.</strong>{" "}
+                {admin ? "Đang chờ thủ kho hoàn tất phiếu." :
+                  row.discrepancy ? "Số lượng thực nhập khác số lượng duyệt. Ghi lý do chênh lệch trước khi hoàn tất phiếu." :
+                  "Đã nhận đủ phụ tùng. Chọn “Hoàn tất phiếu” để kết thúc."}
+              </p>
+            )}
+            {(reviewing || (waiting && !admin && row.receipts.length > 0)) && (
+              <label className="ws-label">
+                Ghi chú / lý do
+                <input
+                  maxLength={1000}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            )}
+            {row.history.at(-1)?.note && (
+              <p>Ghi chú gần nhất · {row.history.at(-1)?.note}</p>
+            )}
+
+            {error && (
+              <p className="m1-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <footer className="ws-actions inventory-dialog-footer restock-tools">
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              disabled={busy}
+              onClick={() => choose()}
+            >
+              Đóng
+            </button>
+
             {editable && (
               <>
                 <button
@@ -740,46 +793,8 @@ export function RestockPanel({
                 Hoàn tất phiếu
               </button>
             )}
-          </div>
-          <details>
-            <summary>Lịch sử phiếu và {row.receipts.length} lần nhập</summary>
-            {row.history.map((h, index) => (
-              <p key={index}>
-                {new Date(h.createdAt).toLocaleString("vi-VN")} ·{" "}
-                {labels[h.action]} {h.note}
-              </p>
-            ))}
-            {row.receipts.map((r) => (
-              <div key={r.id}>
-                <strong>
-                  {r.reference} · {date(r.receivedOn)}
-                </strong>
-                {r.entries.map((entry, index) => (
-                  <p key={index}>
-                    {entry.sku} · SL {entry.quantity} ·{" "}
-                    {[
-                      entry.shelf,
-                      entry.level,
-                      entry.bin,
-                      entry.lotNumber,
-                      entry.serialNumber,
-                    ]
-                      .filter(Boolean)
-                      .join(" / ")}
-                  </p>
-                ))}
-              </div>
-            ))}
-          </details>
-          {row.history.at(-1)?.note && (
-            <p>Ghi chú gần nhất · {row.history.at(-1)?.note}</p>
-          )}
-        </>
-      )}
-      {!editing && error && (
-        <p className="m1-error" role="alert">
-          {error}
-        </p>
+          </footer>
+        </InventoryDialog>
       )}
     </section>
   );

@@ -5,7 +5,9 @@
 This guide covers internal tenant roles. Write permissions depend on the role
 and assigned branch.
 
-## Register and hand over equipment
+## Register and hand over equipment manually
+
+For Excel imports follow [equipment delivery methods](equipment-delivery-methods.md).
 
 1. Open **Hồ sơ bàn giao** (`/app/equipment-registrations`) and choose **Tạo hồ sơ**.
 2. Select or create the customer, site, location, and equipment model. For an
@@ -28,6 +30,8 @@ If a create request times out, use the wizard's reconciliation/reload path.
 Do not submit a second registration until the first result has been checked.
 
 ## Service requests and Work Orders
+
+For REPAIR and WARRANTY, verify coverage during review and dispatch a repair Work Order. The technician diagnoses on site and collects signed approval for chargeable work. See [ADR 0034](../decisions/0034-onsite-service.md).
 
 - Review incoming requests at `/app/service-requests`. Open a request to inspect
   its server status, allowed actions, warranty decision, history, and estimate.

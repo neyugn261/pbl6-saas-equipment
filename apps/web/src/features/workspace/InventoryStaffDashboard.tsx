@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { StatusBadge } from "../../components/Badges";
 import { ArrowRight } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageTitle } from "../../components/PageTitle";
@@ -48,8 +49,23 @@ type QueueRow = {
   id: string;
   title: string;
   detail?: string;
-  cells: string[];
+  cells: ReactNode[];
   action?: { to: string; label: string; state?: unknown };
+};
+
+const restockQueues = [
+  { key: "returned", label: "Cần sửa", count: "RETURNED" },
+  { key: "received", label: "Đã nhập kho", count: "RECEIVED" },
+  { key: "waiting", label: "Chờ phụ tùng", count: "WAITING" },
+  { key: "draft", label: "Nháp", count: "DRAFT" },
+  { key: "submitted", label: "Chờ duyệt", count: "SUBMITTED" },
+] as const;
+type OpenRestock = {
+  hasReceipt: boolean;
+  id: string;
+  code: string;
+  status: (typeof restockQueues)[number]["count"];
+  lines: unknown[];
 };
 
 const groups = [
@@ -82,46 +98,55 @@ const groups = [
       { key: "quarantine", label: "Phụ tùng cách ly", count: "quarantinedParts" },
     ],
   },
+  { key: "restock", label: "Đề xuất bổ sung phụ tùng", unit: "phiếu", queues: restockQueues },
 ] as const;
 
 const dashboardPath = "/dashboard";
 const requestsPath = "/app/inventory/requests";
 const unitQuantity = (quantity: string, unit: string) => [quantityText(quantity), unit].filter(Boolean).join(" ");
 
-export default function InventoryStaffDashboard() {
+export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} = {}) {
   const [params, setParams] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
   const warehouses = useWorkspaceData<Page<Warehouse>>(
-    "inventory", "/warehouses?page=1&pageSize=1", revision,
+    "inventory", admin ? "/warehouses?page=1&pageSize=100" : "/warehouses?page=1&pageSize=1", revision,
   );
-  const warehouse = warehouses.data?.items[0];
+  const warehouse = (admin && warehouses.data?.items.find(w=>w.id===params.get("warehouseId"))) || warehouses.data?.items[0];
   const warehouseId = warehouse ? encodeURIComponent(warehouse.id) : "";
   const warehousePath = `/app/inventory/warehouses/${warehouseId}`;
   const [selection,setSelection]=useState<Stock[]>([]);
-  const activeRestocks=useWorkspaceData<{status:string}[]>("inventory",warehouse?`/warehouses/${warehouseId}/restocks/open`:null,revision);
+  const activeRestocks = useWorkspaceData<OpenRestock[]>(
+    "inventory", warehouse ? `/warehouses/${warehouseId}/restocks/open` : null, revision,
+  );
   const desk = useWorkspaceData<DeskCounts>(
     "inventory", warehouse ? `/warehouses/${warehouseId}/desk` : null, revision,
   );
-  const counts = desk.data;
-  const totals = counts && {
-    parts: counts.openRequests + counts.openReturns,
-    support: counts.supportToFollow,
-    stock: counts.lowStockParts + counts.quarantinedParts,
+  const restockStatus = (row: OpenRestock) => row.status === "WAITING" && row.hasReceipt ? "RECEIVED" : row.status;
+  const counts: Record<string, number> = { ...desk.data };
+  for (const { count } of restockQueues) {
+    counts[count] = activeRestocks.data?.filter(row => restockStatus(row) === count).length ?? 0;
+  }
+  const totals = {
+    parts: desk.data && counts.openRequests + counts.openReturns,
+    support: desk.data?.supportToFollow,
+    stock: desk.data && counts.lowStockParts + counts.quarantinedParts,
+    restock: activeRestocks.data?.length,
   };
   const metrics: DeskMetric[] = groups.map(({ key, label, unit }) => ({
-    key, label, unit, state: desk, count: totals?.[key], to: `${dashboardPath}?tab=${key}`,
+    key, label, unit, state: key === "restock" ? activeRestocks : desk, count: totals[key], to: dashboardPath+"?tab="+key+(admin ? "&desk=inventory&warehouseId="+warehouseId : ""),
   }));
   const group = groups.find(({ key }) => key === params.get("tab")) ?? groups[0];
   const queue = group.queues.find(({ key }) => key === params.get("queue")) ??
-    (counts && group.queues.find(({ count }) => counts[count] > 0)) ??
+    group.queues.find(({ count }) => counts[count] > 0) ??
     group.queues[0];
   const requestedPage = Number(params.get("page"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const listParams = new URLSearchParams({ page: String(page), pageSize: "20" });
   const kind = queue.key === "return" ? "return-requests" : "part-requests";
-  const requestFilters = `kind=${queue.key === "return" ? "return" : "issue"}&status=OPEN`;
-  const openQueue = group.key === "parts"
+  const requestFilters = `kind=${queue.key === "return" ? "return" : "issue"}&status=OPEN`+(admin ? "&warehouseId="+warehouseId : "");
+  const isRestock = group.key === "restock";
+  const openQueue = isRestock ? `${warehousePath}?tab=restock` : group.key === "parts"
     ? `${requestsPath}?${requestFilters}`
     : group.key === "support"
       ? `${warehousePath}?tab=support&supportQueue=${queue.key}`
@@ -133,11 +158,17 @@ export default function InventoryStaffDashboard() {
     if (group.key === "support") listParams.set("queue", queue.key);
     else listParams.set(isQuarantine ? "quarantined" : "lowStock", "true");
   }
+  if (admin && warehouse) listParams.set("warehouseId", warehouse.id);
   const endpoint = group.key === "parts" ? kind : group.key === "support" ? "warehouse-support-documents" : "stocks";
-  const list = useWorkspaceData<Page<Request | SupportDocument | Stock>>(
-    "inventory", warehouse ? `/${endpoint}?${listParams}` : null, revision,
+  const pagedList = useWorkspaceData<Page<Request | SupportDocument | Stock>>(
+    "inventory", warehouse && !isRestock ? `/${endpoint}?${listParams}` : null, revision,
   );
-  const columns = group.key === "parts"
+  const matching = isRestock ? activeRestocks.data?.filter(row => restockStatus(row) === queue.count) : undefined;
+  const list = isRestock ? {
+    ...activeRestocks,
+    data: matching && { items: matching.slice((page - 1) * 20, page * 20), total: matching.length },
+  } : pagedList;
+  const columns = isRestock ? ["Mã phiếu", "Số dòng phụ tùng", "Trạng thái", "Thao tác"] : group.key === "parts"
     ? ["Mã phiếu", "Lệnh công việc", "Lý do", "Thao tác"]
     : group.key === "support"
       ? ["Mã phiếu", "Kho hỗ trợ", "Kho nhận", "Số dòng phụ tùng", "Thao tác"]
@@ -145,11 +176,16 @@ export default function InventoryStaffDashboard() {
         ? ["Phụ tùng", "Số lượng cách ly", "Có thể cấp", "Thao tác"]
         : ["Phụ tùng", "Có thể cấp", "Tồn tối thiểu", "Thao tác"];
   const rows = list.data?.items.map((item): QueueRow => {
+    if ("code" in item) return {
+      id: item.id, title: item.code,
+      cells: [String(item.lines.length), <StatusBadge key="status" status={restockStatus(item)} label={queue.label} />],
+      action: { to: `${openQueue}&code=${encodeURIComponent(item.code)}`, label: "Mở phiếu" },
+    };
     if ("requestNo" in item) return {
       id: item.id, title: item.requestNo, cells: [item.workOrderNo || "—", item.reason],
       action: {
         to: `${requestsPath}/${kind}/${encodeURIComponent(item.id)}?${requestFilters}`,
-        label: "Xử lý phiếu", state: { inventoryDeskPage: page },
+        label: admin ? "Xem phiếu" : "Xử lý phiếu", state: { inventoryDeskPage: page },
       },
     };
     if ("documentNo" in item) {
@@ -174,19 +210,13 @@ export default function InventoryStaffDashboard() {
     };
   }) ?? [];
   function openSelection(nextQueue: string, nextPage: number) {
-    setParams({ tab: group.key, queue: nextQueue, ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
+    setParams({ ...(admin ? {desk:"inventory",warehouseId} : {}), tab: group.key, queue: nextQueue, ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
   }
   return (
-    <div className="ws-page service-desk">
+    <div className="ws-page service-desk inventory-staff-desk">
       <header className="page-title-header">
-        <div>
-          <PageTitle title="Bàn làm việc" />
-          {warehouse && <p className="service-desk-warehouse">{warehouse.name} · {warehouse.code}</p>}
-        </div>
-        {warehouse&&<Link className="ws-button ws-button--secondary" to={warehousePath+"?tab=restock"}>
-          Đề xuất bổ sung phụ tùng
-          {activeRestocks.data?.length ? ` · ${activeRestocks.data.filter(r=>r.status==="RETURNED").length} cần sửa · ${activeRestocks.data.filter(r=>r.status==="WAITING").length} chờ hàng` : ""}
-        </Link>}
+        <PageTitle title={warehouse?.name ?? "Kho phụ tùng"} />
+        <div className="desk-actions">{admin && warehouse && <select aria-label="Kho" value={warehouse.id} onChange={e=>setParams({desk:"inventory",warehouseId:e.target.value,tab:group.key})}>{warehouses.data?.items.map(w=><option key={w.id} value={w.id}>{w.name} · {w.code}</option>)}</select>}<button className="ws-button ws-button--secondary" onClick={refresh}>Làm mới</button></div>
       </header>
       <DataState {...warehouses} retry={refresh}>
         {warehouses.data && !warehouse && (
@@ -196,11 +226,11 @@ export default function InventoryStaffDashboard() {
         )}
         {warehouse && (
           <>
-            <DeskNavigation metrics={metrics} active={group.key} />
-            {desk.error && <DataState {...desk} retry={refresh}>{null}</DataState>}
+            <DeskNavigation metrics={metrics} active={group.key} links={[[ "Kho và tồn kho", warehousePath ], ["Đề xuất bổ sung",warehousePath+"?tab=restock"],["Phiếu phụ tùng",admin ? requestsPath+"?warehouseId="+warehouseId : requestsPath]]}>
+            {!isRestock && desk.error && <DataState {...desk} retry={refresh}>{null}</DataState>}
             <ServiceCard title={group.label} flushBody actions={
               <Link className="ws-text-link" to={openQueue}>
-                {group.key === "parts" ? "Xem tất cả" : group.key === "support" ? "Mở phiếu hỗ trợ" : "Mở chi tiết kho"}
+                {isRestock || group.key === "parts" ? "Xem tất cả" : group.key === "support" ? "Mở phiếu hỗ trợ" : "Mở chi tiết kho"}
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
             }>
@@ -210,13 +240,13 @@ export default function InventoryStaffDashboard() {
                   <select value={queue.key} onChange={(event) => openSelection(event.target.value, 1)}>
                     {group.queues.map((item) => (
                       <option key={item.key} value={item.key}>
-                        {item.label}{counts && !desk.error ? ` (${counts[item.count]})` : ""}
+                        {item.label}{(isRestock ? activeRestocks.data : desk.data) ? ` (${counts[item.count]})` : ""}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
-              {queue.key==="low"&&selection.length>0&&<div className="service-desk-filter">
+              {!admin && queue.key==="low"&&selection.length>0&&<div className="service-desk-filter">
                 <Link className="ws-button" to={warehousePath+"?tab=restock"} state={{warehouseId:warehouse.id,restockSelection:selection.map(s=>({
                   partId:s.partId,quantity:s.shortageQuantity,part:{sku:s.part.sku,name:s.part.name,unit:s.part.unit}
                 }))}}>Đề xuất bổ sung ({selection.length})</Link>
@@ -231,7 +261,7 @@ export default function InventoryStaffDashboard() {
                         <tbody>
                           {rows.map((row) => (
                             <tr key={row.id}>
-                              <td>{queue.key==="low"&&row.stock&&<input type="checkbox" aria-label={"Đề xuất "+row.title}
+                              <td>{!admin && queue.key==="low"&&row.stock&&<input type="checkbox" aria-label={"Đề xuất "+row.title}
                                 checked={selection.some(s=>s.partId===row.stock?.partId)} onChange={e=>{const item=row.stock!;setSelection(e.target.checked?[...selection,item]:selection.filter(s=>s.partId!==item.partId))}}/>}
                                 <strong>{row.title}</strong>{row.detail && <small>{row.detail}</small>}</td>
                               {row.cells.map((cell, index) => <td key={columns[index + 1]}>{cell}</td>)}
@@ -252,6 +282,7 @@ export default function InventoryStaffDashboard() {
                 )}
               </DataState>
             </ServiceCard>
+            </DeskNavigation>
           </>
         )}
       </DataState>

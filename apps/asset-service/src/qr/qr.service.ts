@@ -1,3 +1,4 @@
+import { ServiceHttpClient } from '@pbl6/service-kit';
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -86,6 +87,29 @@ export class QrService {
       principal.userId,
       principal.roles,
     );
+  }
+
+  private async memberships(p:Principal) {
+    const actor=await new ServiceHttpClient({name:'organization-service',baseUrl:this.config.getOrThrow<string>('ORGANIZATION_SERVICE_URL')})
+      .get<{tenantId:string;customerId:string;userId:string;fullName:string;sites:{customerSiteId:string;status:string;hasManager:boolean;site:{name:string}}[]}>('/site-members/self',{accessToken:p.accessToken});
+    if(!p.customerId || actor.tenantId!==p.tenantId || actor.customerId!==p.customerId || actor.userId!==p.userId) throw new ForbiddenException();
+    return actor;
+  }
+  async memberList(p:Principal) {
+    const {sites}=await this.memberships(p);
+    const rows=await this.repository.memberList(dataScope(p),sites.filter(s=>s.status==='ACTIVE').map(s=>s.customerSiteId));
+    return {sites,items:rows.map(({registration,...item})=>({...item,
+      pendingReceipt: registration?.status==='DRAFT' && (registration.importedCommitment as {sellerHandoverStatus?:string}|null)?.sellerHandoverStatus==='PENDING'}))};
+  }
+  async member(p:Principal,token:string) {
+    if(!/^[A-Za-z0-9_-]{22,255}$/.test(token)) throw new BadRequestException();
+    const actor=await this.memberships(p);
+    const eq=await this.repository.resolve(dataScope(p),token);
+    const site=actor.sites.find(s=>s.customerSiteId===eq.customerSiteId);
+    if(site?.status!=='ACTIVE') return {customerSiteId:eq.customerSiteId,membership:site?.status ?? 'NONE'};
+    return {membership:'ACTIVE',hasManager:site.hasManager,customerSiteId:eq.customerSiteId,customerId:eq.customerId,
+      id:eq.id,assetCode:eq.assetCode,serialNumber:eq.serialNumber,status:eq.status,
+      equipmentName:eq.displayName||eq.assetCode,siteName:site.site.name,fullName:actor.fullName};
   }
 
   async resolve(principal: Principal, token: string) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { hooks, nodes, webTab } from "./helpers/web-tab.mjs";
 
-test("missing shelf/level stay editable, preserve Excel rows and support unique suggestions and batch positions", async () => {
+test("receipt rows require a bin, suggest only the same SKU and reject occupied positions", async () => {
   const tab = webTab(),
     h = hooks();
   const data = tab.load("features/inventory/warehouse-receipt-data.ts", {
@@ -25,7 +25,7 @@ test("missing shelf/level stay editable, preserve Excel rows and support unique 
       lines: parsed.lines,
       numbers: parsed.rowNumbers,
       choices: [
-        { sku: "A", shelf: "A1", level: "4", bin: "" },
+        { sku: "A", shelf: "A1", level: "4", bin: "001" },
         { sku: "C", shelf: "C", level: "3", bin: "2" },
       ],
       onApply: (lines) => {
@@ -36,20 +36,23 @@ test("missing shelf/level stay editable, preserve Excel rows and support unique 
   const input = (label) =>
     nodes(render(), (n) => n.props["aria-label"] === label)[0];
   assert.ok(buttons().at(-1).props.disabled);
-  buttons()[1].props.onClick();
-  assert.equal(input("Kệ * dòng 2").props.value, "A1");
-  assert.equal(input("Tầng * dòng 5").props.value, "3");
-  buttons().at(-1).props.onClick();
-  assert.equal(output, undefined);
-  input("Tầng * dòng 3").props.onChange({ target: { value: "5" } });
-  buttons().at(-1).props.onClick();
-  assert.equal(output[2].bin, "Y");
-  assert.equal(output[1].level, "5");
-  input("Kệ * hàng loạt").props.onChange({ target: { value: "Z" } });
-  input("Tầng * hàng loạt").props.onChange({ target: { value: "8" } });
+  assert.equal(nodes(render(),n=>n.props.type==="checkbox").length,0);
   buttons()[0].props.onClick();
-  assert.equal(input("Kệ * dòng 2").props.value, "Z");
-  assert.equal(input("Tầng * dòng 5").props.value, "8");
+  assert.equal(input("Kệ * dòng 2").props.value,"A1");
+  assert.equal(input("Ô * dòng 2").props.value,"001");
+  assert.equal(input("Tầng * dòng 5").props.value,"3");
+  buttons().at(-1).props.onClick();
+  assert.equal(output,undefined);
+  input("Ô * dòng 3").props.onChange({target:{value:""}});
+  assert.ok(buttons().at(-1).props.disabled);
+  input("Ô * dòng 3").props.onChange({target:{value:"Y"}});
+  input("Kệ * dòng 3").props.onChange({target:{value:" x "}});
+  assert.ok(buttons().at(-1).props.disabled);
+  input("Kệ * dòng 3").props.onChange({target:{value:"A1"}});
+  buttons().at(-1).props.onClick();
+  assert.equal(output[2].bin,"Y");
+  assert.equal(output[1].shelf,"A1");
+  assert.equal(output[1].bin,"Y");
 });
 
 function restockHarness() {
@@ -57,6 +60,7 @@ function restockHarness() {
     h = hooks(),
     calls = [];
   const { RestockPanel } = tab.load("features/inventory/RestockPanel.tsx", {
+    "./InventoryDialog": { InventoryDialog: "inventory-dialog" },
     react: h.react,
     "react/jsx-runtime": h.jsx,
     "../../api/client": {
@@ -73,7 +77,7 @@ function restockHarness() {
     "./RestockEditor": { RestockEditor: "restock-editor" },
     "../../components/Badges": { StatusBadge: "badge" },
     "lucide-react": { Eye: "eye" },
-    "../workspace/TableToolbar": { default: "toolbar" },
+    "../workspace/TableToolbar": { __esModule: true, default: "toolbar" },
     "../../routes/registration-shared": { DirectoryPagination: "pagination" },
     "./WarehouseReceipt": { WarehouseReceipt: "receipt" },
     "./warehouse-receipt-data": {},
@@ -115,6 +119,43 @@ test("restock loading, failure, empty and populated views are mutually exclusive
   assert.equal(state(loaded).length, 0);
 });
 
+test("code and eye open a dialog and closing a deep-linked detail restores the list", () => {
+  const { h, RestockPanel } = restockHarness();
+  const row = {
+    id: "r",
+    code: "DXBS-1",
+    status: "DRAFT",
+    lines: [],
+    receipts: [],
+    history: [],
+  };
+  const render = () =>
+    h.render(RestockPanel, {
+      warehouse: { id: "w", name: "Kho HCM" },
+      rows: [row],
+      picked: [],
+      initialCode: row.code,
+    });
+  const dialog = () => nodes(render(), (n) => n.type === "inventory-dialog")[0];
+  assert.equal(dialog().props.title, "Chi tiết phiếu DXBS-1");
+  dialog().props.onClose();
+  assert.equal(dialog(), undefined);
+  nodes(render(), (n) => n.type === "toolbar")[0].props.onQuery("DXBS");
+  for (const action of [
+    (n) => n.props.children === row.code,
+    (n) => n.props.title === "Xem phiếu DXBS-1",
+  ]) {
+    nodes(render(), action)[0].props.onClick();
+    assert.equal(nodes(dialog(), (n) => n.type === "table").length, 1);
+    nodes(dialog(), (n) => n.props.children === "Đóng")[0].props.onClick();
+    assert.equal(nodes(render(), (n) => n.type === "table").length, 1);
+    assert.equal(
+      nodes(render(), (n) => n.type === "toolbar")[0].props.query,
+      "DXBS",
+    );
+  }
+});
+
 test("completion is manual, requires a linked receipt and a reason when mismatched", async () => {
   const { h, RestockPanel, calls } = restockHarness();
   const row = {
@@ -139,7 +180,13 @@ test("completion is manual, requires a linked receipt and a reason when mismatch
   const complete = () =>
     nodes(render(), (n) => n.props.children === "Hoàn tất phiếu")[0];
   assert.equal(complete().props.disabled, true);
+  assert.equal(nodes(render(), n => n.type === "receipt").length, 1);
   row.receipts.push({ id: "r1", entries: [] });
+  assert.equal(nodes(render(), n => n.type === "receipt").length, 0);
+  assert.ok(nodes(render(), n => n.props.label === "Đã nhập kho").length);
+  row.discrepancy = false;
+  assert.equal(complete().props.disabled, false);
+  row.discrepancy = true;
   assert.equal(complete().props.disabled, true);
   nodes(render(), (n) => n.type === "input")[0].props.onChange({
     target: { value: "Thiếu một" },
@@ -164,6 +211,7 @@ test("linked workbook exports the request code and only positive outstanding app
     },
   });
   const { RestockPanel } = tab.load("features/inventory/RestockPanel.tsx", {
+    "./InventoryDialog": { InventoryDialog: "inventory-dialog" },
     react: h.react,
     "react/jsx-runtime": h.jsx,
     "../../api/client": {},

@@ -4,6 +4,8 @@ Ngày: 29/11/2026. Cơ sở: yêu cầu chủ dự án trong phiên làm việc;
 
 ## Quyết định
 
+**Cập nhật ngày 18/12/2026.** Thay thế quy tắc nhiều nhân viên cùng kho dưới đây. Một chi nhánh có tối đa một kho. Mỗi kho có tối đa một thủ kho và mỗi thủ kho phụ trách tối đa một kho. Khi bàn giao, Inventory đối chiếu ID phân công hiện tại, thay thế phân công và ghi nhật ký trong cùng giao dịch. Giữ nguyên các chứng từ và người ký trước đó. Nếu có dữ liệu trùng, cần xác nhận kho và người phụ trách trước khi áp dụng các ràng buộc duy nhất.
+
 **Cập nhật:** [ADR 0027](0027-multiple-stock-positions-and-support-lines.md) thay thế giới hạn một vị trí và một dòng/phiếu dưới đây theo yêu cầu mới của chủ dự án.
 
 - Inventory sở hữu phân công kho. Một nhân viên có một phân công hiện tại trong tenant; một kho có nhiều nhân viên. Tenant Admin quản trị kho và phân công. Nhân viên phải có role Inventory Staff, trạng thái hoạt động và chi nhánh chính trùng kho; kiểm tra qua API Identity/Organization. Mỗi request đọc lại phân công và kiểm tra chi nhánh. Danh mục phụ tùng chung tenant có thể tra/bổ sung trước khi gán kho; đọc tồn và ký chứng từ cần kho được gán. Lịch sử phân công lưu actor, trước/sau và lý do; không đổi người ký chứng từ cũ.

@@ -17,8 +17,8 @@ Tenant Admin mở phiếu chờ duyệt trên Bàn làm việc hoặc **Quản l
 
 1. Nhân viên kho mở phiếu **Chờ phụ tùng** rồi chọn **Tải Excel nhập kho**. Mẫu gợi ý số còn thiếu. Chỉnh ngày, số chứng từ, số lượng thực tế, giá và thông tin lô, serial hoặc hạn dùng theo thực tế. Với từng serial dùng một dòng số lượng 1. Tách dòng nếu cùng SKU được đặt ở các vị trí khác nhau.
 2. Chọn **Nhập kho theo phiếu** hoặc mở nhập Excel ở tab **Tồn kho**, chọn phiếu tương ứng. Nếu không chọn phiếu thì giao dịch độc lập không được tính vào đối chiếu. Mẫu mang mã phiếu yêu cầu chọn đúng phiếu.
-3. Bấm kiểm tra. Nếu thiếu kệ hoặc tầng, chọn vị trí trong kho, nhập mới, gán hàng loạt hoặc dùng gợi ý cho mã chỉ có một vị trí phù hợp. Ô là tùy chọn. Tên vị trí được ghi cùng giao dịch nhập. Xem lại rồi xác nhận. Kiểm tra file không làm thay đổi tồn kho.
-4. Đóng kết quả để xem số lượng đã nhập và lịch sử. Có thể nhập tiếp khi phiếu còn **Chờ phụ tùng**. Hệ thống cộng theo mã của từng phiếu, không lấy số tồn hiện tại.
-5. Chọn **Hoàn tất phiếu** sau ít nhất một giao dịch nhập liên kết. Nếu còn thiếu hoặc dư, ghi lý do để kết thúc và thông báo cho Tenant Admin. Hoàn tất không cộng tồn lần nữa. Nếu có giao dịch mới trong lúc kiểm tra, tải lại phiếu trước khi xác nhận.
+3. Bấm kiểm tra. Mỗi dòng phải có đủ kệ, tầng và ô. Mỗi vị trí chỉ chứa một mã phụ tùng. Có thể nhập thêm cùng mã vào vị trí cũ hoặc chọn vị trí mới. Nút **Tự động gợi ý vị trí** chỉ điền phần còn thiếu khi có đúng một vị trí phù hợp với mã và thông tin đã nhập. Sửa các dòng báo trùng trước khi xác nhận. Kiểm tra file không làm thay đổi tồn kho.
+4. Mỗi phiếu chỉ được nhập kho một lần. Sau khi ghi nhận thành công, phiếu hiển thị **Đã nhập kho** và chờ thủ kho đối chiếu. Nếu hàng về thêm sau đó, nhập riêng bằng **Nhập kho độc lập**.
+5. Chọn **Hoàn tất phiếu** sau khi đối chiếu. Nếu còn thiếu hoặc dư, ghi lý do để kết thúc và thông báo cho Tenant Admin. Hoàn tất không cộng tồn lần nữa.
 
 Cảnh báo chỉ hết khi tồn khả dụng đạt ngưỡng. Nếu hàng đã được nhập độc lập, không nhập lại cùng lô để đóng phiếu.

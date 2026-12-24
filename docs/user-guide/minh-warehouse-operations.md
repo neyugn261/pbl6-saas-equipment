@@ -28,10 +28,10 @@ Hạ tầng PostgreSQL/RabbitMQ/Redis/MinIO phải đang chạy. Môi trường 
 
 ## Tenant Admin chuẩn bị kho
 
-1. Tạo kho với mã, tên, địa chỉ và chi nhánh.
-2. Cấp role Inventory Staff và chi nhánh chính cho nhân viên ở màn người dùng/chi nhánh hiện có.
-3. Chọn nhân viên và kho trong **Phân công thủ kho**, ghi lý do. Backend xác minh trạng thái tài khoản, role và chi nhánh qua API.
-4. Khi chuyển nhân viên, xem cảnh báo kho cũ thiếu người và lịch sử phân công. Chứng từ cũ giữ người đã ký. Không bỏ mặc công việc còn mở khi thay người.
+1. Mỗi chi nhánh có tối đa một kho, kể cả kho ngừng hoạt động. Mỗi kho có tối đa một thủ kho.
+2. Tại danh sách kho, chọn **Phân công thủ kho** hoặc **Thay đổi thủ kho** trên dòng kho cần quản lý.
+3. Chọn nhân viên kho đang hoạt động, cùng chi nhánh chính và chưa phụ trách kho khác. Nếu cần tạo tài khoản, chọn **Thêm nhân viên kho**. Form chọn sẵn vai trò và chi nhánh. Sau khi nhân viên kích hoạt tài khoản, quay lại danh sách kho để phân công.
+4. Nhập lý do và xác nhận. Người cũ mất quyền phụ trách kho, người mới tiếp tục xử lý các phiếu đang mở. Chứng từ cũ giữ người đã ký. Nếu một quản trị viên khác đã thay đổi phân công, đóng popup và kiểm tra lại trước khi tiếp tục.
 
 Tài khoản cũ chưa phân công nhận hướng dẫn liên hệ Tenant Admin. Phiếu xin cấp cũ có nhiều kho khả dĩ không được tự đoán; Tenant Admin mở phiếu và phân bổ đúng kho trước khi thủ kho tiếp tục xử lý.
 

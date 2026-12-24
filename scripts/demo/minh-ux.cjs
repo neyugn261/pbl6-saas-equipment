@@ -76,13 +76,14 @@ async function main() {
       const portal = index ? 'factory.admin@demo.local' : 'customer.admin@demo.local';
       const staff = await call(O + '/staff/me/branch', manager);
       assert.equal(staff.branch?.id, branch.id, 'Incorrect manager branch');
-      const site = await ensure(`${O}/customers/${customer.id}/sites`, admin,
-        row => row.code === `UX-${code}`, `${O}/customers/${customer.id}/sites`, {
-          code: `UX-${code}`, name: `DEMO UX · Địa điểm ${code}`, address: `Địa điểm demo kiểm thử ${code}`,
-          defaultServicingBranchId: branch.id,
+      let site = await ensure(`${O}/customers/${customer.id}/sites`, portal,
+        row => row.code === `UX-${code}` || row.name === `DEMO UX · Địa điểm ${code}`, `${O}/customers/${customer.id}/sites`, {
+          name: `DEMO UX · Địa điểm ${code}`, address: `Địa điểm demo kiểm thử ${code}`,
         });
+      if (!site.defaultServicingBranchId && !verifyOnly)
+        site = await call(`${O}/sites/${site.id}`, admin, 'PATCH', { defaultServicingBranchId: branch.id });
       assert.equal(site.defaultServicingBranchId, branch.id, 'Demo site routing was changed; preserve and review it manually');
-      const location = await ensure(`${O}/sites/${site.id}/locations`, admin,
+      const location = await ensure(`${O}/sites/${site.id}/locations`, portal,
         row => row.code === 'UX-PHONG', `${O}/sites/${site.id}/locations`, { code: 'UX-PHONG', name: 'DEMO UX · Phòng kỹ thuật', type: 'ROOM' });
       const warehouse = await ensure(I + '/warehouses?pageSize=100', inventory,
         row => row.code === `UX-KHO-${code}`, I + '/warehouses', { code: `UX-KHO-${code}`, name: `DEMO UX · Kho ${code}`, branchId: branch.id });

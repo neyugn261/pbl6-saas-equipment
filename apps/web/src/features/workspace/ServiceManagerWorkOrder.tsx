@@ -617,7 +617,6 @@ export default function ServiceManagerWorkOrder() {
             )}
             <WorkOrderReadiness
               order={row}
-              equipment={equipment.data}
               parts={parts.data}
               partsUnavailable={Boolean(parts.error)}
               revision={revision}

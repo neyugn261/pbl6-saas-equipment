@@ -1,5 +1,7 @@
 # Kịch bản kiểm thử chức năng quan trọng toàn dự án PBL6
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 Ngày lập: 10/11/2026. Baseline: `develop` / `origin/develop` tại `48f86d5f3ca93e1cea5bb9c612e6f1576be60336` (đã gồm PR #67–#70).
 
 **Đây là kế hoạch kiểm thử, chưa phải kết quả nghiệm thu. Tất cả ca mới mặc định NOT RUN.** Các báo cáo cũ chỉ là bằng chứng của phiên bản được ghi trong báo cáo đó. Không suy ra PASS cho baseline này từ kết quả cũ hoặc từ việc build thành công.

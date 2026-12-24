@@ -1,3 +1,4 @@
+import { closedCaseStatuses } from "./service-detail-data";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
@@ -135,10 +136,12 @@ export function BranchScopeNotice() {
 
 export function StaffBranchAssignment({
   userId,
+  onSaved,
   technician = false,
 }: {
   userId: string;
   technician?: boolean;
+  onSaved?: () => void;
 }) {
   const [revision, refresh] = useState(0),
     [selected, select] = useState<Branch | null>(null),
@@ -163,6 +166,7 @@ export function StaffBranchAssignment({
       });
       if (generation !== getSessionGeneration()) return;
       setMessage("Đã gán chi nhánh chính.");
+      onSaved?.();
       refresh((v) => v + 1);
     } catch (cause) {
       if (generation === getSessionGeneration()) setError(errorText(cause));
@@ -338,7 +342,7 @@ export function SiteBranchRouting({
   );
 }
 
-type CaseRow = {
+export type CaseRow = {
   id: string;
   title: string;
   status: string;
@@ -347,7 +351,7 @@ type CaseRow = {
   workOrderNo?: string;
   branchId: string | null;
 };
-function Allocation({
+export function Allocation({
   row,
   area,
   onSaved,
@@ -422,7 +426,7 @@ function Allocation({
   );
 }
 
-const closedCaseStatuses = ["COMPLETED", "CANCELLED", "CLOSED", "RESOLVED", "REJECTED"];
+
 
 export function BranchAllocationPage() {
   const [params, setParams] = useSearchParams();

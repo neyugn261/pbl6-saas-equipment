@@ -1,3 +1,5 @@
+import OperationsDesk from "./OperationsDesk";
+import "./staff-desk.css";
 import { useState } from "react";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
 import InventoryStaffDashboard from "./InventoryStaffDashboard";
@@ -10,7 +12,7 @@ import MaintenancePlanningDeskQueue from "./MaintenancePlanningDeskQueue";
 import { equipmentLifecycleLabel } from "./service-detail-data";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  ArrowRight,
+  ArrowRight, CalendarDays, LayoutDashboard, Warehouse,
   Bell,
   Boxes,
   CheckCircle2,
@@ -308,18 +310,30 @@ export default function RoleDashboard() {
   if (!profile) return null;
   const role = primaryRole(profile.roles);
   if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
-  if (role === "INVENTORY_STAFF") return <InventoryStaffDashboard />;
-  if (role === "TENANT_ADMIN")
-    return ["model-setup", "planning", "services"].includes(params.get("tab") ?? "") ? (
-      <ServiceManagerDashboard />
-    ) : (
-      <TenantAdministrationDashboard />
-    );
-  return role === "SERVICE_MANAGER" ? (
-    <ServiceManagerDashboard />
-  ) : (
-    <StandardDashboard role={role} />
-  );
+  if (profile.userType === "CUSTOMER") return <StandardDashboard role={role as StandardRole} />;
+  const admin = role === "TENANT_ADMIN";
+  const tab = params.get("tab") ?? "";
+  const views = [
+    ["admin","Quản trị doanh nghiệp",LayoutDashboard],
+    ["manager","Quản lý dịch vụ",ClipboardList],
+    ["dispatcher","Điều phối viên",CalendarDays],
+    ["technician","Kỹ thuật viên",Wrench],
+    ["inventory","Nhân viên kho",Warehouse],
+  ] as const;
+  const desk = admin
+    ? (["model-setup","planning","services","coordination"].includes(tab) ? "manager" : views.find(v=>v[0]===params.get("desk"))?.[0] ?? "admin")
+    : role === "SERVICE_MANAGER" ? "manager" : role === "INVENTORY_STAFF" ? "inventory"
+      : role === "DISPATCHER" ? "dispatcher" : "technician";
+  return <div className="staff-desk">
+    {admin && <nav className="desk-roles" aria-label="Bàn làm việc theo vai trò">
+      {views.map(([key,label,Icon])=><Link key={key} aria-current={desk===key?"page":undefined}
+        to={key==="admin"?"/app/dashboard":"/app/dashboard?desk="+key}><Icon size={17} aria-hidden="true"/>{label}</Link>)}
+    </nav>}
+    {desk === "inventory" ? <InventoryStaffDashboard key={params.get("warehouseId")} admin={admin}/> :
+     desk === "manager" ? <ServiceManagerDashboard/> :
+     desk === "dispatcher" || desk === "technician" ? <OperationsDesk key={desk} desk={desk} admin={admin}/> :
+     <TenantAdministrationDashboard key={params.get("queue")}/>}
+  </div>;
 }
 
 function StandardDashboard({ role }: { role: StandardRole }) {

@@ -1,3 +1,4 @@
+import { SiteMembersController } from './site-members.controller';
 import { SiteManagerController } from './site-manager.controller';
 import { Module } from '@nestjs/common';
 import { CustomersModule } from '../customers/customers.module';
@@ -8,7 +9,7 @@ import { MembershipsService } from './memberships.service';
 
 @Module({
   imports: [CustomersModule, SitesModule],
-  controllers: [MembershipsController,SiteManagerController],
+  controllers: [SiteMembersController, MembershipsController,SiteManagerController],
   providers: [MembershipsService, MembershipsRepository],
 })
 export class MembershipsModule {}

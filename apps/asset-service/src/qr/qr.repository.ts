@@ -137,6 +137,15 @@ export class QrRepository {
     });
   }
 
+  memberList(scope:DataScope, sites:string[]) {
+    return this.prisma.equipment.findMany({
+      where:{...scopeWhere(scope),customerSiteId:{in:sites}},
+      select:{id:true,customerSiteId:true,assetCode:true,displayName:true,serialNumber:true,status:true,model:{select:{name:true}},
+        registration:{select:{status:true,importedCommitment:true}}},
+      orderBy:{assetCode:'asc'},
+    });
+  }
+
   async resolve(scope: DataScope, token: string) {
     const qr = await this.prisma.equipmentQrCode.findFirst({
       where: {
@@ -149,6 +158,7 @@ export class QrRepository {
     const equipment = await this.prisma.equipment.findFirst({
       where: {
         ...scopeWhere(scope),
+        ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId} : {}),
         id: qr.equipmentId,
       },
     });

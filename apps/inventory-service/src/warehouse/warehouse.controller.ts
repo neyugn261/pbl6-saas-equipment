@@ -21,6 +21,7 @@ import { WarehouseOperationsService } from './warehouse.service';
 import { WarehouseScopeGuard } from './warehouse-scope';
 import {
   AssignmentInput,
+  KeeperAssignmentInput,
   PositionQuery,
   SupportDocumentInput,
   SupportDocumentQuery,
@@ -42,7 +43,7 @@ export class WarehouseOperationsController {
   @Put('warehouse-assignments/:userId') assign(
     @CurrentUser() p: Principal,
     @Param('userId', ParseUUIDPipe) id: string,
-    @Body() b: AssignmentInput,
+    @Body() b: KeeperAssignmentInput,
   ) {
     return this.service.assign(p, id, b);
   }

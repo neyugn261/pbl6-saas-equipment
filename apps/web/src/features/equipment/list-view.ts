@@ -4,7 +4,6 @@ export const emptyEquipmentFilters = {
   categoryId: "",
   modelId: "",
   status: "",
-  operationalStatus: "",
   warranty: "",
   registrationStatus: "",
   deliveryMethod: "",
@@ -74,12 +73,6 @@ export const equipmentServiceStatusLabels: Record<string, string> = {
   OUT_OF_SERVICE: "Chưa đưa vào dịch vụ",
   RETIRED: "Đã ngừng sử dụng",
 };
-export const operationalLabels: Record<string, string> = {
-  UNKNOWN: "Chưa đánh giá",
-  OPERATIONAL: "Đang vận hành",
-  DEGRADED: "Hoạt động hạn chế",
-  NOT_OPERATIONAL: "Không vận hành",
-};
 export const registrationLabels: Record<string, string> = {
   NOT_RECORDED: "Chưa ghi nhận",
   DRAFT: "Chưa hoàn tất",
@@ -143,7 +136,7 @@ export const equipmentColumns = [
   { key: "handover", label: "Ngày bàn giao" },
   { key: "warranty", label: "Hiệu lực bảo hành" },
   { key: "maintenance", label: "Gói bảo trì đã chọn" },
-  { key: "status", label: "Trạng thái / vận hành" },
+  { key: "status", label: "Trạng thái" },
 ] as const;
 
 export function moveEquipmentColumn(
@@ -181,7 +174,7 @@ export function equipmentExportColumns(columns: string[]) {
       "location",
       "locationCode",
     ],
-    status: ["status", "operationalStatus"],
+    status: ["status"],
     dates: ["purchaseDate", "handoverDate", "installationDate"],
     warranty: ["warranty", "warrantyEndDate"],
   };

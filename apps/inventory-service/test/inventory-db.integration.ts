@@ -388,6 +388,11 @@ describe('Inventory PostgreSQL transactions and reservation recovery', () => {
       code: 'MAIN',
       name: 'Duplicate',
     }).expect(409);
+    await api('post', '/warehouses', {
+      branchId,
+      code: 'SECOND',
+      name: 'Another warehouse in the same branch',
+    }).expect(409);
     await api('patch', `/parts/${partId}`, { unit: 'other' }).expect(400);
     await api('patch', `/parts/${partId}`, {}).expect(400);
     await api('patch', `/warehouses/${warehouseId}`, {

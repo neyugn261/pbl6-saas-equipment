@@ -21,7 +21,9 @@ export const groups = {
   COMPLETED: ['RESOLVED', 'CLOSED'],
   REJECTED: ['REJECTED', 'CANCELLED'],
 };
-export function display(status: string, sr?: string) {
+export function display(status: string, sr?: string, siteReview?:string|null) {
+  if(siteReview==='WAITING') return 'SITE_PENDING';
+  if(siteReview==='REJECTED') return 'SITE_REJECTED';
   if (status === 'PENDING' || status === 'CLOSED_INTERNAL') return status;
   const key = (Object.keys(groups) as (keyof typeof groups)[]).find(
     (k) => sr && groups[k].includes(sr),
@@ -45,7 +47,7 @@ export async function issueEvent(
   } = row;
   await enqueueEvent(
     tx,
-    displayStatus === 'PENDING'
+    displayStatus === 'PENDING' || displayStatus === 'SITE_PENDING'
       ? Events.CustomerIssueReported
       : Events.CustomerIssueUpdated,
     {

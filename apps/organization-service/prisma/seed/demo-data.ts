@@ -6,6 +6,7 @@ import { enqueueMembershipChanged } from '../../src/memberships/membership-event
 import { enqueueSiteRouting } from '../../src/sites/site-routing';
 
 type DemoUser = {
+  role: string;
   email: string;
   branchId: string | null;
   customerId: string | null;
@@ -32,6 +33,7 @@ export const DEMO_MEMBERSHIPS = (catalog.users as DemoUser[])
   .filter((u) => u.customerId)
   .map((u) => ({
     id: u.membershipId!,
+    role: u.role,
     email: u.email,
     customerId: u.customerId!,
     customerSiteId: u.customerSiteId,
@@ -278,23 +280,52 @@ export async function seedDemoData(
     await prisma.$transaction(async (tx) => {
       const existing = await tx.customerUserMembership.findUnique({ where: { userId } });
       if (existing) {
-        if (fixture.customerSiteId && existing.id === fixture.id) {
-          await tx.customerUserMembership.updateMany({
-            where: { id: fixture.id, tenantId, customerId: fixture.customerId, customerSiteId: null, status: 'ACTIVE' },
-            data: { customerSiteId: fixture.customerSiteId },
+        if (fixture.role === 'CUSTOMER_SITE_MANAGER') return;
+        // Backfill old demo accounts only when no grant, request or revocation exists.
+        const siteId = fixture.customerSiteId;
+        if (fixture.role === 'CUSTOMER_USER' && siteId && existing.id === fixture.id &&
+            existing.tenantId === tenantId && existing.customerId === fixture.customerId &&
+            existing.status === 'ACTIVE' && existing.membershipKind === 'MEMBER' &&
+            (!existing.customerSiteId || existing.customerSiteId === siteId) &&
+            !await tx.customerSiteMember.findFirst({ where: { membershipId: existing.id } }) &&
+            await tx.customerSite.findFirst({ where: { id: siteId, tenantId, customerId: existing.customerId,
+              status: 'ACTIVE', deletedAt: null, customer: { status: 'ACTIVE', deletedAt: null } } })) {
+          const updated = await tx.customerUserMembership.update({
+            where: { id: existing.id }, data: { customerSiteId: siteId },
           });
+          await tx.customerSiteMember.create({ data: {
+            membershipId: existing.id, customerId: existing.customerId, customerSiteId: siteId,
+            fullName: catalog.users.find((u: DemoUser) => u.email === fixture.email).fullName,
+            status: 'ACTIVE',
+          } });
+          await enqueueMembershipChanged(tx, updated);
         }
         return;
       }
+      const manager = fixture.role === 'CUSTOMER_SITE_MANAGER';
+      if (manager && (!fixture.customerSiteId || !await tx.customerSite.findFirst({
+        where: { id: fixture.customerSiteId, tenantId, customerId: fixture.customerId,
+          status: 'ACTIVE', deletedAt: null, customer: { status: 'ACTIVE', deletedAt: null } },
+      }) || await tx.customerUserMembership.findFirst({
+        where: { tenantId, customerSiteId: fixture.customerSiteId, status: 'ACTIVE', membershipKind: 'SITE_MANAGER' },
+      }))) return;
       const row = await tx.customerUserMembership.create({
         data: {
           id: fixture.id,
+          membershipKind: manager ? 'SITE_MANAGER' : 'MEMBER',
           tenantId,
           userId,
           customerId: fixture.customerId,
           customerSiteId: fixture.customerSiteId,
         },
       });
+      if (fixture.role === 'CUSTOMER_USER' && fixture.customerSiteId) {
+        await tx.customerSiteMember.create({ data: {
+          membershipId: row.id, customerId: row.customerId, customerSiteId: fixture.customerSiteId,
+          fullName: catalog.users.find((u: DemoUser) => u.email === fixture.email).fullName,
+          status: 'ACTIVE',
+        } });
+      }
       await enqueueMembershipChanged(tx, row);
     });
     memberships++;

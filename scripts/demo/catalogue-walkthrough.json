@@ -32,79 +32,78 @@
     {
       "customerCode": "BV-AP",
       "customerName": "Bệnh viện Đa khoa An Phúc",
-      "taxCode": "0301234567",
-      "customerAddress": "201 Nguyễn Chí Thanh, TP. Hồ Chí Minh",
       "siteCode": "AP-HCM",
       "siteName": "An Phúc - HCM",
-      "siteAddress": "201 Nguyễn Chí Thanh, TP. Hồ Chí Minh",
-      "customerAdminName": "Nguyễn Văn An",
-      "customerAdminEmail": "customer.admin@demo.local"
+      "siteAddress": "201 Nguyễn Chí Thanh, TP. Hồ Chí Minh"
     },
     {
-      "customerCode": "DEMO-KH-NEW-01",
-      "customerName": "Khách sạn Minh Châu",
-      "customerAddress": "64 Nguyễn Văn Cừ, TP. Hồ Chí Minh",
-      "siteCode": "MC-HCM",
-      "siteName": "Minh Châu - HCM",
-      "siteAddress": "64 Nguyễn Văn Cừ, TP. Hồ Chí Minh",
-      "contactCode": "MC-LH-01",
-      "contactName": "Nguyễn Minh Châu",
-      "contactPosition": "Phụ trách thiết bị",
-      "contactPhone": "0900000061",
-      "contactEmail": "customer.new@demo.local",
-      "handoverContact": "YES",
-      "customerAdminName": "Nguyễn Minh Châu",
-      "customerAdminEmail": "customer.new@demo.local"
+      "customerCode": "BV-AP",
+      "customerName": "Bệnh viện Đa khoa An Phúc",
+      "siteCode": "AP-DN",
+      "siteName": "An Phúc - Đà Nẵng",
+      "siteAddress": "124 Hải Phòng, Đà Nẵng"
     }
   ],
   "devices": [
     {
       "modelCode": "DD-TV-SAM-01",
       "customerCode": "BV-AP",
-      "batchCode": "DEMO26-AP-01",
+      "batchCode": "AP26-AP-HCM-01",
       "cycle": 3,
       "withMaintenance": true,
-      "locationPath": ""
+      "locationPath": "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>ROOM|P101|Phòng 101",
+      "siteCode": "AP-HCM",
+      "pending": false
     },
     {
       "modelCode": "DD-TV-SAM-02",
       "customerCode": "BV-AP",
-      "batchCode": "DEMO26-AP-02",
+      "batchCode": "AP26-AP-HCM-02",
       "cycle": 3,
       "withMaintenance": true,
-      "locationPath": "ROOM|DEMO-P101|Phòng 101"
+      "locationPath": "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>AREA|KT|Khu kỹ thuật",
+      "siteCode": "AP-HCM",
+      "pending": true
     },
     {
       "modelCode": "DD-TV-SAM-02",
       "customerCode": "BV-AP",
-      "batchCode": "DEMO26-AP-02",
+      "batchCode": "AP26-AP-HCM-03",
       "cycle": 3,
       "withMaintenance": true,
-      "locationPath": "BUILDING|DEMO-A|Tòa A>ROOM|DEMO-P102|Phòng 102"
+      "locationPath": "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>AREA|KT|Khu kỹ thuật>ROOM|VH|Phòng vận hành",
+      "siteCode": "AP-HCM",
+      "pending": false
     },
     {
       "modelCode": "DD-FR-TOS-01",
-      "customerCode": "DEMO-KH-NEW-01",
-      "batchCode": "DEMO26-MC-01",
+      "customerCode": "BV-AP",
+      "batchCode": "AP26-AP-DN-01",
       "cycle": 6,
       "withMaintenance": true,
-      "locationPath": "AREA|DEMO-KT|Khu kỹ thuật"
+      "locationPath": "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>ROOM|P101|Phòng 101",
+      "siteCode": "AP-DN",
+      "pending": false
     },
     {
       "modelCode": "DD-WM-ELE-01",
-      "customerCode": "DEMO-KH-NEW-01",
-      "batchCode": "DEMO26-MC-02",
+      "customerCode": "BV-AP",
+      "batchCode": "AP26-AP-DN-02",
       "cycle": 6,
       "withMaintenance": true,
-      "locationPath": "FLOOR|DEMO-T2|Tầng 2>ROOM|DEMO-P201|Phòng 201"
+      "locationPath": "AREA|KT|Khu kỹ thuật",
+      "siteCode": "AP-DN",
+      "pending": false
     },
     {
       "modelCode": "DD-FR-TOS-01",
-      "customerCode": "DEMO-KH-NEW-01",
-      "batchCode": "DEMO26-MC-01",
+      "customerCode": "BV-AP",
+      "batchCode": "AP26-AP-DN-01",
       "cycle": 6,
       "withMaintenance": false,
-      "locationPath": ""
+      "locationPath": "AREA|KT|Khu kỹ thuật>ROOM|VH|Phòng vận hành",
+      "siteCode": "AP-DN",
+      "pending": false
     }
   ]
 }

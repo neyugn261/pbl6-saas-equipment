@@ -98,7 +98,8 @@ paths:
     parameters:
       - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
     put:
-      summary: Tenant Admin assigns an active Inventory Staff in the same primary branch
+      summary: Tenant Admin assigns or replaces the sole keeper in the same primary branch
+      description: The active employee must have no current assignment. For a handover supply the current assignment ID. Both the replacement and its audit record commit together.
       requestBody:
         required: true
         content:
@@ -109,9 +110,11 @@ paths:
               required: [warehouseId, reason]
               properties:
                 warehouseId: {type: string, format: uuid}
+                expectedAssignmentId: {type: string, format: uuid, description: Required when replacing an existing keeper. Omit for an unstaffed warehouse.}
                 reason: {type: string, minLength: 1, maxLength: 2000}
       responses:
-        '200': {description: Assignment and warning if previous warehouse has no remaining assigned staff}
+        '200': {description: New assignment}
+        '409': {description: Stale assignment or employee already assigned or warehouse deactivated}
         '403': {description: Tenant Admin required}
         '422': {description: Inactive user, missing Inventory Staff role or wrong primary branch}
   /warehouse-assignment-history:

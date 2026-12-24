@@ -1,5 +1,7 @@
 # Tiếp nhận thiết bị theo lô
 
+> Sau khi nhập, đối chiếu [cách xử lý DELIVERED và PENDING](equipment-delivery-methods.md).
+
 Luồng hiện hành dùng hai file Excel. Xem [danh mục model và gói dịch vụ](model-service-catalogue.md) và [demo từng bước](catalogue-demo-walkthrough.md).
 
 1. Nhập file 01 tại Chính sách & gói dịch vụ để thêm hãng, loại, model và bảo hành.

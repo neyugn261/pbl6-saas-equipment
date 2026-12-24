@@ -1195,6 +1195,7 @@ CREATE TABLE warehouses (
     UNIQUE (tenant_id, code),
     UNIQUE (tenant_id, id)
 );
+CREATE UNIQUE INDEX warehouses_tenant_branch_key ON warehouses (tenant_id, branch_id);
 CREATE INDEX idx_warehouses_tenant_branch ON warehouses (tenant_id, branch_id, status);
 
 -- Low stock: quantity < min_quantity. low_stock_alerted_at is set when an alert
@@ -2378,7 +2379,8 @@ CREATE TABLE processed_events (
 -- Existing transfer IDs and ledger links stay stable; stock_transactions gains
 -- position_changes JSONB. See the owning Inventory migration and ADR 0027 for
 -- executable SQL, tenant-composite FKs and preservation/backfill rules.
--- warehouse_assignments: current tenant/user -> warehouse with audit history.
+-- warehouse_assignments: UNIQUE (tenant_id, user_id) and UNIQUE (tenant_id, warehouse_id).
+-- A handover replaces the current assignment and records both keepers in inventory_audit.
 -- Each transfer line stores urgent and optional equipment_model_id (Asset logical reference)
 -- with equipment_model_code frozen when the request is created.
 -- warehouse_transfers: source/destination warehouses, approved hold, shipped,

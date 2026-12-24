@@ -188,7 +188,7 @@ export async function readWarehouseReceipt(file: File) {
       const item = receiptLine(row);
       const identity = JSON.stringify([item.sku, item.lotNumber ?? '', item.serialNumber ?? '', item.expiresOn ?? '', item.shelf ?? '', item.level ?? '', item.bin ?? '']);
       if (
-        item.sku && item.shelf && item.level &&
+        item.sku && item.shelf && item.level && item.bin &&
         seen.has(identity)
       )
         throw new Error(`Mã ${item.sku} trùng lô và vị trí. Gộp số lượng vào một dòng.`);

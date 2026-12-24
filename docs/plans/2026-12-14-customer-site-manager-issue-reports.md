@@ -1,5 +1,7 @@
 # Quản lý cơ sở và báo lỗi thiết bị nội bộ trên Customer Portal
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 **Kế hoạch đề xuất ngày 14/12/2026** · Đối chiếu nhánh `feathuy` tại `e7b960d`. Phạm vi lần bàn giao này chỉ gồm kế hoạch. Các tên API, quyền mới, thay đổi dữ liệu và ca kiểm thử dưới đây đều là đề xuất cho đợt triển khai sau.
 
 ## 1. Kết quả cần đạt

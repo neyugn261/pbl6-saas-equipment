@@ -210,7 +210,7 @@ export class EquipmentRepository {
         orderBy,
         include: {
           model: { select: { id: true, manufacturer: true, modelCode: true, name: true, category: true } },
-          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true } },
+          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
           warranties: {
             // A covering period sorts before every ended period. Future and
             // VOID periods never participate, matching warrantyAt(). Bound the
@@ -274,7 +274,7 @@ export class EquipmentRepository {
       where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
       include: {
         model: true,
-        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true } },
+        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
         qrCodes: { where: { revokedAt: null }, select: { id: true }, take: 1 },
       },
     }) as Promise<EquipmentDetailRow | null>;

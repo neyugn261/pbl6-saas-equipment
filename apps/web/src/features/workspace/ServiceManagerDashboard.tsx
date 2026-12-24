@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { PageTitle } from "../../components/PageTitle";
-import { PriorityBadge, StatusBadge } from "../../components/Badges";
+import { StatusBadge } from "../../components/Badges";
 import { useSession } from "../../auth/session";
 import type { Page } from "../../types/domain";
 import { DirectoryPagination } from "../../routes/registration-shared";
@@ -13,14 +13,11 @@ import { DeskQueue } from "./DeskQueue";
 import TableToolbar from "./TableToolbar";
 import { DataState, RelatedName } from "./WorkspaceUI";
 import {
-  asRow,
-  formatDate,
   useWorkspaceData,
   value,
   statusNames,
   type Row,
 } from "./workspace-data";
-import { serviceLabels } from "./service-detail-data";
 import type { PlanningQueueResponse } from "./MaintenancePlanningPanel";
 import "./service-desk.css";
 
@@ -35,6 +32,7 @@ type SetupModel = {
 const tabs = [
   { key: "model-setup", label: "Model cần gói bảo trì" },
   { key: "services", label: "Dịch vụ cần xử lý" },
+  { key: "coordination", label: "Kiểm tra điều phối" },
   { key: "planning", label: "Lô cần hoàn tất lịch" },
 ] as const;
 const serviceQueues = [
@@ -95,97 +93,22 @@ function useServiceQueueTotal(queue: ServiceQueueConfig, revision: number, enabl
 
 type ServiceQueueTotals = Record<ServiceQueueKey, ReturnType<typeof useServiceQueueTotal>>;
 
-function serviceTitle(row: Row) {
-  return value(row.title ?? row.description, "Xem nội dung trong hồ sơ");
-}
-
-function serviceCode(row: Row) {
-  return value(row.requestNo ?? row.workOrderNo, "Hồ sơ dịch vụ");
-}
-
-function QueueStatus({ row, queue }: { row: Row; queue: ServiceQueueConfig }) {
-  const status = String(row.status);
-  return (
-    <StatusBadge
-      status={status}
-      label={
-        queue.area === "requestsLive" && status === "ACCEPTED"
-          ? "Đã tiếp nhận"
-          : statusNames[status]
-      }
-    />
-  );
-}
-
-function ServicePreview({ row, queue }: { row: Row; queue: ServiceQueueConfig }) {
-  const request = queue.area === "requestsLive";
-  const snapshot = asRow(row.snapshot);
-  return (
-    <>
-      <div className="service-desk-detail-meta">
-        <span className="workshop-code">{serviceCode(row)}</span>
-        <QueueStatus row={row} queue={queue} />
-        {typeof row.priority === "string" && <PriorityBadge priority={row.priority} />}
-      </div>
-      <h3>{serviceTitle(row)}</h3>
-      <dl className="sd-facts">
-        <div>
-          <dt>Khách hàng</dt>
-          <dd>
-            <RelatedName
-              area="organization"
-              initial={row.customerName ?? snapshot.customerName}
-              path={row.customerId ? `/customers/${row.customerId}` : null}
-              fallback="Xem trong hồ sơ"
-            />
-          </dd>
-        </div>
-        <div>
-          <dt>Thiết bị</dt>
-          <dd>
-            <RelatedName
-              area="assetM2"
-              initial={row.equipmentName ?? snapshot.assetCode}
-              path={row.equipmentId ? `/equipment/${row.equipmentId}` : null}
-              fallback="Xem trong hồ sơ"
-            />
-          </dd>
-        </div>
-        {typeof row.type === "string" && serviceLabels[row.type] && (
-          <div><dt>Loại công việc</dt><dd>{serviceLabels[row.type]}</dd></div>
-        )}
-        <div><dt>Cập nhật</dt><dd>{formatDate(row.updatedAt ?? row.createdAt, true)}</dd></div>
-      </dl>
-      {typeof row.description === "string" && row.description !== serviceTitle(row) && (
-        <p className="sd-prose">{row.description}</p>
-      )}
-      {typeof row.resolutionSummary === "string" && row.resolutionSummary && (
-        <p className="sd-prose"><strong>Kết quả xử lý</strong><br />{row.resolutionSummary}</p>
-      )}
-      <Link
-        className="ws-button"
-        to={`${queue.to}/${row.id}`}
-        state={{ returnTo: "/app/dashboard?tab=services" }}
-      >
-        {request ? "Xử lý yêu cầu" : "Xem chi tiết"} <ArrowRight size={15} aria-hidden="true" />
-      </Link>
-    </>
-  );
-}
-
 function ServiceQueue({
+  coordination,
   revision,
   refresh,
   totals,
 }: {
+  coordination: boolean;
   revision: number;
   refresh: () => void;
   totals: ServiceQueueTotals;
 }) {
-  const [selected, select] = useState("review"),
+  const queues = serviceQueues.filter(q => coordination === (q.key === "accepted"));
+  const [selected, select] = useState(coordination ? "accepted" : "review"),
     [page, setPage] = useState(1);
   const queue =
-    serviceQueues.find((item) => item.key === selected) ?? serviceQueues[0];
+    queues.find((item) => item.key === selected) ?? queues[0];
   const params = new URLSearchParams({
     status: queue.status,
     page: String(page),
@@ -199,7 +122,7 @@ function ServiceQueue({
   );
   return (
     <ServiceCard
-      title="Dịch vụ cần xử lý"
+      title={coordination ? "Yêu cầu đã tiếp nhận" : "Dịch vụ cần xử lý"}
       flushBody
       actions={
         <Link
@@ -210,7 +133,7 @@ function ServiceQueue({
         </Link>
       }
     >
-      <div className="service-desk-filter">
+      {!coordination && <div className="service-desk-filter">
         <label>
           Nhóm công việc
           <select
@@ -220,7 +143,7 @@ function ServiceQueue({
               setPage(1);
             }}
           >
-            {serviceQueues.map((item) => {
+            {queues.map((item) => {
               const total = totals[item.key];
               const currentTotal = item.key === queue.key ? state.data?.total : undefined;
               const count = currentTotal ?? (total.loading ? "…" : total.data?.total ?? "—");
@@ -232,25 +155,77 @@ function ServiceQueue({
             })}
           </select>
         </label>
-      </div>
+      </div>}
       <DataState {...state} retry={refresh}>
         {state.data && (
-          <DeskQueue
-            key={`${queue.key}:${page}`}
-            items={state.data.items}
-            itemKey={(row) => String(row.id)}
-            label={queue.label}
-            empty="Không có hồ sơ trong nhóm này."
-            summary={(row) => (
-              <>
-                <span className="workshop-code">{serviceCode(row)}</span>
-                <strong>{serviceTitle(row)}</strong>
-                <span><QueueStatus row={row} queue={queue} /></span>
-              </>
-            )}
-            detail={(row) => <ServicePreview row={row} queue={queue} />}
-            footer={<DirectoryPagination page={page} total={state.data.total} label="hồ sơ" onChange={setPage} />}
-          />
+          <>
+            <div
+              className="service-desk-table"
+              role="region"
+              aria-label={queue.label}
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Hồ sơ</th>
+                    <th scope="col">Nội dung</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.data.items.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>
+                        <Link
+                          className="ws-text-link"
+                          to={`${queue.to}/${row.id}`}
+                          state={{ returnTo: coordination ? "/app/dashboard?tab=coordination" : "/app/dashboard?tab=services" }}
+                        >
+                          {value(row.requestNo ?? row.workOrderNo, "Mở hồ sơ")}
+                        </Link>
+                      </td>
+                      <td>
+                        {value(
+                          row.title ?? row.description,
+                          "Xem nội dung trong hồ sơ",
+                        )}
+                      </td>
+                      <td>
+                        <StatusBadge
+                          status={String(row.status)}
+                          label={statusNames[String(row.status)]}
+                        />
+                      </td>
+                      <td>
+                        <Link
+                          className="ws-text-link"
+                          to={`${queue.to}/${row.id}`}
+                          state={{ returnTo: coordination ? "/app/dashboard?tab=coordination" : "/app/dashboard?tab=services" }}
+                        >
+                          {queue.area === 'requestsLive' ? 'Xử lý yêu cầu' : 'Xem chi tiết'}
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                  {!state.data.items.length && (
+                    <tr>
+                      <td colSpan={4} className="service-desk-empty">
+                        Không có hồ sơ trong nhóm này.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <DirectoryPagination
+              page={page}
+              total={state.data.total}
+              label="hồ sơ"
+              onChange={setPage}
+            />
+          </>
         )}
       </DataState>
     </ServiceCard>
@@ -277,7 +252,6 @@ export function ModelSetupQueue({
   return (
     <ServiceCard
       title="Model cần gói bảo trì"
-      description="Model đã có bảo hành nhưng chưa có gói bảo trì hoạt động. Model có 0 thiết bị vẫn có thể cấu hình gói."
       flushBody
       actions={
         <div className="sd-header-actions">
@@ -356,7 +330,7 @@ export default function ServiceManagerDashboard() {
   );
   const totals: ServiceQueueTotals = {
     review: useServiceQueueTotal(reviewQueue, revision),
-    accepted: useServiceQueueTotal(acceptedQueue, revision, tab === "services"),
+    accepted: useServiceQueueTotal(acceptedQueue, revision),
     dispatch: useServiceQueueTotal(dispatchQueue, revision),
     hold: useServiceQueueTotal(holdQueue, revision),
     results: useServiceQueueTotal(resultsQueue, revision),
@@ -366,6 +340,7 @@ export default function ServiceManagerDashboard() {
     "/planning-queue?planningState=WAITING_PLANNING&page=1&pageSize=5",
     revision,
   );
+  const accepted = totals.accepted;
   // An accepted request may already have an order while the request status is syncing.
   const serviceStates = [totals.review, totals.dispatch, totals.hold, totals.results];
   const metrics: DeskMetric[] = [
@@ -391,6 +366,10 @@ export default function ServiceManagerDashboard() {
       to: "/dashboard?tab=services",
     },
     {
+      key: "coordination", label: "Kiểm tra điều phối", hint: "Yêu cầu đã tiếp nhận", unit: "yêu cầu",
+      state: accepted, count: accepted.data?.total, to: "/dashboard?tab=coordination",
+    },
+    {
       key: "planning",
       label: "Lô cần hoàn tất lịch",
       unit: "lô",
@@ -402,19 +381,18 @@ export default function ServiceManagerDashboard() {
   return (
     <div className="ws-page service-desk">
       <header className="page-title-header">
-        <PageTitle title="Bàn làm việc" />
+        <PageTitle title="Quản lý dịch vụ" />
       </header>
-      <DeskNavigation metrics={metrics} active={tab} showTabs={false} />
+      <DeskNavigation metrics={metrics} active={tab} links={[[ "Yêu cầu dịch vụ", "/app/service-requests" ], ["Lệnh công việc","/app/work-orders?view=list"],["Kế hoạch bảo trì","/app/maintenance"]]} >
       {tab === "model-setup" && (
         <ModelSetupQueue revision={revision} refresh={refresh} />
       )}
-      {tab === "services" && (
-        <ServiceQueue revision={revision} refresh={refresh} totals={totals} />
+      {(tab === "services" || tab === "coordination") && (
+        <ServiceQueue key={tab} coordination={tab==="coordination"} revision={revision} refresh={refresh} totals={totals} />
       )}
       {tab === "planning" && (
         <ServiceCard
           title="Lô cần hoàn tất lịch bảo trì"
-          description="Các lô đã chọn gói nhưng chưa lập đủ lịch. Hoàn tất theo lô và model bằng gói đã chọn khi tiếp nhận."
           flushBody
           actions={
             <Link
@@ -473,6 +451,7 @@ export default function ServiceManagerDashboard() {
           </DataState>
         </ServiceCard>
       )}
+      </DeskNavigation>
     </div>
   );
 }

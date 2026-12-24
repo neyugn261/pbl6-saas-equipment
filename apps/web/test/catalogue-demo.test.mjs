@@ -82,7 +82,7 @@ test("file 1 demonstrates new taxonomy/models separately from the seeded catalog
     ),
   );
 });
-test("file 2 references configured model/package keys and keeps the new customer out of seeded login accounts", () => {
+test("file 2 references configured model/package keys and uses only existing sites and includes one pending receipt", () => {
   const book = demo.handoverDemoWorkbook(),
     customers = book[0].rows,
     devices = book[1].rows;
@@ -118,23 +118,36 @@ test("file 2 references configured model/package keys and keeps the new customer
         row.modelCode === "DD-TV-SAM-01",
     );
   }
-  assert.equal(
-    customers.filter((row) =>
-      seed.customers.some((c) => c.code === row.customerCode),
-    ).length,
-    1,
-  );
-  const fresh = customers.find((row) => row.customerCode === "DEMO-KH-NEW-01");
-  assert.equal(fresh.contactEmail, fresh.customerAdminEmail);
-  assert.equal(
-    seed.users.some((user) => user.email === fresh.customerAdminEmail),
-    false,
-  );
+  assert.equal(customers.length, 2);
+  for (const ref of customers) {
+    const customer = seed.customers.find(c => c.code === ref.customerCode);
+    const site = seed.sites.find(s => s.customerId === customer.id && s.code === ref.siteCode);
+    assert.equal(ref.customerName, customer.name);
+    assert.equal(ref.siteName, site.name);
+    assert.equal(ref.siteAddress, site.address);
+    const assigned = devices.filter(d => d.customerCode === customer.code && d.siteCode === site.code);
+    assert.equal(assigned.length, 3);
+    for (const device of assigned) {
+      let parentId = null;
+      for (const node of device.locationPath.split('>')) {
+        const [type, code, name] = node.split('|');
+        const match = seed.locations.find(l => l.customerSiteId === site.id && l.code === code);
+        assert.equal(match.parentId, parentId);
+        assert.equal(match.type, type);
+        assert.equal(match.name, name);
+        parentId = match.id;
+      }
+      assert.equal(seed.locations.find(l => l.id === parentId).code, device.locationCode);
+    }
+  }
+    const waiting = devices.filter(d => d.sellerHandoverStatus === 'PENDING');
+    assert.equal(waiting.length, 1);
+    assert.equal(waiting[0].actualHandoverDate, '');
   const xml = new TextDecoder().decode(
     tab.load("features/equipment/spreadsheet.ts").makeXlsxWorkbook(book),
   );
-  assert.ok(xml.includes(">000009120001</t>"));
-  assert.ok(xml.includes(">0900000061</t>"));
+  assert.ok(xml.includes(">000009260001</t>"));
+  assert.ok(!xml.includes("customerAdminEmail"));
 });
 test("every seeded customer/contact email has its corresponding login and customer membership fixture", () => {
   const customers = [...seed.customers, seed.administration.customer];

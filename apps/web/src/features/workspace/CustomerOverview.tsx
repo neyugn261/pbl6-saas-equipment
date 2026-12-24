@@ -1,12 +1,7 @@
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useDirectory } from "../../routes/registration-data";
-import { DirectoryPicker } from "../../routes/registration-shared";
 import type { EquipmentRecord, Page } from "../../types/domain";
-import { ServiceCard } from "./ServiceDetailUI";
-import { Badge, DataState, EmptyState } from "./WorkspaceUI";
-import { formatDate } from "./workspace-data";
 
 const openStatuses =
   "NEW,REVIEWING,AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL,ACCEPTED,PROCESSING,COST_REJECTED";
@@ -39,54 +34,5 @@ export default function CustomerOverview({ customerId, revision }: {
         </div>
       ))}
     </section>
-  );
-}
-
-export function CustomerMaintenance({ customerId }: { customerId: string }) {
-  const [equipmentId, setEquipmentId] = useState("");
-  const [revision, setRevision] = useState(0);
-  const plans = useDirectory<
-    Page<{ id: string; name: string; status: string; nextDueDate: string }>
-  >(
-    "maintenance",
-    equipmentId
-      ? `/maintenance-plans?equipmentId=${equipmentId}&pageSize=100`
-      : null,
-    revision,
-  );
-  return (
-    <ServiceCard
-      title="Kế hoạch bảo trì"
-      actions={equipmentId && <Link className="ws-text-link" to={`/app/maintenance?equipmentId=${equipmentId}`}>
-        Xem tất cả <ArrowRight size={14} aria-hidden="true" />
-      </Link>}
-    >
-      <div className="customer-dossier__maintenance sd-stack">
-        <DirectoryPicker
-          label="Thiết bị của khách hàng"
-          area="assetM2"
-          path={`/equipment?customerId=${customerId}`}
-          selected={equipmentId}
-          onChange={setEquipmentId}
-        />
-        {equipmentId && (
-          <DataState {...plans} retry={() => setRevision(value => value + 1)}>
-            {plans.value?.items.length ? (
-              <ul className="m2-linked-list">
-                {plans.value.items.map(plan => (
-                  <li key={plan.id}>
-                    <div>
-                      <Link to={`/app/maintenance/${plan.id}`}>{plan.name}</Link>
-                      <p>Kỳ tiếp theo · {formatDate(plan.nextDueDate)}</p>
-                    </div>
-                    <Badge status={plan.status} />
-                  </li>
-                ))}
-              </ul>
-            ) : <EmptyState title="Chưa có kế hoạch bảo trì" description="Thiết bị này chưa có lịch bảo trì được ghi nhận." />}
-          </DataState>
-        )}
-      </div>
-    </ServiceCard>
   );
 }

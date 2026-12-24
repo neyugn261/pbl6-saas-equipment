@@ -1,0 +1,143 @@
+.staff-desk {
+  --desk-radius: 9px;
+  max-width: 1320px;
+  margin-inline: auto;
+  color: var(--shop-ink);
+  min-width: 0;
+}
+.staff-desk .service-desk { grid-template-columns: minmax(0,1fr); padding: 0; max-width: none; }
+.staff-desk .desk-roles {
+  display: flex;
+  gap: 22px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--shop-line);
+  margin: 0 0 26px;
+}
+.staff-desk .desk-roles a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 6px;
+  border-bottom: 3px solid transparent;
+  color: var(--shop-muted);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.staff-desk .desk-roles :is(a:hover, a[aria-current]) { color: var(--shop-accent); border-color: currentColor; }
+.staff-desk .page-title-header, .desk-actions, .desk-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.workshop-shell .staff-desk .page-title-header { display: flex; justify-content: space-between; margin: 0; }
+.workshop-shell .staff-desk .page-title-header > .desk-actions { order: 2; }
+.staff-desk .desk-layout .sd-card > header > .desk-actions { flex: 0 1 auto; }
+.staff-desk .desk-layout :is(a,button,select,input):focus-visible { outline: 2px solid var(--shop-accent); outline-offset: 2px; }
+.desk-actions :is(input, select) {
+  background: var(--shop-paper);
+  color: var(--shop-ink);
+  border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius);
+  height: 38px;
+  padding-inline: 12px;
+  font: inherit;
+  font-size: 13px;
+  max-width: min(100%, 270px);
+  min-width: 0;
+}
+.desk-layout { display: grid; grid-template-columns: minmax(0,2.5fr) minmax(285px,1fr); gap: 20px; align-items: start; }
+.desk-work,.desk-side { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.staff-desk .desk-layout .service-desk-metrics { display: grid; grid-column: 1/-1; gap: 16px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.staff-desk .desk-layout .service-desk-metrics:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.staff-desk .desk-layout :is(.service-desk-metric, .sd-card, .desk-side section) {
+  background: var(--shop-paper);
+  border: 1px solid var(--shop-line);
+  border-radius: var(--desk-radius);
+  min-width: 0;
+  box-shadow: 0 2px 3px #28332805;
+}
+.staff-desk .desk-layout .service-desk-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 16px 20px;
+  color: var(--shop-ink);
+  text-decoration: none;
+}
+.staff-desk .desk-layout .service-desk-metric:is(:hover,[aria-current]) { border-color: var(--shop-accent); }
+.staff-desk .desk-layout .service-desk-metric[aria-current] { box-shadow: inset 0 3px var(--shop-accent); }
+.staff-desk .service-desk-metric :is(.service-desk-metric-label,small) {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.staff-desk .service-desk-metric-label { font-size: 14px; font-weight: 600; }
+.staff-desk .service-desk-metric-label i {
+  display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; border-radius: 7px;
+  background: color-mix(in srgb,currentColor 11%,var(--shop-paper));
+}
+.staff-desk .desk-layout .service-desk-metric .service-desk-count {
+  display: block; background: none; color: inherit; border: none; padding: 0;
+  min-height: auto; font-size: 32px; font-weight: 650; letter-spacing: -1px; line-height: 1.2;
+}
+.staff-desk .service-desk-metric small { color: var(--shop-muted); font-size: 12px; margin-top: auto; }
+.desk-side h2 { font-size: 16px; font-weight: 600; margin: 0; padding: 16px 20px; }
+.desk-ring { width: 144px; height: 144px; border-radius: 50%; display: grid; place-items: center; margin: 2px auto 18px; }
+.desk-ring > div { background: var(--shop-paper); border-radius: 50%; width: 112px; height: 112px; display: grid; place-content: center; text-align: center; }
+.desk-ring b { font-size: 28px; line-height: 1.2; }
+.desk-ring small { color: var(--shop-muted); }
+.staff-desk .desk-side .service-desk-tabs { display: grid; gap: 0; padding: 0 20px 14px; border: none; overflow: visible; }
+.staff-desk .desk-side .service-desk-tabs a,.staff-desk .desk-shortcut {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0; min-height: 0; margin: 0;
+  color: var(--shop-ink); font-weight: 400; font-size: 13px; border: 0; text-decoration: none; white-space: normal;
+}
+.staff-desk .desk-side .service-desk-tabs a i { width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.staff-desk .desk-side .service-desk-tabs .service-desk-tab-count {
+  margin-left: auto; color: inherit; font-weight: 600; font-size: 13px; padding: 0;
+  background: none; border: 0; min-width: 0;
+}
+.staff-desk .desk-shortcut { border-top: 1px solid var(--shop-line); padding: 13px 20px; justify-content: space-between; }
+.staff-desk .desk-side .service-desk-tabs a:is(:hover,[aria-current]),.staff-desk .desk-shortcut:hover { color: var(--shop-accent); font-weight: 600; }
+.staff-desk .desk-work .sd-card { overflow: hidden; }
+.staff-desk .desk-work .service-desk-table { max-width:100%; overflow-x:auto; }
+.staff-desk .desk-work .service-desk-table :is(th,td):last-child:not([colspan]) { width: 138px; min-width: 138px; }
+.staff-desk .desk-work .service-desk-table td[colspan] { white-space: normal; }
+.staff-desk .desk-work .service-desk-table :is(th,td) { padding: 14px 16px; font-size: 13px; }
+.staff-desk .desk-work .service-desk-table th { font-size: 11px; }
+.staff-desk .desk-work .service-desk-table td:last-child .ws-text-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 32px;
+  padding: 5px 10px; background: var(--shop-paper); border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius); font: inherit; font-size: 12px; font-weight: 600;
+  text-decoration: none; cursor: pointer; color: var(--shop-accent);
+}
+.staff-desk .desk-work .service-desk-table td:last-child .ws-text-link:hover { border-color: var(--shop-accent); }
+.staff-desk .service-desk-table td:first-child > :is(strong,small) { display: block; }
+.staff-desk .service-desk-table td:first-child > :is(a + strong,strong + small) { margin-top: 4px; }
+.staff-desk .desk-work .registration-directory__pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.staff-desk .registration-directory__pagination > div { display: flex; gap: 8px; }
+.desk-footer,.desk-assignment { padding: 14px 20px; border-top: 1px solid var(--shop-line); color:var(--shop-muted); font-size:12px; }
+.desk-footer span { margin-right:auto; }
+.desk-eye { display:inline-grid; place-items:center; width:34px; height:34px; border:1px solid var(--shop-line); border-radius:var(--shop-radius); }
+@media(max-width:1050px){
+  .desk-layout { grid-template-columns:minmax(0,1fr); }
+  .desk-side { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+  .staff-desk .desk-layout .service-desk-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:700px){
+  .workshop-shell .staff-desk .page-title-header { flex-direction: column; align-items: flex-start; }
+  .staff-desk .desk-actions select { max-width: 100%; }
+  .staff-desk .desk-layout .service-desk-metrics { gap:10px; }
+  .staff-desk .desk-layout .service-desk-metrics:not(:has(> :nth-child(4))) { grid-template-columns:1fr; }
+  .staff-desk .desk-layout .service-desk-metric { padding:12px; }
+  .staff-desk .service-desk-metric-label { font-size:13px; }
+  .staff-desk .service-desk-metric-label i { height:26px; width:26px; }
+  .desk-side { grid-template-columns:minmax(0,1fr); }
+  .staff-desk .desk-roles { gap:12px; }
+  .desk-actions { max-width:100%; }
+}

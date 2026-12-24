@@ -1,5 +1,7 @@
 # M3 — Kịch bản demo đầy đủ cho Khương
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 Đối chiếu ngày 03/11/2026, `develop@3bcf42f`. Hướng dẫn ưu tiên Ubuntu/zsh trên
 máy hiện tại, chạy backend và Vite ở host, hạ tầng trong `docker-compose.yml`.
 Dành 30–45 phút chuẩn bị và 35–45 phút trình diễn đầy đủ. Luồng chính cần khoảng
@@ -186,7 +188,7 @@ Không copy bearer token giữa các vai trò.
 | Inventory Staff | `inventory@demo.local` | `/app/inventory/parts`, `/app/inventory/transactions`, `/app/notifications` |
 | Technician | `technician@demo.local` | `/app/work-orders`, `/app/notifications` |
 | Customer Admin | `customer.admin@demo.local` | `/portal/equipment`, `/portal/maintenance`, `/users/invite` |
-| Customer User | `customer.user@demo.local` | `/portal/equipment`, `/portal/requests`, `/portal/notifications` |
+| Customer User | `customer.user@demo.local` | `/portal/member`, `/portal/notifications` |
 
 Dữ liệu gốc: [fixtures](../api/fixtures.md).
 
@@ -249,7 +251,7 @@ Nếu thiếu snapshot hoặc marker bị DLQ, xem log Notification/Identity; kh
 SQL thành COMPLETED. Với lỗi cũ cần owner replay event gốc hoặc dùng bootstrap
 run mới hợp lệ, không đổi metadata/eventId của event cũ để né validation.
 
-Tạo một SR kiểm tra mới bằng Customer User, rồi mở inbox manager/dispatcher và
+Tạo một SR kiểm tra mới bằng Customer Admin, rồi mở inbox manager/dispatcher và
 requester. Trong vòng vài chu kỳ relay/reconcile (chờ khoảng 30 giây) phải thấy
 thông báo thật, mở được SR tương ứng. Đánh dấu đã đọc và kiểm tra badge giảm;
 filter UNREAD không còn item đó. Reload sau event mới nếu bell chưa tự cập nhật.
@@ -267,7 +269,7 @@ inbox trả 200 nhưng rỗng là bằng chứng fan-out thành công.
 
 | Bước | Người thực hiện và thao tác | Kết quả cần cho người xem thấy |
 |---|---|---|
-| 1 | Customer User mở `/portal/equipment`, chọn `DEMO-ASSET-01` | Đúng customer, model, serial, bảo hành; không có `DEMO-ASSET-03` |
+| 1 | Customer Admin mở `/portal/equipment`, chọn `DEMO-ASSET-01` | Đúng customer, model, serial, bảo hành; không có `DEMO-ASSET-03` |
 | 2 | Tạo SR mới tại `/portal/requests/new`, thiết bị 01, loại REPAIR, NORMAL, title có marker lần chạy | SR number thật, trạng thái NEW; ghi lại SR number |
 | 3 | Mở inbox Customer, manager | Requester và staff đúng audience nhận event Created; không yêu cầu mọi customer đều nhận |
 | 4 | Quản lý bắt đầu xử lý và xem thời hạn | NEW → REVIEWING. Kỹ thuật viên xác định phạm vi sau khi kiểm tra máy |

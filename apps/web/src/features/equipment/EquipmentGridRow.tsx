@@ -12,15 +12,15 @@ export default function EquipmentGridRow({
   columns,
   selected,
   onSelect,
-  operationalLabels,
+  receipt,
 }: {
+  receipt?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
   canManage: boolean;
   columns: string[];
   selected: boolean;
   onSelect: (checked: boolean) => void;
-  operationalLabels: Record<string, string>;
 }) {
   const maintenance = item.maintenanceChoice;
   const frequencyUnit = (
@@ -156,16 +156,14 @@ export default function EquipmentGridRow({
       ),
     },
     status: {
-      label: "Trạng thái / vận hành",
+      label: "Trạng thái",
       content: (
         <div className="equipment-status-cell">
           <StatusBadge
             status={item.status}
-            label={equipmentLifecycleLabel(item.status)}
+            label={item.pendingReceipt ? "Chờ bàn giao" : equipmentLifecycleLabel(item.status)}
           />
-          <small>
-            {operationalLabels[item.operationalStatus || "UNKNOWN"]}
-          </small>
+          {receipt}
         </div>
       ),
     },

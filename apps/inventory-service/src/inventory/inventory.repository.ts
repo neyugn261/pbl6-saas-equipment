@@ -5,7 +5,7 @@ import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId, toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
-import { movePositions, occupiedPosition } from './stock-positions';
+import { checkReceiptPositions, movePositions, occupiedPosition, receiptPositions } from './stock-positions';
 import type {
   InventoryQuery,
   PartInput,
@@ -1074,6 +1074,8 @@ export class InventoryRepository {
   async previewReceipt(tenantId: string, request: WarehouseReceiptInput & { warehouseId: string }, lineErrors = new Map<number, string>()) {
     if (request.restockId) await verifyLinkedReceipt(this.db, tenantId, request);
     const { lines, warehouseId } = request;
+    const positionErrors = checkReceiptPositions(lines, await receiptPositions(this.db, tenantId, warehouseId));
+    for (const [index, issue] of positionErrors) if (!lineErrors.has(index)) lineErrors.set(index, issue);
     const skus = lines.flatMap(line => line.sku ? [line.sku] : []);
     const traces = lines.flatMap(line => [line.serialNumber, line.lotNumber, line.expiresOn]
       .filter((value): value is string => Boolean(value)));
@@ -1150,6 +1152,7 @@ export class InventoryRepository {
       }
 
       if (request.restockId) {
+        // Serialize different keys for one request. Same-key retries already returned above.
         await tx.$queryRaw`SELECT id FROM restock_requests WHERE id=${request.restockId}::uuid AND tenant_id=${tenantId}::uuid AND warehouse_id=${request.warehouseId}::uuid FOR UPDATE`;
         await verifyLinkedReceipt(tx, tenantId, request);
       }
@@ -1174,6 +1177,11 @@ export class InventoryRepository {
       // A single-line writer holding a later Part cannot deadlock against the batch.
       await tx.$queryRaw`SELECT id FROM parts WHERE tenant_id = ${tenantId}::uuid
         AND sku IN (${Prisma.join(skus)}) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM warehouses WHERE tenant_id = ${tenantId}::uuid
+        AND id = ${request.warehouseId}::uuid FOR UPDATE`;
+      const occupied = await receiptPositions(tx, tenantId, request.warehouseId);
+      const issue = checkReceiptPositions(lines, occupied).entries().next().value;
+      if (issue) throw conflict('RECEIPT_POSITION_INVALID', `Dòng ${issue[0] + 1}: ${issue[1]}`);
       const parts = await tx.part.findMany({ where: { tenantId, sku: { in: skus } } });
       const bySku = new Map(parts.map((part) => [part.sku, part]));
       const updatedPartIds: string[] = [];
@@ -1208,7 +1216,7 @@ export class InventoryRepository {
           },
         }));
       }
-      // An open completion form must be reviewed again after another receipt.
+      // Invalidate completion forms opened before the receipt.
       if (request.restockId) await tx.restockRequest.update({
         where:{tenantId,id:request.restockId},data:{version:{increment:1}},
       });

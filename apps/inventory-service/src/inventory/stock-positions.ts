@@ -13,6 +13,43 @@ export const coordinates = (r: Coordinates) => ({
   bin: r.bin?.trim() ?? '',
 });
 
+export async function receiptPositions(db: Pick<Tx, 'stockPosition'>, tenantId: string, warehouseId: string) {
+  const rows = await db.stockPosition.findMany({
+    where: {
+      tenantId, stock: { warehouseId },
+      shelf: { not: '' }, level: { not: '' }, bin: { not: '' },
+      OR: [{ quantity: { gt: 0 } }, { quarantine: { gt: 0 } }],
+    },
+    select: { shelf: true, level: true, bin: true, stock: { select: { part: { select: { sku: true } } } } },
+    distinct: ['stockId', 'shelf', 'level', 'bin'],
+  });
+  return rows.map(({ stock, ...pos }) => ({ ...pos, sku: stock.part.sku }));
+}
+
+const positionKey = (p: Coordinates) => JSON.stringify(Object.values(coordinates(p)).map(v => v.toUpperCase()));
+
+export function checkReceiptPositions(
+  lines: (Coordinates & { sku?: string })[],
+  occupied: (Coordinates & { sku: string })[],
+) {
+  const slots = new Map<string, Set<string | symbol>>();
+  const errors = new Map<number, string>();
+  for (const p of [...occupied, ...lines]) {
+    const key = positionKey(p);
+    const owners = slots.get(key) ?? new Set<string | symbol>();
+    // Each line without a SKU will receive its own generated code.
+    owners.add(p.sku || Symbol());
+    slots.set(key, owners);
+  }
+  lines.forEach((p, i) => {
+    const { shelf, level, bin } = coordinates(p);
+    if (!shelf || !level || !bin) errors.set(i, 'Nhập đủ kệ, tầng và ô.');
+    else if (slots.get(positionKey(p))!.size > 1)
+      errors.set(i, `Kệ ${shelf}, tầng ${level}, ô ${bin} trùng vị trí với phụ tùng khác trong kho hoặc trong file.`);
+  });
+  return errors;
+}
+
 export async function occupiedPosition(
   tx: Tx, tenantId: string, warehouseId: string, input: Coordinates,
 ) {

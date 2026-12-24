@@ -98,7 +98,7 @@ export type NotificationRecipientSnapshotV2 = Omit<NotificationRecipientSnapshot
     customerSiteId: string; membershipKind: 'SITE_MANAGER';
   };
 };
-export const ISSUE_STATES = ['PENDING','FORWARDED','PROCESSING','COMPLETED','CLOSED_INTERNAL','REJECTED'] as const;
+export const ISSUE_STATES = ['SITE_PENDING','SITE_REJECTED','PENDING','FORWARDED','PROCESSING','COMPLETED','CLOSED_INTERNAL','REJECTED'] as const;
 export interface CustomerIssueEvent {
   reportId: string; reportCode: string; customerId: string; customerSiteId: string;
   reportedBy: string; revision: number; displayStatus: typeof ISSUE_STATES[number]; changedAt: string;
@@ -334,6 +334,13 @@ export interface CustomerSiteRoutingChangedV1 {
   revision: number;
 }
 export const Events = {
+  CustomerSiteCreated: define<{ siteId: string; customerId: string; siteCode: string }>({
+    type: 'CustomerSiteCreated',
+    version: 1,
+    producer: 'organization-service',
+    aggregateType: 'CustomerSite',
+    fields: { siteId: is.uuid, customerId: is.uuid, siteCode: is.string(50) },
+  }),
   CustomerSiteRoutingChanged: define<CustomerSiteRoutingChangedV1>({
     type: 'CustomerSiteRoutingChanged',
     version: 1,

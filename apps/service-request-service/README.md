@@ -1,5 +1,7 @@
 # Service Request Service
 
+REPAIR and WARRANTY follow [ADR 0034](../../docs/decisions/0034-onsite-service.md). The manager dispatches from REVIEWING. Diagnosis, consent and parts demand belong to the work order.
+
 Review 12/11: current follow-up queues are available through the existing list API
 with `followUp=UNRESOLVED|PARTIALLY_RESOLVED`. They retain tenant/branch scope and
 do not depend on Notification. Detail adds read-only `nextAction`, `followUp` and
@@ -34,7 +36,7 @@ isolated tests.
   with CUSTOMER/INTERNAL visibility, warranty checks, and M1 review, accept,
   reject, cancel, confirm and reopen transitions.
 - Request creation validates the equipment but does not snapshot its warranty;
-  staff may omit `customerId` and use the equipment's customer.
+  only CUSTOMER_ADMIN creates requests for its own company. CUSTOMER_USER submits an authenticated QR issue to the site manager. See [ADR 0035](../../docs/decisions/0035-site-members-and-customer-receipt.md).
   `POST /service-requests/{id}/review` starts review and records the initial
   warranty snapshot in the same transaction as the status history and event.
 - `POST /service-requests/{id}/warranty-check` refreshes the warranty snapshot
@@ -68,7 +70,7 @@ isolated tests.
   deduplication after the active ID is cleared are still review blockers.
   The lifecycle ledger proposal and decision gates are recorded in
   [the M2 lifecycle handoff](../../docs/testing/m2-work-order-lifecycle-decision.md).
-- Cost Estimate APIs support DRAFT revision create/list/update/delete, send,
+- For eligible independent requests outside the onsite flow, Cost Estimate APIs support DRAFT revision create/list/update/delete, send,
   revise, customer approve/reject and lazy expiration. Totals use PostgreSQL
   decimal values and generated item amounts; the request row is locked while
   allocating revisions and applying estimate transitions. Expiration for
@@ -87,7 +89,7 @@ isolated tests.
   [ADR 0033](../../docs/decisions/0033-expired-estimate-recovery.md).
 - Staff may cancel an `ACCEPTED` request. A `PROCESSING` request returns 409
   `WORK_ORDER_CANCELLATION_REQUIRED`; cancel its Work Order first. Out-of-
-  warranty requests cannot be accepted without an approved estimate.
+  warranty acceptance rules here apply only outside the onsite workflow.
 - Errors follow `{code, message, details?}`; logs are JSON lines with the
   correlation id.
 
@@ -122,10 +124,7 @@ The 2026-10-26 read-only audit found 0004 already applied in the configured
 development database as well as the test database; its approval remains
 unverified. No development migration or rollback was run during the audit.
 
-Direct estimate endpoints start at `/estimates`. The current Gateway correctly
-maps `/api/service-requests/{id}` to `/service-requests/{id}`, but does not yet
-map estimate actions. See the [audit and owner handoff](../../docs/testing/m2-service-request-audit.md)
-and [manual guide](../../docs/testing/m2-service-request.md) before testing.
+Gateway paths start at /api/service-requests. Use /{id} for requests, /estimates/{id} for estimate actions and /issue-reports for internal customer reports.
 
 `pnpm start:dev` is a service-local command, not a root workspace script. To
 use it directly, first change directory to `apps/service-request-service`.

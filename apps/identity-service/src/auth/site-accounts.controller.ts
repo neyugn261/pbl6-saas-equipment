@@ -47,12 +47,6 @@ import { NewPasswordDto } from './dto/password.dto';
 class InitialPassword extends NewPasswordDto {
   @IsString() @Length(43, 43) challenge!: string;
 }
-class TemporaryPassword {
-  @IsString()
-  @Length(8, 128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])/)
-  temporaryPassword!: string;
-}
 class Provision {
   @IsUUID() customerSiteId!: string;
   @IsUUID() provisionKey!: string;
@@ -96,6 +90,32 @@ export class SiteAccountsController {
   @Get('internal/site-session')
   session(@CurrentUser() p: Principal) {
     return this.auth.me(p);
+  }
+
+  @RequirePermissions('site_manager:manage')
+  @Get('internal/admin-session')
+  adminSession(@CurrentUser() p: Principal) {
+    return this.auth.me(p);
+  }
+
+  @RequirePermissions('site_member:self')
+  @Get('internal/member-session')
+  memberSession(@CurrentUser() p: Principal) {
+    return this.auth.me(p);
+  }
+
+  @SiteManagerAccess('site_member:manage', true)
+  @RequirePermissions('site_member:manage')
+  @Get('internal/member-email/:email')
+  async memberEmail(@CurrentUser() p: Principal, @Param('email') email: string) {
+    const user = await this.db.user.findFirst({
+      where: {tenantId: dataScope(p).tenantId, userType: 'CUSTOMER', status: 'ACTIVE',
+        email:email.toLowerCase(), customerLink:{customerId:p.customerId!,status:'ACTIVE'},
+        roles:{some:{role:{code:'CUSTOMER_USER'}}}},
+      select:{id:true,fullName:true}
+    });
+    if(!user) throw new NotFoundException();
+    return user;
   }
 
   @Public()
@@ -160,16 +180,6 @@ export class SiteAccountsController {
     });
     if (!row) throw new NotFoundException();
     return row;
-  }
-  private async temporary(password: string) {
-    const ttl = Number(process.env.SITE_TEMP_PASSWORD_HOURS || 24);
-    if (!Number.isFinite(ttl) || ttl <= 0)
-      throw new Error('Invalid temporary password lifetime');
-    return {
-      passwordHash: await this.passwords.hash(password),
-      mustChangePassword: true,
-      temporaryPasswordExpiresAt: new Date(Date.now() + ttl * 3600000),
-    };
   }
   @RequirePermissions('site_manager:manage')
   @Post('site-managers')
@@ -264,31 +274,14 @@ export class SiteAccountsController {
   }
   @RequirePermissions('site_manager:manage')
   @Post('site-managers/:id/lock')
-  lock(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
-    return this.change(p, id);
-  }
-  @RequirePermissions('site_manager:manage')
-  @Post('site-managers/:id/reset-temporary-password')
-  reset(
-    @CurrentUser() p: Principal,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: TemporaryPassword,
-  ) {
-    return this.change(p, id, input.temporaryPassword);
-  }
-  private async change(p: Principal, id: string, password?: string) {
-    const data = password
-      ? await this.temporary(password)
-      : { status: 'SUSPENDED' };
+  async lock(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.$transaction(async (tx) => {
       const user = await tx.user.findFirst({ where: { ...owned(p), id } });
       if (!user) throw new NotFoundException();
-      if (password && user.status === 'INVITED')
-        throw new ConflictException('Tài khoản đang chờ kích hoạt.');
       await lockRecipient(tx, id);
       const account = await tx.user.update({
         where: { id },
-        data,
+        data: { status: 'SUSPENDED' },
         select: fields,
       });
       await tx.authSession.updateMany({

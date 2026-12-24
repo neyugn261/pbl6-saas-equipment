@@ -109,6 +109,9 @@ const users = [
     203,
   ],
   ["factory.user@demo.local", "Lê Văn Thành", "CUSTOMER_USER", null, 102, 204, 403],
+  ["site.manager.hcm@demo.local", "Vũ Minh Quân", "CUSTOMER_SITE_MANAGER", null, 101, 206, 401],
+  ["site.manager.dn@demo.local", "Hà Mai Phương", "CUSTOMER_SITE_MANAGER", null, 101, 207, 402],
+  ["member.ap@demo.local", "Phạm Ngọc Hà", "CUSTOMER_USER", null, 101, 208, 402],
   ["binhminh.admin@demo.local", "Phan Ngọc Thảo", "CUSTOMER_ADMIN", null, 103, 205],
 ].map(([email, fullName, role, branch, customer, membership, customerSite]) => ({
   email,

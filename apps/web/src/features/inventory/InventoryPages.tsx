@@ -1,10 +1,10 @@
 import { useStockModelOptions, type StockModelOption } from "./stock-model-options";
 import { PositionBalances, PositionSummary } from "./StockPositions";
 import { positionLabel, type StockPosition } from "./stock-position-data";
-import { WarehouseAssignmentPanel, WarehouseSupport, WarehouseTabs, QuarantinePanel } from "./WarehouseOperations";
+import { WarehouseAssignmentDialog, type Assignment, WarehouseSupport, WarehouseTabs, QuarantinePanel } from "./WarehouseOperations";
 import { PartCatalogDetails } from "./PartCatalogDetails";
 import { PartRequestQueue } from "./PartRequests";
-import { RefreshCw, MapPin, Package, Eye } from "lucide-react";
+import { RefreshCw, MapPin, Package, Eye, Pencil, UserPlus } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -500,6 +500,88 @@ const warehousesPath = "/app/inventory/warehouses";
 const usesAssignedWarehouse = (roles: string[]) =>
   roles.includes("INVENTORY_STAFF") && !roles.includes("TENANT_ADMIN");
 
+async function availableWarehouseBranches() {
+  const generation = getSessionGeneration();
+  async function all<T>(read: (path: string) => Promise<Page<T>>, path: string) {
+    const rows: T[] = [];
+    for (let page = 1; ; page++) {
+      const result = await read(`${path}?page=${page}&pageSize=100`);
+      if (generation !== getSessionGeneration()) throw new Error("Session changed");
+      rows.push(...result.items);
+      if (rows.length >= result.total) return rows;
+      if (!result.items.length) throw new Error("Incomplete page");
+    }
+  }
+  const [branches, warehouses] = await Promise.all([
+    all<Branch>(api.organization, "/branches"),
+    all<Warehouse>(api.inventory, "/warehouses"),
+  ]);
+  const occupied = new Set(warehouses.map((warehouse) => warehouse.branchId));
+  return branches.filter((branch) => branch.status === "ACTIVE" && !occupied.has(branch.id));
+}
+
+function EditWarehouseDialog({ warehouse, close, saved }: {
+  warehouse: Warehouse;
+  close: () => void;
+  saved: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const lock = useRef(false);
+  async function update(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (lock.current) return;
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get("name") ?? "").trim();
+    if (!name) return setError("Vui lòng nhập tên kho.");
+    const generation = getSessionGeneration();
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await api.inventory(`/warehouses/${warehouse.id}`, {
+        method: "PATCH",
+        body: { name, address: String(fields.get("address") ?? "").trim() || null, status: fields.get("status") },
+      });
+      if (generation === getSessionGeneration()) saved();
+    } catch (cause) {
+      setError(message(cause));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <InventoryDialog title="Chỉnh sửa thông tin kho" busy={busy} onClose={close}
+      context={`${warehouse.code} · ${displayName("branch", { name: warehouse.branchName, code: warehouse.branchCode })}`}>
+      <form className="inventory-dialog-form" onSubmit={update}>
+        <div className="inventory-dialog-body">
+          <fieldset className="inventory-dialog-content" disabled={busy}>
+            <label className="ws-label">
+              <span>Tên kho <RequiredMark /></span>
+              <input name="name" required maxLength={150} defaultValue={warehouse.name} />
+            </label>
+            <label className="ws-label">Địa chỉ
+              <input name="address" maxLength={4000} defaultValue={warehouse.address ?? ""} />
+            </label>
+            <label className="ws-label">Trạng thái
+              <select name="status" defaultValue={warehouse.status}>
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="INACTIVE">Ngừng hoạt động</option>
+              </select>
+            </label>
+            {error && <p className="m1-error" role="alert">{error}</p>}
+          </fieldset>
+        </div>
+        <footer className="ws-actions inventory-dialog-footer">
+          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
+          <button type="submit" className="ws-button" disabled={busy}>{busy ? "Đang lưu…" : "Lưu thay đổi"}</button>
+        </footer>
+      </form>
+    </InventoryDialog>
+  );
+}
+
 export function InventoryWarehousesPage() {
   const { profile } = useSession();
   const createDialog = useRef<HTMLDialogElement>(null);
@@ -509,6 +591,17 @@ export function InventoryWarehousesPage() {
   const assignedOnly = usesAssignedWarehouse(profile?.roles ?? []);
   const [revision, setRevision] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Warehouse | null>(null);
+  const [assigning, setAssigning] = useState<Warehouse | null>(null);
+  const assignments = useWorkspaceData<Assignment[]>(
+    "inventory", canManage ? "/warehouse-assignments" : null, revision,
+  );
+  const keepers = new Map<string, string[]>();
+  for (const { warehouseId, userName } of assignments.data ?? []) {
+    const names = keepers.get(warehouseId) ?? [];
+    names.push(userName);
+    keepers.set(warehouseId, names);
+  }
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -520,7 +613,23 @@ export function InventoryWarehousesPage() {
       : `/warehouses?page=${page}&pageSize=${pageSize}${status ? `&status=${status}` : ""}`,
     revision,
   );
-  const branches = useWorkspaceData<Page<Branch>>("organization", showCreate ? "/branches?page=1&pageSize=100" : null, revision);
+  const [branches, setBranches] = useState<Branch[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!showCreate || !canManage) return;
+    let active = true;
+    availableWarehouseBranches().then(
+      (options) => {
+        if (!active) return;
+        setBranches(options);
+        setForm((draft) => options.some((b) => b.id === draft.branchId)
+          ? draft : { ...draft, branchId: options.length === 1 && !draft.code && !draft.name && !draft.address ? options[0].id : "" });
+      },
+      () => { if (active) setLoadFailed(true); },
+    );
+    return () => { active = false; };
+  }, [showCreate, canManage, revision]);
+  const validBranch = branches?.some((branch) => branch.id === form.branchId);
   const reload = () => setRevision((value) => value + 1);
   function closeCreate() {
     setShowCreate(false);
@@ -529,7 +638,7 @@ export function InventoryWarehousesPage() {
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (createLock.current) return;
+    if (createLock.current || !validBranch) return;
     createLock.current = true;
     setBusy(true);
     setError("");
@@ -544,7 +653,11 @@ export function InventoryWarehousesPage() {
       setPage(1);
       reload();
     } catch (cause) {
-      setError(message(cause));
+      if (cause instanceof ApiError && cause.status === 409) {
+        setError("Chi nhánh đã có kho hoặc mã kho đã được sử dụng. Vui lòng kiểm tra lại.");
+        setBranches(null);
+        reload();
+      } else setError(message(cause));
     } finally {
       createLock.current = false;
       setBusy(false);
@@ -575,49 +688,70 @@ export function InventoryWarehousesPage() {
       <PageHeading title="Kho và tồn kho" actions={canManage && (
         <button type="button" className="ws-button" aria-haspopup="dialog" aria-expanded={showCreate} disabled={busy} onClick={() => {
           setError("");
+          setBranches(null);
+          setLoadFailed(false);
           setShowCreate(true);
           createDialog.current?.showModal();
         }}>Thêm kho</button>
       )} />
       {canManage && (
-        <InventoryDialog dialogRef={createDialog} title="Thêm kho" busy={busy} onClose={() => setShowCreate(false)}>
+        <InventoryDialog dialogRef={createDialog} title="Thêm kho" context="Mỗi chi nhánh chỉ có một kho, kể cả kho đã ngừng hoạt động." busy={busy} onClose={() => setShowCreate(false)}>
           {showCreate && <form className="inventory-dialog-form" onSubmit={(event) => void create(event)}>
             <div className="inventory-dialog-body">
               <fieldset className="inventory-dialog-content" disabled={busy}>
-                <div className="ws-form-grid">
-                  <label className="ws-label">
+                {loadFailed ? (
+                  <p role="alert" className="m1-error">Không tải được danh sách chi nhánh và kho.{" "}
+                    <button type="button" className="ws-text-link" onClick={() => { setLoadFailed(false); reload(); }}>Thử lại</button>
+                  </p>
+                ) : !branches ? (
+                  <p role="status">Đang kiểm tra chi nhánh…</p>
+                ) : !branches.length ? (
+                  <p role="status">Không còn chi nhánh đang hoạt động nào chưa có kho.</p>
+                ) : <div className="ws-form-grid">
+                  <label className="ws-label ws-full">
                     <span>Chi nhánh <RequiredMark /></span>
-                    <select required disabled={branches.loading || !!branches.error} value={form.branchId}
+                    <select required value={form.branchId}
                       onChange={(event) => setForm({ ...form, branchId: event.target.value })}>
-                      <option value="">{branches.loading ? "Đang tải chi nhánh…" : "Chọn chi nhánh"}</option>
-                      {branches.data?.items.filter((branch) => branch.status === "ACTIVE").map((branch) => (
+                      <option value="">Chọn chi nhánh chưa có kho</option>
+                      {branches.map((branch) => (
                         <option key={branch.id} value={branch.id}>{branch.name} · {branch.code}</option>
                       ))}
                     </select>
                   </label>
                   <label className="ws-label">
                     <span>Mã kho <RequiredMark /></span>
-                    <input required maxLength={50} placeholder="VD Kho-DN-01" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />
+                    <input required maxLength={50} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />
+                    <small>Ví dụ KHO-DN</small>
                   </label>
-                  <label className="ws-label ws-full">
+                  <label className="ws-label">
                     <span>Tên kho <RequiredMark /></span>
-                    <input required maxLength={150} placeholder="VD Kho phụ tùng Đà Nẵng" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                    <input required maxLength={150} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                    <small>Ví dụ Kho phụ tùng Đà Nẵng</small>
                   </label>
                   <label className="ws-label ws-full">Địa chỉ
-                    <input maxLength={4000} placeholder="VD 12 Nguyễn Lương Bằng, Đà Nẵng" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} />
+                    <input maxLength={4000} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} />
+                    <small>Ví dụ 12 Nguyễn Lương Bằng, Đà Nẵng</small>
                   </label>
-                </div>
-                {(error || branches.error) && <p className="m1-error" role="alert">{error || branches.error}</p>}
+                </div>}
+                {error && <p className="m1-error" role="alert">{error}</p>}
               </fieldset>
             </div>
             <footer className="ws-actions inventory-dialog-footer">
               <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={closeCreate}>Hủy</button>
-              <button type="submit" className="ws-button" disabled={busy || branches.loading || !!branches.error}>{busy ? "Đang tạo…" : "Lưu kho"}</button>
+              <button type="submit" className="ws-button" disabled={busy || !validBranch}>{busy ? "Đang tạo…" : "Lưu kho"}</button>
             </footer>
           </form>}
         </InventoryDialog>
       )}
-      <WarehouseAssignmentPanel onSaved={reload} />
+      {canManage && editing && (
+        <EditWarehouseDialog warehouse={editing} close={() => setEditing(null)}
+          saved={() => { setEditing(null); reload(); }} />
+      )}
+      {canManage && assigning && assignments.data && (
+        <WarehouseAssignmentDialog warehouse={assigning} assignments={assignments.data}
+          close={() => { setAssigning(null); reload(); }}
+          saved={() => { setAssigning(null); reload(); }} />
+      )}
       <section className="m1-card inventory-card" aria-label="Danh sách kho">
         <header className="inventory-section-heading">
           <h2>Danh sách kho</h2>
@@ -630,18 +764,51 @@ export function InventoryWarehousesPage() {
             </select>
           </label>
         </div>
+        {canManage && assignments.error && (
+          <p className="m1-error" role="alert">Không tải được danh sách thủ kho.{" "}
+            <button type="button" className="ws-text-link" onClick={reload}>Thử lại</button>
+          </p>
+        )}
         <DataState {...state} retry={reload}>
           {state.data?.items.length ? (
             <div className="inventory-table-scroll" role="region" aria-label="Bảng danh sách kho" tabIndex={0}>
-              <table className="inventory-list-table">
-                <thead><tr><th>Kho</th><th>Chi nhánh</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
+              <table className="inventory-list-table inventory-warehouses-table">
+                <thead><tr>
+                  <th>Kho</th><th>Chi nhánh</th><th>Địa chỉ</th>
+                  {canManage && <th>Thủ kho</th>}
+                  <th>Trạng thái</th>
+                  {canManage && <th className="inventory-row-actions">Thao tác</th>}
+                </tr></thead>
                 <tbody>
                   {state.data.items.map((warehouse) => (
                     <tr key={warehouse.id}>
                       <td data-label="Kho"><Link className="ws-text-link" to={`${warehousesPath}/${warehouse.id}`}>{warehouse.name}</Link></td>
                       <td data-label="Chi nhánh">{displayName("branch", { name: warehouse.branchName, code: warehouse.branchCode })}</td>
                       <td data-label="Địa chỉ">{warehouse.address || "—"}</td>
+                      {canManage && (
+                        <td data-label="Thủ kho">
+                          {assignments.loading ? "Đang tải…" : assignments.error ? "Không tải được" :
+                            keepers.get(warehouse.id)?.join(", ") || "Chưa phân công"}
+                        </td>
+                      )}
                       <td data-label="Trạng thái"><StatusBadge status={warehouse.status} /></td>
+                      {canManage && (
+                        <td className="inventory-row-actions" data-label="Thao tác">
+                          <button type="button" className="row-icon-action" aria-haspopup="dialog"
+                            aria-label={`Chỉnh sửa ${warehouse.name}`} title="Chỉnh sửa thông tin kho"
+                            onClick={() => setEditing(warehouse)}>
+                            <Pencil size={15} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="row-icon-action" aria-haspopup="dialog"
+                            disabled={!assignments.data || warehouse.status !== "ACTIVE" || (keepers.get(warehouse.id)?.length ?? 0) > 1}
+                            title={warehouse.status !== "ACTIVE" ? "Kho đã ngừng hoạt động" :
+                              keepers.has(warehouse.id) ? "Thay đổi thủ kho" : "Phân công thủ kho"}
+                            aria-label={`${keepers.has(warehouse.id) ? "Thay đổi" : "Phân công"} thủ kho cho ${warehouse.name}`}
+                            onClick={() => setAssigning(warehouse)}>
+                            <UserPlus size={15} aria-hidden="true" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -672,8 +839,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
   const admin=!!profile?.roles.includes("TENANT_ADMIN");
   const {state:desk}=useLocation();
   const [picked,setPicked]=useState<Picked[]>(()=>desk?.warehouseId===warehouseId&&Array.isArray(desk.restockSelection)?desk.restockSelection:[]);
-  const allowedTabs = [...(canManage||admin?["restock"]:[]),"stock", "requests", "support", ...(canManage ? ["quarantine"] : []),
-    ...(profile?.roles.includes("TENANT_ADMIN") ? ["assignment"] : [])];
+  const allowedTabs = [...(canManage||admin?["restock"]:[]),"stock", "requests", "support", ...(canManage ? ["quarantine"] : [])];
   const tab = allowedTabs.includes(requestedTab) ? requestedTab : "stock";
   const requestedQueue = navigation.get("supportQueue");
   const supportQueue = requestedQueue === "approval" || requestedQueue === "dispatch" ||
@@ -771,7 +937,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
           </div>
         )}
       </header>
-      <WarehouseTabs showRestock={canManage||admin} active={tab} showAssignment={profile?.roles.includes("TENANT_ADMIN")}
+      <WarehouseTabs showRestock={canManage||admin} active={tab}
         showQuarantine={canManage} onSelect={value => { setPage(1); setTab(value); reload(); }} />
       {tab==="restock" && warehouse.data && <>
         <RestockPanel initialCode={navigation.get("code")} warehouse={warehouse.data}
@@ -783,7 +949,6 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
       {tab === "support" && <WarehouseSupport key={documentId || "all"} warehouseId={warehouseId}
         documentId={documentId} onSaved={reload}
         queueFilter={{ value: supportQueue, onChange: value => setTab("support", value ? { supportQueue: value } : {}) }} />}
-      {tab==="assignment"&&<WarehouseAssignmentPanel warehouseId={warehouseId}/>}
       {tab==="requests"&&<PartRequestQueue embedded/>}
       {tab==="stock"&&<DataState {...warehouse} retry={() => setWarehouseRevision((value) => value + 1)}>
         {warehouse.data && <>
@@ -903,7 +1068,7 @@ function WarehouseStock({ warehouseId }: { warehouseId: string }) {
                           <td data-label="Cảnh báo"><StatusBadge status={row.isLowStock ? "NEW" : "ACTIVE"} label={row.isLowStock ? `Thiếu ${quantityText(row.shortageQuantity)}` : "Đủ"} />
                             {proposals.filter(p=>["DRAFT","SUBMITTED","RETURNED","WAITING"].includes(p.status)).map(p=>{
                               const line=p.lines.find(l=>l.partId===row.partId);
-                              return line&&(line.approved===null||Number(line.approved)>0)?<small key={p.id}>{p.code} · {p.status==="WAITING"?"Chờ nhập "+Math.max(0,-Number(line.difference)):p.status==="SUBMITTED"?"Chờ duyệt":p.status==="RETURNED"?"Cần sửa":"Nháp"}</small>:null;
+                              return line&&(line.approved===null||Number(line.approved)>0)?<small key={p.id}>{p.code} · {p.hasReceipt?"Đã nhập kho · Chờ hoàn tất":p.status==="WAITING"?"Chờ nhập "+Math.max(0,-Number(line.difference)):p.status==="SUBMITTED"?"Chờ duyệt":p.status==="RETURNED"?"Cần sửa":"Nháp"}</small>:null;
                             })}</td>
                           <td className="inventory-row-actions">
                             <Link className="row-icon-action" to={`${warehousesPath}/${warehouseId}/parts/${row.partId}`}

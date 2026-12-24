@@ -28,6 +28,7 @@ import { assignedWarehouseId } from './warehouse-scope';
 import { coordinates, occupiedPosition, positionSummary } from '../inventory/stock-positions';
 import type {
   AssignmentInput,
+  KeeperAssignmentInput,
   LocationInput,
   PositionMoveInput,
   PositionQuery,
@@ -188,8 +189,10 @@ export class WarehouseOperationsService {
       }),
     );
   }
-  async assign(p: Principal, userId: string, input: AssignmentInput) {
+  async assign(p: Principal, userId: string, input: KeeperAssignmentInput) {
     this.admin(p);
+    userId = userId.toLowerCase();
+    if (!input.reason.trim()) throw invalid('ASSIGNMENT_REASON_REQUIRED', 'Vui lòng nhập lý do phân công.');
     const tenantId = requireTenantId(p);
     const warehouse = await this.own(p, input.warehouseId);
     const user = await this.refs.user(userId, p);
@@ -209,21 +212,28 @@ export class WarehouseOperationsService {
       );
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`warehouse-user:${tenantId}:${userId}`},0))::text`;
-      const before = await tx.warehouseAssignment.findUnique({
+      const locked = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM warehouses WHERE tenant_id = ${tenantId}::uuid
+        AND id = ${warehouse.id}::uuid FOR UPDATE`;
+      if (locked[0]?.status !== 'ACTIVE')
+        throw conflict('WAREHOUSE_INACTIVE', 'Kho không còn hoạt động.');
+      const current = await tx.warehouseAssignment.findMany({
+        where: { tenantId, warehouseId: warehouse.id },
+      });
+      const before = current[0];
+      if (current.length > 1 || before?.id !== input.expectedAssignmentId?.toLowerCase())
+        throw conflict('ASSIGNMENT_CHANGED', 'Phân công đã thay đổi. Vui lòng tải lại danh sách kho.');
+      const existing = await tx.warehouseAssignment.findUnique({
         where: { tenantId_userId: { tenantId, userId } },
       });
-      const after = await tx.warehouseAssignment.upsert({
-        where: { tenantId_userId: { tenantId, userId } },
-        create: {
+      if (existing) throw conflict('STAFF_ALREADY_ASSIGNED', 'Nhân viên đã được phân công kho.');
+      if (before) await tx.warehouseAssignment.delete({ where: { id: before.id } });
+      const after = await tx.warehouseAssignment.create({
+        data: {
           tenantId,
           userId,
           userName: user.fullName,
           warehouseId: warehouse.id,
-          assignedBy: p.userId,
-        },
-        update: {
-          warehouseId: warehouse.id,
-          userName: user.fullName,
           assignedBy: p.userId,
         },
       });
@@ -234,21 +244,10 @@ export class WarehouseOperationsService {
         'WAREHOUSE_ASSIGNMENT',
         userId,
         'ASSIGN',
-        before,
-        { ...after, reason: input.reason },
+        before ?? null,
+        { ...after, reason: input.reason.trim() },
       );
-      const unstaffed =
-        before &&
-        before.warehouseId !== warehouse.id &&
-        !(await tx.warehouseAssignment.count({
-          where: { tenantId, warehouseId: before.warehouseId },
-        }));
-      return json({
-        ...after,
-        warning: unstaffed
-          ? 'Kho cũ không còn người phụ trách; cần bàn giao công việc đang mở.'
-          : null,
-      });
+      return json({ ...after, warning: null });
     });
   }
   async assignRequestWarehouse(p: Principal, id: string, b: AssignmentInput) {

@@ -1,6 +1,8 @@
-# Demo Servio: seed → model và bảo hành → gói bảo trì → thiết bị và khách hàng
+# Demo Servio: seed → model và bảo hành → gói bảo trì → thiết bị tại cơ sở đã có
 
-Kịch bản này dùng mã doanh nghiệp **MP**, gồm dữ liệu sẵn trong seed và hai file Excel nhập thêm. Không tự tạo tài khoản từ email trong Excel. Khách hàng có sẵn trong seed có tài khoản đã kích hoạt; khách hàng mới từ file 2 cần Tenant Admin mời đại diện.
+> Tài khoản Customer User đã kích hoạt vẫn cần quyền ACTIVE tại cơ sở của máy và cơ sở phải có quản lý để gửi báo lỗi. Kiểm tra theo [kịch bản demo](end-to-end-demo.md).
+
+Kịch bản này dùng mã doanh nghiệp **MP**, gồm dữ liệu sẵn trong seed và hai file Excel nhập thêm. Không tự tạo tài khoản từ email trong Excel. Khách hàng có sẵn trong seed có tài khoản đã kích hoạt; với khách mới, hoàn tất [thiết lập cơ sở](customer.md) trước khi nhập file 02.
 
 ## 1. Chuẩn bị và chạy
 
@@ -80,7 +82,7 @@ Email chính của ba khách hàng trong seed và email người liên hệ đư
 - 12 thiết bị đã gắn khách hàng/cơ sở, tất cả có mã lô và ngày bàn giao; không còn thiết bị mẫu thiếu lựa chọn bảo hành/bảo trì. Những model còn lại có thể có số thiết bị bằng 0.
 - Sáu máy phục vụ ca dịch vụ dùng lô `MP-DV-...`, giữ các ca bảo hành còn hạn, hết hạn và không kèm bảo hành với mốc thời gian ghi rõ trong hồ sơ lô. Hai ca lịch tự động chọn gói `BT-...-DEMO`, 12 tháng/4 lần, một kế hoạch công việc áp dụng cho cả bốn lần; lần đầu đến hạn trong ngày seed. Đây là dữ liệu lịch sử giả lập, không lấy thời hạn mặc định hiện hành để sửa quyền lợi đã ghi nhận.
 - Hai máy quản trị dùng lô `MP-QT-...`, đã bàn giao theo bên bán, có bảo hành và không chọn bảo trì. Bốn máy thuộc các lô `MP-LO-01/02/03` giữ lựa chọn gói riêng. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói; không hiển thị “Chưa ghi nhận” thay cho lựa chọn này.
-- Ba khách hàng An Phúc, Hòa Long, Bình Minh đã có tài khoản đại diện. Khách mới Minh Châu và email `customer.new@demo.local` **không nằm trong seed**.
+- Ba khách hàng An Phúc, Hòa Long, Bình Minh đã có tài khoản đại diện.
 
 Đăng nhập Service Manager, mở **Chính sách & gói dịch vụ → Tất cả model** để kiểm tra. Có thể mở An Phúc bằng Customer Admin và xem các thiết bị được gán đúng phạm vi.
 
@@ -126,41 +128,15 @@ Từ Bàn làm việc, bấm **Cấu hình gói bảo trì**, rồi **Tạo gói
 
 Gói `BT-DD-TV-SAM-01-3T` của model seed đã có sẵn. Không tạo lại. Sau khi tạo đủ ba gói, các model mới ra khỏi hàng chờ cần cấu hình; chúng vẫn có số thiết bị là 0 cho đến khi nhập file 2.
 
-## 6. File 2 — thiết bị, khách hàng và gói đã chọn
+## 6. File 02 — nhập thiết bị vào cơ sở đã có
 
-1. Vẫn dùng Service Manager HCM.
-2. Mở **Thiết bị → Nhập Excel**, bấm **Tải XLSX demo · 6 thiết bị**. File tên `SERVIO-02-Thiet-bi-khach-hang-va-goi-demo.xlsx`.
-3. Kiểm tra hai sheet **Khách hàng và cơ sở**, **Thiết bị bàn giao**. Không đổi mã model hoặc mã/phiên bản gói nếu chưa đổi cấu hình hệ thống tương ứng.
-4. Chọn file và chờ đối chiếu. Nếu thiếu model/gói, sửa cấu hình trước; không cố nhập tiếp.
-5. Xác nhận 6 dòng hợp lệ.
+Đăng nhập Service Manager. Tải mẫu demo 02, kiểm tra danh sách rồi xác nhận. Trên dữ liệu mới, AP26-001 đến AP26-003 thuộc AP-HCM, AP26-004 đến AP26-006 thuộc AP-DN. Mỗi cơ sở có ba vị trí P101, KT và VH. AP26-002 chờ xác nhận, năm máy còn lại đã bàn giao. Nếu thay mã cơ sở bằng mã chưa có, dòng đó bị báo lỗi và không sinh cơ sở. Sửa rồi nhập lại dòng lỗi.
 
-Kết quả kỳ vọng:
+## 7. Demo quyền theo cơ sở
 
-| Nội dung | Kết quả |
-| --- | --- |
-| Thiết bị mới | 6 serial khác nhau, giữ số 0 đầu |
-| Khách hàng đã có | An Phúc (`BV-AP`), dùng lại cơ sở `AP-HCM` và tài khoản đại diện đã kích hoạt |
-| Khách hàng mới | Minh Châu (`DEMO-KH-NEW-01`), cơ sở `MC-HCM`, đại diện Nguyễn Minh Châu, email `customer.new@demo.local` |
-| Bảo hành | Lấy chính sách của đúng model; không nhập lại điều khoản trên từng máy |
-| Bảo trì | 5 máy chọn gói, 1 máy không chọn; lấy đúng gói và phiên bản của model |
-| Địa chỉ chi tiết | Có cơ sở đơn thuần, chỉ phòng, tòa → phòng, chỉ khu vực, tầng → phòng; không tạo cấp trống |
-
-Trong **Tất cả model**, số thiết bị tăng tương ứng: `DD-TV-SAM-01` +1, `DD-TV-SAM-02` +2, `DD-FR-TOS-01` +2, `DD-WM-ELE-01` +1. Hai máy Samsung mới cùng lô/model sử dụng cùng gói nhưng giữ serial riêng. Nhập lại cùng file/serial không làm số thiết bị tăng thêm.
-
-Nếu cơ sở mới chưa được phân bổ chi nhánh, thiết bị và quyền lợi vẫn được ghi nhận nhưng lịch có thể chờ chi nhánh. Tenant Admin phân bổ HCM cho cơ sở Minh Châu; Service Manager mở **Bàn làm việc → Lô cần hoàn tất lịch** để hoàn tất cho cả nhóm. Không nhập lại thiết bị hoặc lập từng kế hoạch riêng trên mỗi máy.
-
-## 7. Tenant Admin tạo tài khoản khách hàng mới
-
-1. Đăng xuất Service Manager; đăng nhập `tenant.admin@demo.local`.
-2. Chờ thông báo **Khách hàng mới cần mời quản trị viên**. Bấm thông báo để mở phần tài khoản đại diện của Minh Châu.
-3. Kiểm tra tên **Nguyễn Minh Châu** và email **customer.new@demo.local** lấy từ file 2. Không dùng email đại diện của An Phúc cho Minh Châu.
-4. Bấm gửi lời mời/tạo tài khoản đại diện. Trạng thái lúc này là **Chờ kích hoạt**.
-5. Trong development, dùng **Mở link kích hoạt (dev/test)** nếu đã bật xuất token; người dùng tự đặt mật khẩu và hoàn tất kích hoạt.
-6. Đăng nhập `customer.new@demo.local` bằng mật khẩu vừa đặt. Kiểm tra chỉ thấy ba thiết bị của Minh Châu, không thấy thiết bị An Phúc.
-
-`@demo.local` là địa chỉ giả lập, không phải hộp thư Internet để nhận email thật. Nếu cần demo gửi thư thực tế, cấu hình SMTP và dùng địa chỉ bạn kiểm soát. Thông báo gửi đến Tenant Admin là thông báo trong Servio; nó khác thư kích hoạt gửi cho khách hàng.
-
-An Phúc đã có Customer Admin nên không cần tạo lại tài khoản chỉ vì nhập thêm thiết bị. Hệ thống không tự đăng ký hoặc kích hoạt tài khoản khách hàng từ email trong Excel.
+1. Đăng nhập customer.admin@demo.local, kiểm tra hai cơ sở AP-HCM và AP-DN cùng các quản lý và nhân viên đã được gán sẵn. Xác nhận AP26-002 sau khi kiểm tra bàn giao.
+2. Kiểm tra customer.user@demo.local tại AP-HCM và member.ap@demo.local tại AP-DN. Lọc theo AP26- để đối chiếu từng nhóm máy. Hai quản lý tương ứng là site.manager.hcm@demo.local và site.manager.dn@demo.local. Khi chạy lại, seed giữ các phân công đã thay đổi và các quyền đã thu hồi.
+3. Để thử khách mới, làm theo [hướng dẫn cổng khách hàng](customer.md). Dùng mã thực tế của cơ sở vừa tạo khi nhập máy mới. Không tái sử dụng serial đã nhập.
 
 ## 8. Khi kết quả khác kỳ vọng
 
@@ -171,13 +147,13 @@ An Phúc đã có Customer Admin nên không cần tạo lại tài khoản ch�
 - Khách mới chưa đăng nhập được: kiểm tra đã kích hoạt và dùng mật khẩu khách tự đặt, không mặc định dùng mật khẩu seed.
 - Seed chạy lại giữ dữ liệu cũ: đây là hành vi chủ ý. Muốn diễn trạng thái “chưa nhập lần nào”, dùng dữ liệu demo riêng hoặc chủ động reset bộ demo có thể bỏ; không reset dữ liệu đang dùng.
 
-Tham khảo dữ liệu nền và tài khoản phụ trong [demo-data.md](demo-data.md). Bộ mẫu của kịch bản nằm ở `scripts/demo/catalogue-walkthrough.json`; các model mới và khách Minh Châu được giữ riêng, không nạp sẵn bởi seed.
+Tham khảo dữ liệu nền và tài khoản phụ trong [demo-data.md](demo-data.md).
 
 ## Trả lại thiết bị lỗi khi nhập file 02
 
 Sau **Kiểm tra danh sách**, phần **Tải danh sách thiết bị cần sửa** hiển thị bảng nhóm lỗi, số thiết bị và nút tải Excel. Mỗi tổ hợp lỗi có một file: lỗi gói bảo trì được tách khỏi lỗi hãng và gói bảo trì. Mỗi dòng thiết bị xuất hiện đúng một lần trong nhóm lỗi của nó. Dòng hợp lệ vẫn có thể được xác nhận; dòng lỗi không được tạo thiết bị/bảo hành/lịch bảo trì.
 
-File trả lại giữ nguyên giá trị và các cột của dòng thiết bị trong file gốc, gồm cả mã gói sai, serial có số 0 đầu và cột bổ sung. File kèm các khai báo khách hàng/cơ sở liên quan, điều khoản tham chiếu và sheet **Chi tiết lỗi** ghi dòng/cột trong file gốc, nguyên nhân và gợi ý. Sửa dữ liệu tại các sheet nhập, rồi chọn lại chính file này để kiểm tra và nhập bổ sung. Không nhập lại các thiết bị đã thành công.
+File trả lại giữ nguyên giá trị và các cột của dòng thiết bị trong file gốc, gồm cả mã gói sai, serial có số 0 đầu và cột bổ sung. File kèm sheet **Chi tiết lỗi** ghi dòng/cột trong file gốc, nguyên nhân và gợi ý. Sửa dữ liệu tại các sheet nhập, rồi chọn lại chính file này để kiểm tra và nhập bổ sung. Không nhập lại các thiết bị đã thành công.
 
 Ví dụ: A lỗi mã gói; B và C cùng lỗi hãng + mã gói → hai file `Danh sách thiết bị lỗi gói bảo trì.xlsx` và `Danh sách thiết bị lỗi hãng và gói bảo trì.xlsx`. Nếu hãng/model sai đến mức chưa xác định được model, hệ thống chỉ báo các lỗi đã xác định được, không suy đoán thêm lỗi gói.
 

@@ -43,7 +43,7 @@ paths:
       summary: Open request codes, status and quantities for warehouse alerts
       x-permissions: [inventory:read]
       responses:
-        '200': {description: Open requests with line partId, approved and difference}
+        '200': {description: Open requests with hasReceipt and line partId, approved and difference. WAITING with hasReceipt true is pending manual completion.}
   /warehouses/{warehouseId}/restocks/options:
     parameters:
       - {name: warehouseId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -317,6 +317,7 @@ paths:
           }
     post:
       summary: Create warehouse after validating an active Branch via Organization
+      description: Only one warehouse per tenant and branch, including inactive warehouses. Duplicate branch or warehouse code returns 409.
       x-permissions: [inventory:read]
       x-required-role: TENANT_ADMIN
       requestBody:
@@ -490,7 +491,7 @@ paths:
                 - required: [documentReference]
                 - required: [note]
               properties:
-                restockId: {type: string, format: uuid, description: Optional WAITING request in this warehouse. Every SKU must have positive approval.}
+                restockId: {type: string, format: uuid, description: Optional WAITING request in this warehouse. Every SKU must have positive approval. One committed receipt per request. Subsequent previews and new submissions return 409 RESTOCK_ALREADY_RECEIVED. Identical same-key retries return the original result.}
                 receivedOn: {type: string, format: date, description: Actual receipt date in Vietnam, shared by all lines; not createdAt}
                 documentReference: { type: string, minLength: 1, maxLength: 150 }
                 note: { type: string, minLength: 1, maxLength: 2000 }
@@ -501,7 +502,8 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [quantity, shelf, level]
+                    required: [quantity, shelf, level, bin]
+                    description: A shelf, level and bin may hold only one SKU within a warehouse. Existing stock of the same SKU can be replenished.
                     properties:
                       sku: { type: string, minLength: 1, maxLength: 100 }
                       quantity: { $ref: "#/components/schemas/Quantity" }
@@ -511,7 +513,7 @@ paths:
                       description: { type: string, maxLength: 4000 }
                       shelf: {type: string, maxLength: 50}
                       level: {type: string, maxLength: 50}
-                      bin: {type: string, maxLength: 50}
+                      bin: {type: string, minLength: 1, maxLength: 50}
                       groupName: {type: string, maxLength: 100}
                       manufacturer: {type: string, maxLength: 150}
                       manufacturerCode: {type: string, maxLength: 100}

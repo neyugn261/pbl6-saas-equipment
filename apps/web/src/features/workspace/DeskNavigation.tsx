@@ -1,10 +1,13 @@
-import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRight, ClipboardList, PackagePlus, Users, GitBranch, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export type DeskMetric = {
   key: string;
   label: string;
   unit: string;
+  icon?: LucideIcon;
+  hint?: string;
   state: { loading: boolean; error?: string };
   count?: number;
   to: string;
@@ -13,11 +16,13 @@ export type DeskMetric = {
 export function DeskNavigation({
   metrics,
   active,
-  showTabs = true,
+  children,
+  links = [],
 }: {
+  children: ReactNode;
+  links?: [string, string][];
   metrics: DeskMetric[];
   active: string;
-  showTabs?: boolean;
 }) {
   const items = metrics.map((item) => {
     const count = !item.state.loading && !item.state.error ? item.count : undefined;
@@ -33,36 +38,55 @@ export function DeskNavigation({
           ? "Chưa tải được số liệu"
           : count === 0
             ? "Không còn việc chờ"
-            : "Mở danh sách để xử lý",
+            : item.hint ?? "Mở danh sách để xử lý",
     };
   });
+  const complete = metrics.every(m => !m.state.loading && !m.state.error && m.count != null);
+  const total = metrics.reduce((sum,m) => sum + (m.count ?? 0), 0);
+  const colors = ["var(--shop-accent)", "#37796c", "#526c8d", "#ad8134"];
+  let angle = 0;
+  const stops = metrics.flatMap((metric,i) => {
+    if (!metric.count) return [];
+    const from = angle;
+    angle += metric.count / total * 360;
+    return [colors[i]+" "+from+"deg "+(angle - Math.min(1.6,(angle-from)/4))+"deg", "var(--shop-paper) "+angle+"deg"];
+  });
   return (
-    <>
-      <div className="service-desk-metrics" aria-label="Công việc còn lại">
-        {items.map((item) => (
+    <div className="desk-layout">
+      <div className="service-desk-metrics" aria-label="Nhóm công việc">
+        {items.map((item,index) => {
+          const Icon = item.icon ?? [GitBranch, PackagePlus, Users, ClipboardList][index];
+          return (
           <Link key={item.key} to={item.to} className="service-desk-metric"
             aria-current={item.current} data-pending={item.pending}>
-            <span className="service-desk-metric-label">{item.label}</span>
+            <span className="service-desk-metric-label">{item.label}<i style={{color:colors[index]}}>{Icon && <Icon size={18} aria-hidden="true" />}</i></span>
             <strong className="service-desk-count" aria-live="polite" aria-label={item.accessibleCount}>
               {item.displayCount}
             </strong>
             <small>{item.hint}<ArrowRight size={14} aria-hidden="true" /></small>
           </Link>
-        ))}
+        )})}
       </div>
-      {showTabs && (
-        <nav className="service-desk-tabs" aria-label="Công việc trên Bàn làm việc">
-          {items.map((item) => (
-            <Link key={item.key} to={item.to} aria-current={item.current}>
-              {item.label}
-              <span className="service-desk-tab-count" data-pending={item.pending}
-                aria-label={item.accessibleCount}>
-                {item.displayCount}
-              </span>
-            </Link>
-          ))}
-        </nav>
-      )}
-    </>
+      <div className="desk-work">{children}</div>
+      <aside className="desk-side">
+      <section><h2>Phân bổ công việc</h2>
+      <div className="desk-ring" aria-hidden="true" style={{background:complete && total ? "conic-gradient("+stops.join(",")+")" : "var(--shop-line)"}}><div><b>{complete ? total : "—"}</b><small>Tổng số mục</small></div></div>
+      <nav className="service-desk-tabs" aria-label="Công việc trên Bàn làm việc">
+        {items.map((item,index) => (
+          <Link key={item.key} to={item.to} aria-current={item.current}>
+            <i style={{background:colors[index]}} />{item.label}
+            <span className="service-desk-tab-count" data-pending={item.pending}
+              aria-label={item.accessibleCount}>
+              {item.displayCount}
+            </span>
+          </Link>
+        ))}
+      </nav>
+      </section>
+      {!!links.length && <section><h2>Truy cập nhanh</h2>
+        {links.map(([label,path]) => <Link className="desk-shortcut" key={path} to={path}>{label}<ArrowRight size={16} aria-hidden="true" /></Link>)}
+      </section>}
+      </aside>
+    </div>
   );
 }

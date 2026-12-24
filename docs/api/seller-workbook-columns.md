@@ -1,5 +1,7 @@
 # Workbook hậu mãi — từ điển cột
 
+> Xem [quy tắc sau khi nhập](../user-guide/equipment-delivery-methods.md). Trạng thái bên bán khai trong Excel độc lập với trạng thái phiếu bàn giao lập riêng.
+
 Owner: Huy, Asset/Web. Mẫu XLSX tải từ **Hồ sơ đăng ký thiết bị → Nhập lô CSV / XLSX**.
 Workbook có đúng ba sheet dữ liệu bên dưới. Không đổi tên sheet hoặc header.
 Mọi mã, serial, số thuế, số điện thoại là **Text**, giữ `000001`; XLSX mẫu dùng
@@ -53,7 +55,7 @@ lookup lại sau lỗi/mất phản hồi. Không tự ghi hoặc đọc databas
 | installationDate | Ngày lắp đặt thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-03 |
 | commissionedDate | Ngày đưa vào sử dụng thực tế, chỉ dùng với CUSTOMER_SITE | 2026-11-04 |
 | policyCode, policyVersion | Khóa tham chiếu điều khoản trong workbook, độc lập Model template | BH-12T, 2 |
-| warrantySource | Dùng FILE hoặc để trống để lấy điều khoản bảo hành từ workbook. Mẫu 50 thiết bị dùng FILE. | FILE |
+| warrantySource | Dùng FILE hoặc để trống để lấy điều khoản bảo hành từ workbook. Mẫu lịch sử 50 thiết bị dùng FILE. | FILE |
 | warrantyStatus | Với hồ sơ khai báo điều khoản bên bán, điền YES/NO/UNKNOWN. YES cần một dòng WARRANTY đúng khóa và đủ thời hạn. | YES |
 | maintenanceStatus | YES/NO/UNKNOWN; YES cần dòng MAINTENANCE đúng khóa; UNKNOWN không chặn bảo hành | UNKNOWN |
 
@@ -117,7 +119,11 @@ Text trước khi nhập chúng vào Excel để giữ số 0 đầu.
 | Bảo hành đã ghi trên chứng từ | `warrantyProvider`, `warrantyDurationMonths`, `warrantyEffectiveDate`, `warrantyEndDate`, `warrantyScope`, `warrantyCoveredCauses`, `warrantyExclusions`, `warrantyCustomerTerms`, `warrantyAppendix`. Với `YES`, điền thời hạn hoặc ngày kết thúc hợp lệ. Nếu bỏ trống `warrantyEffectiveDate`, hệ thống dùng `actualHandoverDate`. Cùng mã và phiên bản vẫn có thể có ngày bảo hành khác nhau theo từng máy. |
 | Bảo trì đã cam kết | `maintenanceProvider`, `maintenanceDurationMonths`, `maintenanceEffectiveDate`, `maintenanceEndDate`, `maintenanceScope`, `maintenanceCoveredCauses`, `maintenanceExclusions`, `maintenanceCustomerTerms`, `maintenanceCount`, `maintenanceFrequencyValue`, `maintenanceFrequencyUnit`, `maintenanceFixedDates`, `maintenanceAppendix`. |
 
-Hai mẫu dùng chung 50 máy giả lập, 10 máy cho mỗi công ty và 2 máy cho mỗi phòng. Mỗi máy có hãng, loại, model và sê-ri riêng theo định danh thiết bị vật lý. Mỗi công ty có họ tên và email đại diện mẫu. XLSX khai báo hai trường đại diện trong sheet **Khách hàng và cơ sở**, còn `locationPath` nằm trong sheet **Thiết bị bàn giao**.
+Bộ [demo hiện hành](../user-guide/catalogue-demo-walkthrough.md) tải trên giao diện có sáu thiết bị. Phần sau chỉ dùng để đối chiếu dữ liệu cũ.
+
+### Mẫu lịch sử 50 máy
+
+Hai mẫu cũ dùng chung 50 máy giả lập, 10 máy cho mỗi công ty và 2 máy cho mỗi phòng. Mỗi máy có hãng, loại, model và sê-ri riêng theo định danh thiết bị vật lý. Mỗi công ty có họ tên và email đại diện mẫu. XLSX khai báo hai trường đại diện trong sheet **Khách hàng và cơ sở**, còn `locationPath` nằm trong sheet **Thiết bị bàn giao**.
 
 Mẫu dùng bốn model thuộc ba nhóm Tivi, Máy lạnh và Tủ lạnh. Khi xác nhận nhập, Servio tự tạo hãng, loại và model chưa có nếu tệp khai báo đủ mã và tên. Quyền lợi bảo hành được lưu theo từng máy từ điều khoản 12 hoặc 24 tháng trong tệp. Mẫu dùng ngày giao thực tế làm mốc tính. Mã `DMX-*` tách lô mẫu này khỏi các lô `MAU-*` đã nhập. Khi nhập lại cùng lô `DMX-*`, ngày mua hay ngày giao khác hồ sơ đã lưu sẽ được báo xung đột theo dòng.
 

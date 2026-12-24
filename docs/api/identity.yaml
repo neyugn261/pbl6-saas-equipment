@@ -7,6 +7,7 @@ info:
     routes resolve the active primary branch live from Organization; errors fail closed.
     Customer/Equipment and maintenance plans remain tenant/customer scoped.
     DISPATCHER is retained for existing accounts; new assignment/invitation is rejected.
+    CUSTOMER_SITE_MANAGER is exclusive and provisioned separately through /site-managers.
     DRAFT contract (M1) — owner: Member D (Nguyên).
     Conventions: docs/api/conventions.md. `x-permissions` lists catalog
     permissions checked by `@RequirePermissions` (packages/auth/src/catalog.ts).
@@ -43,6 +44,193 @@ tags:
       NOT exposed by the gateway.
 
 paths:
+  /site-managers:
+    get:
+      summary: List site manager accounts for the current Customer Admin
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Accounts sorted by full name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SiteManagerAccount'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+    post:
+      summary: Invite an exclusive CUSTOMER_SITE_MANAGER by email with a provisioning key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerSiteId, provisionKey, email, fullName]
+              properties:
+                customerSiteId: {type: string, format: uuid}
+                provisionKey: {type: string, format: uuid}
+                email: {type: string, maxLength: 255, format: email}
+                fullName: {type: string, maxLength: 150, minLength: 1, pattern: \S}
+                phone: {type: string, maxLength: 30}
+              additionalProperties: false
+      description: Retry with the same key, site and email to read the current assignment without replacing a manager.
+        The activation link is delivered by email.
+      x-permissions: ['site_manager:manage']
+      responses:
+        '201':
+          description: Invitation created or existing account returned for the same provision key
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteManagerInvitation'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: Email or provision key conflict, inactive site or existing site manager
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-managers/{id}/lock:
+    post:
+      summary: Lock a site manager in the current customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['site_manager:manage']
+      responses:
+        '201':
+          description: Suspended account with sessions revoked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteManagerAccount'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+  /auth/change-initial-password:
+    post:
+      summary: Replace a temporary password using details.challenge from INITIAL_PASSWORD_REQUIRED
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, newPassword]
+              properties:
+                challenge: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  writeOnly: true
+                  pattern: ^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])
+              additionalProperties: false
+      responses:
+        '204':
+          description: Password changed. Sign in again.
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401':
+          description: Challenge expired, already used or invalid
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+        '422':
+          description: New password matches the temporary password
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+  /internal/admin-session:
+    get:
+      summary: Validate the current admin session
+      tags: [Internal]
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /internal/site-session:
+    get:
+      summary: Validate the current site session
+      tags: [Internal]
+      x-permissions: ['customer_site:read_self']
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /internal/member-session:
+    get:
+      summary: Validate the current member session
+      tags: [Internal]
+      x-permissions: ['site_member:self']
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /internal/member-email/{email}:
+    get:
+      summary: Find a member for a site grant
+      tags: [Internal]
+      parameters:
+        - name: email
+          in: path
+          required: true
+          schema: {type: string, format: email}
+      x-permissions: ['site_member:manage']
+      responses:
+        '200':
+          description: Active CUSTOMER_USER in this customer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, fullName]
+                properties:
+                  id: {type: string, format: uuid}
+                  fullName: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+  /internal/site-managers/{id}:
+    get:
+      summary: Check a manager before assignment
+      tags: [Internal]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Account owned by this customer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteManagerAccount'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
   /platform/tenants/{tenantId}/users:
     get:
       tags: [Users]
@@ -249,7 +437,13 @@ paths:
               schema: { $ref: '#/components/schemas/LoginResult' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: |
+            INITIAL_PASSWORD_REQUIRED includes details.challenge for /auth/change-initial-password.
+            SITE_PENDING means the site assignment has not synchronized. Other account restrictions may apply.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
 
   /auth/refresh:
     post:
@@ -360,7 +554,7 @@ paths:
         `IDENTITY_EXPOSE_ACTIVATION_TOKEN=true`. Production rejects that setting.
 
         **Role matrix** (ADR 0006): TENANT_ADMIN may invite TENANT_STAFF
-        with SERVICE_MANAGER, DISPATCHER, INVENTORY_STAFF or TECHNICIAN,
+        with SERVICE_MANAGER, INVENTORY_STAFF or TECHNICIAN,
         or CUSTOMER accounts with CUSTOMER_ADMIN or CUSTOMER_USER.
         It cannot grant TENANT_ADMIN. CUSTOMER_ADMIN may invite CUSTOMER_USER
         only; the new account must then be linked to the same customer through
@@ -1033,6 +1227,37 @@ components:
       schema: { type: string, maxLength: 100 }
 
   schemas:
+    SiteManagerAccount:
+      type: object
+      required: [id, email, fullName, phone, status, provisionSiteId, mustChangePassword, customerLink]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        fullName: {type: string}
+        phone: {type: [string, 'null']}
+        status: {$ref: '#/components/schemas/UserStatus'}
+        provisionSiteId: {type: [string, 'null'], format: uuid}
+        mustChangePassword: {type: boolean}
+        customerLink:
+          oneOf:
+            - type: object
+              required: [customerSiteId, status, revision]
+              properties:
+                customerSiteId: {type: [string, 'null'], format: uuid}
+                status: {type: string, enum: [ACTIVE, INACTIVE]}
+                revision: {type: integer, minimum: 0}
+            - {type: 'null'}
+    SiteManagerInvitation:
+      allOf:
+        - {$ref: '#/components/schemas/SiteManagerAccount'}
+        - type: object
+          required: [assignment]
+          properties:
+            assignment:
+              type: string
+              enum: [SYNCING, PENDING]
+              description: SYNCING means assigned in Organization. PENDING requires checking the current assignment.
+                Neither value proves activation.
     RecoveryPassword:
       type: string
       writeOnly: true
@@ -1059,6 +1284,7 @@ components:
         - TECHNICIAN
         - CUSTOMER_ADMIN
         - CUSTOMER_USER
+        - CUSTOMER_SITE_MANAGER
 
     # ── Auth ───────────────────────────────────────────────────────
     LoginInput:
@@ -1165,6 +1391,10 @@ components:
         roles:
           type: array
           items: { $ref: '#/components/schemas/RoleCode' }
+        customerSiteId:
+          type: [string, 'null']
+          format: uuid
+          description: Returned for a site manager. Member grants are read from Organization.
         customerId:
           type: [string, 'null']
           format: uuid
@@ -1359,8 +1589,9 @@ components:
         message:
           type: string
         details:
-          type: object
-          additionalProperties: true
+          oneOf:
+            - { type: object, additionalProperties: true }
+            - { type: array, items: { type: string } }
 
     ValidationError:
       allOf:
@@ -1368,16 +1599,8 @@ components:
         - type: object
           properties:
             details:
-              type: object
-              properties:
-                fields:
-                  type: array
-                  items:
-                    type: object
-                    required: [field, message]
-                    properties:
-                      field: { type: string }
-                      message: { type: string }
+              type: array
+              items: { type: string }
 
     # ── Pagination ─────────────────────────────────────────────────
     PageMeta:
@@ -1395,6 +1618,26 @@ components:
           minimum: 0
 
   responses:
+    SiteResourceNotFound:
+      description: Resource not found in the current scope
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    InvalidSiteInput:
+      description: Invalid input or UUID (VALIDATION_FAILED or BAD_REQUEST)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    SiteUpstreamError:
+      description: UPSTREAM_ERROR from a dependent service
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    SiteUnavailable:
+      description: Required service unavailable
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
     Unauthorized:
       description: Missing or invalid access token
       content:

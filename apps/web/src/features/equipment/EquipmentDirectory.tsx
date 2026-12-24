@@ -23,7 +23,6 @@ import {
   equipmentExportColumns,
   equipmentFilters,
   equipmentViewParams,
-  operationalLabels,
   registrationLabels,
   scopeEquipmentFilters,
   sellerHandoverLabels,
@@ -76,6 +75,20 @@ export default function EquipmentDirectory({
   const setQuery = (value: string) => setQueryState({ key: viewKey, value });
   const setPage = (value: number) =>
     setViewParams(equipmentViewParams(filters, search, value));
+  const [receiving, setReceiving] = useState(false);
+  async function receive(item: EquipmentRecord) {
+    if(receiving || !window.confirm([
+      'Xác nhận đã nhận thiết bị?',item.displayName || item.model?.name || item.assetCode,
+      'Mã: '+item.assetCode+' · Serial: '+item.serialNumber,
+      'Cơ sở: '+(item.siteDisplay?.name || item.customerSiteId)+(item.locationDisplay?.name?' · '+item.locationDisplay.name:''),
+      'Hôm nay (giờ Việt Nam) sẽ là ngày bàn giao thực tế. Thiết bị sẽ được kích hoạt và bảo hành tính theo cam kết.'
+    ].join('\n'))) return;
+    setReceiving(true);
+    try {
+      await api.assetM2('/equipment/'+item.id+'/confirm-receipt',{method:'POST'});
+    } catch(e) { window.alert(e instanceof Error?e.message:'Chưa xác nhận được thiết bị.'); }
+    finally { setReceiving(false); setEquipmentRevision(v=>v+1); }
+  }
   const [equipmentRevision, setEquipmentRevision] = useState(0);
   const [draftState, setDraftState] = useState({
     key: viewKey,
@@ -199,7 +212,6 @@ export default function EquipmentDirectory({
     ["modelId"],
     ["q"],
     ["status"],
-    ["operationalStatus"],
     ["warranty"],
     ["registrationStatus"],
     ["deliveryMethod"],
@@ -226,9 +238,6 @@ export default function EquipmentDirectory({
       : "",
     search ? `Tìm: ${search}` : "",
     filters.status ? `Trạng thái: ${statusLabels[filters.status]}` : "",
-    filters.operationalStatus
-      ? `Vận hành: ${operationalLabels[filters.operationalStatus]}`
-      : "",
     filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
     filters.registrationStatus && canManage
       ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}`
@@ -401,7 +410,6 @@ export default function EquipmentDirectory({
         location: item.locationDisplay?.name ?? "",
         locationCode: item.locationDisplay?.code ?? "",
         status: item.status,
-        operationalStatus: item.operationalStatus ?? "UNKNOWN",
         purchaseDate: item.purchaseDate ?? "",
         handoverDate: item.handoverDate ?? "",
         installationDate: item.installationDate ?? "",
@@ -845,13 +853,13 @@ export default function EquipmentDirectory({
                 <tbody>
                   {data.value?.items.map((item) => (
                     <EquipmentGridRow
+                      receipt={item.pendingReceipt && profile?.roles.includes("CUSTOMER_ADMIN") && <button type="button" className="ws-button" disabled={receiving} onClick={()=>void receive(item)}>Xác nhận đã nhận thiết bị</button>}
                       key={item.id}
                       item={item}
                       portal={profile?.userType === "CUSTOMER"}
                       canManage={!!canManage}
                       columns={visibleColumns}
                       selected={!!selected[item.id]}
-                      operationalLabels={operationalLabels}
                       onSelect={(checked) =>
                         setSelected((current) => {
                           const next = { ...current };

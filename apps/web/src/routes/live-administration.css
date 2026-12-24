@@ -306,6 +306,21 @@
   width: min(760px, calc(100% - 24px));
   max-width: none;
 }
+.workshop-shell dialog.admin-user-dialog[open]:has(.admin-user-nav) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(510px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+.admin-user-layout:has(> .admin-user-nav) {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.admin-user-nav + .admin-user-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .admin-user-summary {
   display: flex;
   flex-wrap: wrap;
@@ -376,6 +391,22 @@
     border-inline-end: 1px solid var(--shop-line);
   }
   .workshop-shell .admin-user-nav button { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .workshop-shell dialog.admin-user-dialog[open]:has(.admin-user-nav) {
+    height: min(620px, calc(100dvh - 24px));
+  }
+  .admin-user-layout:has(> .admin-user-nav) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+@media (max-height: 480px) {
+  .workshop-shell dialog.admin-user-dialog[open]:has(.admin-user-nav) {
+    display: block;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .admin-user-nav + .admin-user-content { overflow: visible; }
 }
 @media (max-width: 520px) {
   .admin-user-nav button svg { display: none; }

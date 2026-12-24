@@ -16,12 +16,7 @@ import {
   trim,
 } from '../../common/validation';
 
-export class CreateSiteDto {
-  @Transform(trim)
-  @IsString()
-  @Length(1, 50)
-  code: string;
-
+export class CustomerSiteInput {
   @Transform(trim)
   @IsString()
   @Length(1, 150)
@@ -31,6 +26,13 @@ export class CreateSiteDto {
   @IsString()
   @Length(1, 2000)
   address: string;
+}
+
+export class CreateSiteDto extends CustomerSiteInput {
+  @Transform(trim)
+  @IsString()
+  @Length(1, 50)
+  code: string;
 
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 6 })

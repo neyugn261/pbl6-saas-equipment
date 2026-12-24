@@ -44,8 +44,9 @@ Các vai trò nghiệp vụ chính:
 - Platform Admin
 - Tenant Admin
 - Customer Admin
+- Customer Site Manager
 - Service Manager
-- Dispatcher
+- Dispatcher (tài khoản cũ, không cấp mới và không phân công ca tại hiện trường)
 - Inventory Staff
 - Technician
 - Customer User
@@ -54,22 +55,16 @@ Phân quyền sử dụng RBAC. Không tự ý tạo thêm hệ thống role tù
 
 ## 4. Quy trình nghiệp vụ chính
 
-Luồng xử lý yêu cầu dịch vụ:
+Áp dụng [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md) cho Customer Portal và [ADR 0034](docs/decisions/0034-onsite-service.md) cho sửa chữa, bảo hành.
 
-1. Thiết bị được bàn giao cho khách hàng và được ghi nhận trong Asset Service.
-2. Hệ thống lưu thông tin thiết bị, khách hàng, địa điểm, bảo hành và mã QR.
-3. Customer User hoặc nhân viên có quyền tạo Service Request.
-4. Service Manager xem xét yêu cầu và thông tin bảo hành.
-5. Nếu cần sửa chữa hoặc bảo trì, hệ thống tạo Work Order.
-6. Dispatcher phân công Technician.
-7. Technician tiếp nhận công việc, thực hiện sửa chữa/bảo trì và cập nhật kết quả.
-8. Technician lập Service Report.
-9. Hệ thống cập nhật trạng thái Work Order và lịch sử dịch vụ của thiết bị.
-10. Notification Service gửi thông báo khi có sự kiện phù hợp.
-
-Với yêu cầu ngoài bảo hành, MVP có thể hỗ trợ Cost Estimate cơ bản và khách hàng xác nhận chi phí. Không xây dựng quy trình hóa đơn hoặc thanh toán.
-
-QR Code dùng để nhận diện Equipment và hỗ trợ tạo Service Request. Service Manager có thể tạo hoặc in lại QR. QR không thay thế việc kiểm tra quyền truy cập.
+1. Khi nhập Excel, Asset Service ghi nhận máy DELIVERED đủ điều kiện theo ngày giao đã có. Với PENDING đủ điều kiện, Customer Admin xác nhận nhận máy trong danh sách. Ngày bấm theo giờ Việt Nam là ngày bàn giao. Giữ riêng luồng phiếu bàn giao.
+2. Customer User quét QR bằng điện thoại và đăng nhập. Backend kiểm tra thiết bị, doanh nghiệp và quyền ACTIVE tại đúng Customer Site. Nếu thiếu quyền, người dùng có thể xin gia nhập. QR chỉ nhận diện thiết bị.
+3. Customer User gửi Issue Report cho Customer Site Manager. Người quản lý xác minh, từ chối, đóng nội bộ hoặc chuyển lên Customer Admin. Báo lỗi do quản lý lập đi thẳng tới Customer Admin.
+4. Chỉ Customer Admin có quyền tạo Service Request, trực tiếp hoặc từ báo lỗi đủ điều kiện. Biểu mẫu liên hệ QR công khai không tạo Service Request.
+5. Service Manager của chi nhánh phụ trách tiếp nhận và kiểm tra bảo hành. Với REPAIR và WARRANTY, quản lý tạo Work Order loại REPAIR từ REVIEWING và phân công Technician.
+6. Technician chẩn đoán tại hiện trường. Với ca có phí, đại diện tại chỗ ký hoặc từ chối phương án. Kho cấp vật tư theo đúng phiên bản đã được phép.
+7. Technician hoàn tất checklist, báo cáo và nghiệm thu. Hệ thống đồng bộ kết quả và gửi thông báo theo phạm vi người nhận.
+8. Khảo sát và bảo trì độc lập giữ quy trình riêng. Cost Estimate tại Service Request chỉ dùng cho hồ sơ ngoài luồng tại hiện trường khi đủ điều kiện. Không triển khai hóa đơn và thanh toán.
 
 Bảo trì định kỳ gồm Maintenance Plan và Maintenance Task. Task có thể dẫn đến Work Order.
 
@@ -214,7 +209,7 @@ RabbitMQ được dùng cho các sự kiện nghiệp vụ, ví dụ:
 - MaintenanceTaskCreated.
 - NotificationRequested.
 
-Tên event trên chỉ là ví dụ; contract hiện hành nằm ở `packages/event-contracts/src/catalog.ts` và `docs/architecture/events.md` (ADR 0005). Xác thực, phân quyền và gọi giữa service theo ADR 0004; phạm vi dữ liệu của tài khoản CUSTOMER theo ADR 0003.
+Tên event trên chỉ là ví dụ; contract hiện hành nằm ở `packages/event-contracts/src/catalog.ts` và `docs/architecture/events.md` (ADR 0005). Xác thực, phân quyền và gọi giữa service theo ADR 0004; phạm vi dữ liệu CUSTOMER theo ADR 0003 và ADR 0035.
 
 Khi triển khai event:
 

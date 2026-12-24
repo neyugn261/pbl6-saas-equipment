@@ -2,118 +2,6 @@
   display: grid;
   gap: 24px;
 }
-.workshop-shell .service-desk-warehouse {
-  margin: 6px 0 0;
-  color: var(--shop-muted);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.workshop-shell .service-desk-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.workshop-shell .service-desk-metric {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  color: var(--shop-ink);
-  border: 1px solid var(--shop-line);
-  border-radius: var(--shop-radius);
-  background: var(--shop-paper);
-  text-decoration: none;
-}
-.workshop-shell .service-desk-metric:hover {
-  border-color: var(--shop-accent);
-}
-.workshop-shell .service-desk-metric[aria-current="page"] {
-  border-color: var(--shop-accent);
-  box-shadow: inset 3px 0 var(--shop-accent);
-}
-.workshop-shell
-  .service-desk
-  :is(.service-desk-metric, .service-desk-tabs a):focus-visible {
-  outline: 2px solid var(--shop-accent);
-  outline-offset: 3px;
-}
-.workshop-shell .service-desk-metric-label {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.workshop-shell .service-desk-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 8px;
-  border: 1px solid var(--shop-line);
-  border-radius: 999px;
-  background: var(--shop-soft);
-  color: var(--shop-muted);
-  font-size: 24px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-.workshop-shell .service-desk-metric[data-pending="true"] .service-desk-count,
-.workshop-shell .service-desk-tab-count[data-pending="true"] {
-  border-color: var(--shop-accent);
-  background: var(--shop-accent);
-  color: var(--shop-paper);
-}
-.workshop-shell .service-desk-metric > small {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--shop-muted);
-  font-size: 12px;
-}
-.workshop-shell .service-desk-metric[data-pending="true"] > small {
-  color: var(--shop-accent);
-}
-.workshop-shell .service-desk-tabs {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--shop-line);
-  overflow-x: auto;
-}
-.workshop-shell .service-desk-tabs a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  padding: 12px 0;
-  border-bottom: 2px solid transparent;
-  color: var(--shop-muted);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.workshop-shell .service-desk-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid var(--shop-line);
-  border-radius: 999px;
-  background: var(--shop-paper);
-  color: var(--shop-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.workshop-shell .service-desk-tabs a[aria-current="page"] {
-  color: var(--shop-accent);
-  border-bottom-color: var(--shop-accent);
-}
 .workshop-shell .service-desk .sd-card {
   margin: 0;
   min-width: 0;
@@ -256,20 +144,9 @@
   color: var(--shop-muted);
   font-size: 12px;
 }
-@media (max-width: 900px) {
-  .workshop-shell .service-desk-metrics {
-    grid-template-columns: 1fr;
-  }
-}
 @media (max-width: 600px) {
   .workshop-shell .service-desk {
     gap: 18px;
-  }
-  .workshop-shell .service-desk-metrics {
-    gap: 10px;
-  }
-  .workshop-shell .service-desk-metric {
-    padding: 14px;
   }
   .workshop-shell
     .service-desk

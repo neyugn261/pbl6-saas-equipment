@@ -42,6 +42,7 @@ export class CreatePartRequestInput {
   lines: PartRequestLineInput[];
 }
 export class RequestQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsUUID() warehouseId?: string;
   @ValidateIf(supplied) @IsUUID() workOrderId?: string;
   @ValidateIf(supplied)
   @IsIn(['OPEN', 'CLOSED', 'CANCELLED', 'REJECTED'])
