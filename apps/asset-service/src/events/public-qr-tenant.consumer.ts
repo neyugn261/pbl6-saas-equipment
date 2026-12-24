@@ -9,7 +9,7 @@ import {
 } from '@pbl6/event-contracts';
 import { PrismaService } from '../prisma/prisma.service';
 
-/** Suspension closes the explicitly enabled public capabilities; activation never reopens them. */
+/** Suspension closes public capabilities, including codes waiting for the default rollout. */
 @Injectable()
 export class PublicQrTenantConsumer {
   constructor(private readonly db: PrismaService) {}
@@ -35,8 +35,12 @@ export class PublicQrTenantConsumer {
       async (tx) => {
         if (envelope.payload.status !== 'ACTIVE')
           await tx.equipmentQrCode.updateMany({
-            where: { tenantId: envelope.tenantId!, publicEnabled: true },
-            data: { publicEnabled: false },
+            where: {
+              tenantId: envelope.tenantId!,
+              revokedAt: null,
+              OR: [{ publicEnabled: true }, { publicEquipmentVersion: null }],
+            },
+            data: { publicEnabled: false, publicEquipmentVersion: 0, publicBranchId: null },
           });
       },
     );

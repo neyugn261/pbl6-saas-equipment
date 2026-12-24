@@ -11,6 +11,7 @@ import {
 import { configureApp } from '@pbl6/service-kit';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { EquipmentRepository } from '../src/equipment/equipment.repository';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ORGANIZATION_CLIENT } from '../src/organization/organization-client';
 
@@ -41,6 +42,14 @@ const customer = signTestAccessToken({
   tenantId,
   customerId,
 });
+const customerAdmin = signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId, customerId });
+const otherCustomerAdmin = signTestAccessToken({
+  role: 'CUSTOMER_ADMIN', tenantId, customerId: randomUUID(),
+});
+const otherTenantAdmin = signTestAccessToken({
+  role: 'CUSTOMER_ADMIN', tenantId: randomUUID(), customerId,
+});
+const unlinkedCustomerAdmin = signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId });
 const foreign = signTestAccessToken({
   role: 'CUSTOMER_USER',
   tenantId,
@@ -125,10 +134,8 @@ beforeAll(async () => {
     .send({ manufacturer: 'Test', modelCode: randomUUID(), name: 'Pump' })
     .expect(201);
   modelId = model.body.id;
-  const equipment = await request(app.getHttpServer())
-    .post('/equipment')
-    .set(headers())
-    .send({
+  const equipment = await app.get(EquipmentRepository).createWithHistory(
+    tenantId, actor, {
       modelId,
       customerId,
       customerSiteId: siteId,
@@ -137,9 +144,9 @@ beforeAll(async () => {
       displayName: 'Pump #1',
       technicalSpecifications: { powerKw: 5, voltage: '220 V' },
       commissionedDate: '2026-01-01',
-    })
-    .expect(201);
-  equipmentId = equipment.body.id;
+    }, ['SERVICE_MANAGER'],
+  );
+  equipmentId = equipment.id;
 });
 afterEach(() => {
   fetchMock?.mockRestore();
@@ -229,6 +236,40 @@ it('reads a stable printable QR in the manager dossier and restricts the custome
     .get(`/equipment/${equipmentId}/qr-codes`).set(headers()).expect(200);
   expect(revoked).toMatchObject({ state: 'REVOKED', code: null, canPrint: false });
   await request(app.getHttpServer()).get(`/qr/${issued.token}`).set(headers(customer)).expect(404);
+});
+
+it('lets only the customer admin print an existing scoped QR without giving control of it', async () => {
+  fetchMock = fakeSources();
+  const http = request(app.getHttpServer());
+  const equipment = await app.get(EquipmentRepository).createWithHistory(
+    tenantId, actor, {
+      modelId, customerId, customerSiteId: siteId, assetCode: randomUUID(), serialNumber: randomUUID(),
+    }, ['SERVICE_MANAGER'],
+  );
+  const base = `/equipment/${equipment.id}/qr-codes`;
+  const printable = (token = customerAdmin) => http.get(`${base}/printable`).set(headers(token));
+  const empty = await printable().expect(200);
+  expect(empty.body).toEqual({ state: 'NOT_ISSUED', code: null, canPrint: false });
+
+  const { body: issued } = await http.post(base).set(headers()).expect(201);
+  const where = { tenantId, equipmentId: equipment.id };
+  const histories = await db.equipmentHistory.count({ where });
+  const active = await printable().expect(200).expect('Cache-Control', 'no-store');
+  expect(active.body).toEqual({ state: 'ACTIVE', code: { url: issued.url }, canPrint: true });
+  await printable(customer).expect(403);
+  await printable(unlinkedCustomerAdmin).expect(403);
+  await printable(otherCustomerAdmin).expect(404);
+  await printable(otherTenantAdmin).expect(404);
+  await http.get(base).set(headers(customerAdmin)).expect(403);
+  await http.post(base).set(headers(customerAdmin)).expect(403);
+  await http.delete(base).set(headers(customerAdmin)).expect(403);
+  await http.put(`${base}/public`).set(headers(customerAdmin)).send({ enabled: true }).expect(403);
+  expect(await db.equipmentHistory.count({ where })).toBe(histories);
+  expect(await db.equipmentQrCode.count({ where })).toBe(1);
+
+  await http.delete(base).set(headers()).expect(204);
+  const revoked = await printable().expect(200);
+  expect(revoked.body).toEqual({ state: 'REVOKED', code: null, canPrint: false });
 });
 it('composes customer service parts with an allowlist and distinguishes unavailable history from an empty list', async () => {
   fetchMock = fakeSources();

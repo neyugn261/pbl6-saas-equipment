@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { bases } from "../api/config";
 import { getSessionGeneration, useSession } from "../auth/session";
@@ -929,8 +929,8 @@ type PublicEquipment = {
   name: string;
   model: string;
   warrantyStatus: string;
-  formToken: string;
-  formExpiresAt: string;
+  formToken: string | null;
+  formExpiresAt: string | null;
 };
 async function anonymous<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${bases.asset}${path}`, {
@@ -945,7 +945,11 @@ async function anonymous<T>(path: string, body?: unknown): Promise<T> {
     throw new ApiError(response.status, 'PUBLIC_QR_ERROR',
       response.status === 429
         ? "Bạn đã thao tác nhiều lần. Vui lòng chờ một phút rồi thử lại."
-        : "Chưa thể thực hiện. Mã có thể chưa được bật tra cứu công khai, đã thu hồi hoặc biểu mẫu đã hết hạn.",
+        : body
+          ? response.status === 404
+            ? "Biểu mẫu đã hết hiệu lực hoặc mã không còn nhận báo sự cố công khai. Mở lại trang để kiểm tra."
+            : "Chưa gửi được thông tin. Vui lòng kiểm tra nội dung và thử lại."
+          : "Chưa tải được thông tin tra cứu công khai. Vui lòng thử lại.",
     );
   return response.json();
 }
@@ -954,9 +958,12 @@ export function PublicQrLandingPage() {
   return <PublicQrLanding key={token} token={token} />;
 }
 function PublicQrLanding({ token }: { token: string }) {
+  const { profile } = useSession();
+  const securePath = `/portal/qr/${encodeURIComponent(token)}/secure`;
   const [data, setData] = useState<PublicEquipment | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [publicUnavailable, setPublicUnavailable] = useState(false);
   const [reference, setReference] = useState("");
   const [pendingBody, setPendingBody] = useState<Record<string, unknown> | null>(null);
   const inFlight = useRef(false);
@@ -972,7 +979,12 @@ function PublicQrLanding({ token }: { token: string }) {
         }
       },
       (cause) => {
-        if (active) setError(cause instanceof ApiError ? cause.message : 'Chưa tải được thông tin thiết bị. Kiểm tra kết nối và thử lại.');
+        if (!active) return;
+        if (cause instanceof ApiError && cause.status === 404) {
+          setPublicUnavailable(true);
+        } else {
+          setError(cause instanceof ApiError ? cause.message : 'Chưa tải được thông tin thiết bị. Kiểm tra kết nối và thử lại.');
+        }
       },
     );
     return () => {
@@ -981,7 +993,7 @@ function PublicQrLanding({ token }: { token: string }) {
   }, [token]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!data || inFlight.current) return;
+    if (!data?.formToken || inFlight.current) return;
     const form = new FormData(event.currentTarget);
     const body = pendingBody ?? {
       formToken: data.formToken, contactName: form.get('name'), contactPhone: form.get('phone'),
@@ -1008,6 +1020,8 @@ function PublicQrLanding({ token }: { token: string }) {
       setBusy(false);
     }
   }
+  if (publicUnavailable && profile) return <Navigate to={securePath} replace />;
+
   return (
     <main className="minh-public-page">
       <header>
@@ -1020,7 +1034,7 @@ function PublicQrLanding({ token }: { token: string }) {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Đang kiểm tra mã…</p>}
+      {!data && !error && !publicUnavailable && <p role="status">Đang kiểm tra mã…</p>}
       {data && (
         <section className="m1-card minh-ux-card">
           <h2>{data.name}</h2>
@@ -1056,7 +1070,7 @@ function PublicQrLanding({ token }: { token: string }) {
           <p>Biểu mẫu này chưa đặt lịch hoặc tạo lệnh công việc.</p>
         </section>
       ) : (
-        data && (
+        data?.formToken && (
           <section className="m1-card minh-ux-card">
             <h2>Báo sự cố để được liên hệ</h2>
             <form
@@ -1113,9 +1127,22 @@ function PublicQrLanding({ token }: { token: string }) {
           </section>
         )
       )}
-      <Link to={`/portal/qr/${encodeURIComponent(token)}/secure`}>
-        Đăng nhập để xem hồ sơ thiết bị theo quyền
-      </Link>
+      {data && !data.formToken && (
+        <p>Thiết bị hiện chỉ hỗ trợ tra cứu công khai. Đăng nhập để gửi yêu cầu hỗ trợ theo quyền.</p>
+      )}
+      {publicUnavailable ? (
+        <section className="m1-card minh-ux-card">
+          <h2>Tra cứu bằng tài khoản Servio</h2>
+          <p role="status">
+            Tra cứu công khai không khả dụng cho mã này. Đăng nhập để kiểm tra mã và mở hồ sơ thiết bị theo quyền.
+          </p>
+          <Link className="minh-qr-open" to={securePath}>Đăng nhập để xem hồ sơ</Link>
+        </section>
+      ) : (
+        <Link to={securePath}>
+          {profile ? "Mở hồ sơ thiết bị" : "Đăng nhập để xem hồ sơ thiết bị"}
+        </Link>
+      )}
     </main>
   );
 }
@@ -1125,6 +1152,7 @@ type QrSettings = {
   hasQr: boolean;
   eligible: boolean;
   routingReady: boolean;
+  acceptingInquiries: boolean;
   name: string;
   publicUrl: string | null;
 };
@@ -1172,9 +1200,9 @@ export function PublicQrSettingsPage() {
             </strong>
           </p>
           <p>
-            Khi bật, người giữ QR xem được tên/model và tình trạng bảo hành; có
-            thể gửi thông tin để chờ xác minh. Khách hàng, địa điểm, serial đầy
-            đủ và lịch sử phục vụ được giữ trong hồ sơ có phân quyền.
+            QR được cấp mới mặc định cho phép người quét xem model và tình trạng
+            bảo hành. Khách hàng, địa điểm, số sê-ri và lịch sử nằm trong hồ sơ
+            yêu cầu đăng nhập.
           </p>
           {!state.value.hasQr && (
             <p>
@@ -1182,7 +1210,18 @@ export function PublicQrSettingsPage() {
               trước.
             </p>
           )}
-          {!state.value.routingReady && <p>Địa điểm cần được phân bổ cho chi nhánh phục vụ trước khi bật báo lỗi công khai. Liên hệ quản trị doanh nghiệp để hoàn thiện cấu hình.</p>}
+          {state.value.enabled && (
+            <p>{state.value.acceptingInquiries
+              ? "Mã đang nhận báo sự cố công khai."
+              : state.value.routingReady
+                ? "Cập nhật chi nhánh tiếp nhận để nhận báo sự cố qua mã này."
+                : "Người quét vẫn xem được thông tin. Cần phân bổ chi nhánh phục vụ để nhận báo sự cố công khai."}</p>
+          )}
+          {state.value.enabled && state.value.routingReady && !state.value.acceptingInquiries && (
+            <button type="button" disabled={busy} onClick={() => void setPublic(true)}>
+              Cập nhật chi nhánh tiếp nhận
+            </button>
+          )}
           <button
             disabled={busy || !state.value.hasQr || (!state.value.enabled && !state.value.eligible)}
             onClick={() => void setPublic(!state.value!.enabled)}

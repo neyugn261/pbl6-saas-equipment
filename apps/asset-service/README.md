@@ -1,8 +1,21 @@
 # Asset Service
 
+### Public QR defaults
+
+New QR codes support public model and warranty lookup. Public inquiries are available when the QR is bound to a servicing branch. A Service Manager or Tenant Admin can update the branch under the QR settings in the equipment dossier.
+
+To update previously issued QR codes, configure `ASSET_DATABASE_URL` and `ORGANIZATION_SERVICE_URL`. Pass an active Platform Admin access token in `PUBLIC_QR_PLATFORM_TOKEN`. Organization validates access and supplies the active tenant list. Run the command once to preview the count, then apply it to the same environment.
+
+```sh
+pnpm --filter asset-service qr:backfill-public
+pnpm --filter asset-service qr:backfill-public --apply
+```
+
+The command records the change in equipment history and keeps the printed tokens. Explicitly disabled and revoked codes and retired equipment stay outside the backfill.
+
 19/11 UX working tree: CSV/XLSX batch registration drafts (up to 2,000 rows), versioned
 batch updates for purchase/handover/installation dates and location, scoped filtered
-equipment exports, opt-in public QR
+equipment exports, public QR lookup
 and a branch-scoped unverified inquiry queue. See [ADR 0024](../../docs/decisions/0024-minh-ux-bulk-pricing-public-qr.md),
 [API supplement](../../docs/api/minh-ux.yaml) and [demo/handoff](../../docs/reports/2026-11-19-minh-ux-handoff.md).
 Bulk import does not automatically activate warranties or replace customer acceptance.

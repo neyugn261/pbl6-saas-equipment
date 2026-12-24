@@ -67,8 +67,11 @@ test('record captions keep business codes, suppress UUIDs and provide a readable
   assert.equal(hideTechnicalIds(`WO-007 (${id})`, 'hồ sơ liên quan'), 'WO-007 (hồ sơ liên quan)')
 })
 
-test('dossier preview reads QR without issuing a new token and hides print for revoked codes', async () => {
-  for (const state of ['ACTIVE', 'NOT_ISSUED', 'REVOKED', 'INELIGIBLE']) {
+test('dossier preview uses the scoped QR read, hides customer settings and prints only active codes', async () => {
+  for (const [customerView, state] of [
+    [false, 'ACTIVE'], [false, 'NOT_ISSUED'], [false, 'REVOKED'], [false, 'INELIGIBLE'],
+    [true, 'ACTIVE'], [true, 'NOT_ISSUED'], [true, 'REVOKED'], [true, 'INELIGIBLE'],
+  ]) {
     const h = hooks()
     const reads = []
   const { default: DossierQr } = tab.load('routes/DossierQr.tsx', {
@@ -81,10 +84,11 @@ test('dossier preview reads QR without issuing a new token and hides print for r
       } } },
       '../auth/session': tab.session, './dossier-qr.css': {},
     })
-    const props = { equipmentId: 'asset', assetCode: 'SA-001' }
+    const props = { equipmentId: 'asset', assetCode: 'SA-001', customerView }
     h.render(DossierQr, props); await settle()
     const tree = h.render(DossierQr, props)
-    assert.deepEqual(reads, [['/equipment/asset/qr-codes']])
+    assert.deepEqual(reads, [[`/equipment/asset/qr-codes${customerView ? '/printable' : ''}`]])
+    assert.equal(nodes(tree, node => node.props.to?.endsWith('/public-qr')).length, customerView ? 0 : 1)
     assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'In tem QR').length, state === 'ACTIVE' ? 1 : 0)
   }
 })
