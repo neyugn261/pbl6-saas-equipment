@@ -35,6 +35,17 @@ export async function enqueueRecipientSnapshot(
   if (user.userType === 'PLATFORM_STAFF') return;
   if (!user.tenantId) throw new Error('Tenant recipient has no tenantId');
   const link = user.userType === 'CUSTOMER' ? user.customerLink : null;
+  if (link?.membershipKind === 'SITE_MANAGER' && link.customerSiteId) {
+    await enqueueEvent(tx, Events.NotificationRecipientSnapshotV2, {
+      tenantId:user.tenantId,aggregateId:user.id,correlationId:getCorrelationId(),payload:{
+        userId:user.id,userType:'CUSTOMER',accountStatus:user.status as 'ACTIVE'|'SUSPENDED'|'DISABLED',
+        roles:['CUSTOMER_SITE_MANAGER'],revision:user.recipientRevision.toString(),bootstrapRunId,
+        customerMembership:{membershipId:link.membershipId,customerId:link.customerId,customerSiteId:link.customerSiteId,
+          membershipKind:'SITE_MANAGER',status:link.status as 'ACTIVE'|'INACTIVE',sourceChangedAt:link.sourceChangedAt.toISOString()}
+      }
+    });
+    return;
+  }
   await enqueueEvent(tx, Events.NotificationRecipientSnapshot, {
     tenantId: user.tenantId,
     aggregateId: user.id,

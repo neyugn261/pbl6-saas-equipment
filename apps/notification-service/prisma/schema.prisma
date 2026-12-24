@@ -20,6 +20,7 @@ datasource db {
 /// user_id, channel) is unique when source_event_id is set (partial unique in
 /// SQL), so a replayed event never notifies twice.
 model Notification {
+  customerSiteId String? @map("customer_site_id") @db.Uuid
   /// NULL means unallocated legacy/central queue, never unrestricted branch access.
   branchId      String?   @map("branch_id") @db.Uuid
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -47,6 +48,7 @@ model Notification {
 
 /// Local eligibility projection from Identity recipient snapshots.
 model RecipientSnapshot {
+  customerSiteId String? @map("customer_site_id") @db.Uuid
   userId                    String    @id @map("user_id") @db.Uuid
   tenantId                  String    @map("tenant_id") @db.Uuid
   userType                  String    @map("user_type") @db.VarChar(20)

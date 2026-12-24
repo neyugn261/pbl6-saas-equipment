@@ -1,3 +1,6 @@
+import { currentAssignment } from '../memberships/site-assignment';
+import { PrismaService } from '../prisma/prisma.service';
+import { SiteManagerAccess } from '@pbl6/auth';
 import { Controller, Get, Query } from '@nestjs/common';
 import { AllowUserTypes, CurrentUser, dataScope, requireTenantId, RequirePermissions, type Principal } from '@pbl6/auth';
 import { DisplayIdsQuery } from '@pbl6/service-kit';
@@ -8,6 +11,7 @@ import { SitesRepository } from '../sites/sites.repository';
 @Controller('internal/display-names')
 export class OrganizationDisplayNamesController {
   constructor(
+    private readonly db: PrismaService,
     private readonly branchesRepo: BranchesRepository,
     private readonly customersRepo: CustomersRepository,
     private readonly sitesRepo: SitesRepository,
@@ -18,9 +22,11 @@ export class OrganizationDisplayNamesController {
   branches(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
     return this.branchesRepo.displayNames(requireTenantId(p), q.ids);
   }
+  @SiteManagerAccess('customer_site:read_self', true)
   @Get('sites')
   @RequirePermissions('customer:read')
-  sites(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+  async sites(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+    if (p.customerSiteId) await currentAssignment(this.db, p);
     return this.sitesRepo.displayNames(dataScope(p), q.ids);
   }
   @Get('customers')
@@ -28,9 +34,11 @@ export class OrganizationDisplayNamesController {
   customers(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
     return this.customersRepo.displayNames(dataScope(p), q.ids);
   }
+  @SiteManagerAccess('customer_site:read_self', true)
   @Get('locations')
   @RequirePermissions('customer:read')
-  locations(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+  async locations(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+    if (p.customerSiteId) await currentAssignment(this.db, p);
     return this.sitesRepo.displayLocationNames(dataScope(p), q.ids);
   }
 }

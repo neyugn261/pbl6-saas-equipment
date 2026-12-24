@@ -16,7 +16,7 @@ import { HandoverRepository } from '../handovers/handover.repository';
 import { HandoverAuthorization } from '../handovers/handover-authorization';
 import { HandoverWorker } from '../handovers/handover.worker';
 import {
-  RegistrationController,
+  CustomerReceiptController, RegistrationController,
   RegistrationProjectionController,
 } from '../registrations/registration.controller';
 import { Module } from '@nestjs/common';
@@ -56,7 +56,7 @@ import { DossierService } from '../dossier/dossier.service';
     HandoverController, CustomerHandoverController,
     EquipmentController,
     AppliedPoliciesController,
-    RegistrationController,
+    CustomerReceiptController, RegistrationController,
     RegistrationProjectionController,
     InternalEquipmentController,
     EquipmentWarrantyController,

@@ -16,7 +16,7 @@ type Notification = {
   eventType: string
   title: string
   body: string
-  resourceType: 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_ACCOUNT' | 'MODEL_CATALOGUE' | 'WAREHOUSE_SUPPORT' | 'RESTOCK' | null
+  resourceType: 'ISSUE_REPORT' | 'SERVICE_REQUEST' | 'WORK_ORDER' | 'EQUIPMENT' | 'STOCK' | 'EQUIPMENT_HANDOVER' | 'CUSTOMER_SITES' | 'CUSTOMER_ACCOUNT' | 'MODEL_CATALOGUE' | 'WAREHOUSE_SUPPORT' | 'RESTOCK' | null
   resourceId: string | null
   link?: { to: string; label: string; category: string }
   createdAt: string
@@ -74,7 +74,9 @@ function resourcePath(item: Notification, customer: boolean): string | null {
   if (!item.resourceId) return null
   if (item.resourceType === 'MODEL_CATALOGUE') return customer ? null : '/dashboard?tab=model-setup'
   if (item.resourceType === 'EQUIPMENT_HANDOVER') return `${customer ? '/portal' : '/app'}/equipment-handovers/${item.resourceId}`
+  if (item.resourceType === 'CUSTOMER_SITES') return customer ? null : `/app/customers/${item.resourceId}#section=sites`
   if (item.resourceType === 'CUSTOMER_ACCOUNT') return customer ? null : `/app/organization/customers/${item.resourceId}/representative?source=import`
+  if(item.resourceType==='ISSUE_REPORT')return '/portal/issues?id='+item.resourceId
   if (item.resourceType === 'SERVICE_REQUEST') return `${customer ? '/portal/requests' : '/app/service-requests'}/${item.resourceId}`
   if (item.resourceType === 'WORK_ORDER') return customer ? null : `/app/work-orders/${item.resourceId}`
   if (item.resourceType === 'EQUIPMENT') return `${customer ? '/portal/equipment' : '/app/equipment'}/${item.resourceId}`
@@ -88,7 +90,9 @@ const resourceLabel: Record<NonNullable<Notification['resourceType']>, string> =
   RESTOCK: 'Đề xuất bổ sung',
   WAREHOUSE_SUPPORT: 'Hỗ trợ liên kho',
   MODEL_CATALOGUE: 'Model cần gói bảo trì',
+  CUSTOMER_SITES: 'Cơ sở khách hàng',
   CUSTOMER_ACCOUNT: 'Tài khoản đại diện',
+  ISSUE_REPORT:'Báo lỗi nội bộ',
   SERVICE_REQUEST: 'Yêu cầu dịch vụ',
   WORK_ORDER: 'Lệnh công việc',
   EQUIPMENT: 'Thiết bị',

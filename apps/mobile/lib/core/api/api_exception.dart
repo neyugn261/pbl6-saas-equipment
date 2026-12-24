@@ -36,7 +36,7 @@ class ApiException implements Exception {
       'Checklist đã thay đổi. Tải lại kết quả để đối soát.',
     'CHECKLIST_REASON_REQUIRED' =>
       'Mục không áp dụng cần được cho phép và có lý do.',
-    'INVALID_CREDENTIALS' => 'Email, mật khẩu hoặc mã doanh nghiệp chưa đúng.',
+    'INVALID_CREDENTIALS' => 'Email hoặc mật khẩu chưa đúng.',
     'ACCOUNT_NOT_ACTIVE' => 'Tài khoản chưa được kích hoạt hoặc đã bị khóa.',
     'TENANT_NOT_ACTIVE' => 'Doanh nghiệp hiện không hoạt động.',
     'TECHNICIAN_REQUIRED' => 'Ứng dụng này dành cho tài khoản kỹ thuật viên.',

@@ -48,9 +48,9 @@ with (ART/'android-build.log').open('w') as log:
 assert result.returncode==0,'Android build failed; see android-build.log'
 run('install','-r',str(ROOT/'apps/mobile/build/app/outputs/flutter-apk/app-debug.apk'))
 # Clear only this test app on the dedicated emulator to force a real Identity login.
-run('shell','pm','clear',PACKAGE);run('shell','am','start','-n',PACKAGE+'/.MainActivity');wait('Đăng nhập để bắt đầu')
-for index,value in enumerate([os.environ['POLICY_TEST_TENANT'],'technician@policy.test',os.environ['POLICY_TEST_PASSWORD']]):
- fields=[n for n in ui().iter('node') if n.get('class')=='android.widget.EditText'];tap(fields[index]);time.sleep(.7);write(value,4 if index==0 else 0)
+run('shell','pm','clear',PACKAGE);run('shell','am','start','-n',PACKAGE+'/.MainActivity');wait('Chào bạn!')
+for index,value in enumerate(['technician@policy.test',os.environ['POLICY_TEST_PASSWORD']]):
+ fields=[n for n in ui().iter('node') if n.get('class')=='android.widget.EditText'];tap(fields[index]);time.sleep(.7);write(value)
  if 'mInputShown=true' in run('shell','dumpsys','input_method'):run('shell','input','keyevent','4')
 click('Đăng nhập');wait('Hôm nay của bạn');click('Công việc');wait('Công việc của tôi');tap(scroll(os.environ['POLICY_TEST_ORDER']));wait('Chi tiết công việc')
 for title in ['Nhận việc','Bắt đầu công việc']:

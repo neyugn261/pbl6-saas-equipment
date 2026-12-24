@@ -4,6 +4,8 @@ import type { VerifiedClaims } from './claims';
 /** The authenticated caller, available in handlers through `@CurrentUser()`. */
 export interface Principal {
   userId: string;
+  customerSiteId?: string | null;
+  assignmentRevision?: number;
   sessionId: string;
   /** NULL only for PLATFORM_STAFF. */
   tenantId: string | null;

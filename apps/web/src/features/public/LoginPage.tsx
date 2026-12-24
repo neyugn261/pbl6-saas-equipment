@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { home } from '../../auth/access'
 import { safeLoginReturn, type SessionArea } from '../../auth/entry'
-import { login, useSession } from '../../auth/session'
+import { changeInitial, InitialPasswordRequired, login, useSession } from '../../auth/session'
 import { PasswordField } from '../../components/PasswordField'
 import LoginExperience from './LoginExperience'
 import PlatformLoginExperience from './PlatformLoginExperience'
@@ -13,31 +13,44 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
   const navigate = useNavigate(), location = useLocation()
   const next = safeLoginReturn(new URLSearchParams(location.search).get('next'), area)
   const platform = area === 'platform'
-  const [tenantCode, setTenantCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [challenge, setChallenge] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false), alert = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) alert.current?.focus() }, [error])
   if (profile) return <Navigate to={next ?? home(profile.roles)} replace />
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current) return
     pending.current = true
     setBusy(true); setError('')
     try {
+      if (challenge) {
+        if (password !== confirmation) {
+          throw new Error('Mật khẩu xác nhận chưa khớp.')
+        }
+        await changeInitial(challenge, password)
+        setConfirmation('')
+        setChallenge('')
+      }
       const user = await login({
         email: email.trim().toLowerCase(), password,
-        ...(platform ? {} : { tenantCode: tenantCode.trim() }),
       })
       setProfile(user)
       navigate(next ?? home(user.roles), { replace: true })
     } catch (cause) {
+      if (cause instanceof InitialPasswordRequired) {
+        setChallenge(cause.challenge)
+        setPassword('')
+        return
+      }
       const message = cause instanceof Error ? cause.message : ''
       setError(message === 'Invalid tenant code, email or password'
-        ? platform ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.' : 'Mã doanh nghiệp, email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
+        ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
         : message || 'Chưa thể đăng nhập. Vui lòng thử lại.')
     } finally {
       pending.current = false; setBusy(false)
@@ -48,31 +61,27 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
   return <Experience>
     <form className="public-auth-form" onSubmit={submit} aria-busy={busy} aria-labelledby="login-title">
       {!platform && <span className="public-eyebrow">CHÀO MỪNG TRỞ LẠI</span>}
-      <h1 id="login-title">{platform ? 'Đăng nhập quản trị' : 'Đăng nhập'}</h1>
+      <h1 id="login-title">{challenge ? 'Đổi mật khẩu tạm' : platform ? 'Đăng nhập quản trị' : 'Đăng nhập'}</h1>
       {!platform && <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>}
       {error && <p className="m1-error" role="alert" ref={alert} tabIndex={-1}>{error}</p>}
       <fieldset className="public-auth-fields" disabled={busy}>
-        {!platform && <label>
-          <span id="login-tenant-label">Mã doanh nghiệp</span>
-          <input required name="tenantCode" autoComplete="off" autoCapitalize="characters" spellCheck={false}
-            maxLength={50} placeholder="Mã do doanh nghiệp cung cấp" aria-labelledby="login-tenant-label"
-            aria-describedby="login-tenant-hint" value={tenantCode} onChange={e => setTenantCode(e.target.value)} />
-          <small id="login-tenant-hint">Dành cho nhân viên và khách hàng của doanh nghiệp. Không phải mã số thuế.</small>
-        </label>}
         <label>
           <span>Email</span>
           <input required type="email" name="email" autoComplete={autocomplete + 'username'}
             autoCapitalize="off" spellCheck={false} maxLength={254}
             placeholder={platform ? 'Email quản trị viên' : 'ban@doanhnghiep.vn'}
-            value={email} onChange={e => setEmail(e.target.value)} />
+            readOnly={!!challenge} value={email} onChange={e => setEmail(e.target.value)} />
         </label>
-        <PasswordField label="Mật khẩu" required name="password" maxLength={128}
-          autoComplete={autocomplete + 'current-password'} value={password} onChange={e => setPassword(e.target.value)} />
+        <PasswordField label={challenge ? 'Mật khẩu mới' : 'Mật khẩu'} required name="password" maxLength={128}
+          autoComplete={autocomplete + (challenge ? 'new-password' : 'current-password')} value={password} onChange={e => setPassword(e.target.value)} />
+        {challenge && <PasswordField label="Xác nhận mật khẩu mới" required name="confirm" maxLength={128}
+          autoComplete={autocomplete + 'new-password'} value={confirmation} onChange={e => setConfirmation(e.target.value)} />}
         <button className="public-button public-auth-submit" type="submit" disabled={busy}>
-          {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
+          {busy ? 'Đang đăng nhập…' : challenge ? 'Đổi mật khẩu và đăng nhập' : 'Đăng nhập'}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
-        <Link className="public-auth-forgot" to={platform ? '/platform/forgot-password' : '/forgot-password'}>Quên mật khẩu?</Link>
+        {challenge ? <button type="button" onClick={() => { setConfirmation(''); setChallenge(''); setPassword(''); setError('') }}>Quay lại đăng nhập</button>
+          : <Link className="public-auth-forgot" to={platform ? '/platform/forgot-password' : '/forgot-password'}>Quên mật khẩu?</Link>}
       </fieldset>
     </form>
   </Experience>

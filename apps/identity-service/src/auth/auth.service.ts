@@ -54,8 +54,8 @@ function customerIdOf(user: UserWithRoles): string | null {
 export interface LoginInput {
   email: string;
   password: string;
-  /** Selects the login scope. Absent = platform scope (Platform Admin). */
   tenantCode?: string;
+  scope?: 'business';
 }
 
 @Injectable()
@@ -69,17 +69,15 @@ export class AuthService {
   ) {}
 
   /**
-   * Tenant users log in with tenant code + email + password; Platform Admin
-   * logs in without a tenant code (ADR 0001). The tenant code only selects
-   * the scope; tenant_id in the token always comes from the stored account.
+   * Business clients can use the globally unique email. The original tenant
+   * code still limits the lookup for older clients. Requests without either
+   * selector use the platform login. Claims come from the stored account.
    */
   async login(input: LoginInput, client: ClientContext): Promise<LoginResult> {
     let tenant: TenantDirectory | null = null;
     let user: UserWithRoles | null = null;
 
-    if (input.tenantCode === undefined) {
-      user = await this.repository.findLoginCandidate(null, input.email);
-    } else {
+    if (input.tenantCode != null) {
       tenant = await this.repository.findTenantByCode(input.tenantCode);
       if (tenant) {
         user = await this.repository.findLoginCandidate(
@@ -87,6 +85,9 @@ export class AuthService {
           input.email,
         );
       }
+    } else {
+      const tenantId = input.scope === 'business' ? undefined : null;
+      user = await this.repository.findLoginCandidate(tenantId, input.email);
     }
 
     // Always run the password check so unknown accounts are not faster to reject.
@@ -102,6 +103,14 @@ export class AuthService {
     }
 
     // Statuses are revealed only after the password has been proven.
+    if (user.tenantId !== null && tenant === null) {
+      tenant = await this.repository.findTenantById(user.tenantId);
+    }
+    if (user.mustChangePassword && user.status === 'ACTIVE' && tenant?.status === 'ACTIVE') {
+      const challenge = this.tokens.generateRefreshToken();
+      await this.repository.initialChallenge(user,challenge.hash);
+      throw new ForbiddenException({code:'INITIAL_PASSWORD_REQUIRED',message:'Vui lòng đổi mật khẩu tạm.',details:{challenge:challenge.token}});
+    }
     this.assertCanAuthenticate(user, tenant);
 
     const { token, hash } = this.tokens.generateRefreshToken();
@@ -204,7 +213,7 @@ export class AuthService {
       ? await this.repository.findTenantById(user.tenantId)
       : null;
     const tenantActive = user?.tenantId === null || tenant?.status === 'ACTIVE';
-    if (!sessionActive || !user || user.status !== 'ACTIVE' || !tenantActive) {
+    if (!sessionActive || !user || user.mustChangePassword || (principal.customerSiteId && (user.customerLink?.status!=='ACTIVE' || user.customerLink.revision!==principal.assignmentRevision || user.customerLink.customerSiteId!==principal.customerSiteId)) || user.status !== 'ACTIVE' || !tenantActive) {
       throw unauthorized('INVALID_ACCESS_TOKEN', 'Session is no longer valid');
     }
     return this.toProfile(user);
@@ -230,6 +239,12 @@ export class AuthService {
     user: UserWithRoles,
     tenant: TenantDirectory | null,
   ): void {
+    if (user.mustChangePassword) throw new ForbiddenException('Vui lòng đổi mật khẩu tạm.');
+    if (user.roles.some(r=>r.role.code==='CUSTOMER_SITE_MANAGER') &&
+        (user.roles.length!==1 || !customerIdOf(user) || user.customerLink?.membershipKind!=='SITE_MANAGER' ||
+        !user.customerLink.customerSiteId || !user.customerLink.revision)) {
+      throw new ForbiddenException({code:'SITE_PENDING',message:'Đang chờ phân công hoặc đồng bộ cơ sở.'});
+    }
     if (user.status !== 'ACTIVE') {
       throw new ForbiddenException({
         code: AuthErrorCode.ACCOUNT_NOT_ACTIVE,
@@ -257,6 +272,7 @@ export class AuthService {
       user_type: user.userType as UserType,
       roles: user.roles.map((assignment) => assignment.role.code as RoleCode),
       customer_id: customerIdOf(user),
+      ...(user.customerLink?.membershipKind==='SITE_MANAGER' ? {customer_site_id:user.customerLink.customerSiteId,assignment_revision:user.customerLink.revision}:{}),
     });
     return {
       tokenType: 'Bearer',
@@ -278,6 +294,7 @@ export class AuthService {
       status: user.status as UserStatus,
       roles: user.roles.map((assignment) => assignment.role.code),
       customerId: customerIdOf(user),
+      ...(user.customerLink?.membershipKind==='SITE_MANAGER' ? {customerSiteId:user.customerLink.customerSiteId}:{}),
       lastLoginAt: user.lastLoginAt,
     };
   }

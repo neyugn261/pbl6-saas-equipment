@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { dataScope, permissionsOf, type Principal } from '@pbl6/auth';
 import { conflict, notFound, unprocessable } from '../common/errors';
 import { assertCustomerVisible } from '../common/scope';
@@ -83,6 +83,8 @@ export class MembershipsService {
       !['ACTIVE', 'INVITED'].includes(user.status)))
       throw unprocessable('REPRESENTATIVE_NOT_ELIGIBLE', 'Select an active customer and an eligible Customer Admin');
     if (customerSiteId) {
+      if (caller.userType !== 'CUSTOMER' || !caller.roles.includes('CUSTOMER_ADMIN') || scope.customerId !== customerId)
+        throw new ForbiddenException('Chỉ quản trị viên của khách hàng được gán nhân viên khi liên kết tài khoản.');
       if (user.roles.length !== 1 || user.roles[0] !== 'CUSTOMER_USER')
         throw unprocessable('SITE_EMPLOYEE_REQUIRED', 'Chỉ gắn người dùng khách hàng vào chi nhánh.');
       const site = await this.sites.load(scope, customerSiteId);
@@ -97,6 +99,7 @@ export class MembershipsService {
       userId,
       scope.customerId === null && !representative,
       customerSiteId,
+      user.fullName,
     );
     if (outcome.result === 'linked-to-other-customer') {
       throw conflict(

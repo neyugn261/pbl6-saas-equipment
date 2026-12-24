@@ -47,6 +47,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
           tenantId: "tenant",
           roles: ["SERVICE_MANAGER"],
           userType: "TENANT_STAFF",
+          ...overrides.profile,
         },
       }),
     };
@@ -119,7 +120,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
     },
     "../auth/session": session,
     "../display-names": tab.load("display-names.ts"),
-    "./DossierQr": { default: "dossier-qr" },
+    "./DossierQr": { __esModule: true, default: "dossier-qr" },
     "../features/attachments/AttachmentsPanel": {
       AttachmentsPanel: "attachments",
     },
@@ -244,6 +245,18 @@ test("equipment tabs separate services from coverage and omit blank optional spe
   assert.match(text(history), /Dòng lịch sử/);
 });
 
+test("customer dossier offers QR printing to customer admins only", async () => {
+  for (const role of ["CUSTOMER_ADMIN", "CUSTOMER_USER"]) {
+    const s = setup("DossierPage", dossier, "plan", {
+      profile: { userType: "CUSTOMER", roles: [role] },
+    });
+    s.render();
+    await settle();
+    const qr = nodes(s.render(), (node) => node.type === "dossier-qr");
+    assert.equal(qr.length, role === "CUSTOMER_ADMIN" ? 1 : 0);
+    if (qr.length) assert.equal(qr[0].props.customerView, true);
+  }
+});
 test("equipment service tables render each row once with a named action and preserve the work order context", async () => {
   const s = setup("DossierPage", {
     ...dossier,

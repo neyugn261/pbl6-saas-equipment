@@ -6,6 +6,11 @@ const valid = {
 };
 
 describe('validateEnv', () => {
+  it('keeps the Organization URL from .env for site manager provisioning', () => {
+    const url = 'http://organization.test:3006';
+    expect(validateEnv({ ...valid, ORGANIZATION_SERVICE_URL: url }).ORGANIZATION_SERVICE_URL).toBe(url);
+    expect(() => validateEnv({ ...valid, ORGANIZATION_SERVICE_URL: 'file:///tmp' })).toThrow('ORGANIZATION_SERVICE_URL');
+  });
   it('bounds OTP expiry and rejects weak keys or incomplete SMTP auth', () => {
     expect(validateEnv(valid).IDENTITY_OTP_TTL_SECONDS).toBe(300);
     expect(() => validateEnv({ ...valid, IDENTITY_OTP_SECRET: 'short' })).toThrow('IDENTITY_OTP_SECRET');

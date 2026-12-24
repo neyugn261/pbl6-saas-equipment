@@ -1,3 +1,6 @@
+import { currentAssignment } from '../memberships/site-assignment';
+import { PrismaService } from '../prisma/prisma.service';
+import { SiteManagerAccess } from '@pbl6/auth';
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   AllowUserTypes,
@@ -38,6 +41,7 @@ export interface SiteRef {
   customerId: string;
   siteId: string;
   siteStatus: string;
+  branchUsers?: string[];
   locationId: string | null;
   defaultServicingBranchId: string | null;
 }
@@ -50,6 +54,7 @@ export interface SiteRef {
 @Controller('internal')
 export class InternalController {
   constructor(
+    private readonly db: PrismaService,
     private readonly customers: CustomersService,
     private readonly sites: SitesService,
     private readonly repository: SitesRepository,
@@ -119,6 +124,7 @@ export class InternalController {
   }
 
   /** 404 CUSTOMER_NOT_FOUND, SITE_NOT_FOUND (also a site of another customer) or LOCATION_NOT_FOUND. */
+  @SiteManagerAccess('customer_site:read_self', true)
   @Get('customers/:customerId/sites/:siteId')
   @RequirePermissions('customer:read')
   async site(
@@ -128,6 +134,8 @@ export class InternalController {
     @CurrentUser() user: Principal,
   ): Promise<SiteRef> {
     const scope = dataScope(user);
+    if (scope.customerSiteId && (await currentAssignment(this.db, user)).customerSiteId !== siteId)
+      throw notFound('SITE_NOT_FOUND', 'Site not found');
     await this.customers.load(scope, customerId);
     const site = await this.sites.load(scope, siteId);
     if (site.customerId !== customerId) {
@@ -136,7 +144,8 @@ export class InternalController {
     if (query.locationId) {
       const location = await this.repository.findLocation(scope.tenantId, query.locationId,
       );
-      if (!location || location.customerSiteId !== site.id) {
+      if (!location || location.customerSiteId !== site.id ||
+          (scope.customerSiteId && (location.status !== "ACTIVE" || location.type !== "ROOM"))) {
         throw notFound('LOCATION_NOT_FOUND', 'Location not found');
       }
     }
@@ -147,6 +156,10 @@ export class InternalController {
       customerId,
       siteId: site.id,
       siteStatus: site.status,
+      ...(scope.customerSiteId && branch?.status === 'ACTIVE' ? {
+        branchUsers: (await this.branches.listAssignments(scope.tenantId, branch.id))
+          .filter(a => a.isPrimary).map(a => a.userId),
+      } : {}),
       locationId: query.locationId ?? null,
       defaultServicingBranchId: site.status === 'ACTIVE' && branch?.status === 'ACTIVE'
           ? branch.id

@@ -1,5 +1,7 @@
 # ADR 0004 — Token verification, permissions and service-to-service calls
 
+> Site operations under [ADR 0035](0035-site-members-and-customer-receipt.md) validate live sessions and site access. A customer_id claim alone cannot authorize member QR access. The manager role requires an active site assignment with matching revision.
+
 - Status: Accepted (M0; change through a PR to this ADR)
 - Date: 2026-10-17
 - Audit findings: ISS-03, ISS-14 (decisions DEC-03, DEC-04, DEC-12)
@@ -82,3 +84,7 @@ checks the session.
   running Identity.
 - The API Gateway does routing, CORS, rate limiting and correlation ids (M1);
   it is not a trust boundary for tenant or permission checks.
+
+## Site manager exception (2026-12-14)
+
+Site manager endpoints opt in explicitly. Organization validates the live assignment and Identity session on every business request under ADR 0003. Internal validation handlers perform local checks to avoid recursion. Customer Admin provisions this exclusive role only through site manager operations.

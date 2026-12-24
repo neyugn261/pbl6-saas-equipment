@@ -19,7 +19,7 @@ import {
 const userWithRoles = {
   include: {
     roles: { include: { role: { select: { code: true } } } },
-    customerLink: { select: { customerId: true, status: true } },
+    customerLink: { select: { customerId: true, status: true, membershipKind: true, customerSiteId: true, revision: true } },
   },
 } satisfies Prisma.UserDefaultArgs;
 

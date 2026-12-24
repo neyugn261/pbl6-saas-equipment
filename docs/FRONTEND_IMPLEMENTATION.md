@@ -56,13 +56,14 @@ Thiết bị trong portal có các nguồn lịch sử scoped tương ứng. `/l
 | Platform Admin | Tenant và quản trị nền tảng; không mặc định đọc nghiệp vụ mọi tenant |
 | Tenant Admin | Tổng quan, tổ chức/tài khoản và tra cứu vận hành; không mặc định mọi quyền chuyên môn |
 | Service Manager | Yêu cầu, bảo hành, chi phí, trách nhiệm ca, kết quả, thiết bị và bảo trì |
-| Dispatcher | WO, người thực hiện, địa điểm và lịch; AVAILABLE/BUSY chưa chứng minh không trùng lịch |
+| Dispatcher (cũ) | Không phân công ca tại hiện trường. WO, người thực hiện, địa điểm và lịch; AVAILABLE/BUSY chưa chứng minh không trùng lịch |
 | Technician web | Công việc của mình (`mine=true`), checklist, bằng chứng và báo cáo trong scope |
 | Inventory Staff | Dashboard, parts, warehouses, stock transactions |
-| Customer Admin | Customer dashboard, all company equipment/requests, locations, notifications, profile |
-| Customer User | Customer dashboard and assigned customer-scope data |
+| Customer Admin | Nhận thiết bị, quản lý cơ sở và thành viên, xem báo lỗi, tạo và theo dõi yêu cầu chính thức |
+| Customer Site Manager | /portal/site, thiết bị cơ sở, thành viên, xác minh báo lỗi |
+| Customer User | /portal/member, báo lỗi của tôi, thông báo và tài khoản |
 
-Đây là trọng tâm UI, không thay catalog RBAC. Menu tại [role-workspace.ts](../apps/web/src/features/workspace/role-workspace.ts); quyền cuối cùng phụ thuộc backend/allowedActions từng hồ sơ. Customer User không tự được duyệt chi phí; nhiều role cần kiểm tra thêm trải nghiệm hợp nhất.
+Đây là trọng tâm UI, không thay catalog RBAC. Menu tại [role-workspace.ts](../apps/web/src/features/workspace/role-workspace.ts); quyền cuối cùng phụ thuộc backend/allowedActions từng hồ sơ. Xem [quyền khách hàng](user-guide/customer.md).
 
 ## Shared UI
 

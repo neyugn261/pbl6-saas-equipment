@@ -10,6 +10,7 @@ interface DemoUser {
   userType: 'PLATFORM_STAFF' | 'TENANT_STAFF' | 'CUSTOMER';
   customerId?: string | null;
   membershipId?: string | null;
+  customerSiteId?: string | null;
 }
 const catalog = require('../../../../scripts/demo/catalog.cjs') as {
   tenant: { id: string; code: string };
@@ -66,6 +67,9 @@ export async function seedDevData(
         (await tx.user.create({
           data: {
             tenantId,
+            ...(demo.role === 'CUSTOMER_SITE_MANAGER' ? {
+              provisionCustomerId: demo.customerId, provisionSiteId: demo.customerSiteId,
+            } : {}),
             email: demo.email,
             fullName: demo.fullName,
             userType: demo.userType,
@@ -78,7 +82,12 @@ export async function seedDevData(
         throw new Error(`Seed the permission catalogue first: ${demo.role}`);
       if (!existing)
         await tx.userRole.create({ data: { userId: user.id, roleId } });
-      if (demo.customerId && demo.membershipId)
+      // Organization is authoritative for manager assignment. Do not create an active
+      // projection if this site already belongs to another manager.
+      if (demo.role === 'CUSTOMER_SITE_MANAGER' && existing &&
+          (existing.provisionCustomerId !== demo.customerId || existing.provisionSiteId !== demo.customerSiteId))
+        throw new Error('Demo manager email belongs to another account');
+      if (demo.role !== 'CUSTOMER_SITE_MANAGER' && demo.customerId && demo.membershipId)
         await tx.userCustomerLink.upsert({
           where: { userId: user.id },
           create: {

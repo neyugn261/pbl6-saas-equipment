@@ -171,6 +171,7 @@ export class NotificationsService {
       if (
         !principal.customerId ||
         snapshot.membershipStatus !== 'ACTIVE' ||
+        (principal.customerSiteId && principal.customerSiteId!==snapshot.customerSiteId) ||
         snapshot.customerId !== principal.customerId ||
         !snapshot.membershipId ||
         !snapshot.membershipSourceChangedAt
@@ -181,6 +182,7 @@ export class NotificationsService {
         tenantId: principal.tenantId,
         userId: principal.userId,
         channel: 'IN_APP',
+        ...(principal.customerSiteId?{customerSiteId:principal.customerSiteId}:{}),
         customerId: principal.customerId,
       };
     }

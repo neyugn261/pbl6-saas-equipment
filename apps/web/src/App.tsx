@@ -1,5 +1,6 @@
 import OnsiteSummary from './features/workspace/service-request/OnsiteSummary';
 import { TenantSubscriptionPage, PlatformUpgradeRequestsPage } from './features/platform/SubscriptionUpgrade';
+import {IssueInbox,SiteEquipment} from './routes/SiteIssues';
 import QuickDispatch from './features/workspace/QuickDispatch';
 import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
@@ -1358,6 +1359,7 @@ const tenantRoles = [
   "TECHNICIAN",
   "INVENTORY_STAFF",
 ];
+import { MemberEquipment, MemberManagement } from './routes/SiteMembers';
 const customerRoles = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
 function HistoryFeedPageRoute() {
   const { id } = useParams();
@@ -1674,6 +1676,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     { path: '/admin/upgrade-requests', element: <PlatformUpgradeRequestsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
+    {path:'/portal/member',element:<MemberEquipment/>,roles:['CUSTOMER_USER']},
+    {path:'/portal/members',element:<MemberManagement/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
+    {path:'/portal/site',element:<SiteEquipment overview/>,roles:['CUSTOMER_SITE_MANAGER']},
+    {path:'/portal/site-equipment',element:<SiteEquipment/>,roles:['CUSTOMER_SITE_MANAGER']},
+    {path:'/portal/issues',element:<IssueInbox/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER']},
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
       path: "/portal/equipment",
@@ -1768,7 +1775,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/notifications",
       element: <NotificationInbox />,
-      roles: customerRoles,
+      roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'],
     },
     {
       path: "/portal/equipment-handovers",
@@ -1780,7 +1787,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <HandoverDetailPage />,
       roles: customerRoles,
     },
-    { path: "/portal/profile", element: <ProfilePage />, roles: customerRoles },
+    { path: "/portal/profile", element: <ProfilePage />, roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'] },
     {
       path: "/portal/users",
       element: <UsersPage />,
@@ -1807,6 +1814,8 @@ function Authenticated() {
     return <Navigate to={target} replace />;
   }
   return (
+    profile.roles.includes('CUSTOMER_USER') && !['/portal/member','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? <Navigate replace to="/portal/member"/> :
+    profile.roles.includes('CUSTOMER_SITE_MANAGER') && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) && !['/portal/members','/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
     <Layout key={getSessionGeneration()}>
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />
@@ -1898,7 +1907,7 @@ function Authenticated() {
         <Route
           path="/portal/qr/:token/secure"
           element={
-            <Gate roles={menu[1].roles}>
+            <Gate roles={[...menu[1].roles,'CUSTOMER_SITE_MANAGER']}>
               <QrPage />
             </Gate>
           }

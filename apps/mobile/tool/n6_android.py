@@ -57,12 +57,12 @@ def login():
     for _ in range(20):
         tree=ui()
         if 'Hôm nay của bạn' in ' '.join(label(n) for n in tree.iter('node')):return
-        if any('Đăng nhập để bắt đầu' in label(n) for n in tree.iter('node')):break
+        if any('Chào bạn!' in label(n) for n in tree.iter('node')):break
         time.sleep(.5)
     fields=[n for n in ui().iter('node') if n.get('class')=='android.widget.EditText']
-    tap(fields[1]);write_text('technician@demo.local')
+    tap(fields[0]);write_text('technician@demo.local')
     fields=[n for n in ui().iter('node') if n.get('class')=='android.widget.EditText']
-    tap(fields[2]);write_text(data['password'])
+    tap(fields[1]);write_text(data['password'])
     if 'mInputShown=true' in run('shell','dumpsys','input_method'):run('shell','input','keyevent','4')
     click('Đăng nhập');wait('Hôm nay của bạn')
 def order(id):return api.call('GET','/api/workorders/work-orders/'+id,tech)

@@ -1,5 +1,7 @@
 # Kiểm tra giao diện xử lý Service Request của Service Manager
 
+> Bản nghiệm thu ngày 13/12 lưu luồng báo giá trước khi chuyển đổi. Khi kiểm thử sửa chữa hoặc bảo hành, dùng [ca tại hiện trường](2026-12-23-onsite.md) theo [ADR 0034](../decisions/0034-onsite-service.md).
+
 Ngày 13/12/2026. Nhánh `feature/service-manager-guided-requests`, nền
 `develop@88eb3f4`. Tham chiếu
 [kế hoạch triển khai](../plans/2026-12-13-service-manager-request-ui-implementation.md).

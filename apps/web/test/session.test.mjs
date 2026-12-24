@@ -236,6 +236,7 @@ test('platform login, refresh and logout use only their own token store and pres
   },{pathname:'/platform/login',data})
   assert.equal(platform.session.getSessionArea(),'platform')
   await platform.session.login({email:'admin@example.test',password:'test'})
+  assert.deepEqual(calls[0].body,{email:'admin@example.test',password:'test'})
   assert.equal(data.get('pbl6.session.platform.refresh'),'refresh-platform')
   assert.equal(data.get('pbl6.session.refresh'),'business-refresh')
   await platform.session.refresh()
@@ -260,6 +261,21 @@ test('business logout leaves platform sessions intact and a fresh admin document
   },{pathname:'/admin/tenants',data})
   assert.deepEqual(await platform.session.restoreSession(),adminProfile)
   assert.equal(refreshed,'admin-refresh')
+})
+
+test('business login sends its scope without a tenant code and restores the enterprise profile',async()=>{
+  const data=new Map([['pbl6.session.platform.refresh','admin-refresh']])
+  const staff=profile('staff')
+  const business=tab(async(url,options)=>{
+    if(url.endsWith('/auth/login')){
+      assert.deepEqual(JSON.parse(options.body),{email:'staff@example.test',password:'test',scope:'business'})
+      return ok(tokens('business'))
+    }
+    return ok(staff)
+  },{pathname:'/login',data})
+  assert.deepEqual(await business.session.login({email:'staff@example.test',password:'test'}),staff)
+  assert.equal(data.get('pbl6.session.refresh'),'refresh-business')
+  assert.equal(data.get('pbl6.session.platform.refresh'),'admin-refresh')
 })
 
 test('a valid enterprise identity is rejected at the platform door and its newly issued session is revoked',async()=>{

@@ -12,7 +12,9 @@ export default function EquipmentGridRow({
   columns,
   selected,
   onSelect,
+  receipt,
 }: {
+  receipt?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
   canManage: boolean;
@@ -159,8 +161,9 @@ export default function EquipmentGridRow({
         <div className="equipment-status-cell">
           <StatusBadge
             status={item.status}
-            label={equipmentLifecycleLabel(item.status)}
+            label={item.pendingReceipt ? "Chờ bàn giao" : equipmentLifecycleLabel(item.status)}
           />
+          {receipt}
         </div>
       ),
     },

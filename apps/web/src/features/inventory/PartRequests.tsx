@@ -66,6 +66,7 @@ type Order = {
   id: string;
   workOrderNo: string;
   status: string;
+  assetCode?: string;
   currentTechnicianName?: string;
   currentTechnicianEmployeeCode?: string;
   currentAssignment?: { status: string; technicianUserId: string };
@@ -89,6 +90,9 @@ type IssueLine = {
   partSnapshot: PartInfo;
   quantityRequested: string;
   quantityIssued: string;
+  quantityHeld?: string;
+  quantityReturned?: string;
+  recipients?: { name?: string; reference?: string }[];
   quantityPendingIssue: string;
   quantityAvailableToFulfill: string;
   quantityClosedWithoutIssue: string;
@@ -677,12 +681,15 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
               <div className="part-request-summary-facts">
                 <ServiceFacts items={[
                   { label: "Lệnh công việc", value: item.workOrderNo ?? order.data?.workOrderNo ?? "—" },
+                  { label: "Mã thiết bị", value: order.data?.assetCode ?? "—" },
+                  { label: "Kỹ thuật viên được giao", value: order.data?.currentTechnicianName ?? order.data?.currentTechnicianEmployeeCode ?? "—" },
                   { label: "Ngày tạo", value: formatDate(item.createdAt, true) },
                   ...(progress ? [{ label: "Tiến độ", value: labels[progress] ?? progress }] : []),
                   { label: "Lý do", value: item.reason },
                   ...(item.closingReason ? [{ label: "Lý do đóng phiếu", value: labels[item.closingReason] ?? item.closingReason }] : []),
                 ]} />
               </div>
+              {profile?.roles.includes("INVENTORY_STAFF") && <Link className="ws-text-link" to={`/app/inventory/transactions?workOrderId=${item.workOrderId}`}>Đối chiếu giao dịch của lệnh</Link>}
               <History path={path} revision={revision} />
             </ServiceCard>
             {"lines" in item&&profile?.roles.includes("TENANT_ADMIN")&&!item.warehouseId&&<LegacyRequestWarehouse id={item.id} branchId={item.branchId} onSaved={reload}/>}
@@ -693,11 +700,7 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                   <>
                     {item.pendingRecovery && (
                       <ServiceNotice title="Có lần cấp cần đối soát">
-                        {profile?.roles.includes("INVENTORY_STAFF") ? (
-                          <Link className="ws-text-link" to={`/app/inventory/transactions?workOrderId=${item.workOrderId}`}>Mở giao dịch kho</Link>
-                        ) : (
-                          "Phối hợp với nhân viên kho để xử lý."
-                        )}
+                        Đối chiếu giao dịch của lệnh trước khi cấp tiếp.
                       </ServiceNotice>
                     )}
                     <ul className="part-request-detail-lines">
@@ -721,7 +724,10 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                             <div className="part-request-amounts">
                               <ServiceFacts items={[
                                 { label: "Đề nghị", value: quantityText(line.quantityRequested) },
+                                ...(line.quantityHeld != null ? [{ label: "Kho hỗ trợ đang giữ", value: quantityText(line.quantityHeld) }] : []),
                                 { label: "Đã cấp", value: quantityText(line.quantityIssued) },
+                                ...(line.quantityReturned != null ? [{ label: "Đã trả", value: quantityText(line.quantityReturned) }] : []),
+                                ...(line.recipients?.length ? [{ label: "Người nhận và chứng từ", value: line.recipients.map(r => [r.name, r.reference].filter(Boolean).join(" · ")).join(", ") }] : []),
                                 { label: "Có thể cấp", value: quantityText(line.quantityAvailableToFulfill) },
                                 { label: "Đang đối soát", value: quantityText(line.quantityPendingIssue) },
                                 { label: "Đã đóng chưa cấp", value: quantityText(line.quantityClosedWithoutIssue) },

@@ -51,7 +51,7 @@ Option 2, the same pattern as `tenant_directory` (ADR 0001).
 
 ## Consequences
 
-- No synchronous call to Organization on the request path.
+- The original customer scope uses the token. Site operations also validate live access under [ADR 0035](0035-site-members-and-customer-receipt.md).
 - A membership change takes effect at the account's next token refresh, at
   most `JWT_ACCESS_TTL_SECONDS` (15 min) later. Acceptable for the MVP; a
   deactivated customer user can be cut off immediately by disabling the
@@ -63,3 +63,7 @@ Option 2, the same pattern as `tenant_directory` (ADR 0001).
   `user_customer_links` is a read model and is never written by an API.
 - Tokens issued before this change have no `customer_id`; the verifier treats
   the missing claim as `null`.
+
+## 2026-12-14 · Customer Site Manager
+
+CUSTOMER_SITE_MANAGER is an exclusive CUSTOMER role. Its link requires an ACTIVE SITE_MANAGER membership from CustomerMembershipChanged.v2. Only this role requires customer_site_id and assignment_revision. An ACTIVE site grant scopes CUSTOMER_USER equipment and issue access. It grants no manager actions. Each authorized business request resolves the current assignment in Organization and checks the session in Identity. See [ADR 0035](0035-site-members-and-customer-receipt.md).

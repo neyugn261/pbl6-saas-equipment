@@ -21,7 +21,7 @@ info:
     scope before status filtering/counting; detail/estimate reads and draft creation
     also reconcile. No scheduler is required. An expired estimate cannot be approved.
     CUSTOMER accounts only see requests of their own customer (ADR 0003) and
-    only `CUSTOMER` comments. Only CUSTOMER_ADMIN and CUSTOMER_USER create new
+    only `CUSTOMER` comments. Only CUSTOMER_ADMIN creates new
     Service Requests; SERVICE_MANAGER is explicitly denied creation but keeps
     its existing read, review, estimate, and Work Order permissions. Creating a request validates the equipment but
     does not snapshot its warranty; `review` starts review and records the
@@ -31,14 +31,15 @@ info:
     the caller token to Work Order's customer-safe internal projection.
     Direct service paths below are implemented. The current Gateway maps
     `/api/service-requests/{id}` to `/service-requests/{id}`; do not repeat
-    `/service-requests` in the suffix. Gateway routing for `/estimates/*`
-    remains an external dependency; use the direct service for isolated tests.
+    `/service-requests` in the suffix. Estimate and issue routes use /api/service-requests/estimates/* and
+    /api/service-requests/issue-reports through the Gateway. For REPAIR and
+    WARRANTY requests follow ADR 0034 for dispatch from REVIEWING.
     Estimate notes are customer-visible commercial terms, never INTERNAL notes.
     CUSTOMER response actions also hide DRAFT IDs with 404; validation errors
     must not reveal the internal DRAFT status.
 servers:
   - url: http://localhost:3007
-    description: Direct local service; Gateway request prefix /api/service-requests (estimate actions pending Gateway owner)
+    description: Direct local service; Gateway request prefix /api/service-requests
 security:
   - bearer: []
 tags:
@@ -47,6 +48,373 @@ tags:
   - name: Comments
   - name: Cost estimates
 paths:
+  /issue-reports:
+    get:
+      summary: List reports in scope. Members see only their own reports at active sites
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - name: siteId
+          in: query
+          schema: {type: string, format: uuid}
+          description: Restrict the current scope to one site.
+        - name: displayStatus
+          in: query
+          schema: {$ref: '#/components/schemas/IssueDisplayStatus'}
+          description: Filter by the displayed state, including site review and linked request status.
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 200}
+          description: Case-insensitive equipment name search. Managers and admins also search equipment identifiers
+            via Asset.
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+          description: Inclusive creation date in Vietnam.
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+          description: Inclusive creation date in Vietnam. Must be on or after from.
+      description: Members see their own reports at ACTIVE sites. Site managers see reports they submitted or triaged
+        and open work at their assigned site. Customer Admin sees the customer scope.
+      x-permissions: ['issue_report:read_self']
+      responses:
+        '200':
+          description: Reports ordered by createdAt and id descending
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssuePage'}
+        '400':
+          description: Invalid filters, pagination or reversed date range
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Site filter does not match the assigned manager site
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+    post:
+      summary: Submit an internal report. CUSTOMER_USER requires qrToken, ACTIVE membership and a site manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, title, description]
+              properties:
+                equipmentId: {type: string, format: uuid}
+                title: {type: string, maxLength: 200, pattern: \S}
+                description: {type: string, maxLength: 10000, pattern: \S}
+                photoIds:
+                  type: array
+                  items: {type: string, format: uuid}
+                  maxItems: 3
+                  uniqueItems: true
+                qrToken: {type: string, maxLength: 255, pattern: '^[A-Za-z0-9_-]{22,255}$'}
+              additionalProperties: false
+      description: CUSTOMER_USER must include qrToken for the same equipment. Photos must be unused and owned by
+        the same reporter at this site. A report creates no Service Request.
+      x-permissions: ['issue_report:create']
+      responses:
+        '201':
+          description: Created row. Member reports start at SITE_PENDING, manager and admin reports at PENDING.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueCreated'}
+        '400':
+          description: Invalid input, expired photo or photo unavailable for this report
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Missing member QR token, inactive site grant or insufficient permission
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '404':
+          description: Equipment does not match the scan or customer/site scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: CONFLICT for a retired machine, missing site manager, duplicate open member report or a fourth
+            member submission within 60 seconds
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/summary:
+    get:
+      summary: Read scoped issue counts
+      x-permissions: ['issue_report:read_self']
+      responses:
+        '200':
+          description: Scoped counts independent of the list filters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending, processing]
+                properties:
+                  pending:
+                    type: integer
+                    minimum: 0
+                    description: All raw PENDING reports including SITE_PENDING.
+                  processing:
+                    type: integer
+                    minimum: 0
+                    description: Linked requests in the FORWARDED or PROCESSING groups or awaiting confirmation
+                      at RESOLVED.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/site-equipment/{id}:
+    get:
+      summary: Read resolution history for equipment at the assigned site
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      description: Site Manager only. The path id identifies the equipment. Results require a resolution timestamp.
+      x-permissions: ['equipment:read_site']
+      responses:
+        '200':
+          description: RESOLVED and CLOSED request results with linked site reports, newest resolution first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SiteResolution'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/attachments:
+    post:
+      summary: Upload a JPEG or PNG up to 5 MiB. CUSTOMER_USER must supply qrToken
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                qrToken: {type: string, maxLength: 255, pattern: '^[A-Za-z0-9_-]{22,255}$'}
+      description: Site managers use their assignment. Members must scan an active site with a manager. Customer
+        Admin has no assigned site for this upload.
+      x-permissions: ['issue_report:create']
+      responses:
+        '201':
+          description: Temporary photo id, available for linking for 24 hours
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        '400':
+          description: Missing file or invalid JPEG or PNG content
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Missing or malformed member QR token, inactive membership or no assigned site
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: Site has no manager
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '413':
+          description: PAYLOAD_TOO_LARGE for a file above the 5 MiB limit
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/{id}/attachments/{fileId}:
+    get:
+      summary: Read an authorized report attachment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: path
+          name: fileId
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['issue_report:read_self']
+      responses:
+        '200':
+          description: Image bytes
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+            image/jpeg:
+              schema: {type: string, format: binary}
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/{id}:
+    get:
+      summary: Read a report within the current scope
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['issue_report:read_self']
+      responses:
+        '200':
+          description: Report with photo references and role-specific request fields
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueDetail'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/{id}/triage:
+    post:
+      summary: Assigned Site Manager reviews SITE_PENDING without creating a Service Request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reviewNote]
+              properties:
+                decision: {type: string, enum: [ESCALATED, CLOSED, REJECTED]}
+                reviewNote: {type: string, maxLength: 2000, pattern: \S}
+              additionalProperties: false
+      x-permissions: ['issue_report:triage']
+      responses:
+        '201':
+          description: Site decision recorded. ESCALATED leaves the report PENDING for the admin.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueDetail'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: Report no longer waiting at this site
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /issue-reports/{id}/close:
+    post:
+      summary: Customer Admin closes an eligible report internally
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewNote]
+              properties:
+                reviewNote: {type: string, maxLength: 2000, pattern: \S}
+              additionalProperties: false
+      x-permissions: ['issue_report:review']
+      responses:
+        '201':
+          description: Report closed internally
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueDetail'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: Report is not pending admin review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /issue-reports/{id}/forward:
+    post:
+      summary: Customer Admin forwards an eligible report into one Service Request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, type]
+              properties:
+                title: {type: string, maxLength: 200, pattern: \S}
+                description: {type: string, maxLength: 10000, pattern: \S}
+                type: {$ref: '#/components/schemas/Type'}
+                priority: {$ref: '#/components/schemas/Priority'}
+                reviewNote: {type: string, maxLength: 2000}
+              additionalProperties: false
+      x-permissions: ['issue_report:review', 'service_request:create']
+      responses:
+        '201':
+          description: Forwarded report with serviceRequestId. Repeated forwarding returns the same linked request.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueDetail'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: Report is not pending admin review or the equipment has moved to another site
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422':
+          description: EQUIPMENT_NOT_FOUND or EQUIPMENT_RETIRED when preparing a new request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
   /service-requests/{requestId}/branch:
     patch:
       summary: Tenant Admin allocates an unassigned service case
@@ -167,7 +535,7 @@ paths:
       tags: [Requests]
       summary: Customer-safe report of the authenticated customer's requests
       description: |
-        CUSTOMER_ADMIN and CUSTOMER_USER only. Customer scope comes from the
+        CUSTOMER_ADMIN only. Customer scope comes from the
         verified principal; customerId query parameters are ignored. This
         projection contains no internal comments, estimates, technician KPIs,
         or cross-customer data. Dates and equipment filters match the list and
@@ -196,7 +564,7 @@ paths:
       tags: [Requests]
       summary: Create a service request
       description: |
-        CUSTOMER_ADMIN and CUSTOMER_USER create for their own customer
+        CUSTOMER_ADMIN creates for their own customer
         (`customerId` omitted and taken from the token) and their own equipment.
         SERVICE_MANAGER receives 403 FORBIDDEN, including from old access tokens;
         the role retains its separate request-processing and Work Order actions.
@@ -668,6 +1036,26 @@ components:
             properties:
               reason: { type: string, maxLength: 2000 }
   responses:
+    SiteUpstreamError:
+      description: UPSTREAM_ERROR from a dependent service
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteUnavailable:
+      description: Required service unavailable
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    InvalidSiteInput:
+      description: Invalid input or UUID (VALIDATION_FAILED or BAD_REQUEST)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteResourceNotFound:
+      description: Resource not found in the current scope
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     Request:
       description: The request after the transition
       content:
@@ -714,6 +1102,85 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    IssueDisplayStatus: {type: string, enum: [SITE_PENDING, SITE_REJECTED, PENDING, FORWARDED, PROCESSING, COMPLETED,
+        CLOSED_INTERNAL, REJECTED]}
+    IssueFields:
+      type: object
+      required: [id, tenantId, customerId, customerSiteId, equipmentId, reportedBy, reportCode, equipmentName, siteName,
+        reporterName, title, description, status, siteReview, siteReviewedBy, siteNote, revision, reviewedBy, reviewedAt,
+        reviewNote, createdAt, updatedAt, displayStatus]
+      properties:
+        id: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        customerSiteId: {type: string, format: uuid}
+        equipmentId: {type: string, format: uuid}
+        reportedBy: {type: string, format: uuid}
+        reportCode: {type: string}
+        equipmentName: {type: string}
+        siteName: {type: string}
+        reporterName: {type: string}
+        title: {type: string}
+        description: {type: string}
+        status: {type: string, enum: [PENDING, FORWARDED, CLOSED_INTERNAL]}
+        siteReview: {type: [string, 'null'], enum: [null, WAITING, ESCALATED, REJECTED, CLOSED]}
+        siteReviewedBy: {type: [string, 'null'], format: uuid}
+        siteNote: {type: [string, 'null']}
+        revision: {type: integer, minimum: 1}
+        reviewedBy: {type: [string, 'null'], format: uuid}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        reviewNote: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        displayStatus: {$ref: '#/components/schemas/IssueDisplayStatus'}
+    IssueCreated:
+      allOf:
+        - {$ref: '#/components/schemas/IssueFields'}
+        - type: object
+          required: [serviceRequestId, displayStatus]
+          properties:
+            serviceRequestId: {type: 'null'}
+            displayStatus: {type: string, enum: [SITE_PENDING, PENDING]}
+    IssueDetail:
+      allOf:
+        - {$ref: '#/components/schemas/IssueFields'}
+        - type: object
+          required: [photos, awaitingConfirmation]
+          properties:
+            photos:
+              type: array
+              items:
+                type: object
+                required: [id, mime]
+                properties:
+                  id: {type: string, format: uuid}
+                  mime: {type: string, enum: [image/jpeg, image/png]}
+            awaitingConfirmation:
+              type: boolean
+              description: True while the linked Service Request is RESOLVED.
+            serviceRequestId:
+              type: [string, 'null']
+              format: uuid
+              description: Only returned to CUSTOMER_ADMIN
+            requestNo:
+              type: string
+              description: Only returned to CUSTOMER_ADMIN when linked
+    IssuePage:
+      allOf:
+        - {$ref: '#/components/schemas/PageMeta'}
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: {$ref: '#/components/schemas/IssueDetail'}
+    SiteResolution:
+      type: object
+      required: [resolutionResult, resolutionSummary, resolvedAt]
+      properties:
+        resolutionResult: {type: [string, 'null']}
+        resolutionSummary: {type: [string, 'null']}
+        resolvedAt: {type: string, format: date-time}
     Error:
       type: object
       required: [code, message]

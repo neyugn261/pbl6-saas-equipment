@@ -111,22 +111,15 @@ export function catalogueDemoWorkbook(): WorkbookSheet[] {
   return sheets;
 }
 
-/** Six new serials: one known and one new customer, seeded and new models, optional maintenance. */
 export function handoverDemoWorkbook(): WorkbookSheet[] {
   const sheets = serviceHandoverWorkbook();
-  sheets[0].rows = scenario.customers.map((customer) =>
-    Object.fromEntries(
-      Object.entries(customer).map(([key, value]) => [key, value ?? ""]),
-    ),
-  );
+  sheets[0].rows = scenario.customers.map(site => ({ ...site }));
   const available: SheetRow[] = [...seededModels, ...newModels];
   const date = "2026-12-12";
   sheets[1].rows = scenario.devices.map((device, index) => {
     const model = available.find((row) => row.modelCode === device.modelCode)!;
-    const customer = scenario.customers.find(
-      (row) => row.customerCode === device.customerCode,
-    )!;
-    const leaf = device.locationPath.split(">").at(-1)?.split("|");
+    const { pending, customerCode, siteCode, locationPath } = device;
+    const [, locationCode, locationName] = locationPath.split(">").slice(-1)[0].split("|");
     return {
       ...Object.fromEntries(
         [
@@ -143,19 +136,19 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
       documentDate: date,
       deliveryMethod: "CUSTOMER_SITE",
       deliveryEvidence: "Biên bản giả lập cho kịch bản demo",
-      customerCode: device.customerCode,
-      siteCode: customer.siteCode,
-      locationCode: leaf?.[1] ?? "",
-      locationName: leaf?.[2] ?? "",
-      locationPath: device.locationPath,
+      customerCode,
+      siteCode,
+      locationCode,
+      locationName,
+      locationPath,
       displayName: `${model.modelName} · Demo ${index + 1}`,
-      serialNumber: String(9120001 + index).padStart(12, "0"),
-      assetCode: `DEMO26-${String(index + 1).padStart(3, "0")}`,
+      serialNumber: String(9260001 + index).padStart(12, "0"),
+      assetCode: `AP26-${String(index + 1).padStart(3, "0")}`,
       purchaseDate: "2026-12-01",
-      actualHandoverDate: date,
-      installationDate: date,
-      commissionedDate: date,
-      sellerHandoverStatus: "DELIVERED",
+      actualHandoverDate: pending ? "" : date,
+      installationDate: pending ? "" : date,
+      commissionedDate: pending ? "" : date,
+      sellerHandoverStatus: pending ? "PENDING" : "DELIVERED",
       warrantySource: "CATALOGUE",
       maintenanceStatus: device.withMaintenance ? "YES" : "NO",
       maintenancePackageCode: device.withMaintenance
@@ -168,22 +161,22 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
     {
       Bước: "1",
       "Nội dung":
-        "Nhập file 01, tạo đủ 3 gói mới theo sheet Gói cần tạo trước. Gói TV-SAM-01-3T đã có trong seed.",
+        "Nhập file 01, tạo đủ 3 gói mới theo sheet Gói cần tạo trước. Gói BT-DD-TV-SAM-01-3T đã có trong seed.",
     },
     {
       Bước: "2",
       "Nội dung":
-        "Đăng nhập Service Manager HCM, Thiết bị > Nhập Excel, kiểm tra rồi xác nhận. Kỳ vọng 6 thiết bị mới, 1 khách hàng mới, 1 khách hàng đã có.",
+        "Đăng nhập Service Manager HCM, Thiết bị > Nhập Excel, kiểm tra rồi xác nhận. Kỳ vọng 3 máy AP-HCM và 3 máy AP-DN của An Phúc.",
     },
     {
       Bước: "3",
       "Nội dung":
-        "Khách mới customer.new@demo.local chưa có tài khoản. Tenant Admin nhận nhắc tạo tài khoản, mời đúng email rồi khách kích hoạt.",
+        "Customer Admin kiểm tra mã thiết bị AP26-002 và xác nhận nhận thiết bị đang chờ bàn giao.",
     },
     {
       Bước: "4",
       "Nội dung":
-        "Nếu cơ sở Minh Châu chưa được phân bổ chi nhánh, Tenant Admin gán HCM rồi Service Manager hoàn tất lịch cho cả lô. Không nhập lại thiết bị.",
+        "Đối chiếu AP-HCM với chi nhánh HCM và AP-DN với chi nhánh DN. Mỗi cơ sở có một máy ở P101, KT và VH.",
     },
     {
       Bước: "Lưu ý",

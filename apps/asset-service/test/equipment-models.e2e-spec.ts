@@ -1,3 +1,4 @@
+import { EquipmentCatalogService } from '../src/equipment-models/equipment-catalog.service';
 import { randomUUID } from 'node:crypto';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -76,6 +77,10 @@ describe('equipment models HTTP contract (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(EquipmentCatalogService).useValue({
+        resolveManufacturer:async()=>({id:'manufacturer'}),
+        resolveCategory:async()=>({id:'category'}),
+      })
       .overrideProvider(PrismaService)
       .useValue(fakePrisma)
       .overrideProvider(EquipmentModelRepository)
@@ -120,7 +125,7 @@ describe('equipment models HTTP contract (e2e)', () => {
     const created = await request(app.getHttpServer()).post('/equipment-models')
       .set('authorization', `Bearer ${staff}`).send(payload).expect(201);
     expect(created.body).toMatchObject({ ...payload, category: null, description: null, equipmentCount: 0 });
-    expect(repo.create).toHaveBeenCalledWith(tenantA, expect.objectContaining(payload), expect.any(String), ['SERVICE_MANAGER']);
+    expect(repo.create).toHaveBeenCalledWith(tenantA, expect.objectContaining(payload), {manufacturerId:'manufacturer',categoryId:'category'}, expect.any(String), ['SERVICE_MANAGER']);
     const duplicate = await request(app.getHttpServer()).post('/equipment-models')
       .set('authorization', `Bearer ${staff}`)
       .send({ ...payload, modelCode: 'DUP' }).expect(409);

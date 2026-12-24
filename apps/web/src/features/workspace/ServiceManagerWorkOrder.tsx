@@ -600,6 +600,15 @@ export default function ServiceManagerWorkOrder() {
                 </strong>
               </div>
             </div>
+            <ServiceFacts items={[
+              { label: "Địa chỉ", value: value(row.siteAddress) },
+              { label: "Vị trí hiện tại", value: value(row.currentRoom, "Chưa có thông tin phòng") },
+              ...(row.originalRoom && row.originalRoom !== row.currentRoom
+                ? [{ label: "Khi lập lệnh", value: value(row.originalRoom) }] : []),
+              ...(row.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: formatDate(row.lastMovedAt, true) }] : []),
+              ...(row.accessInfo ? [{ label: "Liên hệ và tiếp cận", value: value(row.accessInfo) }] : []),
+              ...(row.requestNo ? [{ label: "Nguồn công việc", value: [row.issueCode, row.requestNo, row.workOrderNo].filter(Boolean).join(" → ") }] : []),
+            ]} />
             {profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER') && (
               <ManagerOrderActions key={`${id}:${revision}`} order={row} id={id} refresh={refresh} />
             )}

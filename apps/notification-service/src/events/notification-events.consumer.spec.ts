@@ -64,7 +64,7 @@ describe('NotificationEventsConsumer broker dispatch', () => {
     ).toEqual([
       {
         queue: 'notification-service.recipient-snapshots',
-        events: [Events.NotificationRecipientSnapshot],
+        events: [Events.NotificationRecipientSnapshot,Events.NotificationRecipientSnapshotV2],
       },
       {
         queue: 'notification-service.recipient-bootstrap',

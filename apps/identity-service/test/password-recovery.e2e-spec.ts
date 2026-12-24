@@ -207,8 +207,9 @@ describe('HU-04 password recovery (real PostgreSQL, SMTP separately)', () => {
     });
     expect(job).toMatchObject({ token: { userId }, email: credentials.email });
     await reset(job.tokenId, decryptActivationUrl(job.ciphertext!, key)).expect(204);
-    await http().post('/auth/login').send(credentials).expect(401);
-    await http().post('/auth/login').send({ ...credentials, password: newPassword }).expect(200);
+    const login = { scope: 'business', email: credentials.email };
+    await http().post('/auth/login').send({ ...login, password: oldPassword }).expect(401);
+    await http().post('/auth/login').send({ ...login, password: newPassword }).expect(200);
   });
 
   it('recovers a Platform Admin account with email only', async () => {

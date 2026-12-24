@@ -37,6 +37,7 @@ model DocumentSequence {
 /// The warranty_* columns are the decision snapshot frozen at review time;
 /// warranty_check_result: IN_WARRANTY | OUT_OF_WARRANTY | NO_WARRANTY.
 model ServiceRequest {
+  issues CustomerIssueReport[]
   onsite Boolean @default(false)
   /// NULL means unallocated legacy/central queue, never unrestricted branch access.
   branchId                String?                      @map("branch_id") @db.Uuid
@@ -298,4 +299,51 @@ model WarrantyAssessmentHistory {
 
   @@unique([tenantId, requestId, version])
   @@map("warranty_assessment_history")
+}
+
+model CustomerIssueReport {
+  @@index([tenantId,reportedBy,createdAt], map: "issue_rate")
+  siteReview String? @map("site_review")
+  siteReviewedBy String? @map("site_reviewed_by") @db.Uuid
+  siteNote String? @map("site_note")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  customerSiteId String @map("customer_site_id") @db.Uuid
+  equipmentId String @map("equipment_id") @db.Uuid
+  reportedBy String @map("reported_by") @db.Uuid
+  reportCode String @map("report_code")
+  equipmentName String @map("equipment_name")
+  siteName String @map("site_name")
+  reporterName String @map("reporter_name")
+  title String
+  description String
+  status String @default("PENDING")
+  revision Int @default(1)
+  reviewedBy String? @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote String? @map("review_note")
+  serviceRequestId String? @map("service_request_id") @db.Uuid
+  request ServiceRequest? @relation(fields:[tenantId,serviceRequestId],references:[tenantId,id],onDelete:Restrict,onUpdate:NoAction)
+  createdAt DateTime @map("created_at") @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @map("updated_at") @updatedAt @default(now()) @db.Timestamptz(6)
+  photos IssuePhoto[]
+  @@unique([tenantId,reportCode])
+  @@unique([tenantId,serviceRequestId])
+  @@index([tenantId,customerId,status,createdAt,id],map:"issue_inbox")
+  @@index([tenantId,customerId,customerSiteId,reportedBy,createdAt,id],map:"issue_mine")
+  @@map("customer_issue_reports")
+}
+model IssuePhoto {
+  id String @id @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  customerSiteId String @map("customer_site_id") @db.Uuid
+  reportedBy String @map("reported_by") @db.Uuid
+  reportId String? @map("report_id") @db.Uuid
+  report CustomerIssueReport? @relation(fields:[reportId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  mime String
+  size Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  @@map("issue_photos")
 }

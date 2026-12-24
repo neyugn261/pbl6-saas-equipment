@@ -754,6 +754,8 @@ export function DossierPage() {
     profile.roles.some((role) =>
       ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
     );
+  const canPrintAsCustomer =
+    profile?.userType === "CUSTOMER" && profile.roles.includes("CUSTOMER_ADMIN");
   const canEdit = canManageEquipment && dossier && dossier.equipment.status !== "RETIRED";
   return (
     <div className="m2-page sd-page equipment-dossier">
@@ -776,7 +778,7 @@ export function DossierPage() {
           </>
         )}
         status={dossier?.equipment.status}
-        statusLabel={equipmentLifecycleLabel(dossier?.equipment.status)}
+        statusLabel={dossier?.equipment.pendingReceipt ? 'Chờ bàn giao' : equipmentLifecycleLabel(dossier?.equipment.status)}
       />
       {notice && <p role="status">{notice}</p>}
       {editing && canEdit && dossier && id && (
@@ -827,10 +829,13 @@ export function DossierPage() {
                             { label: "Hình thức giao", value: sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : sellerImport.deliveryMethod === "CUSTOMER_SITE" ? "Tại cơ sở khách hàng" : "Chưa ghi nhận" },
                             { label: "Trạng thái theo file", value: sellerImport.handoverStatus === "DELIVERED" ? "Đã giao" : sellerImport.handoverStatus === "PENDING" ? "Chờ giao" : "Chưa ghi nhận" },
                             { label: "Chứng từ", value: asText(sellerImport.documentNo), hint: sellerImport.documentDate },
+                            { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
+                            { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
+                            ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
                           ]} />
                         </ServiceCard>}
-                        {canManageEquipment && id && (
-                          <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} />
+                        {(canManageEquipment || canPrintAsCustomer) && id && (
+                          <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} customerView={canPrintAsCustomer} />
                         )}
                         {canManageEquipment &&
                           dossier.equipment.status === "RETIRED" && (
@@ -845,6 +850,8 @@ export function DossierPage() {
                             { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
                             { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
                             ...(dossier.location.status === "AVAILABLE" && (!dossier.location.data || !dossier.location.data.name) ? [] : [{ label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> }]),
+                            { label: "Vị trí hiện tại", value: (dossier.equipment.locationDisplay as { name?: string } | null)?.name || (dossier.equipment.locationId ? "Chưa tải được tên vị trí" : "Chưa gán vị trí") },
+                            ...(dossier.equipment.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: new Date(String(dossier.equipment.lastMovedAt)).toLocaleString("vi-VN") }] : []),
                           ]} />
                           <section className="equipment-dossier-contacts">
                           <h3>Người liên hệ</h3>

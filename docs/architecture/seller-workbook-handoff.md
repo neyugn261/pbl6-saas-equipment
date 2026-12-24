@@ -1,5 +1,7 @@
 # Seller workbook — ownership and handoff (ADR 0025)
 
+> For the current Excel delivery flow see [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md) and [receipt tests](../testing/site-issues.md). The workflow below describes the earlier seller handover process.
+
 Asset owns `equipment_registrations.imported_commitment`, the additive nullable
 `seller_workflow` JSONB column, per-serial Warranty, EquipmentHandover occurrence,
 EquipmentHistory and transactional outbox. Existing registration phase constraints

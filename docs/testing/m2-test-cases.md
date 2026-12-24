@@ -1,5 +1,7 @@
 # M2 web — ma trận quyền và ca kiểm thử
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 Mốc đối chiếu: `develop` tại `4a041fe` (29/10/2026). Trang M2 gọi Gateway thật theo `apps/web/src/api/config.ts`; kết quả kiểm tra bên dưới chỉ ghi sau khi thực sự chạy. Quyền backend được kiểm tra độc lập; việc ẩn nút trên web không thay thế 403/404 từ service.
 
 ## Lần chạy local 29/10/2026

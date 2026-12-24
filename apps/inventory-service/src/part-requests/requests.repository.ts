@@ -238,6 +238,34 @@ export class InventoryRequestsRepository {
     if (!row) throw notFound();
     return row;
   }
+  async reconciliation(row: PartRow) {
+    const { tenantId, warehouseId, workOrderId } = row;
+    if (!warehouseId) return [];
+    const issued = row.lines.flatMap(line => line.fulfillments.flatMap(op => {
+      const response = op.response as { id?: string } | null;
+      return op.state === 'COMMITTED' && response?.id ? [response.id] : [];
+    }));
+    const [usages, holds] = await this.db.$transaction([
+      this.db.workOrderPart.findMany({
+        where: { tenantId, warehouseId, workOrderId, id: { in: issued } },
+        select: { partId: true, quantityReturned: true, custodianUserId: true, handoverReference: true },
+      }),
+      this.db.warehouseTransfer.groupBy({
+        by: ['partId'],
+        where: { tenantId, destinationWarehouseId: warehouseId, partRequestId: row.id, status: 'APPROVED' },
+        _sum: { quantityApproved: true },
+      }),
+    ]);
+    return row.lines.map(line => {
+      const receipts = usages.filter(item => item.partId === line.partId);
+      return {
+        id: line.id, receipts,
+        quantityHeld: holds.find(h => h.partId === line.partId)?._sum.quantityApproved ?? new Prisma.Decimal(0),
+        quantityReturned: receipts.reduce((sum, item) => sum.plus(item.quantityReturned), new Prisma.Decimal(0)),
+      };
+    });
+  }
+
   async partRequests(scope: RequestScope, q: RequestQuery) {
     const where = {
       ...scope,

@@ -1,5 +1,7 @@
 # Issue #33 — kiểm tra web M2
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 - Nhánh: `feature/hatsady-m2-web-equipment-maintenance`.
 - Commit phần web đầu tiên: `8a05707`; phần tiếp theo ở `5e61d83`. Đợt kiểm tra hiện tại dựa trên nhánh đã nhận code `develop` tại `3862375`.
 - Ngày kiểm tra: 28/10/2026, máy Windows local; Node `v24.22.0`, Docker `27.5.1`.

@@ -1,3 +1,4 @@
+import {reports,type Issue} from './SiteIssues';
 import {
   useEffect,
   useRef,
@@ -5,7 +6,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate,useSearchParams } from "react-router-dom";
 import { Boxes } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import { useSession, getSessionGeneration } from "../auth/session";
@@ -43,11 +44,18 @@ function Problem({ error }: { error: unknown }) {
     </p>
   );
 }
-export default function NewRequestPage() {
+export default function NewRequestPage(){
+ const [params]=useSearchParams();const issueId=params.get('issueReportId');
+ const issue=useDirectory<Issue>('requestsLive',issueId?reports+'/'+issueId:null);
+ if(issueId && !issue.value)return <p role="status">{issue.error||'Đang tải báo lỗi…'}</p>;
+ if(issue.value && issue.value.displayStatus!=='PENDING')return <Link to={'/portal/issues?id='+issueId}>Báo lỗi đã được xử lý. Xem kết quả</Link>;
+ return <RequestForm key={issueId||'new'} issue={issue.value}/>;
+}
+export function RequestForm({issue=null}:{issue?:Issue|null}) {
   const { profile } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const requestedEquipmentId = new URLSearchParams(location.search).get(
+  const requestedEquipmentId = issue?.equipmentId ?? new URLSearchParams(location.search).get(
     "equipmentId",
   );
   const [equipmentPage, setEquipmentPage] = useState(1);
@@ -63,13 +71,13 @@ export default function NewRequestPage() {
     readRevision,
   );
   const [requestDraft, setRequestDraft, draftStatus] = useFormDraft(
-    `request:new:${requestedEquipmentId ?? "choose"}`,
+    issue?"issue:"+issue.id:`request:new:${requestedEquipmentId ?? "choose"}`,
     {
       equipmentId: requestedEquipmentId ?? "",
       type: "REPAIR",
       priority: "NORMAL",
-      title: "",
-      description: "",
+      title: issue?.title??"",
+      description: issue?.description??"",
       faultCode: "",
       observedAt: "",
       contactName: "",
@@ -143,6 +151,10 @@ export default function NewRequestPage() {
     setError(null);
     draftStatus.save({ ...requestDraft, submissionPending: true });
     try {
+      if(issue){
+        const linked=await api.requestsLive<Issue>(reports+'/'+issue.id+'/forward',{method:'POST',body:{type,priority,title,description:descriptionPayload}});
+        draftStatus.clear();window.dispatchEvent(new Event('issues-changed'));navigate('/portal/requests/'+linked.serviceRequestId);return;
+      }
       const created = await api.requestsLive<RequestRecord>(
         "/service-requests",
         {
@@ -191,7 +203,7 @@ export default function NewRequestPage() {
   const selectedEquipment = selected.value;
   return (
     <Frame
-      title="Bạn cần hỗ trợ thiết bị nào?"
+      title={issue?"Chuyển nhà cung cấp · "+issue.reportCode:"Bạn cần hỗ trợ thiết bị nào?"}
       description="Cung cấp thông tin sự cố để bộ phận dịch vụ tiếp nhận và xử lý."
     >
       {data.loading && !selectedEquipment ? (
@@ -205,6 +217,7 @@ export default function NewRequestPage() {
         </>
       ) : (
         <form className="m1-form m1-request-form" onSubmit={submit}>
+          {issue&&<Link to={"/portal/issues?id="+issue.id}>Quay lại báo lỗi và kiểm tra kết quả</Link>}
           {error ? <Problem error={error} /> : null}
           <p role="status">
             {draftStatus.saved === false
@@ -269,6 +282,7 @@ export default function NewRequestPage() {
                     Thiết bị
                     <select
                       required
+                      disabled={!!issue}
                       value={equipmentId}
                       onChange={(event) => setEquipmentId(event.target.value)}
                     >

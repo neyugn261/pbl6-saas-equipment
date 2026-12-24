@@ -39,6 +39,12 @@ const broker = process.env.RABBITMQ_TEST_URL || process.env.RABBITMQ_URL;
 assert.ok(broker, "A real test broker is required");
 Object.assign(process.env, testJwtEnv(), {
   NODE_ENV: "test",
+  ...(process.argv.includes('--site-issues') && {
+    IDENTITY_ACTIVATION_ENCRYPTION_KEY: require('node:crypto').randomBytes(32).toString('hex'),
+    IDENTITY_ACTIVATION_URL_BASE: 'http://localhost:5173/activate#token=',
+    SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_FROM: 'test@example.test',
+    SMTP_USER: '', SMTP_PASSWORD: '',
+  }),
   RABBITMQ_URL: "",
   MAINTENANCE_SCHEDULER_ENABLED: "false",
   ASSET_QR_PORTAL_BASE_URL: "http://portal.test",
@@ -133,6 +139,7 @@ async function login(email, code = tenantCodeA) {
   ).accessToken;
 }
 async function fixtureUser(role, tenant, email, customerId) {
+  email=tenant.slice(0,8)+'-'+email;
   const user = await dbs.identity.user.create({
     data: {
       tenantId: tenant,
@@ -175,10 +182,10 @@ function relay(name) {
                   target.$queryRawUnsafe(
                     sql.replace(
                       "WHERE status = 'PENDING' AND available_at <= now()",
-                      "WHERE status = 'PENDING' AND available_at <= now() AND tenant_id = $2::uuid",
+                      "WHERE status = 'PENDING' AND available_at <= now() AND tenant_id IN ($2::uuid, $3::uuid)",
                     ),
                     ...args,
-                    tenantId,
+                    tenantId, otherTenant,
                   );
               },
             }),
@@ -317,7 +324,9 @@ async function main() {
   subscribe("notifications", NOTIFICATION_BUSINESS_EVENTS, (e) =>
     notificationEvents.handle(e),
   );
-  subscribe("recipient", [Events.NotificationRecipientSnapshot], (e) =>
+  const directory=instance('identity','events/directory-event.handler','DirectoryEventHandler');
+  subscribe('manager-links',[Events.CustomerMembershipChangedV2],e=>directory.handle(e));
+  subscribe("recipient", [Events.NotificationRecipientSnapshot,Events.NotificationRecipientSnapshotV2], (e) =>
     recipients.applySnapshot(e),
   );
   subscribe(
@@ -401,34 +410,6 @@ async function main() {
     { code: "CUSTOMER", name: "Shared customer" },
     201,
   );
-  const siteA = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    a,
-    { code: "SITE-A", name: "Site A", address: "A" },
-    201,
-  );
-  const siteB = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    b,
-    { code: "SITE-B", name: "Site B", address: "B" },
-    201,
-  );
-  const siteUnknown = await call(
-    "POST",
-    `${org}/customers/${customer.id}/sites`,
-    admin,
-    { code: "SITE-X", name: "Unrouted", address: "X" },
-    201,
-  );
-  await call(
-    "PATCH",
-    `${org}/sites/${siteB.id}`,
-    a,
-    { defaultServicingBranchId: branchA.id },
-    403,
-  );
   const customerUser = await fixtureUser(
     "CUSTOMER_ADMIN",
     tenantId,
@@ -436,6 +417,24 @@ async function main() {
     customer.id,
   );
   const customerToken = await login(customerUser.email);
+  const sitesPath = `${org}/customers/${customer.id}/sites`;
+  await call('POST', sitesPath, a, { name: 'Site A', address: 'A' }, 403);
+  const createSite = (name, address) => call('POST', sitesPath, customerToken, { name, address }, 201);
+  const siteA = await createSite('Site A', 'A');
+  const siteB = await createSite('Site B', 'B');
+  const siteUnknown = await createSite('Unrouted', 'X');
+  assert.match(siteA.code, /^CS-[0-9A-F]{12}$/);
+  assert.equal(siteA.defaultServicingBranchId, null);
+  await call('PATCH', `${org}/sites/${siteA.id}`, customerToken, { defaultServicingBranchId: branchA.id }, 403);
+  await call('PATCH', `${org}/sites/${siteA.id}`, admin, { defaultServicingBranchId: branchA.id });
+  await call('PATCH', `${org}/sites/${siteB.id}`, admin, { defaultServicingBranchId: branchB.id });
+  await call(
+    "PATCH",
+    `${org}/sites/${siteB.id}`,
+    a,
+    { defaultServicingBranchId: branchA.id },
+    403,
+  );
   const otherCustomer = await call(
     "POST",
     org + "/customers",
@@ -450,6 +449,8 @@ async function main() {
     otherCustomer.id,
   );
   const otherCustomerToken = await login(otherCustomerUser.email);
+  await call('POST', sitesPath, otherCustomerToken, { name: 'Outside', address: 'X' }, 404);
+  await call('PATCH', `${org}/sites/${siteA.id}`, otherCustomerToken, { name: 'Outside' }, 404);
   const model = await call(
     "POST",
     A + "/equipment-models",
@@ -462,6 +463,13 @@ async function main() {
     201,
   );
   async function equipment(code, site) {
+    // Site reports concern equipment already handed over to the customer.
+    if (process.argv.includes("--site-issues")) {
+      return dbs.asset.equipment.create({ data: {
+        tenantId, modelId: model.id, customerId: customer.id, customerSiteId: site.id,
+        assetCode: code, serialNumber: `SERIAL-${code}`, handoverDate: new Date(),
+      } });
+    }
     const result = await call(
       "POST",
       A + "/equipment",
@@ -491,6 +499,10 @@ async function main() {
   const eqA = await equipment("EQUIPMENT-A", siteA),
     eqB = await equipment("EQUIPMENT-B", siteB),
     eqUnknown = await equipment("EQUIPMENT-X", siteUnknown);
+  if(process.argv.includes('--site-issues')) {
+    await require('./site-issues-flow.cjs')({call,drain,dbs,users,branchA,branchB,otherTenant,tenantCodeB,notificationEvents,tenantId,tenantCodeA,customerUser,customerToken,otherCustomerToken,customer,siteA,siteB,eqA,eqB,admin,fixtureUser,login,identityReq,root,ports});
+    return;
+  }
   async function requestFor(eq) {
     return call(
       "POST",

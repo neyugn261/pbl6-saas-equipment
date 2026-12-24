@@ -1,5 +1,7 @@
 # Technician guide
 
+For REPAIR and WARRANTY, record the on-site diagnosis and obtain signed approval before chargeable work. Follow [the on-site workflow](../decisions/0034-onsite-service.md).
+
 ## Work your assigned jobs
 
 1. Open **Lệnh công việc** (`/app/work-orders`) and select a WO assigned to you.

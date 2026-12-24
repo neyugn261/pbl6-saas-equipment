@@ -1,18 +1,18 @@
 # Web user guides
 
-- [Equipment delivery methods](./equipment-delivery-methods.md) — store completion and customer-site confirmation.
+- [Equipment delivery methods](./equipment-delivery-methods.md) — Excel receipt and separate handover requests.
 - [Staff](./staff.md) — Tenant Admin and Service Manager workflows.
 - [Inventory Staff](./inventory-staff.md) — catalog, stock, and Work Order parts.
 - [Technician](./technician.md) — assigned work, service report, and evidence.
-- [Customer](./customer.md) — equipment, service requests, estimates, and results.
-- [End-to-end demo](./end-to-end-demo.md) — handover through customer confirmation.
+- [Customer](./customer.md) — site membership, QR reporting, triage and administrator actions.
+- [End-to-end demo](./end-to-end-demo.md) — Excel import through service completion.
 
 The pages use live service APIs. If a service is unavailable, the Web app reports
 the error; it does not switch to sample records. Routes and actions are still
 subject to backend tenant scope, role permissions, and each record's
 `allowedActions`.
 
-## Workshop UI status — 08/11/2026
+## Historical workshop UI status — 08/11/2026
 
 The operational pages above use live APIs. The separate DEV-only route
 `/design/workshop` reviews 12 proposed journeys with sample data and makes no API

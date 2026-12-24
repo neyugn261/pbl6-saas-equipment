@@ -1,8 +1,10 @@
-# Web M1
+# Web PBL6
 
 Web React + Vite gọi Identity, Organization, Asset và Service Request qua API Gateway theo mặc định. Menu lấy vai trò từ `/auth/me`; backend quyết định quyền và phạm vi tenant/customer. Các trang M1 gồm khách hàng, thiết bị, yêu cầu dịch vụ, mời người dùng và đường dẫn QR `/portal/qr/{token}`.
 
-Web sử dụng giao diện **Workshop** (xám ấm, cam đất, điều hướng ngang) cho cả 8 vai trò, kết hợp bàn xử lý **Field Desk** và hồ sơ **Casebook**. Menu, dashboard và thao tác theo vai trò hiện hành; khách hàng dùng `/portal`, quản trị nền tảng dùng `/admin`, nhân viên dùng `/app`. Dashboard, danh sách và hồ sơ lấy dữ liệu thật từ API trong phạm vi quyền của tài khoản; dữ liệu bản mẫu không được dùng để thay thế luồng ứng dụng. Flutter trong `apps/mobile` là ứng dụng riêng và không thay đổi trong đợt này.
+Web sử dụng giao diện **Workshop** (xám ấm, cam đất, điều hướng ngang) theo vai trò, kết hợp bàn xử lý **Field Desk** và hồ sơ **Casebook**. Menu, dashboard và thao tác theo vai trò hiện hành; khách hàng dùng `/portal`, quản trị nền tảng dùng `/admin`, nhân viên dùng `/app`. Dashboard, danh sách và hồ sơ lấy dữ liệu thật từ API trong phạm vi quyền của tài khoản; dữ liệu bản mẫu không được dùng để thay thế luồng ứng dụng. Flutter trong `apps/mobile` là ứng dụng riêng và không thay đổi trong đợt này.
+
+Quản trị viên khách hàng mở **Thiết bị → Hồ sơ thiết bị → Thông tin & bảo hành** để xem và in tem QR đã cấp cho thiết bị của mình. Nhà cung cấp tiếp tục quản lý việc cấp, thu hồi và bật tra cứu công khai.
 
 ### Không gian Service Manager
 
@@ -19,15 +21,11 @@ Chi tiết triển khai, kiểm tra và giới hạn nghiệm thu: [báo cáo Wo
 
 ## Luồng demo trên web
 
-Sau khi seed dữ liệu DEMO, mở `/demo` từ menu **Luồng demo**. Dùng mật khẩu `SEED_DEMO_PASSWORD` của môi trường local và đổi tài khoản bằng nút Đăng xuất:
+- **Customer User** mở `/portal/member` để xem máy theo cơ sở. Quét tem, đăng nhập và xin quyền nếu cần. Sau khi được duyệt, gửi báo lỗi và theo dõi tại `/portal/issues`.
+- **Customer Site Manager** mở `/portal/site`, quản lý thành viên tại `/portal/members` và xác minh báo lỗi tại `/portal/issues`.
+- **Customer Admin** nhận máy Excel chờ giao tại `/portal/equipment`. Phiếu gửi riêng nằm tại `/portal/equipment-handovers`. Quản trị viên tạo yêu cầu chính thức trực tiếp hoặc từ báo lỗi được chuyển lên.
 
-1. `customer.user@demo.local` xem thiết bị rồi tạo yêu cầu sửa chữa. Web lưu ID yêu cầu vừa tạo trong `sessionStorage` của tab, theo tenant, để các vai trò tiếp tục cùng yêu cầu.
-2. `service.manager@demo.local` mở yêu cầu, chọn **Xem xét và kiểm tra bảo hành**, sau đó **Tiếp nhận**.
-3. `customer.user@demo.local` đăng nhập lại, mở yêu cầu từ trang demo và xem trạng thái `ACCEPTED`, lịch sử và bình luận.
-
-Trang demo chỉ dẫn tới các API M1 hiện có. ID lưu ở trình duyệt chỉ giúp điều hướng; backend vẫn kiểm tra tenant và quyền mỗi lần đọc hoặc cập nhật. Work Order và Service Report chưa có trong luồng web này.
-
-Kịch bản thuyết trình, tài khoản theo vai trò và các bước kiểm tra trước giờ demo: [docs/demo/web-m1.md](../../docs/demo/web-m1.md).
+Xem [kịch bản demo](../../docs/user-guide/end-to-end-demo.md) và [ca kiểm thử](../../docs/testing/site-issues.md).
 
 ## Chạy local
 
@@ -55,9 +53,9 @@ pnpm smoke:m1
 
 ## M2: thiết bị, yêu cầu, Work Order và bảo trì
 
-Các trang `/app` và `/portal` gọi API thật qua Gateway. Khởi động các service Identity, Organization, Asset, Service Request, Work Order và Maintenance, chạy migration và seed DEMO theo README ở root trước khi mở web. Customer User chỉ có thể xem Service Request và phần tóm tắt đã công bố; Customer Admin được xem Maintenance theo phạm vi khách hàng của mình.
+Các trang `/app` và `/portal` gọi API thật qua Gateway. Khởi động các service Identity, Organization, Asset, Service Request, Work Order và Maintenance, chạy migration và seed DEMO theo README ở root trước khi mở web. Customer User xem báo lỗi của mình tại cơ sở còn quyền. Customer Admin xem yêu cầu và bảo trì của doanh nghiệp.
 
-Web hiện có thao tác tạo Work Order từ Service Request `ACCEPTED`, phân công kỹ thuật viên, đổi lịch và hủy theo `allowedActions`; tạo/sửa/trạng thái Maintenance Plan; lập, gửi, sửa revision Cost Estimate và Customer Admin phản hồi; kết quả Service Request có thể làm mới để chờ event từ Work Order. Tổng tiền báo giá lấy từ response của backend. Xem ma trận quyền và các ca còn cần chạy trong [M2 web test cases](../../docs/testing/m2-test-cases.md). Bản build và kiểm tra tĩnh không thay thế nghiệm thu thao tác trên trình duyệt và Android.
+Với REPAIR và WARRANTY, Service Manager phân công từ REVIEWING. Kỹ thuật viên ghi chẩn đoán và phương án tại Work Order. Chỉ dùng báo giá Service Request cho luồng độc lập đủ điều kiện. Xem [ADR 0034](../../docs/decisions/0034-onsite-service.md).
 
 Nút yêu cầu Work Order thay thế của Maintenance Task được bật khi backend có consumer `MaintenanceWorkOrderReplacementRequested.v1` và migration Work Order mới đã chạy. Sau khi cập nhật từ `develop`, chạy `pnpm --filter workorder-service db:migrate` trước khi thử luồng này. Đặt `VITE_M2_REPLACEMENT_ENABLED=false` trong `.env.local` nếu môi trường triển khai chưa có consumer; khởi động lại Vite sau khi đổi biến. Web giữ cùng `requestId` trong phiên trang để gửi lại an toàn và tự làm mới hành trình khi yêu cầu còn `PENDING`.
 

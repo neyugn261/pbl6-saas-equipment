@@ -13,6 +13,8 @@ function buildProxy(target: string, pathPrefix: string, upstreamPrefix = '') {
     // original URL so the complete upstream path and query string survive.
     pathRewrite: (_path, req) => {
       const originalUrl = (req as Request).originalUrl ?? _path;
+      const issuePath = '/api/service-requests/issue-reports';
+      if (pathPrefix === '/api/service-requests' && (originalUrl === issuePath || originalUrl.startsWith(issuePath + '/') || originalUrl.startsWith(issuePath + '?'))) return originalUrl.slice(pathPrefix.length);
       const suffix = originalUrl.slice(pathPrefix.length);
       if (!suffix) return upstreamPrefix || '/';
       return `${upstreamPrefix}${suffix.startsWith('?') && !upstreamPrefix ? '/' : ''}${suffix}`;

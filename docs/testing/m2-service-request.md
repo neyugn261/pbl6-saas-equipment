@@ -1,5 +1,7 @@
 ﻿# M2 Service Request — kiểm thử và bàn giao
 
+> Historical M2. See [current flow](../user-guide/end-to-end-demo.md).
+
 Kết quả audit, lỗi, quyết định còn mở và phạm vi nghiệm thu:
 [m2-service-request-audit.md](m2-service-request-audit.md).
 Các lệnh dưới chạy từ root repository bằng PowerShell. Dùng `pnpm.cmd`

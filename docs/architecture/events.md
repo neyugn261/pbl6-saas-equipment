@@ -1,5 +1,9 @@
 # Versioned event catalog
 
+## Customer issue reports
+
+Service Request publishes CustomerIssueReported.v1 for SITE_PENDING or PENDING, including escalation. Other display changes use CustomerIssueUpdated.v1. Payload fields are reportId, reportCode, customerId, customerSiteId, reportedBy, revision, displayStatus and changedAt. See the [event catalog](../../packages/event-contracts/src/catalog.ts), [state mapping](state-machines.md) and [recipient matrix](../api/notification-recipient-matrix.md). Only forwarding creates a linked ServiceRequestCreated.v1.
+
 ## 19/11 UX proposal — approved-parts snapshot
 
 `CostEstimatePartsSnapshot.v1` (producer Service Request, aggregate ServiceRequest).
@@ -13,8 +17,9 @@ snapshot. It creates no inventory reservation or automatic demand. See
 [ADR 0024](../decisions/0024-minh-ux-bulk-pricing-public-qr.md).
 
 Asset also subscribes to existing `TenantStatusChanged.v1` on
-`asset-service.public-qr-tenant`: suspension/disable closes opt-in public QR links;
-activation never reopens them. Delivery uses the existing inbox/transport guarantees.
+`asset-service.public-qr-tenant`. Suspension and disabling close public QR links
+and exclude them from the default rollout. A later activation keeps those links
+closed until staff re-enable them. Delivery uses the existing inbox and transport guarantees.
 
 Transport, envelope and guarantees: [ADR 0005](../decisions/0005-event-transport.md).
 The executable contract is `Events` in

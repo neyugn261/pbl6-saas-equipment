@@ -45,6 +45,8 @@ export class AccessTokenVerifier {
       roles: claims.roles,
       permissions: permissionsOf(claims.roles),
       customerId: claims.customer_id ?? null,
+      customerSiteId: claims.customer_site_id,
+      assignmentRevision: claims.assignment_revision,
       accessToken: token,
       expiresAt: new Date(claims.exp * 1000),
     };

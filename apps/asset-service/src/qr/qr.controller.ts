@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
+import { SiteManagerAccess, AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
 import { QrService } from './qr.service';
 
 @Controller('equipment/:equipmentId/qr-codes')
@@ -12,6 +12,14 @@ export class EquipmentQrController {
   @AllowUserTypes('TENANT_STAFF')
   current(@CurrentUser() principal: Principal, @Param('equipmentId', ParseUUIDPipe) id: string) {
     return this.qr.current(principal, id);
+  }
+
+  @Get('printable')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions('equipment:read')
+  @AllowUserTypes('CUSTOMER')
+  printable(@CurrentUser() principal: Principal, @Param('equipmentId', ParseUUIDPipe) id: string) {
+    return this.qr.customerPrintable(principal, id);
   }
 
   @Post()
@@ -34,6 +42,17 @@ export class EquipmentQrController {
 export class QrController {
   constructor(private readonly qr: QrService) {}
 
+  @Get('member/equipment/list')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions('site_member:self')
+  memberList(@CurrentUser() p: Principal) { return this.qr.memberList(p); }
+
+  @Get('member/:token')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions('site_member:self')
+  member(@CurrentUser() p: Principal,@Param('token') token:string) { return this.qr.member(p,token); }
+
+  @SiteManagerAccess('equipment:read_site')
   @Get(':token')
   @RequirePermissions('equipment:read')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')

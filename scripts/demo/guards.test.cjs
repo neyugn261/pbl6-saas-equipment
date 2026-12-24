@@ -90,7 +90,7 @@ test("business labels have practical codes and fault titles; account emails rema
         );
     }
   assert.equal(catalog.tenant.code, "MP");
-  assert.equal(catalog.users.length, 15);
+  assert.equal(catalog.users.length, 18);
   assert.ok(
     catalog.users
       .filter((u) => u.userType !== "PLATFORM_STAFF")
@@ -124,4 +124,24 @@ test("inter-warehouse demo staff belong to one warehouse in their branch", () =>
     assert.equal(warehouses.length, 1);
     assert.equal(warehouses[0].branchId, user.branchId);
   }
+});
+
+test('An Phúc has a manager and a distinct employee for each routed site', () => {
+  const managers = catalog.users.filter(u => u.role === 'CUSTOMER_SITE_MANAGER');
+  const member = catalog.users.find(u => u.email === 'member.ap@demo.local');
+  for (const [code, branch, email] of [
+    ['AP-HCM', 'HCM', 'customer.user@demo.local'],
+    ['AP-DN', 'DN', 'member.ap@demo.local'],
+  ]) {
+    const site = catalog.sites.find(s => s.code === code);
+    assert.equal(site.defaultServicingBranchId, catalog.branches.find(b => b.code === branch).id);
+    const user = catalog.users.find(u => u.email === email);
+    assert.equal(user.customerId, site.customerId);
+    assert.equal(user.customerSiteId, site.id);
+    assert.equal(user.role, 'CUSTOMER_USER');
+    assert.equal(managers.filter(u => u.customerSiteId === site.id).length, 1);
+  }
+  assert.equal(new Set(managers.map(u => u.customerSiteId)).size, 2);
+  assert.ok(managers.every(u => u.customerId === member.customerId &&
+    catalog.sites.some(site => site.id === u.customerSiteId && site.customerId === u.customerId)));
 });

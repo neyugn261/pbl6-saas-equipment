@@ -35,7 +35,12 @@ export interface EquipmentRef {
   customerSiteId: string | null;
   locationId: string | null;
 }
+type EquipmentContext = EquipmentRef & { assetCode: string; lastMovedAt: string | null };
+type RequestContext = { id: string; equipmentId: string; requestNo: string; issueCode?: string; accessInfo: string };
+
 export interface ReferencesClient {
+  equipmentContext?(ids: string[], token: string): Promise<EquipmentContext[]>;
+  requestContext?(ids: string[], token: string): Promise<RequestContext[]>;
   user(id: string, token: string): Promise<UserRef | null>;
   branch(id: string, token: string): Promise<BranchRef | null>;
   request(id: string, token: string): Promise<RequestRef | null>;
@@ -91,6 +96,14 @@ export class HttpReferencesClient implements ReferencesClient {
       `/internal/service-requests/${id}`,
       { accessToken },
     );
+  }
+  equipmentContext(ids: string[], accessToken: string) {
+    return this.assets.get<EquipmentContext[]>('/internal/equipment/work-context',
+      { accessToken, query: { ids: ids.join(',') } });
+  }
+  requestContext(ids: string[], accessToken: string) {
+    return this.requests.get<RequestContext[]>('/internal/service-requests/work-context',
+      { accessToken, query: { ids: ids.join(',') } });
   }
   equipment(id: string, accessToken: string) {
     return this.assets.getOrNull<EquipmentRef>(`/internal/equipment/${id}`, {

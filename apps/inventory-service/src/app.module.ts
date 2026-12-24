@@ -67,7 +67,7 @@ import { RestockService } from './inventory/restock';
     InventoryRequestsRepository,
     InventoryRequestsService,
     { provide: DisplayNameLookup, inject: [ConfigService], useFactory: (config: ConfigService) =>
-      new DisplayNameLookup({ organization: config.get<string>('ORGANIZATION_SERVICE_URL'),
+      new DisplayNameLookup({ identity: config.get<string>('IDENTITY_SERVICE_URL'), organization: config.get<string>('ORGANIZATION_SERVICE_URL'),
         }),
     },
     InventoryRepository,

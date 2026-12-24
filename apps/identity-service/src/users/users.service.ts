@@ -350,6 +350,13 @@ export class UsersService {
     }
 
     const { user } = record;
+    if (user.roles.some(r => r.role.code === 'CUSTOMER_SITE_MANAGER') &&
+        (user.customerLink?.status !== 'ACTIVE' || !user.customerLink.customerSiteId)) {
+      throw new UnprocessableEntityException({
+        code: 'SITE_ASSIGNMENT_PENDING',
+        message: 'Phân công cơ sở chưa có hiệu lực. Vui lòng thử lại sau.',
+      });
+    }
     if (user.status !== 'INVITED') {
       throw new UnprocessableEntityException({
         code: 'ACCOUNT_ALREADY_ACTIVE',
@@ -384,6 +391,9 @@ export class UsersService {
 
     const accessToken = await this.tokens.signAccessToken({
       sub: user.id,
+      ...(activatedUser.customerLink?.membershipKind === 'SITE_MANAGER' && activatedUser.customerLink.status === 'ACTIVE'
+        ? { customer_site_id: activatedUser.customerLink.customerSiteId, assignment_revision: activatedUser.customerLink.revision }
+        : {}),
       sid: session.id,
       tenant_id: activatedUser.tenantId,
       user_type:

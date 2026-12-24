@@ -218,6 +218,7 @@ const metrics: Record<StandardRole, Metric[]> = {
       to: "/portal/equipment",
     },
   ],
+  CUSTOMER_SITE_MANAGER: [],
   CUSTOMER_USER: [
     {
       label: "Cần bổ sung thông tin",

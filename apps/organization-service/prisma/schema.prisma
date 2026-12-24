@@ -235,6 +235,7 @@ model Customer {
 
 /// Physical location of a customer. Latitude/longitude ranges are CHECKed in SQL.
 model CustomerSite {
+  members CustomerSiteMember[]
   routingVersion           Int               @default(0) @map("routing_version")
   id                       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId                 String            @map("tenant_id") @db.Uuid
@@ -329,6 +330,9 @@ model BranchUserAssignment {
 /// Links a CUSTOMER account to one Customer. Not a source of authorization:
 /// Customer Admin / Customer User roles live in Identity.
 model CustomerUserMembership {
+  sites CustomerSiteMember[]
+  membershipKind String @default("MEMBER") @map("membership_kind") @db.VarChar(20)
+  revision Int @default(1)
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
   customerId String   @map("customer_id") @db.Uuid
@@ -404,4 +408,20 @@ model SubscriptionUpgradeRequest {
   @@index([status, createdAt, id])
   @@index([tenantId, createdAt, id])
   @@map("subscription_upgrade_requests")
+}
+
+model CustomerSiteMember {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  customerSiteId String @map("customer_site_id") @db.Uuid
+  fullName String @map("full_name")
+  status String @default("PENDING")
+  reviewedBy String? @map("reviewed_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  membership CustomerUserMembership @relation(fields:[membershipId], references:[id], onDelete:Cascade)
+  site CustomerSite @relation(fields:[customerId,customerSiteId], references:[customerId,id],onDelete:Cascade,onUpdate:NoAction)
+  @@unique([membershipId,customerSiteId])
+  @@index([customerSiteId,status])
+  @@map("customer_site_members")
 }

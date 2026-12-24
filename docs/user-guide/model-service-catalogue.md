@@ -1,5 +1,7 @@
 # Hai file Excel: danh mục model và thiết bị bàn giao
 
+> Sau khi nhập, đối chiếu [cách xử lý DELIVERED và PENDING](equipment-delivery-methods.md).
+
 Bộ demo thao tác hiện tại tải trên UI gồm **4 model (3 mới, 1 trùng)** và **6 thiết bị (khách cũ và khách mới)**. Xem [hướng dẫn chạy demo từng bước](catalogue-demo-walkthrough.md).
 
 Mở **Chính sách và gói dịch vụ** (`/app/service-catalogue`). Quyền nhập danh mục: quản trị doanh nghiệp hoặc quản lý dịch vụ; quyền tạo gói: quản lý dịch vụ.
@@ -44,7 +46,7 @@ Ví dụ: model đã có `BH-01`, phiên bản `1`, bảo hành 24 tháng. Muố
 
 - Bảng **Tất cả model** có cột **Số thiết bị**, lấy số hồ sơ thiết bị đã ghi nhận và gắn với model trong tenant. Nhập file 01 chưa tạo thiết bị nên có thể hiển thị 0; nhập file 02 thành công sẽ tăng số này. Nhập lại serial đã có không tạo thêm thiết bị để tăng số đếm.
 - Sau khi nhập có model mới, popup nhắc **Đã thêm lô model mới**, kèm nút **Đến Bàn làm việc**. Quản lý dịch vụ cũng nhận thông báo chung qua cơ chế sự kiện hiện có; bấm thông báo mở mục **Model cần gói bảo trì**.
-- Bàn làm việc quản lý dịch vụ gồm các số cần chú ý và ba mục: **Dịch vụ cần xử lý**, **Model cần gói bảo trì**, **Lô cần hoàn tất lịch**. Mỗi mục dùng bảng và dẫn tới trang xử lý chuyên biệt; không còn phần xem nhanh lồng nhiều khối hoặc nhắc xác nhận bàn giao của luồng cũ.
+- Bàn làm việc quản lý dịch vụ gồm các số cần chú ý và ba mục: **Dịch vụ cần xử lý**, **Model cần gói bảo trì**, **Lô cần hoàn tất lịch**. Trong mỗi mục, chọn một hồ sơ ở danh sách bên trái để xem tóm tắt và mở trang xử lý ở bên phải. Trên màn hình hẹp, chi tiết nằm dưới danh sách.
 - Danh sách model cần gói chỉ gồm model hoạt động, đã có bảo hành danh mục và chưa có gói bảo trì hoạt động, kể cả model có 0 thiết bị. Tạo gói từ model rồi quay lại Bàn làm việc: model ra khỏi hàng chờ. Nếu ngừng toàn bộ gói của model, model sẽ xuất hiện lại. Tài khoản quản trị doanh nghiệp có thể xem hàng chờ theo liên kết; quyền tạo gói vẫn thuộc quản lý dịch vụ.
 - Lô cần hoàn tất lịch lấy những nhóm lô/model đã chọn gói nhưng còn chờ lập lịch. Không yêu cầu tạo bảo trì riêng trên từng thiết bị. Model cần cấu hình gói và thiết bị đã chọn gói cần hoàn tất lịch là hai công việc khác nhau.
 

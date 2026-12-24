@@ -15,6 +15,16 @@ export async function enqueueMembershipChanged(
   tx: Prisma.TransactionClient,
   membership: CustomerUserMembership,
 ): Promise<void> {
+  if (membership.membershipKind === 'SITE_MANAGER') {
+    if (!membership.customerSiteId) throw new Error('Site required');
+    await enqueueEvent(tx, Events.CustomerMembershipChangedV2, {
+      tenantId: membership.tenantId, aggregateId: membership.id, correlationId: getCorrelationId(),
+      payload: { membershipId: membership.id, userId: membership.userId, customerId: membership.customerId,
+        customerSiteId: membership.customerSiteId, membershipKind: 'SITE_MANAGER', revision: membership.revision,
+        status: membership.status as ActiveStatus, changedAt: membership.updatedAt.toISOString() },
+    });
+    return;
+  }
   await enqueueEvent(tx, Events.CustomerMembershipChanged, {
     tenantId: membership.tenantId,
     aggregateId: membership.id,

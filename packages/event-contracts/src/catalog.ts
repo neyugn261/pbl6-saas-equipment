@@ -88,6 +88,28 @@ export interface TenantStatusChangedV1 {
   changedAt: string;
 }
 
+export interface CustomerMembershipChangedV2 extends CustomerMembershipChangedV1 {
+  customerSiteId: string;
+  membershipKind: 'SITE_MANAGER';
+  revision: number;
+}
+export type NotificationRecipientSnapshotV2 = Omit<NotificationRecipientSnapshotV1, 'customerMembership'> & {
+  customerMembership: NonNullable<NotificationRecipientSnapshotV1['customerMembership']> & {
+    customerSiteId: string; membershipKind: 'SITE_MANAGER';
+  };
+};
+export const ISSUE_STATES = ['SITE_PENDING','SITE_REJECTED','PENDING','FORWARDED','PROCESSING','COMPLETED','CLOSED_INTERNAL','REJECTED'] as const;
+export interface CustomerIssueEvent {
+  reportId: string; reportCode: string; customerId: string; customerSiteId: string;
+  reportedBy: string; revision: number; displayStatus: typeof ISSUE_STATES[number]; changedAt: string;
+}
+const positiveRevision: Check = value => Number.isSafeInteger(value) && Number(value) > 0;
+function issueEvent(type: string) {
+  return define<CustomerIssueEvent>({ type, version: 1, producer: 'service-request-service', aggregateType: 'CustomerIssueReport', fields: {
+    reportId: is.uuid, reportCode: is.string(50), customerId: is.uuid, customerSiteId: is.uuid,
+    reportedBy: is.uuid, revision: positiveRevision, displayStatus: is.oneOf(ISSUE_STATES), changedAt: is.isoDateTime,
+  }});
+}
 export interface CustomerMembershipChangedV1 {
   membershipId: string;
   /** identity_db.users.id of a CUSTOMER account. */
@@ -264,6 +286,7 @@ export interface MaintenanceWorkOrderReplacementRequestedV2 extends MaintenanceW
 }
 
 export interface EquipmentMovedV1 {
+  siteMove?: { branchId: string | null; branchUsers: string[]; assetCode: string };
   equipmentId: string;
   customerId: string;
   customerSiteId: string | null;
@@ -311,6 +334,13 @@ export interface CustomerSiteRoutingChangedV1 {
   revision: number;
 }
 export const Events = {
+  CustomerSiteCreated: define<{ siteId: string; customerId: string; siteCode: string }>({
+    type: 'CustomerSiteCreated',
+    version: 1,
+    producer: 'organization-service',
+    aggregateType: 'CustomerSite',
+    fields: { siteId: is.uuid, customerId: is.uuid, siteCode: is.string(50) },
+  }),
   CustomerSiteRoutingChanged: define<CustomerSiteRoutingChangedV1>({
     type: 'CustomerSiteRoutingChanged',
     version: 1,
@@ -394,6 +424,9 @@ export const Events = {
       customerId: is.uuid,
       customerSiteId: is.nullable(is.uuid),
       locationId: is.nullable(is.uuid),
+      siteMove: value => value === undefined || is.object({
+        branchId: is.nullable(is.uuid), branchUsers: is.arrayOf(is.uuid, Number.MAX_SAFE_INTEGER), assetCode: is.string(100),
+      })(value),
       snapshotVersion: (value) =>
         Number.isSafeInteger(value) && (value as number) > 0,
       changedAt: is.isoDateTime,
@@ -443,6 +476,42 @@ export const Events = {
       previousStatus: is.oneOf(TENANT_STATUSES),
       changedAt: is.isoDateTime,
     },
+  }),
+  NotificationRecipientSnapshotV2: define<NotificationRecipientSnapshotV2>({
+    type: 'NotificationRecipientSnapshot',
+    version: 2,
+    aggregateType: 'User',
+    producer: 'identity-service',
+    fields: {
+      userId: is.uuid,
+      userType: is.oneOf(['TENANT_STAFF', 'CUSTOMER']),
+      accountStatus: is.oneOf(['INVITED', 'ACTIVE', 'SUSPENDED', 'DISABLED']),
+      roles: (value) =>
+        is.arrayOf(is.string(50), 8)(value) &&
+        (value as string[]).every(
+          (role, index, roles) => index === 0 || roles[index - 1] < role,
+        ),
+      customerMembership: is.nullable(
+        is.object({
+          customerSiteId: is.uuid,
+          membershipKind: is.oneOf(['SITE_MANAGER']),
+          membershipId: is.uuid,
+          customerId: is.uuid,
+          status: is.oneOf(MEMBERSHIP_STATUSES),
+          sourceChangedAt: is.isoDateTime,
+        }),
+      ),
+      revision: (value) =>
+        typeof value === 'string' && /^[1-9][0-9]*$/.test(value),
+      bootstrapRunId: is.nullable(is.uuid),
+    },
+  }),
+  CustomerIssueReported: issueEvent('CustomerIssueReported'),
+  CustomerIssueUpdated: issueEvent('CustomerIssueUpdated'),
+  CustomerMembershipChangedV2: define<CustomerMembershipChangedV2>({
+    type: 'CustomerMembershipChanged', version: 2, aggregateType: 'CustomerUserMembership', producer: 'organization-service',
+    fields: { membershipId: is.uuid, userId: is.uuid, customerId: is.uuid, status: is.oneOf(MEMBERSHIP_STATUSES),
+      changedAt: is.isoDateTime, customerSiteId: is.uuid, membershipKind: is.oneOf(['SITE_MANAGER']), revision: positiveRevision },
   }),
   CustomerMembershipChanged: define<CustomerMembershipChangedV1>({
     type: 'CustomerMembershipChanged',

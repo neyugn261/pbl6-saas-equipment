@@ -1,5 +1,7 @@
 # Bộ dữ liệu demo hai chi nhánh
 
+> Tài khoản Customer User đã kích hoạt vẫn cần quyền ACTIVE tại cơ sở của máy và cơ sở phải có quản lý để gửi báo lỗi. Kiểm tra theo [kịch bản demo](end-to-end-demo.md).
+
 Để demo luồng **seed → file 1 thêm model → tạo gói → file 2 thêm thiết bị/khách hàng → Tenant Admin mời đại diện**, dùng [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md). Hai file tải trên UI hiện dùng 4 model (3 mới, 1 trùng) và 6 thiết bị.
 
 Nguồn dữ liệu thống nhất: [`scripts/demo/catalog.cjs`](../../scripts/demo/catalog.cjs). Mỗi service seed database của chính nó; các tình huống dịch vụ được tạo qua API, scheduler và event thật. Không cần tạo thủ công tài khoản hoặc chạy từng seed theo thứ tự.
@@ -25,7 +27,7 @@ Windows PowerShell dùng `Copy-Item .env.example .env` thay `cp`. Các lệnh pn
 
 ## Tài khoản
 
-Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấy từ `SEED_DEMO_PASSWORD`, không ghi mật khẩu thật vào repository.
+Minh Phát dùng mã doanh nghiệp `MP`. Đăng nhập bằng email của tài khoản. Mật khẩu lấy từ `SEED_DEMO_PASSWORD`, không ghi mật khẩu thật vào repository.
 
 | Email | Vai trò | Phạm vi |
 | --- | --- | --- |
@@ -40,7 +42,10 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 | technician.dn01@demo.local | Technician | Đà Nẵng 01, được giao bảo trì |
 | technician.dn02@demo.local | Technician | Đà Nẵng 02, còn trống lịch |
 | customer.admin@demo.local | Customer Admin | Bệnh viện An Phúc |
-| customer.user@demo.local | Customer User | Bệnh viện An Phúc |
+| customer.user@demo.local | Customer User | An Phúc AP-HCM |
+| site.manager.hcm@demo.local | Customer Site Manager | An Phúc AP-HCM |
+| site.manager.dn@demo.local | Customer Site Manager | An Phúc AP-DN |
+| member.ap@demo.local | Customer User | An Phúc AP-DN |
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |
 | binhminh.admin@demo.local | Customer Admin | Vận tải Bình Minh, đã kích hoạt trong seed mới |
@@ -49,7 +54,7 @@ Tenant code là `MP`; Platform Admin bỏ trống tenant code. Mật khẩu lấ
 
 `tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH`) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập.
 
-Đăng nhập `tenant.admin@demo.local` với mã `MP`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
+Đăng nhập `tenant.admin@demo.local`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
 
 | Email mẫu | Chi nhánh | Tình huống |
 | --- | --- | --- |
@@ -120,7 +125,7 @@ Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành đ�
 
 ## Tên và mã nghiệp vụ
 
-Doanh nghiệp Minh Phát có mã đăng nhập `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
+Doanh nghiệp Minh Phát có mã doanh nghiệp `MP`. Khách hàng dùng `BV-AP` (Bệnh viện An Phúc), `CK-HL` (Cơ khí Hòa Long); site `AP-HCM`, `AP-DN`, `HL-HCM`, `HL-DN`; thiết bị `SA-001`–`SA-003`, `MB-001`–`MB-003`; nhân viên `KT001`–`KT004`; kho `K-HCM`, `K-DN`; phụ tùng `LOC-01`, `CC-5A`, `CB-AS01`. Họ tên tài khoản là tên người, không ghép vai trò/chi nhánh. Email đăng nhập và mật khẩu hiện có giữ nguyên.
 
 Nếu đã có bộ seed cũ thiếu hồ sơ lô, cần dừng backend và chủ động chạy `pnpm demo:reset` trên dữ liệu demo có thể bỏ để chuyển sang bộ mẫu đầy đủ. Seed dừng khi gặp profile cũ, không tự ghi đè lịch sử/quyền lợi đang có. Sau khi chuyển đổi, chạy `pnpm demo:seed` bình thường sẽ giữ ID, tiến trình yêu cầu/WO, số tồn và nội dung đã tự sửa; không cần reset mỗi lần khởi động.
 
@@ -145,7 +150,7 @@ Các mẫu nhập luồng cũ đã được loại bỏ. Bộ demo thao tác m�
 
 ### Demo hỗ trợ liên kho
 
-Sau khi chạy `pnpm demo:seed`, dùng hai phiên trình duyệt riêng với mã doanh nghiệp `MP` và mật khẩu `SEED_DEMO_PASSWORD`. Đăng nhập `inventory@demo.local` tại Kho HCM, chọn phụ tùng còn tồn ở Đà Nẵng (ví dụ `LOC-01` trong dữ liệu ban đầu) và gửi phiếu hỗ trợ đến Kho Đà Nẵng. Đăng nhập `inventory.dn@demo.local` tại Kho Đà Nẵng để xử lý phiếu, sau đó về phiên Kho HCM để xác nhận nhận hàng.
+Sau khi chạy `pnpm demo:seed`, dùng hai phiên trình duyệt riêng với email từng tài khoản và mật khẩu `SEED_DEMO_PASSWORD`. Đăng nhập `inventory@demo.local` tại Kho HCM, chọn phụ tùng còn tồn ở Đà Nẵng (ví dụ `LOC-01` trong dữ liệu ban đầu) và gửi phiếu hỗ trợ đến Kho Đà Nẵng. Đăng nhập `inventory.dn@demo.local` tại Kho Đà Nẵng để xử lý phiếu, sau đó về phiên Kho HCM để xác nhận nhận hàng.
 
 ## Bảng giá homepage trên máy thành viên
 
@@ -188,4 +193,4 @@ Homepage, trang bảng giá, đăng ký và đăng nhập dùng bộ màu sáng 
 
 Kiểm tra hồi quy màu: mở `http://localhost:5173/test/fixtures/public-theme.html` khi chạy Vite. Khối “Tối kế thừa” cố tình đặt bộ biến màu tối của CSS cũ ở phần tử cha; các tiêu đề Servio vẫn phải tối và nút chính vẫn phải có chữ trắng.
 
-Cửa đăng nhập: Platform Admin dùng `/platform/login`; các vai trò doanh nghiệp/khách hàng dùng `/login` với mã doanh nghiệp. Không còn ô chọn tài khoản nền tảng.
+Cửa đăng nhập: Platform Admin dùng `/platform/login`; các vai trò doanh nghiệp/khách hàng dùng `/login` với email và mật khẩu. Không còn ô chọn tài khoản nền tảng.

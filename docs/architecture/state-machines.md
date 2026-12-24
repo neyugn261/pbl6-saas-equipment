@@ -15,7 +15,25 @@
 - Every transition writes one `*_status_history` row and, where listed, one
   outbox event, in the same transaction.
 
+## Customer issue reports
+
+[ADR 0035](../decisions/0035-site-members-and-customer-receipt.md) distinguishes persisted status from displayStatus.
+
+| Action | status | siteReview | displayStatus |
+|---|---|---|---|
+| Member submits via QR | PENDING | WAITING | SITE_PENDING |
+| Site Manager declines | CLOSED_INTERNAL | REJECTED | SITE_REJECTED |
+| Site Manager closes locally | CLOSED_INTERNAL | CLOSED | CLOSED_INTERNAL |
+| Site Manager escalates | PENDING | ESCALATED | PENDING |
+| Manager or Admin submits directly | PENDING | null | PENDING |
+| Admin closes a pending report after site review or direct submission | CLOSED_INTERNAL | unchanged | CLOSED_INTERNAL |
+| Admin forwards an eligible report | FORWARDED | unchanged | FORWARDED while SR is NEW |
+
+After forwarding, RESOLVED and CLOSED display COMPLETED. REJECTED and CANCELLED display REJECTED. All other SR states after NEW display PROCESSING. Escalation alone creates no SR.
+
 ## Service Request
+
+For REPAIR and WARRANTY, [ADR 0034](../decisions/0034-onsite-service.md) takes precedence. WorkOrderCreated with onsite=true moves REVIEWING to PROCESSING. Charging decisions follow diagnosis on site. The ACCEPTED and pre-dispatch estimate path below covers the separate legacy process.
 
 ```mermaid
 stateDiagram-v2
@@ -51,7 +69,7 @@ stateDiagram-v2
 
 | From | Action | Who | To | Rules and side effects |
 |---|---|---|---|---|
-| — | create | `service_request:create`; CUSTOMER only for its own customer and its own equipment; staff for any customer of the tenant | NEW | Equipment validated through Asset (`tenant_id`, `customer_id`, not `RETIRED`). `request_no` = `SR-<year>-<0001>` from `document_sequences`. Event `ServiceRequestCreated`. |
+| — | create | `service_request:create`; CUSTOMER_ADMIN for its own customer and equipment | NEW | Equipment validated through Asset (`tenant_id`, `customer_id`, not `RETIRED`). `request_no` = `SR-<year>-<0001>` from `document_sequences`. Event `ServiceRequestCreated`. |
 | NEW | review | `service_request:review` | REVIEWING | Calls Asset warranty-status and atomically stores `review_started_at`, warranty snapshot, and checker. Creating the request does not write warranty checker fields. |
 | REVIEWING | request info | `service_request:review` | AWAITING_INFO | Reason required, stored as a `CUSTOMER` comment. |
 | AWAITING_INFO | info provided | requester side (own customer) by adding a `CUSTOMER` comment, or `service_request:review` | REVIEWING | — |
@@ -84,7 +102,7 @@ Comment visibility: CUSTOMER accounts only read and write `CUSTOMER` comments;
 `INTERNAL` needs `service_request:comment_internal` and is never returned to a
 CUSTOMER account (also not in list counts).
 
-## Cost Estimate (per revision)
+## Cost Estimate (per revision, outside the on-site workflow)
 
 ```mermaid
 stateDiagram-v2
@@ -143,7 +161,7 @@ stateDiagram-v2
 
 | From | Action | Who | To | Rules and side effects |
 |---|---|---|---|---|
-| — | create | `work_order:manage` from an ACCEPTED Service Request; system from a Maintenance Task | CREATED | Exactly one of `service_request_id` / `maintenance_task_id`. `created_by` = the caller; NULL when the system creates it (D5). Event `WorkOrderCreated`. |
+| — | create | `work_order:manage` from REVIEWING for on-site work or ACCEPTED for the legacy flow; system from a Maintenance Task | CREATED | Exactly one of `service_request_id` / `maintenance_task_id`. `created_by` = the caller; NULL when the system creates it (D5). Event `WorkOrderCreated`. |
 | CREATED | assign | `work_order:assign` | ASSIGNED | Technician `AVAILABLE` or `BUSY`, same tenant; assignment ASSIGNED. Event `WorkOrderAssigned`. |
 | ASSIGNED, ACCEPTED | reassign | `work_order:assign` | ASSIGNED | Previous assignment → REMOVED (`unassigned_at`), new one ASSIGNED. |
 | ASSIGNED | technician accepts | `work_order:execute`, the assigned technician only | ACCEPTED | Assignment → ACCEPTED. |
@@ -221,7 +239,11 @@ results. Required items must be DONE or allowed NOT_APPLICABLE with reason befor
 the report/status/outbox transaction can commit. Replacement never inherits results.
 
 
-## ADR 0021 — Registration delivery methods
+## Excel receipt under ADR 0035
+
+Eligible DELIVERED imports complete with the supplied actual date. Eligible PENDING imports remain drafts until Customer Admin confirms receipt. The server uses the current Vietnam date, records CUSTOMER_RECEIPT_CONFIRMED and commits COMPLETED registration and ACTIVE equipment together. See [delivery methods](../user-guide/equipment-delivery-methods.md).
+
+## ADR 0021 — Separate registration delivery methods
 
 STORE: DRAFT → PENDING_MAINTENANCE → COMPLETED (or directly COMPLETED for NONE).
 CUSTOMER_SITE: DRAFT → PENDING_CUSTOMER_CONFIRMATION → COMPLETED; reject/cancel/expire

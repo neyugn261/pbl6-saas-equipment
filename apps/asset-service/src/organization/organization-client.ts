@@ -11,6 +11,7 @@ export interface CustomerRef {
 export interface SiteRef {
   customerId: string;
   siteId: string;
+  branchUsers?: string[];
   siteStatus: 'ACTIVE' | 'INACTIVE';
   locationId: string | null;
   defaultServicingBranchId: string | null;

@@ -34,7 +34,7 @@ info:
     including history lists, timelines and direct entry reads.
 servers:
   - url: http://localhost:3002
-    description: Local service (through the gateway later at /api/assets)
+    description: Local service (through the gateway at /api/assets)
 security:
   - bearer: []
 tags:
@@ -45,6 +45,110 @@ tags:
   - name: History
   - name: Internal
 paths:
+  /qr/member/{token}:
+    get:
+      summary: Resolve member QR. Without ACTIVE access only site ID and membership status are returned
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: {type: string, maxLength: 255, pattern: '^[A-Za-z0-9_-]{22,255}$'}
+      x-permissions: ['site_member:self']
+      responses:
+        '200':
+          description: Site and membership only unless the member has ACTIVE access
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/MemberQrRestricted'}
+                  - {$ref: '#/components/schemas/MemberQrActive'}
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: QR_NOT_FOUND for an unknown, revoked or out-of-scope code
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /qr/member/equipment/list:
+    get:
+      summary: List equipment at active member sites
+      x-permissions: ['site_member:self']
+      responses:
+        '200':
+          description: All site grant states, with equipment only for ACTIVE sites ordered by assetCode
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites, items]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      required: [customerSiteId, status, site, hasManager]
+                      properties:
+                        customerSiteId: {type: string, format: uuid}
+                        status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+                        site:
+                          type: object
+                          required: [name]
+                          properties:
+                            name: {type: string}
+                        hasManager: {type: boolean}
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/MemberEquipment'}
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '502': {$ref: '#/components/responses/SiteUpstreamError'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /equipment/{id}/confirm-receipt:
+    post:
+      summary: CUSTOMER_ADMIN confirms pendingReceipt using server time and the Vietnam calendar date
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      description: No request body. The server identifies the Customer Admin from the session, locks the equipment
+        and rechecks the pending Excel registration. HANDOVER uses the receipt date. PURCHASE and FIXED retain their
+        anchors.
+      x-permissions: ['equipment_handover:respond']
+      x-user-types: [CUSTOMER]
+      responses:
+        '200':
+          description: Receipt recorded once with CUSTOMER_RECEIPT_CONFIRMED history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConfirmedReceipt'}
+        '400':
+          description: Invalid UUID or VALIDATION_FAILED for inconsistent dates or commitment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: EQUIPMENT_NOT_FOUND outside equipment scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: RECEIPT_UNAVAILABLE on replay or ineligible registration, INVALID_POLICY or EXISTING_WARRANTY
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /bulk-handovers/preview:
     $ref: './minh-ux.yaml#/paths/~1bulk-handovers~1preview'
   /bulk-handovers:
@@ -669,6 +773,30 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/EquipmentNotFound' }
+  /equipment/{equipmentId}/qr-codes/printable:
+    parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+    get:
+      tags: [QR codes]
+      summary: View or print an existing QR as a customer admin
+      description: |
+        Requires CUSTOMER_ADMIN with an active customer link. Reads equipment
+        belonging to the caller's tenant and customer. Returns the portal URL
+        for an active code. This operation never issues, rotates or revokes a QR.
+      x-permissions: [equipment:read]
+      x-user-types: [CUSTOMER]
+      responses:
+        '200':
+          description: Printable QR state
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerPrintableQr' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/EquipmentNotFound' }
   /qr/{token}:
     parameters:
       - name: token
@@ -679,6 +807,7 @@ paths:
       tags: [QR codes]
       summary: Resolve a scanned QR token to equipment
       description: |
+        CUSTOMER_USER uses /qr/member/{token}. This route requires equipment:read.
         The QR only identifies equipment; the caller must still be logged in
         and the equipment must be in the caller's scope (else 404, also for a
         revoked or unknown token). An existing QR remains readable after
@@ -775,13 +904,28 @@ components:
       name: q
       in: query
       description: Case-insensitive literal search in assetCode, serialNumber and model name; % and _ are not wildcards
-      schema: { type: string, maxLength: 100 }
+      schema: { type: string, maxLength: 200 }
     EquipmentId:
       name: equipmentId
       in: path
       required: true
       schema: { type: string, format: uuid }
   responses:
+    InvalidSiteInput:
+      description: Invalid input or UUID (VALIDATION_FAILED or BAD_REQUEST)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteUpstreamError:
+      description: UPSTREAM_ERROR from a dependent service
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteUnavailable:
+      description: Required service unavailable
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     BadRequest:
       description: "VALIDATION_FAILED — malformed UUID/date, invalid filter, empty or unknown request field (including tenantId)"
       content:
@@ -833,6 +977,58 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    MemberQrRestricted:
+      type: object
+      required: [customerSiteId, membership]
+      properties:
+        customerSiteId: {type: string, format: uuid}
+        membership: {type: string, enum: [NONE, PENDING, REJECTED, REVOKED]}
+      additionalProperties: false
+    MemberQrActive:
+      type: object
+      required: [membership, hasManager, customerSiteId, customerId, id, assetCode, serialNumber, status, equipmentName,
+        siteName, fullName]
+      properties:
+        membership: {type: string, enum: [ACTIVE]}
+        hasManager: {type: boolean}
+        customerSiteId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        assetCode: {type: string}
+        serialNumber: {type: string}
+        status: {$ref: '#/components/schemas/EquipmentStatus'}
+        equipmentName: {type: string}
+        siteName: {type: string}
+        fullName: {type: string}
+    MemberEquipment:
+      type: object
+      required: [id, customerSiteId, assetCode, displayName, serialNumber, status, model, pendingReceipt]
+      properties:
+        id: {type: string, format: uuid}
+        customerSiteId: {type: string, format: uuid}
+        assetCode: {type: string}
+        displayName: {type: [string, 'null']}
+        serialNumber: {type: string}
+        status: {$ref: '#/components/schemas/EquipmentStatus'}
+        model:
+          type: object
+          required: [name]
+          properties:
+            name: {type: string}
+        pendingReceipt:
+          type: boolean
+          description: DRAFT registration with sellerHandoverStatus PENDING. Confirmation checks all preconditions
+            again.
+    ConfirmedReceipt:
+      type: object
+      required: [equipmentId, status, handoverDate]
+      properties:
+        equipmentId: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE]}
+        handoverDate:
+          type: string
+          format: date
+          description: Calendar date in Asia/Ho_Chi_Minh at confirmation
     Error:
       type: object
       required: [code, message]
@@ -920,6 +1116,7 @@ components:
       type: object
       required: [id, modelId, customerId, customerSiteId, locationId, assetCode, serialNumber, purchaseDate, installationDate, handoverDate, status, createdAt, updatedAt, displayName, description, commissionedDate, technicalSpecifications, operationalStatus, operationalStatusUpdatedAt, operationalStatusUpdatedBy]
       properties:
+        pendingReceipt: { type: boolean, readOnly: true, description: Eligible pending Excel receipt. Only CUSTOMER_ADMIN may confirm. }
         batchCode: { type: [string, 'null'], description: Imported lot code, never inferred from the model. }
         maintenanceChoice:
           type: object
@@ -1132,6 +1329,19 @@ components:
         canIssue: { type: boolean, description: False for RETIRED equipment; caller must still have qr:manage }
         canPrint: { type: boolean, description: True only for ACTIVE printable code }
         reason: { enum: [EQUIPMENT_RETIRED, null] }
+    CustomerPrintableQr:
+      type: object
+      required: [state, code, canPrint]
+      properties:
+        state: { enum: [ACTIVE, NOT_ISSUED, REVOKED, INELIGIBLE] }
+        code:
+          oneOf:
+            - type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+            - { type: 'null' }
+        canPrint: { type: boolean, description: True only for ACTIVE printable code }
     QrCode:
       type: object
       required: [id, equipmentId, token, url, createdAt]

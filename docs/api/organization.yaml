@@ -16,7 +16,7 @@ info:
     its Tenant Admin through Identity's user API.
 servers:
   - url: http://localhost:3006
-    description: Local service (through the gateway later at /api/organization)
+    description: Local service (through the gateway at /api/organization)
 security:
   - bearer: []
 tags:
@@ -30,6 +30,314 @@ tags:
   - name: Internal
     description: Called by other services with the caller's token; not exposed by the gateway.
 paths:
+  /site-members/company:
+    get:
+      summary: Read company information for the current member or site manager
+      x-site-manager-permission: customer_site:read_self
+      description: A site manager uses customer_site:read_self and a live assignment instead of site_member:self.
+      x-permissions: ['site_member:self']
+      responses:
+        '200':
+          description: Company name only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/self:
+    get:
+      summary: List the current member’s site grants and statuses
+      x-permissions: ['site_member:self']
+      responses:
+        '200':
+          description: All membership states at active sites. Only ACTIVE grants access.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteMemberAccess'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}/admin-context:
+    get:
+      summary: Read site context for customer administration
+      parameters:
+        - in: path
+          name: site
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Admin and active site
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fullName, customerSite]
+                properties:
+                  fullName: {type: string}
+                  customerSite:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id: {type: string, format: uuid}
+                      name: {type: string}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}/join:
+    post:
+      summary: Request membership without reactivating rejected or revoked access
+      parameters:
+        - in: path
+          name: site
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['site_member:self']
+      responses:
+        '201':
+          description: New PENDING grant or unchanged existing state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}/add:
+    post:
+      summary: Grant access by email to an active CUSTOMER_USER of the same customer
+      parameters:
+        - in: path
+          name: site
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, maxLength: 255, format: email}
+              additionalProperties: false
+      x-permissions: ['site_member:manage']
+      responses:
+        '201':
+          description: Access granted, including explicit reinstatement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ACTIVE]}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}:
+    get:
+      summary: List members as the assigned Site Manager or owning Customer Admin
+      parameters:
+        - in: path
+          name: site
+          required: true
+          schema: {type: string, format: uuid}
+      x-permissions: ['site_member:manage']
+      responses:
+        '200':
+          description: Membership rows ordered by updatedAt descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SiteMemberRow'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}/{id}/decision:
+    post:
+      summary: Review or revoke site membership
+      parameters:
+        - in: path
+          name: site
+          required: true
+          schema: {type: string, format: uuid}
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [ACTIVE, REJECTED, REVOKED]}
+              additionalProperties: false
+      description: Use the site membership row id from the site list.
+      x-permissions: ['site_member:manage']
+      responses:
+        '201':
+          description: Applied decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ACTIVE, REJECTED, REVOKED]}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: No matching row in the expected state. Approve or reject PENDING rows and revoke ACTIVE rows.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /sites/{siteId}/manager:
+    parameters:
+      - {$ref: '#/components/parameters/SiteId'}
+    get:
+      summary: Read the site manager and revision
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Site status and current manager, if assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, manager]
+                properties:
+                  status: {$ref: '#/components/schemas/ActiveStatus'}
+                  manager:
+                    oneOf:
+                      - type: object
+                        required: [userId, revision]
+                        properties:
+                          userId: {type: string, format: uuid}
+                          revision: {type: integer, minimum: 1}
+                      - {type: 'null'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+    put:
+      summary: Assign or replace a manager
+      description: For an empty site send userId alone. To replace the current manager also send expectedUserId
+        and revision from GET.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: {type: string, format: uuid}
+                expectedUserId: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+              additionalProperties: false
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Current assignment, also returned when assigning the same manager again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteManagerAssignment'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: Site inactive, stale assignment or manager unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+    delete:
+      summary: Remove the expected site manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedUserId, revision]
+              properties:
+                expectedUserId: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+              additionalProperties: false
+      x-permissions: ['site_manager:manage']
+      responses:
+        '200':
+          description: Assignment removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [manager]
+                properties:
+                  manager: {type: 'null'}
+        '400': {$ref: '#/components/responses/InvalidSiteInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409':
+          description: Site inactive or assignment changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /internal/my/site-assignment:
+    get:
+      summary: Verify the active site manager
+      tags: [Internal]
+      x-permissions: ['customer_site:read_self']
+      responses:
+        '200':
+          description: Live assignment matching the session revision
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SiteManagerAssignment'}
+                  - type: object
+                    required: [fullName, customerSite]
+                    properties:
+                      fullName: {type: string}
+                      customerSite:
+                        type: object
+                        required: [name]
+                        properties:
+                          name: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
   /tenants/{tenantId}/customers:
     get:
       tags: [Tenants]
@@ -642,8 +950,8 @@ paths:
     post:
       tags: [Sites and locations]
       summary: Create a site
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
+      x-permissions: [customer_site:manage]
+      x-user-types: [CUSTOMER]
       requestBody:
         required: true
         content:
@@ -677,8 +985,9 @@ paths:
     patch:
       tags: [Sites and locations]
       summary: Update a site
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
+      x-permissions: [customer:read]
+      x-user-types: [TENANT_STAFF, CUSTOMER]
+      description: Tenant Admin may only set defaultServicingBranchId. Customer Admin may edit their own sites except routing.
       requestBody:
         required: true
         content:
@@ -690,14 +999,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CustomerSite' }
-    delete:
-      tags: [Sites and locations]
-      summary: Soft-delete a site
-      description: Its locations are no longer returned either.
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
-      responses:
-        '204': { description: Deleted }
   /sites/{siteId}/locations:
     parameters:
       - $ref: '#/components/parameters/SiteId'
@@ -715,8 +1016,8 @@ paths:
       tags: [Sites and locations]
       summary: Create a location
       description: The parent must be in the same site; a move that creates a cycle is refused (LOCATION_CYCLE).
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
+      x-permissions: [customer_location:manage]
+      x-user-types: [CUSTOMER]
       requestBody:
         required: true
         content:
@@ -742,8 +1043,8 @@ paths:
     patch:
       tags: [Sites and locations]
       summary: Update or move a location
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
+      x-permissions: [customer_location:manage]
+      x-user-types: [CUSTOMER]
       requestBody:
         required: true
         content:
@@ -763,8 +1064,8 @@ paths:
     delete:
       tags: [Sites and locations]
       summary: Soft-delete a location (refused while it has children)
-      x-permissions: [customer:manage]
-      x-user-types: [TENANT_STAFF]
+      x-permissions: [customer_location:manage]
+      x-user-types: [CUSTOMER]
       responses:
         '204': { description: Deleted }
         '409':
@@ -893,7 +1194,7 @@ paths:
     get:
       tags: [Sites and locations]
       summary: List sites for the customer portal branch directory
-      description: Customer Admin sees every site. Customer User sees only the site linked to its active membership.
+      description: Customer Admin sees every site. Customer User uses /site-members/self for membership status and granted sites.
       x-user-types: [CUSTOMER]
       x-permissions: [customer:read]
       responses:
@@ -963,7 +1264,7 @@ paths:
         only its own customer (another customer → 404), only accounts whose
         roles it may assign (CUSTOMER_USER), and never an account linked to
         another customer (409 USER_LINKED_TO_OTHER_CUSTOMER). Optional customerSiteId
-        assigns a CUSTOMER_USER to one active site of that customer. A different existing
+        sets an initial site for CUSTOMER_USER. Additional grants use /site-members/{site}/add. A different existing
         site returns 409 USER_LINKED_TO_OTHER_SITE. Omission preserves an existing site assignment.
       x-permissions: [user:manage]
       x-events: [CustomerMembershipChanged.v1]
@@ -1213,6 +1514,26 @@ components:
       required: true
       schema: { type: string, format: uuid }
   responses:
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteResourceNotFound:
+      description: Resource not found in the current scope
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SiteUnavailable:
+      description: Required service unavailable
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    InvalidSiteInput:
+      description: Invalid input or UUID (VALIDATION_FAILED or BAD_REQUEST)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     ValidationFailed:
       description: VALIDATION_FAILED
       content:
@@ -1234,6 +1555,51 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    MemberSiteGrant:
+      type: object
+      required: [customerSiteId, status, site, hasManager]
+      properties:
+        customerSiteId: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+        site:
+          type: object
+          required: [name]
+          properties:
+            name: {type: string}
+        hasManager: {type: boolean}
+    SiteMemberAccess:
+      type: object
+      required: [userId, fullName, tenantId, customerId, sites]
+      properties:
+        userId: {type: string, format: uuid}
+        fullName: {type: string}
+        tenantId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        sites:
+          type: array
+          items: {$ref: '#/components/schemas/MemberSiteGrant'}
+    SiteMemberRow:
+      type: object
+      required: [id, fullName, status, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        fullName: {type: string}
+        status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+        updatedAt: {type: string, format: date-time}
+    SiteManagerAssignment:
+      type: object
+      required: [id, tenantId, customerId, customerSiteId, userId, membershipKind, status, revision, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        customerSiteId: {type: string, format: uuid}
+        userId: {type: string, format: uuid}
+        membershipKind: {type: string, enum: [SITE_MANAGER]}
+        status: {type: string, enum: [ACTIVE]}
+        revision: {type: integer, minimum: 1}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
     OrganizationDisplayName:
       type: object
       required: [id, tenantId, name]
@@ -1475,14 +1841,10 @@ components:
     CustomerSiteInput:
       type: object
       additionalProperties: false
-      required: [code, name, address]
+      required: [name, address]
       properties:
-        code: { type: string, maxLength: 50 }
-        name: { type: string, maxLength: 150 }
-        address: { type: string }
-        latitude: { type: number, minimum: -90, maximum: 90 }
-        longitude: { type: number, minimum: -180, maximum: 180 }
-        defaultServicingBranchId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 2000 }
     CustomerSitePatch:
       type: object
       additionalProperties: false

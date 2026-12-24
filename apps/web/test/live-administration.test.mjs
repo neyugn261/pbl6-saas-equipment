@@ -23,6 +23,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     react: host.react, '../auth/session': tab.session, './registration-data': directory,
   }, formGlobals)
   const pages = tab.load('routes/LiveAdministration.tsx', {
+    './SiteMembers': { SiteLocations: 'locations' },
     '../features/platform/PlatformPicker': { __esModule: true, default: 'directory-picker' },
     '../features/platform/PlatformPages': { PlatformAuditPage: 'platform-audit', PlatformUsagePage: 'platform-usage', TenantSubscriptionOverview: 'tenant-subscription' },
     '../features/platform/platform-data': tab.load('features/platform/platform-data.ts'),
@@ -32,6 +33,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './administration-ui': administration,
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
+    './SiteAccounts': { SiteAccounts: 'site-accounts' },
     './tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
     './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
     './StaffInvitations': { __esModule: true, default: 'staff-invitations' },

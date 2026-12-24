@@ -198,6 +198,30 @@ class DemoRuntime {
       { signal: AbortSignal.timeout(10000) },
     );
     assert.ok(minioHealth.ok, "Start MinIO before seeding");
+    const endpoint = new URL(minioHealth.url);
+    if (["localhost", "127.0.0.1", "[::1]", "minio"].includes(endpoint.hostname)) {
+      const { S3Client, HeadBucketCommand, CreateBucketCommand } =
+        req("workorder")("@aws-sdk/client-s3");
+      const Bucket = process.env.WORKORDER_ATTACHMENT_BUCKET;
+      assert.ok(Bucket, "WORKORDER_ATTACHMENT_BUCKET is required for demo files");
+      const storage = new S3Client({
+        endpoint: endpoint.origin,
+        region: process.env.MINIO_REGION,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: process.env.MINIO_ACCESS_KEY,
+          secretAccessKey: process.env.MINIO_SECRET_KEY,
+        },
+      });
+      try {
+        await storage.send(new HeadBucketCommand({ Bucket }));
+      } catch (error) {
+        if (error.$metadata?.httpStatusCode !== 404) throw error;
+        await storage.send(new CreateBucketCommand({ Bucket }));
+      } finally {
+        storage.destroy();
+      }
+    }
     await this.managementCall(
       "PUT",
       "/vhosts/" + encodeURIComponent(this.vhost),

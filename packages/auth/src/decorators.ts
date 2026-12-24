@@ -43,3 +43,7 @@ export const CurrentUser = createParamDecorator(
     return request.user;
   },
 );
+
+/** Explicit opt-in. Local checks are reserved for the two internal validation handlers. */
+export const SiteManagerAccess = (permission: PermissionCode, local = false) =>
+  SetMetadata('pbl6:siteManager', { permission, local });

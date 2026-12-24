@@ -53,6 +53,18 @@ import {
 } from './registration.dto';
 import { RegistrationService } from './registration.service';
 
+@Controller('equipment')
+@AllowUserTypes('CUSTOMER')
+@RequirePermissions('equipment_handover:respond')
+export class CustomerReceiptController {
+  constructor(private readonly service: RegistrationService) {}
+  @Post(':id/confirm-receipt')
+  @HttpCode(200)
+  receive(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.confirmReceipt(p,id);
+  }
+}
+
 @Controller('equipment-registrations')
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')

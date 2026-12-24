@@ -33,7 +33,7 @@ services:
 
     ports:
       - "5672:5672"
-      - "15672:15672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
 
     networks:
       - pbl6-network

@@ -9,8 +9,9 @@ import { DirectoryPagination } from "../../routes/registration-shared";
 import { DemoPackageButton } from "../../routes/DemoPackageButton";
 import { ServiceCard } from "./ServiceDetailUI";
 import { DeskNavigation, type DeskMetric } from "./DeskNavigation";
+import { DeskQueue } from "./DeskQueue";
 import TableToolbar from "./TableToolbar";
-import { DataState } from "./WorkspaceUI";
+import { DataState, RelatedName } from "./WorkspaceUI";
 import {
   useWorkspaceData,
   value,
@@ -77,14 +78,31 @@ const serviceQueues = [
   },
 ] as const;
 
+type ServiceQueueConfig = (typeof serviceQueues)[number];
+type ServiceQueueKey = ServiceQueueConfig["key"];
+const [reviewQueue, acceptedQueue, dispatchQueue, holdQueue, resultsQueue] = serviceQueues;
+
+function useServiceQueueTotal(queue: ServiceQueueConfig, revision: number, enabled = true) {
+  const params = new URLSearchParams({ status: queue.status, page: "1", pageSize: "1" });
+  return useWorkspaceData<Page<Row>>(
+    queue.area,
+    enabled ? `${queue.path}?${params}` : null,
+    revision,
+  );
+}
+
+type ServiceQueueTotals = Record<ServiceQueueKey, ReturnType<typeof useServiceQueueTotal>>;
+
 function ServiceQueue({
   coordination,
   revision,
   refresh,
+  totals,
 }: {
   coordination: boolean;
   revision: number;
   refresh: () => void;
+  totals: ServiceQueueTotals;
 }) {
   const queues = serviceQueues.filter(q => coordination === (q.key === "accepted"));
   const [selected, select] = useState(coordination ? "accepted" : "review"),
@@ -125,11 +143,16 @@ function ServiceQueue({
               setPage(1);
             }}
           >
-            {queues.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.label}
-              </option>
-            ))}
+            {queues.map((item) => {
+              const total = totals[item.key];
+              const currentTotal = item.key === queue.key ? state.data?.total : undefined;
+              const count = currentTotal ?? (total.loading ? "…" : total.data?.total ?? "—");
+              return (
+                <option key={item.key} value={item.key}>
+                  {`${item.label} (${count})`}
+                </option>
+              );
+            })}
           </select>
         </label>
       </div>}
@@ -258,67 +281,36 @@ export function ModelSetupQueue({
       />
       <DataState {...state} retry={refresh}>
         {state.data && (
-          <>
-            <div
-              className="service-desk-table"
-              role="region"
-              aria-label="Model chưa có gói bảo trì"
-              tabIndex={0}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Model</th>
-                    <th scope="col">Hãng / Loại</th>
-                    <th scope="col" className="service-desk-number">
-                      Số thiết bị
-                    </th>
-                    <th scope="col">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.data.items.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <strong>{row.name}</strong>
-                        <small>{row.modelCode}</small>
-                      </td>
-                      <td>
-                        {row.manufacturer}
-                        <small>{row.category || "Chưa phân loại"}</small>
-                      </td>
-                      <td className="service-desk-number">
-                        {row.equipmentCount}
-                      </td>
-                      <td>
-                        <Link
-                          className="ws-text-link"
-                          to={`/app/service-catalogue?view=models&modelId=${encodeURIComponent(row.id)}&from=desk`}
-                        >
-                          {canCreate ? "Cấu hình gói bảo trì" : "Xem model"}
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                  {!state.data.items.length && (
-                    <tr>
-                      <td colSpan={4} className="service-desk-empty">
-                        {q
-                          ? "Không có model phù hợp với từ khóa."
-                          : "Không còn model cần bổ sung gói bảo trì."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <DirectoryPagination
-              page={page}
-              total={state.data.total}
-              label="model"
-              onChange={setPage}
-            />
-          </>
+          <DeskQueue
+            key={`${q}:${page}`}
+            items={state.data.items}
+            itemKey={(row) => row.id}
+            label="Model chưa có gói bảo trì"
+            empty={q ? "Không có model phù hợp với từ khóa." : "Không còn model cần bổ sung gói bảo trì."}
+            summary={(row) => (
+              <>
+                <span className="workshop-code">{row.modelCode}</span>
+                <strong>{row.name}</strong>
+                <small>{row.manufacturer} · {row.equipmentCount} thiết bị</small>
+              </>
+            )}
+            detail={(row) => (
+              <>
+                <span className="workshop-code">{row.modelCode}</span>
+                <h3>{row.name}</h3>
+                <dl className="sd-facts">
+                  <div><dt>Hãng</dt><dd>{row.manufacturer}</dd></div>
+                  <div><dt>Phân loại</dt><dd>{row.category || "Chưa phân loại"}</dd></div>
+                  <div><dt>Số thiết bị</dt><dd>{row.equipmentCount}</dd></div>
+                </dl>
+                <Link className="ws-button"
+                  to={`/app/service-catalogue?view=models&modelId=${encodeURIComponent(row.id)}&from=desk`}>
+                  {canCreate ? "Cấu hình gói bảo trì" : "Xem model"} <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </>
+            )}
+            footer={<DirectoryPagination page={page} total={state.data.total} label="model" onChange={setPage} />}
+          />
         )}
       </DataState>
     </ServiceCard>
@@ -336,33 +328,21 @@ export default function ServiceManagerDashboard() {
     "/service-catalogue/setup-queue?page=1&pageSize=1",
     revision,
   );
-  const requests = useWorkspaceData<Page<Row>>(
-    "requestsLive",
-    "/service-requests?status=NEW,REVIEWING,COST_REJECTED&page=1&pageSize=1",
-    revision,
-  );
-  const orders = useWorkspaceData<Page<Row>>(
-    "workorders",
-    "/work-orders?status=CREATED&page=1&pageSize=1",
-    revision,
-  );
-  const pausedOrders = useWorkspaceData<Page<Row>>(
-    "workorders",
-    "/work-orders?status=ON_HOLD&page=1&pageSize=1",
-    revision,
-  );
-  const results = useWorkspaceData<Page<Row>>(
-    "requestsLive",
-    "/service-requests?status=RESOLVED&page=1&pageSize=1",
-    revision,
-  );
+  const totals: ServiceQueueTotals = {
+    review: useServiceQueueTotal(reviewQueue, revision),
+    accepted: useServiceQueueTotal(acceptedQueue, revision),
+    dispatch: useServiceQueueTotal(dispatchQueue, revision),
+    hold: useServiceQueueTotal(holdQueue, revision),
+    results: useServiceQueueTotal(resultsQueue, revision),
+  };
   const planning = useWorkspaceData<PlanningQueueResponse>(
     "maintenance",
     "/planning-queue?planningState=WAITING_PLANNING&page=1&pageSize=5",
     revision,
   );
-  const accepted = useWorkspaceData<Page<Row>>("requestsLive", "/service-requests?status=ACCEPTED&page=1&pageSize=1", revision);
-  const serviceStates = [requests, orders, pausedOrders, results];
+  const accepted = totals.accepted;
+  // An accepted request may already have an order while the request status is syncing.
+  const serviceStates = [totals.review, totals.dispatch, totals.hold, totals.results];
   const metrics: DeskMetric[] = [
     {
       key: "model-setup",
@@ -408,7 +388,7 @@ export default function ServiceManagerDashboard() {
         <ModelSetupQueue revision={revision} refresh={refresh} />
       )}
       {(tab === "services" || tab === "coordination") && (
-        <ServiceQueue key={tab} coordination={tab==="coordination"} revision={revision} refresh={refresh} />
+        <ServiceQueue key={tab} coordination={tab==="coordination"} revision={revision} refresh={refresh} totals={totals} />
       )}
       {tab === "planning" && (
         <ServiceCard
@@ -425,67 +405,48 @@ export default function ServiceManagerDashboard() {
         >
           <DataState {...planning} retry={refresh}>
             {planning.data && (
-              <>
-                <div
-                  className="service-desk-table"
-                  role="region"
-                  aria-label="Lô chờ lịch bảo trì"
-                  tabIndex={0}
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Lô / Model</th>
-                        <th scope="col">Khách hàng</th>
-                        <th scope="col" className="service-desk-number">
-                          Số thiết bị
-                        </th>
-                        <th scope="col">Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {planning.data.groups?.map((group) => (
-                        <tr key={group.key}>
-                          <td>
-                            <strong>
-                              {group.batchCode || "Lô chưa có mã"}
-                            </strong>
-                            <small>
-                              {group.modelName || "Xem model trong lô"}
-                            </small>
-                          </td>
-                          <td>
-                            {group.items[0]?.customerName ||
-                              "Xem trong hồ sơ lô"}
-                          </td>
-                          <td className="service-desk-number">{group.count}</td>
-                          <td>
-                            <Link
-                              className="ws-text-link"
-                              to={`/app/maintenance?tab=planning&planningState=WAITING_PLANNING${group.batchCode ? `&q=${encodeURIComponent(group.batchCode)}` : ""}`}
-                            >
-                              Hoàn tất lịch theo lô
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                      {!planning.data.groups?.length && (
-                        <tr>
-                          <td colSpan={4} className="service-desk-empty">
-                            Không có lô đang chờ hoàn tất lịch bảo trì.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                {(planning.data.groupTotal ?? 0) > 5 && (
+              <DeskQueue
+                items={planning.data.groups ?? []}
+                itemKey={(group) => group.key}
+                label="Lô chờ lịch bảo trì"
+                empty="Không có lô đang chờ hoàn tất lịch bảo trì."
+                summary={(group) => (
+                  <>
+                    <span className="workshop-code">{group.batchCode || "Lô chưa có mã"}</span>
+                    <strong>{group.modelName || "Xem model trong lô"}</strong>
+                    <small>{group.count} thiết bị</small>
+                  </>
+                )}
+                detail={(group) => (
+                  <>
+                    <span className="workshop-code">{group.batchCode || "Lô chưa có mã"}</span>
+                    <h3>{group.modelName || "Lô chờ lịch bảo trì"}</h3>
+                    <dl className="sd-facts">
+                      <div>
+                        <dt>Khách hàng</dt>
+                        <dd>
+                          <RelatedName
+                            area="organization"
+                            initial={group.items[0]?.customerName}
+                            path={group.customerId ? `/customers/${group.customerId}` : null}
+                            fallback="Xem trong hồ sơ lô"
+                          />
+                        </dd>
+                      </div>
+                      <div><dt>Thiết bị chờ lập lịch</dt><dd>{group.count}</dd></div>
+                    </dl>
+                    <Link className="ws-button"
+                      to={`/app/maintenance?tab=planning&planningState=WAITING_PLANNING${group.batchCode ? `&q=${encodeURIComponent(group.batchCode)}` : ""}`}>
+                      Hoàn tất lịch theo lô <ArrowRight size={15} aria-hidden="true" />
+                    </Link>
+                  </>
+                )}
+                footer={(planning.data.groupTotal ?? 0) > 5 && (
                   <p className="service-desk-note">
-                    Đang hiển thị 5 trong {planning.data.groupTotal} lô. Mở danh
-                    sách đầy đủ để tiếp tục.
+                    Đang hiển thị 5 trong {planning.data.groupTotal} lô. Mở danh sách đầy đủ để tiếp tục.
                   </p>
                 )}
-              </>
+              />
             )}
           </DataState>
         </ServiceCard>

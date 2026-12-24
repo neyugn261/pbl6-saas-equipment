@@ -165,6 +165,11 @@ services:
       <<: *app-env
       HEALTH_PORT: '3007'
       SERVICE_REQUEST_DATABASE_URL: postgresql://pbl6:${POSTGRES_PASSWORD:?}@postgres:5432/service_request_db
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: '9000'
+      MINIO_USE_SSL: 'false'
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?}
 
   workorder-service:
     <<: *app

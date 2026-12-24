@@ -1,12 +1,11 @@
 # 🛠️ PBL6 - SaaS Equipment Management
 
-UX phần Minh ngày 19/11 (working tree): [bàn giao và các trang demo](docs/reports/2026-11-19-minh-ux-handoff.md),
-[ADR 0024](docs/decisions/0024-minh-ux-bulk-pricing-public-qr.md). Sửa chữa và bảo hành áp dụng [quy trình tại hiện trường](docs/decisions/0034-onsite-service.md) từ bước phân công.
+[Tài liệu hiện hành](docs/README.md) · [Demo theo vai trò](docs/user-guide/end-to-end-demo.md) · [Hướng dẫn khách hàng](docs/user-guide/customer.md)
 
 Nền tảng SaaS quản lý bảo hành, bảo trì và điều phối kỹ thuật viên hiện trường cho các doanh nghiệp cung cấp thiết bị (multi-tenant). Đồ án chuyên ngành Công nghệ phần mềm (PBL6).
 
 - Bối cảnh nghiệp vụ và quy tắc kiến trúc: [AGENTS.md](AGENTS.md)
-- Thiết kế database: [ADR 0001](docs/decisions/0001-database-v3.1.md), [docs/erd/pbl6-schema-v3.1.sql](docs/erd/pbl6-schema-v3.1.sql)
+- Thiết kế database gốc (xem thêm [mô hình thành viên và bàn giao](docs/erd/customer-site-members.md)): [ADR 0001](docs/decisions/0001-database-v3.1.md), [docs/erd/pbl6-schema-v3.1.sql](docs/erd/pbl6-schema-v3.1.sql)
 - Quản trị doanh nghiệp và cấp tài khoản đại diện: [Hướng dẫn quản trị](docs/user-guide/vendor-administration.md)
 
 ## Mục lục
@@ -438,8 +437,8 @@ pnpm identity:seed:dev
 
 ## 9. Tài liệu liên quan
 
-- [Bàn giao Workshop UI ngày 08/11/2026](docs/reports/2026-11-08-workshop-ui-handoff.md) — phần đã merge, API đã có/còn thiếu, phân công tiếp theo và tiêu chí nghiệm thu
-- [docs/planning/m2-khuong.md](docs/planning/m2-khuong.md) — kế hoạch M2 của Khương: checklist Work Order, thứ tự PR, phụ thuộc và bằng chứng tiến độ
+- [Quyền cơ sở và xác nhận máy nhập Excel](docs/decisions/0035-site-members-and-customer-receipt.md)
+- [Sửa chữa và bảo hành tại hiện trường](docs/decisions/0034-onsite-service.md)
 - [AGENTS.md](AGENTS.md) — phạm vi nghiệp vụ, kiến trúc, quy tắc phát triển
 - [CONTRIBUTING.md](CONTRIBUTING.md) — ownership, branch/PR, migration, Definition of Done
 - [packages/README.md](packages/README.md) — cách dùng thư viện dùng chung
@@ -465,20 +464,13 @@ Xem [hướng dẫn Gateway](apps/api-gateway/README.md#local-api-explorer-and-s
 và [kiểm chứng portal](docs/testing/gateway-developer-portal.md). Nhãn scaffold
 và health chưa có được hiển thị riêng; JWT cho API nghiệp vụ vẫn do backend kiểm tra.
 
-## Luồng ghi nhận thiết bị đã bàn giao
+## Nhận thiết bị và báo lỗi qua QR
 
-Đã bổ sung wizard Customer → Site/Location/Contact → Model/Equipment → Warranty →
-Maintenance → QR, cùng danh mục khách hàng/model và tiến độ hồ sơ. Backend chỉ
-bổ sung trong Asset/Maintenance, giữ nguyên RBAC và database per service.
+- Máy Excel đã giao hợp lệ được ghi nhận theo ngày giao. Với máy chờ giao đủ điều kiện, Customer Admin chọn **Xác nhận đã nhận thiết bị** trong danh sách. Ngày xác nhận là ngày bàn giao. [Hướng dẫn nhập và nhận máy](docs/user-guide/equipment-delivery-methods.md).
+- Customer User có quyền tại cơ sở quét tem và báo lỗi cho Customer Site Manager. Quản lý có thể xử lý nội bộ hoặc chuyển Customer Admin. Chỉ Customer Admin tạo Service Request.
+- Với sửa chữa và bảo hành, Service Manager tiếp nhận, kiểm tra thời hạn rồi phân công kỹ thuật viên. Chẩn đoán và xác nhận chi phí diễn ra tại hiện trường.
 
-```sh
-pnpm --filter asset-service --filter maintenance-service db:migrate
-```
-
-Trên web mở `/app/equipment-registrations/new` bằng Service Manager để hoàn tất;
-Tenant Admin có thể lưu draft. Xem [thiết kế và kiểm thử thực tế](docs/testing/equipment-registration.md)
-để biết contract, migration, ca retry và các giới hạn của đợt triển khai.
-
+Khi nâng cấp, chạy migration của Identity, Organization và Service Request trước khi khởi động bản mới. Build lại các package dùng chung. Xem [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md) và [kiểm thử tích hợp](docs/testing/site-issues.md). Tài khoản demo Customer User cần được cấp quyền cơ sở trước khi báo lỗi.
 
 ## Chính sách dịch vụ theo Model
 
@@ -496,9 +488,9 @@ ngừng sinh kỳ sau hạn và giữ công việc đã tạo. Plan cũ giữ l�
 Xem [ADR 0020](docs/decisions/0020-maintenance-terms.md).
 
 
-### Hình thức bàn giao và khách xác nhận (09/11/2026)
+### Hồ sơ bàn giao riêng theo ADR 0021
 
-Hồ sơ Web mới chọn bàn giao tại cửa hàng (nhân viên hoàn tất, 4 bước) hoặc tại cơ sở
+Với hồ sơ tạo bằng trình hướng dẫn riêng, chọn bàn giao tại cửa hàng (nhân viên hoàn tất, 4 bước) hoặc tại cơ sở
 khách (bước 5 chờ Customer Admin xác nhận). Bảo hành và lịch bảo trì tính từ ngày bàn
 giao thực tế; chưa tạo lịch trước khi khách xác nhận. Xem [hướng dẫn](docs/user-guide/equipment-delivery-methods.md)
 và [ADR 0021](docs/decisions/0021-registration-delivery-methods.md). Chạy `pnpm db:migrate`

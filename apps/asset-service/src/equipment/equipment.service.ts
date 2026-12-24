@@ -76,7 +76,7 @@ function displayReference(row: DisplayName | undefined): EquipmentDisplayReferen
   };
 }
 
-type RegistrationContext = { id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
+type RegistrationContext = { handoverId?:string|null; sellerWorkflow?:unknown; policyPreview?:unknown; id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
 type SellerImportSummary = {
   deliveryMethod?: string | null;
   handoverStatus?: 'DELIVERED' | 'PENDING';
@@ -100,6 +100,7 @@ function sellerImportSummary(registration: RegistrationContext | null | undefine
 }
 
 export interface EquipmentResponse {
+  pendingReceipt?:boolean;
   batchCode?: string | null;
   maintenanceChoice?: {
     status: string;
@@ -142,7 +143,10 @@ export function equipmentResponse(
   const imported = terms?.source === 'SELLER_WORKBOOK' ? terms : undefined;
   const maintenance = imported?.maintenance;
   return {
-    batchCode: imported?.batchCode ?? null,
+    pendingReceipt: imported?.sellerHandoverStatus === 'PENDING' && row.status === 'OUT_OF_SERVICE' &&
+      !row.handoverDate && !row.currentHandoverId && row.registration?.status === 'DRAFT' &&
+      !!row.registration.deliveryMethod && !row.registration.handoverId && !row.registration.sellerWorkflow && !row.registration.policyPreview,
+    ...(!customer ? { batchCode: imported?.batchCode ?? null } : {}),
     ...(maintenance ? { maintenanceChoice: {
       status: maintenance.status,
       packageCode: maintenance.snapshot?.packageCode,
@@ -231,10 +235,13 @@ export class EquipmentService {
       siteDisplay: EquipmentDisplayReference | null;
       locationDisplay: EquipmentDisplayReference | null;
     }> & {
+      locationCounts?: Record<string, number>;
       summary: EquipmentListSummary;
     }
   > {
-    if (principal.userType === 'CUSTOMER' && (query.registrationStatus || query.deliveryMethod || query.sellerHandoverStatus))
+    if (principal.customerSiteId && ((query.siteId && query.siteId !== principal.customerSiteId) ||
+        (query.customerId && query.customerId !== principal.customerId))) throw new ForbiddenException();
+    if (principal.userType === 'CUSTOMER' && (query.batchCode || query.registrationStatus || query.deliveryMethod || query.sellerHandoverStatus))
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'Registration progress filters are staff-only',
@@ -255,7 +262,7 @@ export class EquipmentService {
     );
     const [customers, sites, locations] = this.names
       ? await Promise.all([
-          this.names.lookup('customers', rows.map((row) => row.customerId), principal),
+          principal.customerSiteId ? new Map<string, DisplayName>() : this.names.lookup('customers', rows.map((row) => row.customerId), principal),
           this.names.lookup('sites', rows.map((row) => row.customerSiteId), principal),
           this.names.lookup('locations', rows.map((row) => row.locationId), principal),
         ])
@@ -280,7 +287,10 @@ export class EquipmentService {
       total,
       query,
     );
-    return { ...page, summary };
+    const counts = principal.customerSiteId ? await this.repository.locationCounts(dataScope(principal)) : [];
+    return { ...page, summary, ...(principal.customerSiteId ? {
+      locationCounts: Object.fromEntries(counts.map(c => [c.locationId ?? 'unassigned', c._count])),
+    } : {}) };
   }
 
   async create(
@@ -332,6 +342,19 @@ export class EquipmentService {
       throw new BadRequestException({ code: 'INVALID_PURCHASE_DATE', message: 'Purchase date cannot be in the future' });
   }
 
+  async move(p: Principal, id: string, locationId: string) {
+    const scope = dataScope(p);
+    if (!scope.customerId || !scope.customerSiteId) throw new ForbiddenException();
+    assertInScope(scope, await this.repository.findScoped(scope, id), 'EQUIPMENT_NOT_FOUND');
+    const site = await this.organization.getSite(scope.customerId, scope.customerSiteId, locationId, p);
+    if (!site || site.customerId !== scope.customerId || site.siteId !== scope.customerSiteId ||
+        site.siteStatus !== 'ACTIVE' || site.locationId !== locationId)
+      return invalidReference('INVALID_LOCATION');
+    await this.repository.patchWithHistory(scope, id, p.userId, { locationId }, site.siteId, p.roles,
+      undefined, undefined, undefined, { branchId: site.defaultServicingBranchId, branchUsers: site.branchUsers ?? [] });
+    return this.detail(p, id);
+  }
+
   async detail(principal: Principal, id: string) {
     const scope = dataScope(principal);
     const row = assertInScope(
@@ -341,7 +364,12 @@ export class EquipmentService {
     );
     const date = todayInVietnam();
     const warranty = await this.repository.warrantyAt(scope.tenantId, id, date);
+    const locations = row.locationId && this.names
+      ? await this.names.lookup('locations', [row.locationId], principal) : null;
+    const latest = !scope.customerId ? await this.repository.latestMove(scope.tenantId, id) : null;
     return {
+      locationDisplay: displayReference(locations?.get(row.locationId?.toLowerCase() ?? '')),
+      ...(!scope.customerId ? { lastMovedAt: latest?.occurredAt ?? null } : {}),
       ...equipmentResponse(row, principal.userType === 'CUSTOMER'),
       model: modelResponse(row.model as EquipmentModel),
       warranty: this.warrantyResponse(id, date, warranty),
@@ -486,6 +514,10 @@ export class EquipmentService {
     return { id: before.id, assetCode: before.assetCode };
   }
 
+  workContext(p: Principal, ids: string[]) {
+    return this.repository.workContext(dataScope(p).tenantId, ids);
+  }
+
   async reference(principal: Principal, id: string) {
     const scope = dataScope(principal);
     const row = assertInScope(
@@ -493,13 +525,14 @@ export class EquipmentService {
       await this.repository.findDetail(scope, id),
       'EQUIPMENT_NOT_FOUND',
     );
-    const site = await this.organization.getSite(
+    const site = principal.customerSiteId ? null : await this.organization.getSite(
       row.customerId,
       row.customerSiteId,
       undefined,
       principal,
     );
     return {
+      ...(principal.customerSiteId ? {equipmentName:[row.model.name,row.assetCode,row.serialNumber].filter(Boolean).join(' · ')}:{}),
       defaultServicingBranchId: site?.defaultServicingBranchId ?? null,
       id: row.id,
       customerId: row.customerId,

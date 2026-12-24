@@ -1,4 +1,4 @@
-import { BranchScoped } from '@pbl6/auth';
+import { SiteManagerAccess, BranchScoped } from '@pbl6/auth';
 import {
   Body,
   Controller,
@@ -43,6 +43,13 @@ export class WorkOrdersController {
   quickDispatch(@CurrentUser() p: Principal, @Body() input: QuickDispatchDto) {
     return this.service.quickDispatch(p, input);
   }
+  @SiteManagerAccess('equipment:read_site')
+  @RequirePermissions('equipment:read_site')
+  @Get('site-equipment/:id')
+  siteVisits(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.siteVisits(p, id);
+  }
+
   @Get(':id/history')
   @RequirePermissions('work_order:read')
   history(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {

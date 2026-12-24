@@ -24,6 +24,8 @@ export interface TestTokenInput {
   /** For customer roles. */
   customerId?: string | null;
   userId?: string;
+  customerSiteId?: string | null;
+  assignmentRevision?: number;
   sessionId?: string;
   /** Seconds; negative values create an expired token. */
   expiresIn?: number;
@@ -48,6 +50,8 @@ export function signTestAccessToken(input: TestTokenInput): string {
     tenant_id: userType === 'PLATFORM_STAFF' ? null : (input.tenantId ?? null),
     user_type: userType,
     roles,
+    customer_site_id: input.customerSiteId,
+    assignment_revision: input.assignmentRevision,
     customer_id: userType === 'CUSTOMER' ? (input.customerId ?? null) : null,
   };
   if (userType !== 'PLATFORM_STAFF' && !claims.tenant_id) {

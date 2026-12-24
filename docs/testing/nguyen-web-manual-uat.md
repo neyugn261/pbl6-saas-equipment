@@ -1,5 +1,7 @@
 # Kịch bản kiểm tra giao diện Web — phần Nguyên
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 Áp dụng cho nhánh `feature/nguyen-web-task-completion`, ngày 21/11/2026.
 
 Đây là hướng dẫn để người kiểm thử thực hiện; các ca dưới đây **chưa được đánh dấu đã đạt trên trình duyệt**. Kết quả tự động và phần còn phụ thuộc backend: [báo cáo triển khai](nguyen-web-tasks-2026-11-21.md).

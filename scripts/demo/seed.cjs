@@ -92,6 +92,8 @@ async function seed(options = {}) {
     await ownerSeed("identity", "recipient:bootstrap", catalog.tenant.id);
     await r.idle();
     for (const u of options.strict ? loginAccounts : catalog.users) {
+      // A previous demo may have replaced or revoked this assignment.
+      if (u.role === 'CUSTOMER_SITE_MANAGER' && !options.strict) continue;
       const login = await api("POST", "/api/identity/auth/login", null, {
         ...(u.userType === "PLATFORM_STAFF"
           ? {}
@@ -179,9 +181,9 @@ async function seed(options = {}) {
       );
       const existing = listed.items.find((a) => a.fileName === name);
       if (existing) return existing;
-      const bytes = Buffer.isBuffer(text) ? text : pdf(text),
-        key = withKey("file:" + order.id + ":" + name);
-      const upload = await api(
+      const bytes = Buffer.isBuffer(text) ? text : pdf(text);
+      const fileKey = "file:" + order.id + ":" + name;
+      const requestUpload = (key) => api(
         "POST",
         `${W}/work-orders/${order.id}/${kind === "REPORT" ? "service-report/" : ""}attachment-uploads`,
         actor,
@@ -195,6 +197,12 @@ async function seed(options = {}) {
         201,
         key,
       );
+      let key = withKey(fileKey);
+      const upload = await requestUpload(key).catch((error) => {
+        if (!error.message.includes("409 UPLOAD_EXPIRED")) throw error;
+        key = withKey(fileKey + ":retry:" + Date.now());
+        return requestUpload(key);
+      });
       const response = await fetch(upload.uploadUrl, {
         method: "PUT",
         headers: upload.headers,
@@ -205,7 +213,10 @@ async function seed(options = {}) {
           `MinIO upload to ${new URL(upload.uploadUrl).origin} failed (${error.cause?.code || error.name})`,
         );
       });
-      assert.ok(response.ok, "MinIO demo file upload failed");
+      if (!response.ok) {
+        const code = (await response.text()).match(/<Code>([A-Za-z0-9]+)</)?.[1];
+        throw new Error(`MinIO demo file upload failed (HTTP ${response.status}, ${code || 'unknown'})`);
+      }
       return api(
         "POST",
         `${W}/attachment-uploads/${upload.uploadId}/complete`,

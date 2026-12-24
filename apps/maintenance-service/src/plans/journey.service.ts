@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
-import { PaginationQueryDto, toPage } from '@pbl6/service-kit';
+import { ServiceHttpClient, PaginationQueryDto, toPage } from '@pbl6/service-kit';
 import {
   IsISO8601,
   IsOptional,
@@ -170,6 +170,22 @@ export class JourneyService {
       legacyHistoryMayBeIncomplete: true,
     };
   }
+  async siteSchedule(p: Principal, equipmentId: string) {
+    const { tenantId, customerId, customerSiteId } = dataScope(p);
+    if (!customerSiteId || !customerId) throw missing();
+    const asset = await new ServiceHttpClient({ name: 'asset-service', baseUrl: process.env.ASSET_SERVICE_URL! })
+      .getOrNull<{ id: string; customerId: string; customerSiteId: string }>('/internal/equipment/' + equipmentId, { accessToken: p.accessToken });
+    if (asset?.id !== equipmentId || asset.customerId !== customerId || asset.customerSiteId !== customerSiteId)
+      throw missing();
+    const plans = await this.db.maintenancePlan.findMany({
+      where: { tenantId, customerId, customerSiteId, equipmentId, status: 'ACTIVE' },
+      select: { name: true, nextDueDate: true, endDate: true },
+      orderBy: { nextDueDate: 'asc' },
+    });
+    return plans.filter(plan => !plan.endDate || plan.nextDueDate <= plan.endDate)
+      .map(plan => ({ name: plan.name, date: dateText(plan.nextDueDate) }));
+  }
+
   async summary(p: Principal, equipmentId?: string) {
     const scope = dataScope(p);
     const where: Prisma.MaintenancePlanWhereInput = {

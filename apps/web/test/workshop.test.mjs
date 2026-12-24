@@ -158,6 +158,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
   const { default: Shell } = tab.load(
     "features/workspace/ServiceManagerShell.tsx",
     {
+      '../../routes/SiteIssues':{PendingCount:'count'},
         "../platform/platform-shell.css": {},
       react: h.react,
       "react/jsx-runtime": h.jsx,
@@ -210,6 +211,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const { default: Shell } = tab.load(
       "features/workspace/ServiceManagerShell.tsx",
       {
+      '../../routes/SiteIssues':{PendingCount:'count'},
         "../platform/platform-shell.css": {},
         react: h.react,
         "react/jsx-runtime": h.jsx,
@@ -245,7 +247,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
             assert.equal(role, "INVENTORY_STAFF");
             return { data: { items: [{ name: "Kho Đà Nẵng" }] } };
           }
-          assert.equal(path, customer ? "/customers/customer-1" : "/staff/me/company");
+          assert.equal(path, customer ? (role === "CUSTOMER_ADMIN" ? "/customers/customer-1" : "/site-members/company") : "/staff/me/company");
           return { data: { name: "Công ty An Phúc" } };
         } },
         "./role-workspace": roles,

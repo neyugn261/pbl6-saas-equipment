@@ -27,6 +27,9 @@ import "./equipment-registration.css";
 import "./customer-dossier.css";
 
 export function CustomerDirectoryPage() {
+  const { profile } = useSession();
+  const [creating, setCreating] = useState(false);
+  const [revision, refresh] = useState(0);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '', status = params.get('status') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -38,12 +41,17 @@ export function CustomerDirectoryPage() {
   const state = useDirectory<Page<DirectoryRow>>(
     "organization",
     `/customers?page=${page}&pageSize=20&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ''}`,
+    revision,
   );
   return (
     <SetupPage
+      actions={profile?.roles.some(role => setupRoles.includes(role)) &&
+        <button className="ws-button ws-button--primary" type="button" onClick={() => setCreating(true)}>Thêm khách hàng</button>}
       title="Khách hàng"
       description="Doanh nghiệp đang sử dụng thiết bị và các địa điểm được phục vụ."
     >
+      {creating && <QuickForm kind="customer" path="/customers" onCancel={() => setCreating(false)}
+        onSaved={row => { setCreating(false); refresh(v => v + 1); setParams({ q: row.code ?? row.name }); }} />}
       <section className="m1-card registration-directory">
         <TableToolbar query={q} onQuery={value => filter({ q: value })} placeholder="Tìm tên hoặc mã khách hàng…" onReset={() => setParams({})}>
           <label>Trạng thái<select value={status} onChange={event => filter({ status: event.target.value })}><option value="">Tất cả</option><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></select></label>

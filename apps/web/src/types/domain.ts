@@ -6,6 +6,7 @@ export type Role =
   | 'TECHNICIAN'
   | 'INVENTORY_STAFF'
   | 'CUSTOMER_ADMIN'
+  | 'CUSTOMER_SITE_MANAGER'
   | 'CUSTOMER_USER'
 export type EquipmentStatus =
   "ACTIVE" | "IN_SERVICE" | "OUT_OF_SERVICE" | "RETIRED";
@@ -46,6 +47,7 @@ export interface TenantRecord {
   status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
 }
 export interface EquipmentRecord {
+  pendingReceipt?: boolean;
   batchCode?: string | null
   maintenanceChoice?: { status: string; packageCode?: string; packageRevision?: string; name?: string; frequencyValue?: string; frequencyUnit?: string }
   displayName?: string | null
@@ -70,6 +72,7 @@ export interface EquipmentRecord {
   warranty?: { result: 'IN_WARRANTY' | 'OUT_OF_WARRANTY' | 'NO_WARRANTY'; endDate?: string | null }
   customerDisplay?: { name: string; code?: string } | null
   siteDisplay?: { name: string; code?: string; address?: string } | null
+  technicalSpecifications?: Record<string, unknown> | null
   locationDisplay?: { name: string; code?: string } | null
 }
 export type SellerImportSummary = {

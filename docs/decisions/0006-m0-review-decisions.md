@@ -49,7 +49,7 @@ outside the repository.
 | Assigner | May assign |
 |---|---|
 | PLATFORM_ADMIN | TENANT_ADMIN, through tenant provisioning *(follow-up)* |
-| TENANT_ADMIN | SERVICE_MANAGER, DISPATCHER, INVENTORY_STAFF, TECHNICIAN, and CUSTOMER_ADMIN / CUSTOMER_USER for any customer of the tenant *(follow-up)* |
+| TENANT_ADMIN | SERVICE_MANAGER, INVENTORY_STAFF, TECHNICIAN, and CUSTOMER_ADMIN / CUSTOMER_USER for any customer of the tenant *(follow-up)* |
 | CUSTOMER_ADMIN | CUSTOMER_USER of its own customer only |
 | other roles | nothing |
 
@@ -63,7 +63,7 @@ outside the repository.
   customer, Customer Admin for its own customer and only for CUSTOMER_USER
   accounts that are not linked to another customer).
 - New permission `branch:read`, granted to every TENANT_STAFF role.
-  CUSTOMER_USER keeps `customer:read` (limited to its own customer).
+  Under [ADR 0035](0035-site-members-and-customer-receipt.md), CUSTOMER_USER uses `site_member:self` for its own sites. CUSTOMER_ADMIN provisions site managers separately. Dispatcher grants were retired by ADR 0022.
 - The backend always checks tenant and customer scope; hiding a screen is not
   authorization.
 

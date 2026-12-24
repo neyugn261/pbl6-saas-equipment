@@ -1,3 +1,4 @@
+import {reflectStatus} from '../service-requests/issue-events';
 import { Injectable } from '@nestjs/common';
 import {
   Events,
@@ -568,6 +569,7 @@ export class WorkOrderEventsConsumer {
         reason,
       },
     });
+    await reflectStatus(tx,request,fromStatus,toStatus);
     await enqueueEvent(tx, Events.ServiceRequestStatusChanged, {
       tenantId: request.tenantId,
       aggregateId: request.id,

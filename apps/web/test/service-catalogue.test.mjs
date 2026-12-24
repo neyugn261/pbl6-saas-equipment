@@ -49,7 +49,7 @@ test("current demo files add model policies then six handed-over devices against
   assert.ok(
     devices.every(
       (row) =>
-        row.sellerHandoverStatus === "DELIVERED" &&
+        (row.sellerHandoverStatus === "DELIVERED" ? !!row.actualHandoverDate : row.sellerHandoverStatus === "PENDING" && !row.actualHandoverDate) &&
         row.warrantySource === "CATALOGUE",
     ),
   );
@@ -63,8 +63,8 @@ test("current demo files add model policies then six handed-over devices against
   const saved = new TextDecoder().decode(
     f.spreadsheet.makeXlsxWorkbook(handover),
   );
-  assert.ok(saved.includes(">000009120001</t>"));
-  assert.ok(saved.includes(">0900000061</t>"));
+  assert.ok(saved.includes(">000009260001</t>"));
+  assert.ok(saved.includes(">AP-HCM</t>"));
 });
 test("model catalogue rejects duplicate models and missing input sheet", () => {
   const f = files(),

@@ -1,5 +1,7 @@
 # M1 — Kịch bản kiểm thử
 
+> **Tài liệu lịch sử.** Dùng [kịch bản hiện hành](../user-guide/end-to-end-demo.md) và [ca kiểm thử phân quyền](../testing/site-issues.md) cho bản mới. Quyền Customer User, thao tác QR và điều phối đã thay đổi.
+
 Chạy với seed DEMO (`docs/api/fixtures.md`). Mỗi ca ghi `Pass/Fail`, thời điểm, response và lỗi vào bảng kết quả cuối tài liệu. Trạng thái `PROCESSING/RESOLVED` được tạo bằng event Work Order trong M2; ở M1 dùng fixture/test setup của Service Request để kiểm tra confirm/reopen. Không sửa DB production để dựng trạng thái.
 
 ## Đăng nhập và phân quyền web

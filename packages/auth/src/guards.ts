@@ -7,7 +7,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { IS_PUBLIC_KEY } from '@pbl6/service-kit';
+import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceHttpClient, UpstreamError, IS_PUBLIC_KEY } from '@pbl6/service-kit';
 import type { PermissionCode, UserType } from './catalog';
 import {
   ALLOWED_USER_TYPES_KEY,
@@ -65,9 +66,24 @@ export class JwtAuthGuard implements CanActivate {
  */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
+  private async validateSite(user: NonNullable<RequestWithPrincipal['user']>) {
+    try {
+      const baseUrl = process.env.ORGANIZATION_SERVICE_URL;
+      if (!baseUrl) throw new ServiceUnavailableException();
+      const http = new ServiceHttpClient({name:'organization-service',baseUrl});
+      const row = await http.get<{userId:string;customerSiteId:string;customerId:string;tenantId:string;revision:number}>(
+        '/internal/my/site-assignment',{accessToken:user.accessToken});
+      if (row.userId !== user.userId || row.customerId !== user.customerId || row.tenantId !== user.tenantId ||
+          row.customerSiteId !== user.customerSiteId || row.revision !== user.assignmentRevision) throw new ForbiddenException();
+      return true;
+    } catch (e) {
+      if (e instanceof ForbiddenException || (e instanceof UpstreamError && [401,403,404].includes(e.status))) throw new ForbiddenException();
+      throw new ServiceUnavailableException();
+    }
+  }
   constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     if (context.getType() !== 'http') {
       return true;
     }
@@ -75,6 +91,13 @@ export class PermissionsGuard implements CanActivate {
     // A public route never needs a principal, even inside a protected controller.
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) {
       return true;
+    }
+    const manager = context.switchToHttp().getRequest<RequestWithPrincipal>().user;
+    if (manager?.roles.includes('CUSTOMER_SITE_MANAGER')) {
+      const rule = this.reflector.getAllAndOverride<{permission:PermissionCode;local:boolean}>('pbl6:siteManager', targets);
+      if (!rule || !manager.permissions.has(rule.permission)) throw new ForbiddenException();
+      if (rule.local) return true;
+      return this.validateSite(manager);
     }
     const permissions = this.reflector
       .getAll<(PermissionCode[] | undefined)[]>(REQUIRED_PERMISSIONS_KEY, targets)

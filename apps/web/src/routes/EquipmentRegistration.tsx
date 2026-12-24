@@ -1108,16 +1108,7 @@ export function EquipmentRegistrationPage() {
                                 ))}
                             </select>
                           </label>
-                          {canEditIdentity && (
-                            <button
-                              type="button"
-                              className="ws-button ws-button--secondary"
-                              disabled={!form.customerId || busy}
-                              onClick={() => setQuick('site')}
-                            >
-                              + Thêm địa điểm
-                            </button>
-                          )}
+
                           <LoadState {...sites} />
                           <label>
                             Vị trí chi tiết
@@ -1137,16 +1128,7 @@ export function EquipmentRegistrationPage() {
                               ))}
                             </select>
                           </label>
-                          {canEditIdentity && (
-                            <button
-                              type="button"
-                              className="ws-button ws-button--secondary"
-                              disabled={!form.siteId || busy}
-                              onClick={() => setQuick('location')}
-                            >
-                              + Thêm vị trí
-                            </button>
-                          )}
+
                           <LoadState {...locations} />
                         </div>
                       </div>
