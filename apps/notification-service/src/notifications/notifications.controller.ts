@@ -1,4 +1,4 @@
-import { BranchScoped } from '@pbl6/auth';
+import { SiteManagerAccess,BranchScoped } from '@pbl6/auth';
 import {
   Controller,
   Get,
@@ -17,6 +17,7 @@ import {
 import { NotificationsService } from './notifications.service';
 import { NotificationQueryDto } from './notification-query.dto';
 
+@SiteManagerAccess('notification:read')
 @BranchScoped()
 @Controller('notifications')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')

@@ -313,6 +313,10 @@ export function WorkspaceWorkOrdersPage() {
                         />
                       </div>
                       <EquipmentIdentity equipmentId={row.equipmentId} />
+                      {Boolean(row.siteAddress) && <small>{value(row.siteAddress)}</small>}
+                      {Boolean(row.currentRoom) && <small>Hiện tại · {value(row.currentRoom)}</small>}
+                      {Boolean(row.lastMovedAt) && <small>Đổi vị trí · {formatDate(row.lastMovedAt, true)}</small>}
+                      {Boolean(row.accessInfo) && <small>{value(row.accessInfo)}</small>}
                       <small>
                         Địa điểm lệnh:{" "}
                         <RelatedName

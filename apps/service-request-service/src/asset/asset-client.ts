@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ServiceHttpClient } from '@pbl6/service-kit';
+import { MAX_PAGE_SIZE, ServiceHttpClient, type Page } from '@pbl6/service-kit';
 import type { AppEnv } from '../config/env.validation';
 
 export const ASSET_CLIENT = Symbol('ASSET_CLIENT');
@@ -11,6 +11,7 @@ export interface EquipmentReference {
   customerId: string;
   customerSiteId: string;
   locationId: string | null;
+  equipmentName?: string;
   assetCode: string;
   status: 'ACTIVE' | 'IN_SERVICE' | 'OUT_OF_SERVICE' | 'RETIRED';
 }
@@ -26,6 +27,7 @@ export interface WarrantyStatus {
 }
 
 export interface AssetClient {
+  searchEquipmentIds(query: string, accessToken: string): Promise<string[]>;
   getEquipment(
     id: string,
     accessToken: string,
@@ -45,6 +47,16 @@ export class HttpAssetClient implements AssetClient {
       name: 'asset-service',
       baseUrl: config.get('ASSET_SERVICE_URL', { infer: true }),
     });
+  }
+
+  async searchEquipmentIds(query: string, accessToken: string): Promise<string[]> {
+    const ids = new Set<string>();
+    for (let page = 1; ; page++) {
+      const params = new URLSearchParams({ q: query, page: String(page), pageSize: String(MAX_PAGE_SIZE) });
+      const result = await this.http.get<Page<{ id: string }>>(`/equipment?${params}`, { accessToken });
+      for (const item of result.items) ids.add(item.id);
+      if (page * result.pageSize >= result.total) return [...ids];
+    }
   }
 
   getEquipment(

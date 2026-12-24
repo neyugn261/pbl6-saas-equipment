@@ -9,7 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const userWithRoles = {
   include: {
     roles: { include: { role: { select: { code: true } } } },
-    customerLink: { select: { customerId: true, status: true } },
+    customerLink: true,
   },
 } satisfies Prisma.UserDefaultArgs;
 
@@ -31,6 +31,17 @@ export class SessionAlreadyRevokedError extends Error {}
 @Injectable()
 export class AuthRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async initialChallenge(user: UserWithRoles, tokenHash: string) {
+    return this.prisma.$transaction(async tx => {
+      const now = new Date();
+      const valid = await tx.user.updateMany({where:{id:user.id,status:'ACTIVE',passwordHash:user.passwordHash,
+        mustChangePassword:true,temporaryPasswordExpiresAt:{gt:now}},data:{mustChangePassword:true}});
+      if (!valid.count) throw new UnauthorizedException('Mật khẩu tạm đã hết hạn.');
+      await tx.accountToken.updateMany({where:{userId:user.id,purpose:'INITIAL_PASSWORD',usedAt:null},data:{usedAt:now}});
+      await tx.accountToken.create({data:{userId:user.id,purpose:'INITIAL_PASSWORD',tokenHash,expiresAt:new Date(Date.now()+300000)}});
+    });
+  }
 
   findTenantByCode(code: string): Promise<TenantDirectory | null> {
     return this.prisma.tenantDirectory.findUnique({ where: { code } });

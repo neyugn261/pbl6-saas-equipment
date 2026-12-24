@@ -12,6 +12,7 @@ const BOOTSTRAP_CONSUMER = 'notification-service.recipient-bootstrap';
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
 
 interface MembershipSnapshot {
+  customerSiteId?:string;
   membershipId: string;
   customerId: string;
   status: 'ACTIVE' | 'INACTIVE';
@@ -86,7 +87,7 @@ export class RecipientProjectionService {
       const upserted = await tx.$queryRaw<Array<{ revision: bigint }>>`
         INSERT INTO recipient_snapshots (
           user_id, tenant_id, user_type, account_status, role_codes,
-          membership_id, customer_id, membership_status,
+          membership_id, customer_id, customer_site_id, membership_status,
           membership_source_changed_at, revision, bootstrap_run_id,
           source_occurred_at, updated_at
         )
@@ -98,6 +99,7 @@ export class RecipientProjectionService {
           ${JSON.stringify(snapshot.roles)}::jsonb,
           ${membership?.membershipId ?? null}::uuid,
           ${membership?.customerId ?? null}::uuid,
+          ${membership?.customerSiteId ?? null}::uuid,
           ${membership?.status ?? null},
           ${membership ? new Date(membership.sourceChangedAt) : null},
           ${revision}::bigint,
@@ -110,6 +112,7 @@ export class RecipientProjectionService {
           account_status = EXCLUDED.account_status,
           role_codes = EXCLUDED.role_codes,
           membership_id = EXCLUDED.membership_id,
+          customer_site_id = EXCLUDED.customer_site_id,
           customer_id = EXCLUDED.customer_id,
           membership_status = EXCLUDED.membership_status,
           membership_source_changed_at = EXCLUDED.membership_source_changed_at,
@@ -435,7 +438,7 @@ export class RecipientProjectionService {
   ): RecipientSnapshotInput | undefined {
     if (
       envelope.eventType !== 'NotificationRecipientSnapshot' ||
-      envelope.eventVersion !== 1 ||
+      ![1,2].includes(envelope.eventVersion) ||
       envelope.producer !== 'identity-service' ||
       envelope.aggregateType !== 'User' ||
       !isUUID(envelope.eventId) ||
@@ -484,6 +487,8 @@ export class RecipientProjectionService {
       BigInt(revision) > MAX_BIGINT ||
       (bootstrapRunId !== null &&
         (typeof bootstrapRunId !== 'string' || !isUUID(bootstrapRunId))) ||
+      (envelope.eventVersion===2 && !membership?.customerSiteId) ||
+      (envelope.eventVersion===1 && membership?.customerSiteId!==undefined) ||
       membership === undefined ||
       roles.some((role) => ROLE_USER_TYPES[role] !== userType) ||
       (userType === 'TENANT_STAFF' && membership !== null)
@@ -507,7 +512,7 @@ export class RecipientProjectionService {
     if (
       !membership ||
       !this.onlyKeys(membership, [
-        'membershipId',
+        'membershipId','customerSiteId','membershipKind',
         'customerId',
         'status',
         'sourceChangedAt',
@@ -524,6 +529,7 @@ export class RecipientProjectionService {
       return undefined;
     }
     return {
+      ...(typeof membership.customerSiteId==='string' && isUUID(membership.customerSiteId) && membership.membershipKind==='SITE_MANAGER'?{customerSiteId:membership.customerSiteId}:{}),
       membershipId: membership.membershipId,
       customerId: membership.customerId,
       status: membership.status as MembershipSnapshot['status'],
@@ -588,6 +594,7 @@ export class RecipientProjectionService {
       roleCodes: Prisma.JsonValue;
       membershipId: string | null;
       customerId: string | null;
+      customerSiteId?:string|null;
       membershipStatus: string | null;
       membershipSourceChangedAt: Date | null;
       revision: bigint;
@@ -601,6 +608,7 @@ export class RecipientProjectionService {
       roles: snapshot.roleCodes,
       customerMembership: snapshot.membershipId
         ? {
+            ...(snapshot.customerSiteId?{customerSiteId:snapshot.customerSiteId}:{}),
             membershipId: snapshot.membershipId,
             customerId: snapshot.customerId,
             status: snapshot.membershipStatus,

@@ -1,3 +1,4 @@
+import {SiteAccounts} from './SiteAccounts'
 import { SiteLocationContents } from '../features/workspace/LocationTreeView'
 import EquipmentDirectory from '../features/equipment/EquipmentDirectory'
 import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspace/ServiceDetailUI'
@@ -818,7 +819,7 @@ export function PortalLocationsPage() {
                       <tr>
                         <th scope="col">Chi nhánh</th>
                         <th scope="col">Địa chỉ</th>
-                        <th scope="col">Thiết bị đã lắp đặt</th>
+                        <th scope="col">Thiết bị đã lắp đặt</th>{canManageUsers&&<th scope="col">Người quản lý</th>}
                         <th scope="col">Trạng thái</th>
                         <th scope="col">Thao tác</th>
                       </tr>
@@ -841,6 +842,7 @@ export function PortalLocationsPage() {
   )
 }
 function PortalBranch({ site }: { site: Site }) {
+  const {profile}=useSession()
   const [revision, refresh] = useState(0)
   const installed = useDirectory<Page<EquipmentRecord>>('assetM2', `/equipment?siteId=${site.id}&installationDateMissing=NO&pageSize=1`, revision)
   const details = `/portal/locations/${encodeURIComponent(site.id)}`
@@ -853,6 +855,7 @@ function PortalBranch({ site }: { site: Site }) {
           : installed.error ? <button type="button" className="ws-button ws-button--secondary" onClick={() => refresh(value => value + 1)}>Tải lại số thiết bị</button>
             : <span role="status" aria-label="Đang tải số thiết bị">…</span>}
       </td>
+      {profile?.roles.includes('CUSTOMER_ADMIN')&&<td data-label="Người quản lý"><SiteAccounts site={site}/></td>}
       <td data-label="Trạng thái"><StatusBadge status={site.status} /></td>
       <td>
         <Link className="row-icon-action" to={details} title="Xem chi tiết" aria-label={`Xem chi tiết ${site.name}`}>
@@ -886,6 +889,7 @@ export function PortalBranchDetailPage() {
       <State {...data} retry={() => refresh(value => value + 1)} />
       {(!directory || (data.value && !site)) && <p className="m1-error" role="alert">Không tìm thấy chi nhánh trong phạm vi tài khoản.</p>}
       {site && <div className="admin-stack portal-branch-detail">
+        {canManageUsers&&<div><SiteAccounts key={site.id} site={site}/></div>}
         <ServiceSections key={site.id} items={[
           { key: 'equipment', label: 'Thiết bị', content: <EquipmentDirectory site={site} /> },
           { key: 'locations', label: 'Vị trí lắp đặt', content: <ServiceCard title="Cây vị trí lắp đặt"><SiteLocationContents siteId={site.id} /></ServiceCard> },

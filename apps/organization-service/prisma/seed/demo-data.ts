@@ -47,6 +47,105 @@ export interface SeedSummary {
   branchStaff: number;
 }
 
+type CatalogLocation = {
+  id: string;
+  customerSiteId: string;
+  parentId: string | null;
+  code: string | null;
+  name: string;
+  type: string;
+};
+
+type CatalogContact = {
+  id: string;
+  customerId: string;
+  customerSiteId: string | null;
+  name: string;
+  email: string;
+  phone: string;
+  position: string;
+  isPrimary: boolean;
+};
+
+async function seedLocations(prisma: PrismaClient, tenantId: string) {
+  const locations = catalog.locations as CatalogLocation[];
+  const expectedById = new Map(locations.map(location => [location.id, location]));
+
+  await prisma.$transaction(async tx => {
+    const existing = await tx.location.findMany({
+      where: { tenantId },
+      select: { id: true, customerSiteId: true, parentId: true, code: true },
+    });
+    const staleIds = new Set(existing
+      .filter(row => {
+        const expected = expectedById.get(row.id);
+        return !expected ||
+          expected.customerSiteId !== row.customerSiteId ||
+          expected.parentId !== row.parentId ||
+          expected.code !== row.code;
+      })
+      .map(row => row.id));
+
+    while (staleIds.size > 0) {
+      const rows = await tx.location.findMany({
+        where: { tenantId, id: { in: [...staleIds] } },
+        select: { id: true, parentId: true },
+      });
+      const parentIds = new Set(rows
+        .map(row => row.parentId)
+        .filter((id): id is string => id !== null));
+      const leafIds = rows
+        .filter(row => !parentIds.has(row.id))
+        .map(row => row.id);
+      if (leafIds.length === 0) {
+        throw new Error('Cannot replace stale demo locations because their hierarchy contains a cycle');
+      }
+      await tx.location.deleteMany({
+        where: { tenantId, id: { in: leafIds } },
+      });
+      for (const id of leafIds) staleIds.delete(id);
+    }
+
+    for (const location of locations)
+      await tx.location.upsert({
+        where: { id: location.id },
+        create: { ...location, tenantId },
+        update: {},
+      });
+  });
+}
+
+async function seedContacts(prisma: PrismaClient, tenantId: string) {
+  const contacts = [...catalog.contacts, administration.contact] as CatalogContact[];
+  const expectedById = new Map(contacts.map(contact => [contact.id, contact]));
+
+  await prisma.$transaction(async tx => {
+    const existing = await tx.customerContact.findMany({
+      where: { tenantId },
+      select: { id: true, customerId: true, customerSiteId: true },
+    });
+    const staleIds = existing
+      .filter(row => {
+        const expected = expectedById.get(row.id);
+        return !expected ||
+          expected.customerId !== row.customerId ||
+          expected.customerSiteId !== row.customerSiteId;
+      })
+      .map(row => row.id);
+    if (staleIds.length > 0)
+      await tx.customerContact.deleteMany({
+        where: { tenantId, id: { in: staleIds } },
+      });
+
+    for (const contact of contacts)
+      await tx.customerContact.upsert({
+        where: { id: contact.id },
+        create: { ...contact, tenantId },
+        update: {},
+      });
+  });
+}
+
 async function seedVendorContracts(prisma: PrismaClient, recordedBy: string, today: Date) {
   const vendor = administration.vendor;
   const date = (days: number) => new Date(+today + days * 86_400_000);
@@ -169,18 +268,8 @@ export async function seedDemoData(
           });
       await enqueueSiteRouting(tx, changed);
     });
-  for (const location of catalog.locations)
-    await prisma.location.upsert({
-      where: { id: location.id },
-      create: { ...location, tenantId },
-      update: {},
-    });
-  for (const contact of [...catalog.contacts, administration.contact])
-    await prisma.customerContact.upsert({
-      where: { id: contact.id },
-      create: { ...contact, tenantId },
-      update: {},
-    });
+  await seedLocations(prisma, tenantId);
+  await seedContacts(prisma, tenantId);
   let memberships = 0,
     branchStaff = 0;
   for (const fixture of DEMO_MEMBERSHIPS) {

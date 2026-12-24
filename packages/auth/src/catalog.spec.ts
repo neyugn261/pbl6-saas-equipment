@@ -9,11 +9,12 @@ import {
 } from './catalog';
 
 describe('RBAC catalog', () => {
-  it('has the eight fixed roles of migration 0001_init', () => {
+  it('has the fixed roles including site managers', () => {
     expect(ROLE_CODES.sort()).toEqual(
       [
         'CUSTOMER_ADMIN',
         'CUSTOMER_USER',
+        'CUSTOMER_SITE_MANAGER',
         'DISPATCHER',
         'INVENTORY_STAFF',
         'PLATFORM_ADMIN',

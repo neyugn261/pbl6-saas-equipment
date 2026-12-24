@@ -25,6 +25,8 @@ export interface AccessTokenClaims {
    * a CUSTOMER account that is not linked to an active customer.
    */
   customer_id: string | null;
+  customer_site_id?: string | null;
+  assignment_revision?: number;
 }
 
 /** Claims after signature, issuer, audience and expiry were verified. */
@@ -66,6 +68,13 @@ export function claimsProblem(payload: Record<string, unknown>): string | null {
     if (payload.user_type !== 'CUSTOMER') {
       return 'customer_id is only allowed for CUSTOMER accounts';
     }
+  }
+  if (payload.roles.includes('CUSTOMER_SITE_MANAGER')) {
+    if (payload.roles.length !== 1 || !customerId || !isUuid(payload.customer_site_id) ||
+        !Number.isSafeInteger(payload.assignment_revision) || Number(payload.assignment_revision) < 1)
+      return 'An exclusive site manager role requires an active site assignment';
+  } else if (payload.customer_site_id != null || payload.assignment_revision != null) {
+    return 'Only a site manager can have a site claim';
   }
   if (typeof payload.iat !== 'number' || typeof payload.exp !== 'number') {
     return 'iat and exp are required';

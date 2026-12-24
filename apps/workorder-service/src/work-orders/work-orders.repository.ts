@@ -117,6 +117,17 @@ export function workOrderView(row: WorkOrderRow, p: Principal) {
 @Injectable()
 export class WorkOrdersRepository {
   constructor(private readonly db: PrismaService) {}
+  siteVisits(tenantId: string, customerId: string, customerSiteId: string, equipmentId: string) {
+    return this.db.workOrder.findMany({
+      where: { tenantId, customerId, customerSiteId, equipmentId,
+        OR: [{ status: 'COMPLETED' }, { scheduledStart: { not: null },
+          status: { in: ['ASSIGNED', 'ACCEPTED', 'TRAVELLING', 'IN_PROGRESS', 'ON_HOLD'] } }] },
+      select: { scheduledStart: true, scheduledEnd: true, completedAt: true, status: true, type: true,
+        serviceReports: { select: { result: true, customerNote: true } } },
+      orderBy: [{ scheduledStart: 'desc' }, { completedAt: 'desc' }],
+    });
+  }
+
   async list(p: Principal, q: ListWorkOrdersDto) {
     const tenantId = requireTenantId(p);
     if (

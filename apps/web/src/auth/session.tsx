@@ -12,6 +12,7 @@ import { identityBase } from '../api/config'
 export interface Profile {
   id: string
   tenantId: string | null
+  customerSiteId?:string|null
   customerId: string | null
   userType: 'PLATFORM_STAFF' | 'TENANT_STAFF' | 'CUSTOMER'
   email: string
@@ -74,9 +75,18 @@ async function json<T>(path: string, init: RequestInit): Promise<T> {
         : ' Vui lòng chờ một lúc rồi thử lại.'
       throw new Error(`Đã vượt giới hạn số lần đăng nhập hoặc xác thực.${wait}`)
     }
+    if(body.code==='INITIAL_PASSWORD_REQUIRED' && typeof body.details?.challenge==='string')throw new InitialPasswordRequired(body.details.challenge)
     throw new Error(body.message || `Identity: ${response.status}`)
   }
   return response.json() as Promise<T>
+}
+export class InitialPasswordRequired extends Error {
+  challenge:string
+  constructor(challenge:string){super('Đổi mật khẩu tạm');this.challenge=challenge}
+}
+export async function changeInitial(challenge:string,newPassword:string){
+  const response=await fetch(base+'/auth/change-initial-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge,newPassword})})
+  if(!response.ok)throw new Error((await response.json().catch(()=>({}))).message||'Vui lòng đăng nhập lại.')
 }
 export async function login(input: {
   email: string

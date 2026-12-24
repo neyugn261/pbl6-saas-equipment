@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ActiveStatus } from '../common/validation';
 import { Prisma, type CustomerUserMembership } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
@@ -69,6 +69,7 @@ export class MembershipsRepository {
         await enqueueMembershipChanged(tx, created);
         return { result: 'linked', membership: created };
       }
+      if(existing.membershipKind==='SITE_MANAGER')throw new ForbiddenException();
       const sameCustomer = existing.customerId === customerId;
       if (!sameCustomer && (!allowMove || existing.tenantId !== tenantId)) {
         return { result: 'linked-to-other-customer' };
@@ -94,6 +95,7 @@ export class MembershipsRepository {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM customer_user_memberships WHERE id = ${id}::uuid FOR UPDATE`;
       const current = await tx.customerUserMembership.findUniqueOrThrow({ where: { id } });
+      if(current.membershipKind==='SITE_MANAGER')throw new ForbiddenException();
       if (current.status === status) return null;
       const updated = await tx.customerUserMembership.update({
         where: { id },

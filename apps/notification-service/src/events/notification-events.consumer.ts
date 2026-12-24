@@ -40,7 +40,7 @@ export class NotificationEventsConsumer
       });
       this.bus.subscribe({
         queue: 'notification-service.recipient-snapshots',
-        events: [Events.NotificationRecipientSnapshot],
+        events: [Events.NotificationRecipientSnapshot,Events.NotificationRecipientSnapshotV2],
         handler: async (envelope) =>
           runWithCorrelationId(envelope.correlationId ?? envelope.eventId, () =>
             this.recipients.applySnapshot(envelope),

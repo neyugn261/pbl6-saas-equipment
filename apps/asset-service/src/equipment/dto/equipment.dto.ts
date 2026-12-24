@@ -164,7 +164,7 @@ export class ListEquipmentQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['UNKNOWN', 'OPERATIONAL', 'DEGRADED', 'NOT_OPERATIONAL'])
   operationalStatus?: string;
-  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @IsString() @MaxLength(200) q?: string;
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })

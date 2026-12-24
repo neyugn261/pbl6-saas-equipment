@@ -16,6 +16,7 @@ export interface UserProfile {
   status: UserStatus;
   roles: string[];
   /** Customer of a CUSTOMER account with an active link (ADR 0003), else null. */
+  customerSiteId?: string | null;
   customerId: string | null;
   lastLoginAt: Date | null;
 }

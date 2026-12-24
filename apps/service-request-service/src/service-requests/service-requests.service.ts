@@ -1,3 +1,4 @@
+import {reflectStatus} from '../service-requests/issue-events';
 import { branchDataScope, branchWhere, assertBranchAccess } from '@pbl6/auth';
 import { coveredIncident, estimateAllowed } from './warranty-coverage';
 import { followUp, needsFollowUp, nextAction } from './follow-up';
@@ -501,6 +502,12 @@ export class ServiceRequestsService {
   }
 
   async create(principal: Principal, input: CreateServiceRequestDto) {
+    const insert=await this.prepareCreation(principal,input);
+    const request=await this.prisma.$transaction(insert);
+    return this.detail(principal,request.id);
+  }
+
+  async prepareCreation(principal: Principal, input: CreateServiceRequestDto, expectedSite?:string) {
     if (
       principal.userType === 'TENANT_STAFF' &&
       principal.roles.includes('SERVICE_MANAGER')
@@ -562,6 +569,7 @@ export class ServiceRequestsService {
       });
     }
 
+    if(expectedSite && equipment.customerSiteId!==expectedSite)throw new ConflictException('Thiết bị đã chuyển cơ sở.');
     const routedBranch = equipment.defaultServicingBranchId ?? null;
     if (
       !routedBranch &&
@@ -578,7 +586,7 @@ export class ServiceRequestsService {
       timeZone: 'Asia/Ho_Chi_Minh',
       year: 'numeric',
     }).format(new Date());
-    const request = await this.prisma.$transaction(async (tx) => {
+    return async (tx:Tx) => {
       const sequence = await tx.$queryRawUnsafe<
         Array<{ last_value: bigint | number }>
       >(
@@ -638,9 +646,7 @@ export class ServiceRequestsService {
         null,
       );
       return created;
-    });
-
-    return this.detail(principal, request.id);
+    };
   }
 
   async detail(principal: Principal, requestId: string) {
@@ -1494,6 +1500,20 @@ export class ServiceRequestsService {
     };
   }
 
+  async workContext(p: Principal, ids: string[]) {
+    const { tenantId, branchId } = branchDataScope(p);
+    const rows = await this.prisma.serviceRequest.findMany({
+      where: { tenantId, branchId, id: { in: ids } },
+      select: { id: true, requestNo: true, equipmentId: true, description: true,
+        issues: { where: { tenantId }, select: { reportCode: true }, take: 1 } },
+    });
+    return rows.map(({ description, issues, ...row }) => ({
+      ...row, issueCode: issues[0]?.reportCode,
+      accessInfo: description.split(/\r?\n/).filter(line =>
+        /^(Người liên hệ|Điện thoại liên hệ|Giờ thuận tiện liên hệ|Giờ tiếp cận):/.test(line)).join(' · '),
+    }));
+  }
+
   async internalReference(principal: Principal, requestId: string) {
     const request = await this.findRequest(principal, requestId);
     return {
@@ -2026,6 +2046,7 @@ export class ServiceRequestsService {
     changedBy: string | null,
     reason: string | null,
   ) {
+    await reflectStatus(tx,request,fromStatus,toStatus);
     await enqueueEvent(tx, Events.ServiceRequestStatusChanged, {
       tenantId: request.tenantId,
       aggregateId: request.id,

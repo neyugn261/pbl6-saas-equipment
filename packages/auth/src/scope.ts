@@ -10,6 +10,7 @@ export interface DataScope {
   tenantId: string;
   /** Set only for branch-bound business data; scopeWhere remains tenant/customer-only. */
   branchId?: string;
+  customerSiteId?: string;
   /** NULL = no customer restriction (staff). */
   customerId: string | null;
 }
@@ -32,6 +33,10 @@ export function dataScope(principal: Principal): DataScope {
         code: 'CUSTOMER_SCOPE_MISSING',
         message: 'The account is not linked to an active customer',
       });
+    }
+    if (principal.roles.includes('CUSTOMER_SITE_MANAGER')) {
+      if (!principal.customerSiteId || !principal.assignmentRevision) throw new ForbiddenException();
+      return { tenantId: principal.tenantId, customerId: principal.customerId, customerSiteId: principal.customerSiteId };
     }
     return { tenantId: principal.tenantId, customerId: principal.customerId };
   }

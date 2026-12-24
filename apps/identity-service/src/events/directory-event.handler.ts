@@ -19,6 +19,7 @@ export const DIRECTORY_EVENTS = [
   Events.TenantCreated,
   Events.TenantStatusChanged,
   Events.CustomerMembershipChanged,
+  Events.CustomerMembershipChangedV2,
 ] as const;
 
 type Tx = Prisma.TransactionClient;
@@ -54,7 +55,7 @@ export class DirectoryEventHandler {
             envelope.payload,
             envelope.payload.changedAt,
           );
-        } else if (isEvent(envelope, Events.CustomerMembershipChanged)) {
+        } else if (isEvent(envelope, Events.CustomerMembershipChangedV2) || isEvent(envelope, Events.CustomerMembershipChanged)) {
           await this.upsertCustomerLink(tx, envelope);
         } else {
           throw new Error(
@@ -85,13 +86,26 @@ export class DirectoryEventHandler {
 
   private async upsertCustomerLink(
     tx: Tx,
-    envelope: EnvelopeOf<typeof Events.CustomerMembershipChanged>,
+    envelope: EnvelopeOf<typeof Events.CustomerMembershipChanged> | EnvelopeOf<typeof Events.CustomerMembershipChangedV2>,
   ): Promise<void> {
     if (envelope.tenantId === null) {
       throw new Error('CustomerMembershipChanged must carry a tenantId');
     }
     const membership = envelope.payload;
     await lockRecipient(tx, membership.userId);
+    if ('revision' in membership) {
+      const owner = await tx.user.findFirst({where: {id: membership.userId, tenantId: envelope.tenantId,
+        provisionCustomerId: membership.customerId, roles: {some: {role: {code:'CUSTOMER_SITE_MANAGER'}}}}});
+      if (!owner) throw new Error('Invalid site manager');
+      const current = await tx.userCustomerLink.findUnique({where:{userId:membership.userId}});
+      if (current && current.revision >= membership.revision) return;
+      const {changedAt,...data} = membership;
+      const link = {...data,tenantId:envelope.tenantId, sourceChangedAt:new Date(changedAt), syncedAt:new Date()};
+      await tx.userCustomerLink.upsert({where:{userId:membership.userId},create:link,update:link});
+      await tx.authSession.updateMany({where:{userId:membership.userId,revokedAt:null},data:{revokedAt:new Date()}});
+      await enqueueRecipientSnapshot(tx,membership.userId);
+      return;
+    }
     // The trigger trg_user_customer_links_guard rejects a non-CUSTOMER account
     // or another tenant; the error makes the broker retry, then dead-letter.
     const changed = await tx.$executeRawUnsafe(
@@ -105,7 +119,7 @@ export class DirectoryEventHandler {
               status = EXCLUDED.status,
               source_changed_at = EXCLUDED.source_changed_at,
               synced_at = now()
-        WHERE user_customer_links.source_changed_at < EXCLUDED.source_changed_at`,
+        WHERE user_customer_links.revision = 0 AND user_customer_links.source_changed_at < EXCLUDED.source_changed_at`,
       membership.userId,
       envelope.tenantId,
       membership.customerId,

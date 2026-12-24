@@ -775,7 +775,7 @@ components:
       name: q
       in: query
       description: Case-insensitive literal search in assetCode, serialNumber and model name; % and _ are not wildcards
-      schema: { type: string, maxLength: 100 }
+      schema: { type: string, maxLength: 200 }
     EquipmentId:
       name: equipmentId
       in: path

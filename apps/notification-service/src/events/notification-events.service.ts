@@ -26,6 +26,7 @@ export const NOTIFICATION_BUSINESS_CONSUMER =
   'notification-service.business-events';
 
 export const NOTIFICATION_BUSINESS_EVENTS = [
+  Events.EquipmentMoved, Events.CustomerIssueReported, Events.CustomerIssueUpdated,
   Events.ModelCatalogueImported,
   Events.EquipmentHandoverChanged,
   Events.CustomerRepresentativeRequested,
@@ -177,6 +178,63 @@ export class NotificationEventsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async handle(envelope: EventEnvelope): Promise<void> {
+    if (isEvent(envelope, Events.EquipmentMoved)) {
+      const { tenantId, eventId, eventType, payload } = envelope;
+      const { customerId, equipmentId, customerSiteId, siteMove } = payload;
+      if (!siteMove) return;
+      if (!tenantId || !customerSiteId || envelope.aggregateId !== equipmentId)
+        throw new Error('Invalid equipment move');
+      const { branchId, branchUsers, assetCode } = siteMove;
+      await this.prisma.$transaction(async tx => {
+        const receipt = await tx.processedEvent.createMany({
+          data: [{ eventId, eventType, consumer: NOTIFICATION_BUSINESS_CONSUMER }], skipDuplicates: true,
+        });
+        if (!receipt.count) return;
+        const users = await tx.recipientSnapshot.findMany({
+          where: { tenantId, OR: [
+            { userType: 'CUSTOMER', customerId, roleCodes: { array_contains: ['CUSTOMER_ADMIN'] } },
+            { userType: 'TENANT_STAFF', userId: { in: branchId ? branchUsers : [] },
+              roleCodes: { array_contains: ['SERVICE_MANAGER'] } },
+          ] },
+        });
+        if (!users.some(u => u.userType === 'CUSTOMER'))
+          throw new Error('Waiting for customer recipient snapshots');
+        for (const user of users) {
+          const customer = user.userType === 'CUSTOMER';
+          if (user.accountStatus !== 'ACTIVE' || (customer && user.membershipStatus !== 'ACTIVE')) continue;
+          await tx.notification.create({ data: {
+            tenantId, userId: user.userId, sourceEventId: eventId, channel: 'IN_APP', type: eventType,
+            ...(customer ? { customerId, customerSiteId } : { branchId }),
+            title: 'Đã đổi phòng lắp đặt', content: 'Thiết bị ' + assetCode + ' đã chuyển phòng trong cơ sở.',
+            status: 'SENT', sentAt: new Date(), payload: { resourceType: 'EQUIPMENT', resourceId: equipmentId },
+          } });
+        }
+      });
+      return;
+    }
+    if(isEvent(envelope,Events.CustomerIssueReported)||isEvent(envelope,Events.CustomerIssueUpdated)){
+      const {tenantId,eventType,eventId,payload}=envelope;
+      if(!tenantId||envelope.aggregateId!==payload.reportId)throw new Error('Invalid issue event');
+      const {customerId,customerSiteId,reportId,reportCode,reportedBy,displayStatus,revision}=payload;
+      const admin=eventType==='CustomerIssueReported';
+      const labels={PENDING:'Chờ xử lý',FORWARDED:'Đã chuyển nhà cung cấp',PROCESSING:'Đang xử lý',COMPLETED:'Đã hoàn thành',CLOSED_INTERNAL:'Đã đóng nội bộ',REJECTED:'Yêu cầu bị từ chối hoặc hủy'};
+      await this.prisma.$transaction(async tx=>{
+        const receipt=await tx.processedEvent.createMany({data:[{eventId,eventType,consumer:NOTIFICATION_BUSINESS_CONSUMER}],skipDuplicates:true});
+        if(!receipt.count)return;
+        const users=await tx.recipientSnapshot.findMany({where:{tenantId,userType:'CUSTOMER',...(admin?{customerId}:{userId:reportedBy}),roleCodes:{array_contains:[admin?'CUSTOMER_ADMIN':'CUSTOMER_SITE_MANAGER']}}});
+        if(!users.length||(!admin&&!users[0].membershipId))throw new Error('Waiting for issue recipients');
+        const recipients=users.filter(u=>u.accountStatus==='ACTIVE' && u.customerId===customerId && u.membershipStatus==='ACTIVE' && (admin||u.customerSiteId===customerSiteId));
+        if(!recipients.length)return;
+        await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0)) IS NULL AS locked',reportId);
+        for(const u of recipients){
+          const where={tenantId,userId:u.userId,customerId,customerSiteId};
+          const duplicate=await tx.notification.findFirst({where:{...where,AND:[{payload:{path:['resourceId'],equals:reportId}},{payload:{path:['revision'],gte:revision}}]}});
+          if(duplicate)continue;
+          await tx.notification.create({data:{...where,sourceEventId:eventId,channel:'IN_APP',type:eventType,title:'Báo lỗi '+reportCode,content:labels[displayStatus],status:'SENT',sentAt:new Date(),payload:{resourceType:'ISSUE_REPORT',resourceId:reportId,revision}}});
+        }
+      });
+      return;
+    }
     const payload = this.allowlistedPayload(envelope);
     if (payload && 'branchId' in (envelope.payload as object))
       payload.branchId = (

@@ -37,6 +37,7 @@ export function configureGateway(
   });
 
   // The documented alias and the service-specific route share one IP budget.
+  app.use(['/api/auth/change-initial-password','/api/identity/auth/change-initial-password'], loginLimiter);
   app.use('/api/auth/login', loginLimiter);
   app.use('/api/identity/auth/login', loginLimiter);
   // Single-instance demo ingress protection; do not trust caller x-forwarded-for.

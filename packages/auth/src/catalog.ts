@@ -25,6 +25,7 @@ export const ROLE_USER_TYPES = {
   INVENTORY_STAFF: 'TENANT_STAFF',
   TECHNICIAN: 'TENANT_STAFF',
   CUSTOMER_ADMIN: 'CUSTOMER',
+  CUSTOMER_SITE_MANAGER: 'CUSTOMER',
   CUSTOMER_USER: 'CUSTOMER',
 } as const satisfies Record<string, UserType>;
 
@@ -53,6 +54,13 @@ export function permissionsOf(roles: readonly string[]): Set<PermissionCode> {
 }
 
 export const PERMISSIONS = {
+  'site_manager:manage': 'Manage site managers',
+  'issue_report:review': 'Review customer issues',
+  'issue_report:create': 'Report a site issue',
+  'issue_report:read_self': 'View own site issues',
+  'equipment:move_site': 'Change installation room within assigned site',
+  'equipment:read_site': 'View assigned equipment',
+  'customer_site:read_self': 'View assigned site',
   'equipment_handover:respond': 'Accept or reject equipment handovers for own customer',
   'tenant:read': 'View tenants',
   'tenant:manage': 'Create, suspend and update tenants',
@@ -179,7 +187,12 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   ],
   // Customer roles are additionally limited to their own Customer
   // (customer_user_memberships) by the owning services.
+  CUSTOMER_SITE_MANAGER: [
+    'issue_report:create', 'issue_report:read_self', 'equipment:read_site', 'equipment:move_site',
+    'customer_site:read_self', 'notification:read',
+  ],
   CUSTOMER_ADMIN: [
+    'site_manager:manage', 'issue_report:review',
     'equipment_handover:respond',
     'user:read',
     'user:manage',
@@ -224,6 +237,7 @@ export const ASSIGNABLE_ROLES: Record<RoleCode, readonly RoleCode[]> = {
   INVENTORY_STAFF: [],
   TECHNICIAN: [],
   CUSTOMER_ADMIN: ['CUSTOMER_USER'],
+  CUSTOMER_SITE_MANAGER: [],
   CUSTOMER_USER: [],
 };
 

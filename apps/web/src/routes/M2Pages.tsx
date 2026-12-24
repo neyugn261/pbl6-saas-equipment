@@ -985,7 +985,9 @@ export function DossierPage() {
                         <ServiceFacts items={[
                           { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
                           { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
-                          ...(dossier.location.status === "AVAILABLE" && (!dossier.location.data || !dossier.location.data.name) ? [] : [{ label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> }]),
+                          { label: "Vị trí hiện tại", value: (dossier.equipment.locationDisplay as { name?: string } | null)?.name ||
+                            (dossier.equipment.locationId ? "Chưa tải được tên vị trí" : "Chưa gán vị trí") },
+                          ...(dossier.equipment.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: new Date(String(dossier.equipment.lastMovedAt)).toLocaleString("vi-VN") }] : []),
                         ]} />
                         <section className="equipment-dossier-contacts">
                         <h3>Người liên hệ</h3>

@@ -32,6 +32,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './administration-ui': administration,
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
+    './SiteAccounts': { SiteAccounts: 'site-accounts' },
     './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
     './StaffInvitations': { __esModule: true, default: 'staff-invitations' },
     './UserManagement': { __esModule: true, default: 'user-management' },

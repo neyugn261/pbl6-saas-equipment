@@ -10,6 +10,22 @@ const valid = {
 };
 
 describe('validateEnv', () => {
+  it('keeps issue photo storage settings loaded from .env', () => {
+    const storage = {
+      MINIO_ENDPOINT: 'storage.test',
+      MINIO_ACCESS_KEY: 'test-user',
+      MINIO_SECRET_KEY: 'test-secret',
+      MINIO_REGION: 'us-east-1',
+      MINIO_PORT: '9443',
+      MINIO_USE_SSL: 'true',
+      ISSUE_PHOTO_BUCKET: 'issue-test',
+    };
+    expect(validateEnv({ ...valid, ...storage })).toMatchObject({
+      ...storage,
+      MINIO_PORT: 9443,
+    });
+  });
+
   it('applies defaults for optional settings', () => {
     expect(validateEnv(valid)).toEqual({
       ...valid,

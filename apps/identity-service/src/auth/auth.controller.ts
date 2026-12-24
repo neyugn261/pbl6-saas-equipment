@@ -7,7 +7,7 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { CurrentUser, Public, type Principal } from '@pbl6/auth';
+import { SiteManagerAccess, CurrentUser, Public, type Principal } from '@pbl6/auth';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import {
@@ -34,6 +34,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService, private readonly recovery: PasswordRecoveryService) {}
 
   /** Self-service: active session + current password, no administrative permission. */
+  @SiteManagerAccess('customer_site:read_self')
   @Post('change-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   changePassword(@CurrentUser() principal: Principal, @Body() body: ChangePasswordDto, @Req() request: Request) {
@@ -87,6 +88,7 @@ export class AuthController {
   }
 
   /** Requires a bearer token (global JwtAuthGuard from @pbl6/auth). */
+  @SiteManagerAccess('customer_site:read_self')
   @Get('me')
   me(@CurrentUser() principal: Principal): Promise<UserProfile> {
     return this.auth.me(principal);

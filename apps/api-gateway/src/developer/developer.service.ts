@@ -61,7 +61,7 @@ export class DeveloperService {
       // Keep the source contract intact and map only this public view.
       if (
         service.id === 'service-request' &&
-        /^\/estimates(?:\/|$)/.test(path)
+        /^\/(?:estimates|issue-reports)(?:\/|$)/.test(path)
       ) {
         document.paths[`/service-requests${path}`] = item;
         delete document.paths[path];

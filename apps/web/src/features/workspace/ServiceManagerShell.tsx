@@ -1,3 +1,4 @@
+import {PendingCount} from '../../routes/SiteIssues';
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -51,9 +52,9 @@ export default function ServiceManagerShell({
     item.path.endsWith("/equipment-history"),
   );
   const footerPath =
-    history?.path ??
+    role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
     (platform ? "/admin/tenants" : "/app/inventory/warehouses");
-  const footerLabel = history
+  const footerLabel = role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
     ? (profile.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện đã ghi nhận' : 'Lịch sử thiết bị đã ghi nhận')
     : platform
       ? "Doanh nghiệp sử dụng"
@@ -159,7 +160,7 @@ export default function ServiceManagerShell({
       {!dashboard && <nav className="workshop-local-nav" aria-label={activeGroup}>
         {localLinks.map((item) => (
           <NavLink key={item.path} to={item.path}>
-            {item.label}
+            {item.label}{item.path==='/portal/issues' && role==='CUSTOMER_ADMIN' && <PendingCount/>}
           </NavLink>
         ))}
       </nav>}

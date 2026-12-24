@@ -1,3 +1,4 @@
+import { DisplayIdsQuery } from '@pbl6/service-kit';
 import { BranchScoped } from '@pbl6/auth';
 import { WarrantyAssessmentDto } from './dto';
 import {
@@ -249,6 +250,12 @@ export class ServiceRequestsController {
 @Controller('internal/service-requests')
 @AllowUserTypes('TENANT_STAFF')
 export class InternalServiceRequestsController {
+  @Get('work-context')
+  @RequirePermissions('service_request:read')
+  context(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+    return this.requests.workContext(p, q.ids);
+  }
+
   constructor(private readonly requests: ServiceRequestsService) {}
 
   @Get(':id')

@@ -5,6 +5,7 @@ export interface IdentityEnv extends JwtEnv {
   NODE_ENV: NodeEnv;
   PORT: number;
   IDENTITY_DATABASE_URL: string;
+  ORGANIZATION_SERVICE_URL: string | undefined;
   JWT_ACCESS_TTL_SECONDS: number;
   REFRESH_TOKEN_TTL_DAYS: number;
   BCRYPT_COST: number;
@@ -88,6 +89,7 @@ export function validateEnv(raw: Record<string, unknown>): IdentityEnv {
     NODE_ENV: nodeEnv,
     PORT: env.port(PORT_VARIABLE, DEFAULT_PORT),
     IDENTITY_DATABASE_URL: database,
+    ORGANIZATION_SERVICE_URL: env.optionalUrl('ORGANIZATION_SERVICE_URL', ['http:', 'https:']),
     ...jwt,
     JWT_ACCESS_TTL_SECONDS: env.int('JWT_ACCESS_TTL_SECONDS', {
       default: 900,

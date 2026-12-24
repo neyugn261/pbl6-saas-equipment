@@ -73,6 +73,11 @@ model RolePermission {
 /// expression index uq_users_email (lower(email)) in the migration.
 /// status: INVITED | ACTIVE | SUSPENDED | DISABLED.
 model User {
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+  temporaryPasswordExpiresAt DateTime? @map("temporary_password_expires_at") @db.Timestamptz(6)
+  provisionCustomerId String? @map("provision_customer_id") @db.Uuid
+  provisionSiteId String? @map("provision_site_id") @db.Uuid
+  provisionKey String? @unique @map("provision_key") @db.Uuid
   id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Logical reference to organization_db.tenants.id; NULL for PLATFORM_STAFF.
   tenantId      String?           @map("tenant_id") @db.Uuid
@@ -189,6 +194,9 @@ model TenantDirectory {
 /// A trigger (migration 0002) only accepts CUSTOMER accounts of the same tenant.
 /// status: ACTIVE | INACTIVE (CHECK in migration).
 model UserCustomerLink {
+  customerSiteId String? @map("customer_site_id") @db.Uuid
+  membershipKind String @default("MEMBER") @map("membership_kind") @db.VarChar(20)
+  revision Int @default(0)
   userId          String   @id @map("user_id") @db.Uuid
   /// Logical reference to organization_db.tenants.id.
   tenantId        String   @map("tenant_id") @db.Uuid

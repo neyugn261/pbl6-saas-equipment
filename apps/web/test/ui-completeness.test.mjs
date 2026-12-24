@@ -354,7 +354,8 @@ function requestFixture() {
       return { id: "created" };
     },
   };
-  const { default: Component } = tab.load("routes/NewServiceRequest.tsx", {
+  const { RequestForm: Component } = tab.load("routes/NewServiceRequest.tsx", {
+    './SiteIssues':{reports:'/service-requests/issue-reports'},
     react: h.react,
     "react/jsx-runtime": h.jsx,
     "react-router-dom": {

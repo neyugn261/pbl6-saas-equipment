@@ -82,3 +82,7 @@ checks the session.
   running Identity.
 - The API Gateway does routing, CORS, rate limiting and correlation ids (M1);
   it is not a trust boundary for tenant or permission checks.
+
+## Site manager exception (2026-12-14)
+
+Site manager endpoints opt in explicitly. Organization validates the live assignment and Identity session on every business request under ADR 0003. Internal validation handlers perform local checks to avoid recursion. Customer Admin provisions this exclusive role only through site manager operations.

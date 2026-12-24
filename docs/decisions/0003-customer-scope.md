@@ -63,3 +63,7 @@ Option 2, the same pattern as `tenant_directory` (ADR 0001).
   `user_customer_links` is a read model and is never written by an API.
 - Tokens issued before this change have no `customer_id`; the verifier treats
   the missing claim as `null`.
+
+## 2026-12-14 · Customer Site Manager
+
+CUSTOMER_SITE_MANAGER is an exclusive CUSTOMER role. Its link requires an ACTIVE SITE_MANAGER membership from CustomerMembershipChanged.v2. Only this role requires customer_site_id and assignment_revision. A site of a normal MEMBER never changes CUSTOMER_USER permissions. Each authorized business request resolves the current assignment in Organization and checks the session in Identity. See [plan](../plans/2026-12-14-customer-site-manager-issue-reports.md).

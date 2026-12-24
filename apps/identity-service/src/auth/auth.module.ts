@@ -1,3 +1,4 @@
+import { SiteAccountsController } from './site-accounts.controller';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -35,7 +36,7 @@ import { PasswordRecoveryService } from './password-recovery.service';
       },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, SiteAccountsController],
   providers: [
     AuthService,
     AuthRepository,

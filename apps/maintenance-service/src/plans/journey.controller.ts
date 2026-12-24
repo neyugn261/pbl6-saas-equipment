@@ -1,6 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
-  AllowUserTypes,
+  SiteManagerAccess, AllowUserTypes,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -15,6 +15,12 @@ class SummaryQuery {
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class JourneyController {
   constructor(private readonly journeys: JourneyService) {}
+  @SiteManagerAccess('equipment:read_site')
+  @Get('site-maintenance/:id')
+  siteSchedule(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journeys.siteSchedule(p, id);
+  }
+
   @Get('maintenance-summary') summary(
     @CurrentUser() p: Principal,
     @Query() q: SummaryQuery,

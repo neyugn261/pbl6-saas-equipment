@@ -1,3 +1,7 @@
+import { currentAssignment } from '../memberships/site-assignment';
+import { PrismaService } from '../prisma/prisma.service';
+import { SiteManagerAccess } from '@pbl6/auth';
+import { NotFoundException as OutsideSite } from '@nestjs/common';
 import {
   Body,
   Controller,
@@ -27,6 +31,7 @@ import { SitesService } from './sites.service';
 @Controller()
 export class SitesController {
   constructor(
+    private readonly db: PrismaService,
     private readonly sites: SitesService,
     private readonly locations: LocationsService,
   ) {}
@@ -51,12 +56,17 @@ export class SitesController {
     return this.sites.create(dataScope(user), customerId, body, user);
   }
 
+  @SiteManagerAccess('customer_site:read_self', true)
   @Get('sites/:siteId')
   @RequirePermissions('customer:read')
-  get(
+  async get(
     @Param('siteId', ParseUUIDPipe) id: string,
     @CurrentUser() user: Principal,
   ): Promise<SiteResponse> {
+    if (user.roles.includes('CUSTOMER_SITE_MANAGER')) {
+      const assignment = await currentAssignment(this.db, user);
+      if (assignment.customerSiteId !== id) throw new OutsideSite();
+    }
     return this.sites.get(dataScope(user), id);
   }
 
@@ -82,13 +92,17 @@ export class SitesController {
     return this.sites.remove(dataScope(user), id);
   }
 
+  @SiteManagerAccess('customer_site:read_self', true)
   @Get('sites/:siteId/locations')
   @RequirePermissions('customer:read')
-  listLocations(
+  async listLocations(
     @Param('siteId', ParseUUIDPipe) siteId: string,
     @CurrentUser() user: Principal,
   ): Promise<LocationResponse[]> {
-    return this.locations.list(dataScope(user), siteId);
+    if (user.customerSiteId && (await currentAssignment(this.db, user)).customerSiteId !== siteId)
+      throw new OutsideSite();
+    const rows = await this.locations.list(dataScope(user), siteId);
+    return user.customerSiteId ? rows.map(row => ({ ...row, description: null })) : rows;
   }
 
   @Post('sites/:siteId/locations')

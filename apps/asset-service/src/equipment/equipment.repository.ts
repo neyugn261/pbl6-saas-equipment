@@ -73,7 +73,7 @@ function ownerWhere(scope: DataScope, query: EquipmentFilterOptionsQueryDto): Pr
   return {
     ...scopeWhere(scope),
     ...(scope.customerId === null && query.customerId ? { customerId: query.customerId } : {}),
-    ...(query.siteId ? { customerSiteId: query.siteId } : {}),
+    ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId} : query.siteId ? { customerSiteId: query.siteId } : {}),
   };
 }
 
@@ -241,13 +241,37 @@ export class EquipmentRepository {
 
   findScoped(scope: DataScope, id: string): Promise<Equipment | null> {
     return this.prisma.equipment.findFirst({
-      where: { ...scopeWhere(scope), id },
+      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
+    });
+  }
+
+  async workContext(tenantId: string, ids: string[]) {
+    const rows = await this.prisma.equipment.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, customerId: true, customerSiteId: true, assetCode: true, locationId: true,
+        history: { where: { tenantId, eventType: 'MOVED' }, select: { occurredAt: true },
+          orderBy: { occurredAt: 'desc' }, take: 1 } },
+    });
+    return rows.map(({ history, ...row }) => ({ ...row, lastMovedAt: history[0]?.occurredAt ?? null }));
+  }
+
+  latestMove(tenantId: string, equipmentId: string) {
+    return this.prisma.equipmentHistory.findFirst({
+      where: { tenantId, equipmentId, eventType: 'MOVED' },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      select: { occurredAt: true },
+    });
+  }
+
+  locationCounts(scope: DataScope) {
+    return this.prisma.equipment.groupBy({
+      by: ['locationId'], where: { ...scopeWhere(scope), customerSiteId: scope.customerSiteId }, _count: true,
     });
   }
 
   findDetail(scope: DataScope, id: string): Promise<EquipmentDetailRow | null> {
     return this.prisma.equipment.findFirst({
-      where: { ...scopeWhere(scope), id },
+      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
       include: {
         model: true,
         registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true } },
@@ -370,17 +394,23 @@ export class EquipmentRepository {
     expectedUpdatedAt?: string,
     sourceBatchId?: string,
     transaction?: Prisma.TransactionClient,
+    siteMove?: { branchId: string | null; branchUsers: string[] },
   ): Promise<Equipment> {
     const write = async (tx: Prisma.TransactionClient) => {
       // Serialize concurrent patches before reading old values, including RETIRED.
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const before = await tx.equipment.findFirst({
-        where: { ...scopeWhere(scope), id },
+        where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
       });
       if (!before) throw missing();
       if (expectedUpdatedAt && before.updatedAt.toISOString() !== expectedUpdatedAt)
         throw new ConflictException({ code: 'EQUIPMENT_CHANGED', message: 'Equipment changed after this file was exported; export a fresh update template.' });
       const registration = await tx.equipmentRegistration.findFirst({ where: { tenantId: scope.tenantId, equipmentId: id } });
+      if (siteMove && before.currentHandoverId && await tx.equipmentHandover.findFirst({
+        where: { id: before.currentHandoverId, equipmentId: id, tenantId: scope.tenantId,
+          status: { in: ['DRAFT', 'PENDING_CUSTOMER_CONFIRMATION'] } },
+        select: { id: true },
+      })) throw new ConflictException({ code: 'HANDOVER_OPEN', message: 'Hồ sơ bàn giao đang chờ hoàn tất.' });
       if (registration?.deliveryMethod) {
         if ([input.handoverDate, input.installationDate, input.commissionedDate].some(day => day && day > todayInVietnam()))
           throw new ConflictException({ code: 'INVALID_ACTUAL_DATE', message: 'Actual equipment dates cannot be in the future' });
@@ -604,6 +634,7 @@ export class EquipmentRepository {
           aggregateId: after.id,
           correlationId: getCorrelationId(),
           payload: {
+            ...(siteMove ? { siteMove: { ...siteMove, assetCode: after.assetCode } } : {}),
             equipmentId: after.id,
             customerId: after.customerId,
             customerSiteId: after.customerSiteId,

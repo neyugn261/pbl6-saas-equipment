@@ -21,6 +21,9 @@ const order = {
   equipmentId: id,
 };
 const cases = [
+  [Events.EquipmentMoved, { equipmentId: id, customerId: id, customerSiteId: id, locationId: id,
+    snapshotVersion: 1, changedAt: new Date().toISOString(),
+    siteMove: { branchId: id, branchUsers: [id], assetCode: 'TEST' } }],
   [Events.ModelCatalogueImported, { batchId: id, modelCount: 14 }],
   [Events.EquipmentHandoverChanged, { handoverId: id, equipmentId: id, customerId: id, createdBy: id,
     handoverNo: 'BG-test', assetCode: 'P-test', version: 2, status: 'PENDING_CUSTOMER_CONFIRMATION',
@@ -97,6 +100,8 @@ describe('Notification source contract readiness', () => {
         ({ type, version }) => `${type}.v${version}`,
       ),
     ).toEqual([
+      'EquipmentMoved.v1',
+      'CustomerIssueReported.v1','CustomerIssueUpdated.v1',
       'ModelCatalogueImported.v1',
       'EquipmentHandoverChanged.v1',
       'CustomerRepresentativeRequested.v1',

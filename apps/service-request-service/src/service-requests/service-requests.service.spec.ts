@@ -441,6 +441,7 @@ describe('ServiceRequestsService', () => {
       reviewStartedAt: new Date('2026-10-21T00:00:00.000Z'),
     });
     const tx = {
+      customerIssueReport: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: REQUEST_ID }]),
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
       serviceRequest: {
@@ -512,6 +513,7 @@ describe('ServiceRequestsService', () => {
     const accepted = serviceRequest({ status: 'ACCEPTED' });
     const cancelled = serviceRequest({ status: 'CANCELLED' });
     const tx = {
+      customerIssueReport: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: REQUEST_ID }]),
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
       serviceRequest: {

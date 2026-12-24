@@ -1,8 +1,9 @@
+import { DisplayNameLookup } from '@pbl6/service-kit';
 import { assignedWarehouseId } from '../warehouse/warehouse-scope';
 import {
   BadRequestException,
   ForbiddenException,
-  Injectable,
+  Injectable, Optional,
 } from '@nestjs/common';
 import {
   assertBranchAccess,
@@ -53,6 +54,7 @@ export class InventoryRequestsService {
     private readonly inventoryRepo: InventoryRepository,
     private readonly inventory: InventoryService,
     private readonly refs: ReferencesClient,
+    @Optional() private readonly names?: DisplayNameLookup,
   ) {}
   private scope(p: Principal): RequestScope {
     if (p.userType !== 'TENANT_STAFF')
@@ -174,8 +176,21 @@ export class InventoryRequestsService {
           actions.push('cancel');
       }
     }
+    const totals = assignedWarehouseId(p) ? await this.repo.reconciliation(row) : [];
+    const names = await this.names?.lookup('users', totals.flatMap(line =>
+      line.receipts.map(receipt => receipt.custodianUserId)), p);
     return json({
       ...view,
+      lines: view.lines.map(line => {
+        const match = totals.find(total => total.id === line.id);
+        if (!match) return line;
+        return { ...line, quantityHeld: match.quantityHeld, quantityReturned: match.quantityReturned,
+          recipients: match.receipts.map(receipt => ({
+            name: receipt.custodianUserId ? names?.get(receipt.custodianUserId)?.name : null,
+            reference: receipt.handoverReference,
+          })),
+        };
+      }),
       allowedActions: actions,
       fulfillmentRequiresLiveWorkOrderValidation: true,
     });

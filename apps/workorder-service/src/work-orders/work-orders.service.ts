@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DisplayNameLookup } from '@pbl6/service-kit';
-import type { Principal } from '@pbl6/auth';
+import { dataScope, type Principal } from '@pbl6/auth';
 import {
   REFERENCES,
   type ReferencesClient,
@@ -24,6 +24,18 @@ export class WorkOrdersService {
     @Inject(REFERENCES) private readonly refs: ReferencesClient,
     @Optional() private readonly names?: DisplayNameLookup,
   ) {}
+  async siteVisits(p: Principal, id: string) {
+    const { tenantId, customerId, customerSiteId } = dataScope(p);
+    if (!customerSiteId || !customerId) throw missing('EQUIPMENT_NOT_FOUND');
+    const asset = await this.refs.equipment(id, p.accessToken);
+    if (asset?.id !== id || asset.customerId !== customerId || asset.customerSiteId !== customerSiteId)
+      throw missing('EQUIPMENT_NOT_FOUND');
+    const rows = await this.repo.siteVisits(tenantId, customerId, customerSiteId, id);
+    return rows.map(({ serviceReports, ...visit }) => ({
+      ...visit, ...(visit.status === 'COMPLETED' ? serviceReports[0] : {}),
+    }));
+  }
+
   async list(p: Principal, query: ListWorkOrdersDto) {
     const page = await this.repo.list(p, query);
     return { ...page, items: await this.display(p, page.items) };
@@ -31,17 +43,44 @@ export class WorkOrdersService {
   async detail(p: Principal, id: string) {
     return (await this.display(p, [await this.repo.detail(p, id)]))[0];
   }
-  private async display<T extends { currentAssignment: { technicianUserId: string; technicianEmployeeCode: string | null;
+  private async display<T extends {
+    equipmentId: string; customerId: string; customerSiteId: string | null;
+    serviceRequestId: string | null; locationId: string | null;
+    currentAssignment: { technicianUserId: string; technicianEmployeeCode: string | null;
       } | null;
     },
   >(p: Principal, rows: T[]) {
-    const users = await this.names?.lookup('users', rows.map((row) => row.currentAssignment?.technicianUserId), p,
-    );
-    return rows.map((row) => ({ ...row,
+    const visible = rows.filter(row => !p.roles.every(role => role === 'TECHNICIAN') ||
+      row.currentAssignment?.technicianUserId === p.userId);
+    const equipmentIds = [...new Set(visible.map(row => row.equipmentId))];
+    const requestIds = [...new Set(visible.flatMap(row => row.serviceRequestId ? [row.serviceRequestId] : []))];
+    const [users, assets, requests, sites] = await Promise.all([
+      this.names?.lookup('users', rows.map(row => row.currentAssignment?.technicianUserId), p),
+      equipmentIds.length ? this.refs.equipmentContext?.(equipmentIds, p.accessToken).catch(() => []) : [],
+      requestIds.length && p.permissions.has('service_request:read')
+        ? this.refs.requestContext?.(requestIds, p.accessToken).catch(() => []) : [],
+      this.names?.lookup('sites', visible.map(row => row.customerSiteId), p),
+    ]);
+    const locations = await this.names?.lookup('locations',
+      [...visible.map(row => row.locationId), ...(assets ?? []).map(asset => asset.locationId)], p);
+    return rows.map(row => {
+      const asset = assets?.find(a => a.id === row.equipmentId && a.customerId === row.customerId &&
+        a.customerSiteId === row.customerSiteId);
+      const request = requests?.find(r => r.id === row.serviceRequestId && r.equipmentId === row.equipmentId);
+      return { ...row,
+      ...(visible.includes(row) ? {
+        assetCode: asset?.assetCode,
+        currentRoom: asset?.locationId ? locations?.get(asset.locationId)?.name : undefined,
+        originalRoom: row.locationId ? locations?.get(row.locationId)?.name : undefined,
+        siteAddress: row.customerSiteId ? sites?.get(row.customerSiteId)?.address : undefined,
+        lastMovedAt: asset?.lastMovedAt, accessInfo: request?.accessInfo,
+        issueCode: request?.issueCode, requestNo: request?.requestNo,
+      } : {}),
       currentTechnicianName: row.currentAssignment ? (users?.get(row.currentAssignment.technicianUserId.toLowerCase())?.name ?? null)
         : null,
       currentTechnicianEmployeeCode: row.currentAssignment?.technicianEmployeeCode ?? null,
-    }));
+      };
+    });
   }
   history(p: Principal, id: string) {
     return this.repo.history(p, id);

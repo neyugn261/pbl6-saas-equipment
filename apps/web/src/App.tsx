@@ -1,3 +1,5 @@
+import {InitialPasswordRequired,changeInitial} from './auth/session';
+import {IssueInbox,SiteEquipment} from './routes/SiteIssues';
 import QuickDispatch from './features/workspace/QuickDispatch';
 import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
@@ -353,6 +355,7 @@ function LoginPage() {
   const [platform, setPlatform] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [challenge,setChallenge]=useState('');
   const loginPending=useRef(false);
   if (profile) return <Navigate to={next ?? home(profile.roles)} replace />;
   async function submit(event: FormEvent) {
@@ -362,6 +365,12 @@ function LoginPage() {
     setBusy(true);
     setError(null);
     try {
+      if(challenge){
+        const form=new FormData(event.target as HTMLFormElement);
+        if(password!==form.get('confirm'))throw new Error('Mật khẩu xác nhận chưa khớp.');
+        await changeInitial(challenge,password);
+        setChallenge('');
+      }
       const user = await login({
         email,
         password,
@@ -370,7 +379,8 @@ function LoginPage() {
       setProfile(user);
       navigate(next ?? home(user.roles), { replace: true });
     } catch (cause) {
-      setError(cause);
+      if(cause instanceof InitialPasswordRequired){setChallenge(cause.challenge);setPassword('')}
+      else setError(cause);
     } finally {
       loginPending.current=false;
       setBusy(false);
@@ -378,7 +388,13 @@ function LoginPage() {
   }
   return (
     <LoginExperience>
-      <form className="public-auth-form" onSubmit={submit}>
+      {challenge?<form onSubmit={submit} className="public-auth-form">
+        <h1>Đổi mật khẩu tạm</h1><p>Dùng 8–128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.</p>
+        {error?<Problem error={error}/>:null}
+        <label>Mật khẩu mới<input required type="password" autoComplete="new-password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <label>Xác nhận mật khẩu<input required type="password" autoComplete="new-password" name="confirm"/></label>
+        <button disabled={busy}>Đổi mật khẩu và đăng nhập</button><button type="button" onClick={()=>{setChallenge('');setPassword('');setError(null)}}>Quay lại</button>
+      </form>:<form className="public-auth-form" onSubmit={submit}>
         <span className="public-eyebrow">CHÀO MỪNG TRỞ LẠI</span>
         <h1>Đăng nhập</h1>
         <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>
@@ -428,7 +444,7 @@ function LoginPage() {
           <ChevronRight size={17} aria-hidden="true"/>
         </button>
         <Link className="public-auth-forgot" to="/forgot-password">Quên mật khẩu?</Link></fieldset>
-      </form>
+      </form>}
     </LoginExperience>
   );
 }
@@ -1755,6 +1771,9 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     { path: '/admin/registration-requests/:id', element: <RegistrationRequestDetail />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
+    {path:'/portal/site',element:<SiteEquipment overview/>,roles:['CUSTOMER_SITE_MANAGER']},
+    {path:'/portal/site-equipment',element:<SiteEquipment/>,roles:['CUSTOMER_SITE_MANAGER']},
+    {path:'/portal/issues',element:<IssueInbox/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
       path: "/portal/equipment",
@@ -1849,7 +1868,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/notifications",
       element: <NotificationInbox />,
-      roles: customerRoles,
+      roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'],
     },
     {
       path: "/portal/equipment-handovers",
@@ -1861,7 +1880,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <HandoverDetailPage />,
       roles: customerRoles,
     },
-    { path: "/portal/profile", element: <ProfilePage />, roles: customerRoles },
+    { path: "/portal/profile", element: <ProfilePage />, roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'] },
     {
       path: "/portal/users",
       element: <UsersPage />,
@@ -1889,6 +1908,7 @@ function Authenticated() {
     return <Navigate to={target} replace />;
   }
   return (
+    profile.roles.includes('CUSTOMER_SITE_MANAGER') && !['/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
     <Layout key={getSessionGeneration()}>
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />

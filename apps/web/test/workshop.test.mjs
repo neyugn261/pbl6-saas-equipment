@@ -158,6 +158,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
   const { default: Shell } = tab.load(
     "features/workspace/ServiceManagerShell.tsx",
     {
+      '../../routes/SiteIssues':{PendingCount:'count'},
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": {
@@ -208,6 +209,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const { default: Shell } = tab.load(
       "features/workspace/ServiceManagerShell.tsx",
       {
+      '../../routes/SiteIssues':{PendingCount:'count'},
         react: h.react,
         "react/jsx-runtime": h.jsx,
         "react-router-dom": {

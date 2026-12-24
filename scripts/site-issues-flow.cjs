@@ -1,0 +1,417 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { createRequire } = require("node:module");
+const path = require("node:path");
+module.exports = async function ({
+  call, users, branchA, branchB, otherTenant, tenantCodeB, notificationEvents,
+  drain,
+  dbs,
+  tenantId,
+  tenantCodeA,
+  customerUser,
+  customerToken: admin, admin: tenantAdmin,
+  otherCustomerToken,
+  customer,
+  siteA,
+  siteB,
+  eqA,
+  eqB,
+  fixtureUser,
+  login,
+  identityReq,
+  root,
+  ports,
+}) {
+  const { enqueueRecipientSnapshot } = identityReq(
+    path.join(root, "apps/identity-service/dist/events/recipient-snapshots.js"),
+  );
+  await dbs.identity.$transaction((tx) =>
+    enqueueRecipientSnapshot(tx, customerUser.id),
+  );
+  for (const manager of [users.managerA, users.managerB]) {
+    await dbs.identity.$transaction(tx => enqueueRecipientSnapshot(tx, manager.id));
+  }
+  const M = "/api/identity/site-managers",
+    R = "/api/service-requests/issue-reports",
+    E = "/api/assets/equipment",
+    A = "/api/identity/auth/",
+    site = "/api/organization/sites/" + siteA.id + "/manager";
+  const password = randomUUID() + "cD4!";
+  const provision = (s) => ({
+    fullName: "Quản lý " + s.name,
+    email: randomUUID() + "@site.test",
+    customerSiteId: s.id,
+    provisionKey: randomUUID(),
+  });
+  const first = provision(siteA);
+  first.phone = '0900000001';
+  const invalid = await call('POST', M, admin, {
+    ...first, temporaryPassword: 'abc12345',
+  }, 400);
+  assert.equal(invalid.code, 'VALIDATION_FAILED');
+  assert.ok(invalid.details.some(message => message.includes('temporaryPassword')));
+  const a = await call("POST", M, admin, first, 201),
+    b = await call("POST", M, admin, provision(siteB), 201);
+  assert.equal(a.assignment, "SYNCING");
+  assert.equal(b.assignment, "SYNCING");
+  console.log("PASS provision");
+  await drain(
+    async () =>
+      (await dbs.identity.userCustomerLink.count({
+        where: { userId: { in: [a.id, b.id] }, status: "ACTIVE" },
+      })) === 2,
+  );
+  const sign = async (user) => {
+    assert.equal(user.status, 'INVITED');
+    assert.ok(!user.activationToken);
+    const { decryptActivationUrl } = identityReq(path.join(root, 'apps/identity-service/dist/users/activation-secret.js'));
+    const job = await dbs.identity.activationDelivery.findFirstOrThrow({ where: { email: user.email } });
+    const url = decryptActivationUrl(job.ciphertext, process.env.IDENTITY_ACTIVATION_ENCRYPTION_KEY);
+    const token = new URLSearchParams(new URL(url).hash.slice(1)).get('token');
+    const endpoint = '/api/identity/users/activate';
+    const session = await call('POST', endpoint, null, { token, password }, 200);
+    await call('POST', endpoint, null, { token, password }, 422);
+    return session.accessToken;
+  };
+  const left = await sign(a),
+    right = await sign(b);
+  assert.equal((await call("GET", A + "me", left)).customerSiteId, siteA.id);
+  const sites = "/api/organization/sites/";
+  assert.equal((await call("GET", sites + siteA.id, left)).id, siteA.id);
+  await call("GET", sites + siteB.id, left, undefined, 404);
+  assert.equal((await call("GET", E, left)).total, 1);
+  await call("GET", E + "/" + eqB.id, left, undefined, 404);
+  const content = { title: "Cần kiểm tra", description: "Máy không hoạt động" };
+  await call("POST", R, left, { ...content, equipmentId: eqB.id }, 404);
+  await call(
+    "POST",
+    "/api/service-requests",
+    left,
+    { ...content, type: "REPAIR", equipmentId: eqA.id },
+    403,
+  );
+  console.log("PASS initial password and scope");
+  const room = (site, name, parentId, type = 'ROOM') =>
+    call('POST', sites + site.id + '/locations', users.managerA.token, { name, parentId, type }, 201);
+  const floor = await room(siteA, 'Tầng 1', undefined, 'FLOOR');
+  const target = await room(siteA, 'Phòng A', floor.id);
+  const inactive = await room(siteA, 'Phòng B', floor.id);
+  await call('PATCH', '/api/organization/locations/' + inactive.id, users.managerA.token, { status: 'INACTIVE' });
+  const pathA = E + '/' + eqA.id;
+  const move = (token, locationId, status = 200) => call('PATCH', pathA + '/location', token, { locationId }, status);
+  await call('GET', sites + siteA.id + '/locations', right, undefined, 404);
+  assert.equal((await call('GET', sites + siteA.id + '/locations', left)).length, 3);
+  const otherRoom = await room(siteB, 'Khác cơ sở');
+  await move(left, otherRoom.id, 422);
+  await move(left, inactive.id, 422);
+  await move(left, floor.id, 422);
+  await move(right, target.id, 404);
+  await move(admin, target.id, 403);
+  await drain(async () => (await dbs.notification.recipientSnapshot.count({where: {tenantId, userType: 'TENANT_STAFF'}})) >= 2);
+  const moved = await move(left, target.id);
+  assert.equal(moved.locationDisplay?.name, 'Tầng 1 › Phòng A');
+  assert.ok(!('batchCode' in moved));
+  await move(left, target.id);
+  const list = await call('GET', E + '?locationId=' + target.id, left);
+  assert.equal(list.locationCounts[target.id], 1);
+  assert.deepEqual(list.items[0].locationDisplay, moved.locationDisplay);
+  const history = await dbs.asset.equipmentHistory.findMany({where: { tenantId, equipmentId: eqA.id, eventType: 'MOVED' }});
+  assert.equal(history.length, 1);
+  assert.equal(history[0].createdBy, a.id);
+  assert.equal(history[0].metadata.fromLocationId, null);
+  assert.equal(history[0].metadata.toLocationId, target.id);
+  const notifications = () => dbs.notification.notification.findMany({where: {tenantId, type: 'EquipmentMoved'}});
+  await drain(async () => (await notifications()).length === 2);
+  const notices = await notifications();
+  const [event] = await dbs.asset.$queryRaw`SELECT * FROM outbox_events WHERE event_type='EquipmentMoved' AND aggregate_id=${eqA.id}::uuid`;
+  await notificationEvents.handle(identityReq('@pbl6/event-contracts').envelopeFromRow(event, 'asset-service'));
+  assert.equal((await notifications()).length, 2);
+  assert.deepEqual(notices.map(n => n.userId).sort(), [customerUser.id, users.managerA.id].sort());
+  assert.ok((await call('GET', '/api/notifications', users.managerA.token)).items.some(n => n.resourceId === eqA.id));
+  for (const prefix of ['/api/maintenance/site-maintenance/', '/api/workorders/work-orders/site-equipment/', R + '/site-equipment/']) {
+    assert.deepEqual(await call('GET', prefix + eqA.id, left), []);
+    await call('GET', prefix + eqA.id, right, undefined, 404);
+  }
+  const date = new Date('2030-01-01');
+  await dbs.maintenance.maintenancePlan.create({ data: {
+    tenantId, customerId: customer.id, customerSiteId: siteA.id, equipmentId: eqA.id,
+    name: 'Bảo trì định kỳ', description: 'Private', anchorDate: date, nextDueDate: date,
+    frequencyUnit: 'MONTH', frequencyValue: 3, branchId: branchA.id,
+  }});
+  assert.deepEqual(await call('GET', '/api/maintenance/site-maintenance/' + eqA.id, left),
+    [{name: 'Bảo trì định kỳ', date: '2030-01-01'}]);
+  console.log('PASS site tree, move, history, notifications and service reads');
+  const secondCustomer = await dbs.organization.customer.create({ data: { tenantId: otherTenant, code: 'OTHER', name: 'Other tenant' } });
+  const secondSite = await dbs.organization.customerSite.create({ data: {
+    tenantId: otherTenant, customerId: secondCustomer.id, name: 'Other tenant site', code: 'A', address: 'A',
+  } });
+  const secondRoom = await dbs.organization.location.create({data: {
+    tenantId: otherTenant, customerSiteId: secondSite.id, name: 'Phòng C', type: 'ROOM',
+  }});
+  const secondModel = await dbs.asset.equipmentModel.create({data: {
+    tenantId: otherTenant, manufacturer: 'Test', modelCode: 'MODEL', name: 'Model',
+  }});
+  const secondEquipment = await dbs.asset.equipment.create({data: {
+    tenantId: otherTenant, customerId: secondCustomer.id, customerSiteId: secondSite.id, modelId: secondModel.id,
+    assetCode: eqA.assetCode, serialNumber: eqA.serialNumber, handoverDate: new Date(),
+  }});
+  const adminB = await fixtureUser('CUSTOMER_ADMIN', otherTenant, 'second@site.test', secondCustomer.id);
+  await dbs.identity.$transaction(tx => enqueueRecipientSnapshot(tx, adminB.id));
+  const ownerB = await login(adminB.email, tenantCodeB);
+  const userB = await call('POST', M, ownerB, provision(secondSite), 201);
+  await drain(() => dbs.identity.userCustomerLink.findFirst({where:{userId: userB.id, status: 'ACTIVE'}}));
+  const sessionB = await sign(userB);
+  await move(sessionB, target.id, 404);
+  await move(left, secondRoom.id, 422);
+  await call('GET', pathA, sessionB, undefined, 404);
+  const pathB = E + '/' + secondEquipment.id;
+  await call('GET', pathB, left, undefined, 404);
+  await call('PATCH', pathB + '/location', sessionB, {locationId: secondRoom.id});
+  assert.equal((await call('GET', pathB, sessionB)).locationDisplay.name, secondRoom.name);
+  console.log('PASS two tenants, shared model and asset codes');
+  const createReport = (photoIds = []) => call(
+    "POST", R, left, { ...content, equipmentId: eqA.id, photoIds }, 201,
+  );
+  const { MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY } = process.env;
+  let report, photoCheck, cleanup;
+  try {
+  if (MINIO_ENDPOINT && MINIO_ACCESS_KEY && MINIO_SECRET_KEY) {
+    const storageRequire = createRequire(path.join(root, "apps/service-request-service/package.json"));
+    const { S3Client, DeleteObjectCommand } = storageRequire("@aws-sdk/client-s3");
+    const protocol = process.env.MINIO_USE_SSL === "true" ? "https" : "http";
+    const storage = new S3Client({
+      endpoint: `${protocol}://${MINIO_ENDPOINT}:${process.env.MINIO_PORT || 9000}`,
+      region: process.env.MINIO_REGION || "us-east-1",
+      forcePathStyle: true,
+      credentials: { accessKeyId: MINIO_ACCESS_KEY, secretAccessKey: MINIO_SECRET_KEY },
+    });
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1sAAAAASUVORK5CYII=", "base64");
+    const address = `http://127.0.0.1:${ports.gateway}${R}`;
+    const body = new FormData();
+    body.set("file", new Blob([png], { type: "image/png" }), "issue.png");
+    let photoId;
+    try {
+      const upload = await fetch(address + "/attachments", {
+        method: "POST", headers: { authorization: `Bearer ${left}` }, body,
+      });
+      assert.equal(upload.status, 201, "issue photo upload through Gateway");
+      ({ id: photoId } = await upload.json());
+      report = await createReport([photoId]);
+      const route = `/${report.id}/attachments/${photoId}`;
+      await call("GET", R + route, right, undefined, 404);
+      for (const token of [sessionB, otherCustomerToken]) await call('GET', R + route, token, undefined, 404);
+      const photo = await fetch(address + route, { headers: { authorization: `Bearer ${admin}` } });
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get("content-type"), "image/png");
+      assert.deepEqual(Buffer.from(await photo.arrayBuffer()), png);
+      console.log("PASS issue photo upload, download and site scope");
+    } finally {
+      cleanup = async () => {
+        try {
+          if (photoId) await storage.send(new DeleteObjectCommand({
+            Bucket: process.env.ISSUE_PHOTO_BUCKET || "customer-issue-photos", Key: photoId,
+          }));
+        } finally { storage.destroy(); }
+      };
+    }
+    const originalId = report.id;
+    photoCheck = async (token, status) => {
+      const response = await fetch(address + '/' + originalId + '/attachments/' + photoId, {
+        headers: { authorization: 'Bearer ' + token },
+      });
+      assert.equal(response.status, status);
+      if (status === 200) assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+    };
+  } else {
+    report = await createReport();
+  }
+  await call("GET", R + "/" + report.id, right, undefined, 404);
+  await call("GET", R + "/" + report.id, otherCustomerToken, undefined, 404);
+  for (const selector of [eqA.assetCode, eqA.serialNumber]) {
+    const query = new URLSearchParams({ q: selector.toLowerCase() });
+    const result = await call("GET", `${R}?${query}`, admin);
+    assert.deepEqual(result.items.map(({ id }) => id), [report.id]);
+    assert.equal((await call("GET", `${R}?${query}`, right)).total, 0);
+  }
+  assert.equal((await call("GET", R + "/summary", left)).pending, 1);
+  assert.equal(
+    await dbs["service-request"].serviceRequest.count({ where: { tenantId } }),
+    0,
+  );
+  await drain(() =>
+    dbs.notification.notification.findFirst({
+      where: {
+        tenantId,
+        userId: customerUser.id,
+        type: "CustomerIssueReported",
+      },
+    }),
+  );
+  const handoff = report;
+  report = await createReport();
+  await call(
+    "POST",
+    R + "/" + report.id + "/close",
+    admin,
+    { reviewNote: "Đã xử lý tại chỗ" },
+    201,
+  );
+  await drain(() =>
+    dbs.notification.notification.findFirst({
+      where: { tenantId, userId: a.id, type: "CustomerIssueUpdated" },
+    }),
+  );
+  assert.equal(
+    (await call("GET", R + "/" + report.id, left)).displayStatus,
+    "CLOSED_INTERNAL",
+  );
+  const inbox = await call("GET", "/api/notifications?readStatus=UNREAD", left);
+  const notification = inbox.items.find(({ resourceId }) => resourceId === report.id);
+  assert.ok(notification);
+  await call("PATCH", `/api/notifications/${notification.id}/read`, left);
+  const read = await call("GET", "/api/notifications?readStatus=READ", left);
+  assert.ok(read.items.some(({ id, readAt }) => id === notification.id && readAt));
+  console.log("PASS internal close and recipient");
+  const second = await call(
+    "POST",
+    R,
+    left,
+    { ...content, equipmentId: eqA.id },
+    201,
+  );
+  const send = () =>
+    call(
+      "POST",
+      R + "/" + second.id + "/forward",
+      admin,
+      { ...content, type: "REPAIR" },
+      201,
+    );
+  const [x, y] = await Promise.all([send(), send()]);
+  assert.ok(x.serviceRequestId);
+  assert.equal(x.serviceRequestId, y.serviceRequestId);
+  assert.equal(
+    await dbs["service-request"].serviceRequest.count({ where: { tenantId } }),
+    1,
+  );
+  const existing = await call("GET", site, admin);
+  await call("DELETE", site, admin, {
+    expectedUserId: a.id,
+    revision: existing.manager.revision,
+  });
+  await call("GET", E, left, undefined, 403);
+  await call("GET", sites + siteA.id, left, undefined, 403);
+  assert.equal(
+    (await call("POST", M, admin, first, 201)).assignment,
+    "PENDING",
+  );
+  await move(left, target.id, 403);
+  const next = await call('POST', M, admin, provision(siteA), 201);
+  await drain(() => dbs.identity.userCustomerLink.findFirst({where:{userId: next.id, status: 'ACTIVE'}}));
+  const successor = await sign(next);
+  assert.equal((await call('GET', R + '/' + second.id, successor)).id, second.id);
+  await call('GET', R + '/' + report.id, successor, undefined, 404);
+  assert.equal((await call('GET', R + '/summary', successor)).pending, 1);
+  assert.equal((await call('GET', R + '/' + handoff.id, successor)).id, handoff.id);
+  await photoCheck?.(successor, 200);
+  await call('POST', R + '/' + handoff.id + '/close', admin, {reviewNote:'Done'}, 201);
+  await photoCheck?.(successor, 404);
+  assert.equal((await call('GET', R + '/summary', successor)).pending, 0);
+  await photoCheck?.(left, 403);
+  assert.equal((await call('GET', R, successor)).total, 1);
+  const changeStatus = status => dbs['service-request'].serviceRequest.update({where: {id: x.serviceRequestId}, data: {status, resolvedAt: new Date(), resolutionSummary: 'Đã sửa', resolutionResult: 'RESOLVED'}});
+  await changeStatus('RESOLVED');
+  await call('GET', R + '/' + second.id, successor);
+  assert.equal((await call('GET', R + '/summary', successor)).processing, 1);
+  assert.equal((await call('GET', R + '/site-equipment/' + eqA.id, successor))[0].resolutionSummary, 'Đã sửa');
+  await changeStatus('CLOSED');
+  await call('GET', R + '/' + second.id, successor, undefined, 404);
+  assert.equal((await call('GET', R, successor)).total, 0);
+  console.log('PASS issue handoff through resolution and closure');
+  const W = '/api/workorders', I = '/api/inventory', manager = users.managerA.token;
+  const dispatchUser = await fixtureUser('DISPATCHER', tenantId, 'dispatch@site.test');
+  await call('POST', '/api/organization/branches/' + branchA.id + '/users', tenantAdmin,
+    { userId: dispatchUser.id, isPrimary: true }, 201);
+  const dispatcher = await login(dispatchUser.email);
+  const tech = await call('POST', W + '/technicians', manager,
+    { userId: users.techA.id, branchId: branchA.id, employeeCode: 'TA' }, 201);
+  const issue = await call('POST', R, successor, { ...content, equipmentId: eqA.id }, 201);
+  const forwarded = await call('POST', R + '/' + issue.id + '/forward', admin,
+    { ...content, type: 'REPAIR', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
+  await call('POST', '/api/service-requests/' + forwarded.serviceRequestId + '/review', manager, {});
+  const order = await call('POST', W + '/work-orders', manager, {
+    serviceRequestId: forwarded.serviceRequestId, type: 'INSPECTION',
+    scheduledStart: new Date(Date.now() + 3600000).toISOString(),
+    scheduledEnd: new Date(Date.now() + 7200000).toISOString(),
+  }, 201);
+  const wo = W + '/work-orders/' + order.id;
+  await call('GET', wo, users.managerB.token, undefined, 404);
+  await call('GET', wo, users.techA.token, undefined, 404);
+  const dispatched = await call('GET', wo, dispatcher);
+  assert.equal(dispatched.currentRoom, moved.locationDisplay.name);
+  assert.equal(dispatched.issueCode, issue.reportCode);
+  assert.match(dispatched.accessInfo, /09:00/);
+  const newRoom = await room(siteA, 'Phòng mới', floor.id);
+  await move(successor, newRoom.id);
+  await call('POST', wo + '/assign', dispatcher, { technicianId: tech.id });
+  await call('POST', wo + '/accept', users.techA.token, {});
+  const fieldOrder = await call('GET', wo, users.techA.token);
+  assert.equal(fieldOrder.originalRoom, moved.locationDisplay.name);
+  assert.equal(fieldOrder.currentRoom, 'Tầng 1 › Phòng mới');
+  assert.ok(fieldOrder.lastMovedAt);
+  assert.equal((await call('GET', W + '/work-orders/site-equipment/' + eqA.id, successor)).length, 1);
+  console.log('PASS dispatcher, assigned technician and customer schedule');
+  const warehouse = async (branch, code) => call('POST', I + '/warehouses', tenantAdmin, {branchId: branch.id, code, name: code}, 201);
+  const wa = await warehouse(branchA, 'WA'), wb = await warehouse(branchB, 'WB');
+  for (const [u, wh] of [[users.inventoryA, wa], [users.inventoryB, wb]])
+    await call('PUT', I + '/warehouse-assignments/' + u.id, tenantAdmin, { warehouseId: wh.id, reason: 'Test' });
+  const inv = users.inventoryA.token;
+  const part = await call('POST', I + '/parts', inv, { sku: 'P1', name: 'Filter', unit: 'cái' }, 201);
+  const key = () => ({ 'Idempotency-Key': randomUUID() });
+  await call('POST', I + '/stock-transactions/receive', inv,
+    { warehouseId: wa.id, partId: part.id, quantity: '10', receivedOn: new Date().toISOString().slice(0, 10), note: 'Test' }, 201, key());
+  const ticket = await call('POST', I + '/work-orders/' + order.id + '/part-requests', users.techA.token,
+    { warehouseId: wa.id, lines: [{partId: part.id, quantity: '2'}], reason: 'Test' }, 201, key());
+  const ticketPath = I + '/part-requests/' + ticket.id;
+  await call('GET', ticketPath, users.inventoryB.token, undefined, 404);
+  const record = await call('GET', ticketPath, inv);
+  assert.equal(record.workOrderId, order.id);
+  assert.equal((await call('GET', wo, inv)).assetCode, eqA.assetCode);
+  await call('POST', ticketPath + '/fulfillments', inv, {
+    expectedVersion: record.version, lineId: record.lines[0].id, warehouseId: wa.id, quantity: '2',
+    custodianUserId: users.techA.id, handoverReference: 'Test',
+  }, 201, key());
+  const line = (await call('GET', ticketPath, inv)).lines[0];
+  assert.equal(Number(line.quantityIssued), 2);
+  assert.equal(Number(line.quantityHeld), 0);
+  assert.equal(Number(line.quantityReturned), 0);
+  assert.equal(line.recipients[0].reference, 'Test');
+  console.log('PASS assigned warehouse and parts reconciliation');
+  const otherSite = "/api/organization/sites/" + siteB.id + "/manager";
+  const prior = (await call("GET", otherSite, admin)).manager;
+  await call("PUT", otherSite, admin, {
+    userId: a.id,
+    expectedUserId: b.id,
+    revision: prior.revision,
+  });
+  await call("GET", E, right, undefined, 403);
+  await call("GET", E, left, undefined, 403);
+  assert.equal((await call("GET", otherSite, admin)).manager.userId, a.id);
+  console.log("PASS replay and replacement");
+  const legacy = await fixtureUser(
+    "CUSTOMER_USER",
+    tenantId,
+    "legacy@site.test",
+    customer.id,
+  );
+  const normal = await login(legacy.email);
+  await call(
+    "POST",
+    "/api/service-requests",
+    normal,
+    { ...content, type: "REPAIR", equipmentId: eqB.id },
+    201,
+  );
+  console.log("PASS forwarding, immediate revocation, CUSTOMER_USER");
+  } finally { await cleanup?.(); }
+};

@@ -43,6 +43,9 @@ export default function TechnicianSchedule({
                   {value(row.workOrderNo)} · {value(row.title)}
                 </Link>
                 <span>
+                  {[row.siteAddress, row.currentRoom, row.accessInfo].filter(Boolean).join(" · ")}
+                </span>
+                <span>
                   {formatDate(row.scheduledStart, true)} –{" "}
                   {formatDate(row.scheduledEnd, true)}
                 </span>

@@ -53,4 +53,4 @@ export const creators: Role[] = [
 export const has = (roles: readonly string[], allowed: readonly string[]) =>
   roles.some((role) => allowed.includes(role))
 export const home = (roles: string[]) =>
-  menu.some((item) => has(roles, item.roles)) ? '/dashboard' : '/403'
+  roles.includes('CUSTOMER_SITE_MANAGER') ? '/portal/site' : menu.some((item) => has(roles, item.roles)) ? '/dashboard' : '/403'

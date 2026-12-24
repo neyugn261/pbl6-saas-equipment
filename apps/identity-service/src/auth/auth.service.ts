@@ -102,6 +102,11 @@ export class AuthService {
     }
 
     // Statuses are revealed only after the password has been proven.
+    if (user.mustChangePassword && user.status === 'ACTIVE' && tenant?.status === 'ACTIVE') {
+      const challenge = this.tokens.generateRefreshToken();
+      await this.repository.initialChallenge(user,challenge.hash);
+      throw new ForbiddenException({code:'INITIAL_PASSWORD_REQUIRED',message:'Vui lòng đổi mật khẩu tạm.',details:{challenge:challenge.token}});
+    }
     this.assertCanAuthenticate(user, tenant);
 
     const { token, hash } = this.tokens.generateRefreshToken();
@@ -204,7 +209,7 @@ export class AuthService {
       ? await this.repository.findTenantById(user.tenantId)
       : null;
     const tenantActive = user?.tenantId === null || tenant?.status === 'ACTIVE';
-    if (!sessionActive || !user || user.status !== 'ACTIVE' || !tenantActive) {
+    if (!sessionActive || !user || user.mustChangePassword || (principal.customerSiteId && (user.customerLink?.status!=='ACTIVE' || user.customerLink.revision!==principal.assignmentRevision || user.customerLink.customerSiteId!==principal.customerSiteId)) || user.status !== 'ACTIVE' || !tenantActive) {
       throw unauthorized('INVALID_ACCESS_TOKEN', 'Session is no longer valid');
     }
     return this.toProfile(user);
@@ -230,6 +235,12 @@ export class AuthService {
     user: UserWithRoles,
     tenant: TenantDirectory | null,
   ): void {
+    if (user.mustChangePassword) throw new ForbiddenException('Vui lòng đổi mật khẩu tạm.');
+    if (user.roles.some(r=>r.role.code==='CUSTOMER_SITE_MANAGER') &&
+        (user.roles.length!==1 || !customerIdOf(user) || user.customerLink?.membershipKind!=='SITE_MANAGER' ||
+        !user.customerLink.customerSiteId || !user.customerLink.revision)) {
+      throw new ForbiddenException({code:'SITE_PENDING',message:'Đang chờ phân công hoặc đồng bộ cơ sở.'});
+    }
     if (user.status !== 'ACTIVE') {
       throw new ForbiddenException({
         code: AuthErrorCode.ACCOUNT_NOT_ACTIVE,
@@ -257,6 +268,7 @@ export class AuthService {
       user_type: user.userType as UserType,
       roles: user.roles.map((assignment) => assignment.role.code as RoleCode),
       customer_id: customerIdOf(user),
+      ...(user.customerLink?.membershipKind==='SITE_MANAGER' ? {customer_site_id:user.customerLink.customerSiteId,assignment_revision:user.customerLink.revision}:{}),
     });
     return {
       tokenType: 'Bearer',
@@ -278,6 +290,7 @@ export class AuthService {
       status: user.status as UserStatus,
       roles: user.roles.map((assignment) => assignment.role.code),
       customerId: customerIdOf(user),
+      ...(user.customerLink?.membershipKind==='SITE_MANAGER' ? {customerSiteId:user.customerLink.customerSiteId}:{}),
       lastLoginAt: user.lastLoginAt,
     };
   }

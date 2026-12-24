@@ -277,6 +277,14 @@ class _JobReadScreenState extends State<JobReadScreen>
       'Thông tin công việc',
       fields: {
         'Loại': label(text(w.data, 'type')),
+        'Mã thiết bị': w.data['assetCode'],
+        'Địa chỉ': w.data['siteAddress'],
+        'Phòng hiện tại': w.data['currentRoom'] ?? 'Chưa có thông tin phòng',
+        if (w.data['originalRoom'] != w.data['currentRoom'])
+          'Khi lập lệnh': w.data['originalRoom'],
+        if (w.data['lastMovedAt'] != null)
+          'Đổi vị trí gần nhất': dateText(w.data['lastMovedAt'], time: true),
+        'Liên hệ và tiếp cận': w.data['accessInfo'],
         'Mô tả': w.data['description'],
         'Nguồn': w.data['serviceRequestId'] != null
             ? 'Yêu cầu dịch vụ'

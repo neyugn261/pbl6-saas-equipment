@@ -1,12 +1,19 @@
+import { DisplayIdsQuery } from '@pbl6/service-kit';
+import { IsUUID } from 'class-validator';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
+import { SiteManagerAccess, AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
 import { CreateEquipmentDto, EquipmentFilterOptionsQueryDto, HistoryQueryDto, ListEquipmentQueryDto, PatchEquipmentDto } from './dto/equipment.dto';
 import { EquipmentService } from './equipment.service';
+
+class RoomDto {
+  @IsUUID() locationId!: string;
+}
 
 @Controller('equipment')
 export class EquipmentController {
   constructor(private readonly equipment: EquipmentService) {}
 
+  @SiteManagerAccess('equipment:read_site')
   @Get()
   @RequirePermissions('equipment:read')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
@@ -14,6 +21,7 @@ export class EquipmentController {
     return this.equipment.list(principal, query);
   }
 
+  @SiteManagerAccess('equipment:read_site')
   @Get('filter-options')
   @RequirePermissions('equipment:read')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
@@ -35,11 +43,19 @@ export class EquipmentController {
     return this.equipment.history(principal, id, query);
   }
 
+  @SiteManagerAccess('equipment:read_site')
   @Get(':equipmentId')
   @RequirePermissions('equipment:read')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   detail(@CurrentUser() principal: Principal, @Param('equipmentId', ParseUUIDPipe) id: string) {
     return this.equipment.detail(principal, id);
+  }
+
+  @SiteManagerAccess('equipment:move_site')
+  @RequirePermissions('equipment:move_site')
+  @Patch(':equipmentId/location')
+  move(@CurrentUser() p: Principal, @Param('equipmentId', ParseUUIDPipe) id: string, @Body() input: RoomDto) {
+    return this.equipment.move(p, id, input.locationId);
   }
 
   @Patch(':equipmentId')
@@ -52,8 +68,16 @@ export class EquipmentController {
 
 @Controller('internal/equipment')
 export class InternalEquipmentController {
+  @Get('work-context')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('equipment:read')
+  context(@CurrentUser() p: Principal, @Query() q: DisplayIdsQuery) {
+    return this.equipment.workContext(p, q.ids);
+  }
+
   constructor(private readonly equipment: EquipmentService) {}
 
+  @SiteManagerAccess('equipment:read_site')
   @Get(':equipmentId')
   @RequirePermissions('equipment:read')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
