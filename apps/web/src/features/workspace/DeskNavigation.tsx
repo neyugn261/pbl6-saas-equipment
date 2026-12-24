@@ -13,9 +13,11 @@ export type DeskMetric = {
 export function DeskNavigation({
   metrics,
   active,
+  showTabs = true,
 }: {
   metrics: DeskMetric[];
   active: string;
+  showTabs?: boolean;
 }) {
   const items = metrics.map((item) => {
     const count = !item.state.loading && !item.state.error ? item.count : undefined;
@@ -48,17 +50,19 @@ export function DeskNavigation({
           </Link>
         ))}
       </div>
-      <nav className="service-desk-tabs" aria-label="Công việc trên Bàn làm việc">
-        {items.map((item) => (
-          <Link key={item.key} to={item.to} aria-current={item.current}>
-            {item.label}
-            <span className="service-desk-tab-count" data-pending={item.pending}
-              aria-label={item.accessibleCount}>
-              {item.displayCount}
-            </span>
-          </Link>
-        ))}
-      </nav>
+      {showTabs && (
+        <nav className="service-desk-tabs" aria-label="Công việc trên Bàn làm việc">
+          {items.map((item) => (
+            <Link key={item.key} to={item.to} aria-current={item.current}>
+              {item.label}
+              <span className="service-desk-tab-count" data-pending={item.pending}
+                aria-label={item.accessibleCount}>
+                {item.displayCount}
+              </span>
+            </Link>
+          ))}
+        </nav>
+      )}
     </>
   );
 }
