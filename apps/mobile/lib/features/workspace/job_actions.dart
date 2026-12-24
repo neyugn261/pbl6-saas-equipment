@@ -79,12 +79,34 @@ class _WorkOrderActionBarState extends State<WorkOrderActionBar> {
       return const SizedBox.shrink();
     }
     final step = w.data['onsite']?['step'] as String?;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (step != null && w.status == 'IN_PROGRESS')
-          FilledButton.icon(
+    final showVisit = step != null && w.status == 'IN_PROGRESS';
+    final visitFirst = showVisit && !['REPAIR', 'REJECTED'].contains(step);
+    final actions = technicianTransitions.keys
+        .where(
+          (a) =>
+              w.allows(a, flow.repo.user.id) &&
+              (a != 'complete' || !visitFirst),
+        )
+        .toList();
+    final primary = visitFirst
+        ? null
+        : actions.where((a) => !['reject', 'hold'].contains(a)).firstOrNull;
+    VoidCallback? command(String action) =>
+        _opening ||
+            !flow.can(action) ||
+            action == 'complete' && widget.checklistBlocked
+        ? null
+        : () => _command(action);
+    final visit = showVisit
+        ? FilledButton.icon(
+            style: visitFirst
+                ? null
+                : FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerLow,
+                    foregroundColor: Theme.of(context).colorScheme.primary,
+                  ),
             onPressed: _opening
                 ? null
                 : () async {
@@ -102,29 +124,45 @@ class _WorkOrderActionBarState extends State<WorkOrderActionBar> {
                   },
             icon: const Icon(Icons.assignment_outlined),
             label: Text(visitLabels[step] ?? 'Tại hiện trường'),
+          )
+        : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (visitFirst) visit!,
+        if (primary != null)
+          FilledButton.icon(
+            key: Key('wo-$primary'),
+            onPressed: command(primary),
+            icon: Icon(
+              primary == 'complete'
+                  ? Icons.fact_check_outlined
+                  : Icons.arrow_forward_rounded,
+            ),
+            label: Text(commandLabels[primary]!),
           ),
-        for (final action in technicianTransitions.keys.where(
-          (a) =>
-              w.allows(a, flow.repo.user.id) &&
-              (a != 'complete' ||
-                  step == null ||
-                  ['REPAIR', 'REJECTED'].contains(step)),
-        ))
-          FilledButton(
-            key: Key('wo-$action'),
-            onPressed:
-                _opening ||
-                    !flow.can(action) ||
-                    action == 'complete' && widget.checklistBlocked
-                ? null
-                : () => _command(action),
-            child: Text(commandLabels[action]!),
-          ),
-        OutlinedButton.icon(
-          key: const Key('wo-log'),
-          onPressed: _opening || !flow.canNote ? null : () => _command('logs'),
-          icon: const Icon(Icons.edit_note),
-          label: const Text('Ghi chú'),
+        const SizedBox(height: 4),
+        Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!visitFirst && visit != null) visit,
+            for (final action in actions.where((a) => a != primary))
+              TextButton(
+                key: Key('wo-$action'),
+                onPressed: command(action),
+                child: Text(commandLabels[action]!),
+              ),
+            TextButton.icon(
+              key: const Key('wo-log'),
+              onPressed: _opening || !flow.canNote
+                  ? null
+                  : () => _command('logs'),
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Ghi chú'),
+            ),
+          ],
         ),
       ],
     );

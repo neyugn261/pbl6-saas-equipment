@@ -61,7 +61,7 @@ class _TechnicianAppState extends State<TechnicianApp>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: preferences,
     builder: (context, _) => MaterialApp(
-      title: 'PBL6 Technician',
+      title: 'Servio',
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('vi')],
       locale: const Locale('vi'),
@@ -172,23 +172,42 @@ class _LoginPageState extends State<_LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.handyman_outlined,
-                      size: 52,
-                      color: Theme.of(context).colorScheme.primary,
+                    Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Icon(
+                            Icons.handyman_rounded,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Servio',
+                              style: Theme.of(context).textTheme.headlineLarge,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 36),
                     Text(
-                      'PBL6 Technician',
-                      textAlign: TextAlign.center,
+                      'Chào bạn!',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     const Text(
-                      'Đăng nhập để bắt đầu ca làm việc',
-                      textAlign: TextAlign.center,
+                      'Đăng nhập bằng tài khoản kỹ thuật viên để xem công việc được giao.',
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
                     if (widget.session.message != null) ...[
                       _Notice(widget.session.message!),
                       const SizedBox(height: 16),
@@ -198,6 +217,7 @@ class _LoginPageState extends State<_LoginPage> {
                       controller: _tenant,
                       enabled: !widget.session.busy,
                       decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.business),
                         labelText: 'Mã doanh nghiệp',
                       ),
                       textInputAction: TextInputAction.next,
@@ -212,7 +232,10 @@ class _LoginPageState extends State<_LoginPage> {
                       key: const Key('email'),
                       controller: _email,
                       enabled: !widget.session.busy,
-                      decoration: const InputDecoration(labelText: 'Email'),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.mail_outline),
+                        labelText: 'Email',
+                      ),
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.username],
                       textInputAction: TextInputAction.next,
@@ -238,6 +261,7 @@ class _LoginPageState extends State<_LoginPage> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => unawaited(_submit()),
                       decoration: InputDecoration(
+                        prefixIcon: Icon(Icons.lock_outline),
                         labelText: 'Mật khẩu',
                         suffixIcon: IconButton(
                           onPressed: widget.session.busy

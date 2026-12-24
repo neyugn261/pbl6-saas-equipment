@@ -346,6 +346,115 @@ class _VisitState extends State<VisitScreen> {
     }
   }
 
+  Widget _partProgress(Json line, List<Json> parts) {
+    final part = parts.where((p) => p['partId'] == line['partId']).firstOrNull;
+    final requested = num.tryParse('${line['quantityRequested']}');
+    final issued = num.tryParse('${line['quantityIssued']}');
+    final valid = requested != null && issued != null && requested > 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(part?['name'] ?? 'Linh kiện'),
+          if (valid) ...[
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: (issued / requested).clamp(0.0, 1.0),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              children: [
+                Text('Đã cấp $issued/$requested'),
+                Text(
+                  issued >= requested
+                      ? 'Đã cấp đủ'
+                      : 'Còn thiếu ${requested - issued}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ] else
+            const Text('Chưa có số lượng. Hãy cập nhật cấp phát.'),
+        ],
+      ),
+    );
+  }
+
+  Widget _priceLine(String name, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(name)),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _visitGuide({required String step}) {
+    final colors = Theme.of(context).colorScheme;
+    final (icon, hint) = switch (step) {
+      'DIAGNOSIS' => (
+        Icons.manage_search,
+        'Kiểm tra máy, ghi nguyên nhân và đối chiếu điều kiện bảo hành.',
+      ),
+      'QUOTE' => (
+        Icons.draw_outlined,
+        'Mời khách kiểm tra chi phí, điền thông tin và ký bên dưới.',
+      ),
+      'REVIEW' => (
+        Icons.support_agent,
+        'Quản lý đang xem xét. Kiểm tra lại sau khi nhận phản hồi.',
+      ),
+      'WAITING' => (
+        Icons.inventory_2_outlined,
+        'Kho đang xử lý. Sau khi nhận linh kiện, chọn Cập nhật cấp phát.',
+      ),
+      'READY' => (
+        Icons.task_alt,
+        'Kiểm tra phương án trước khi bắt đầu sửa chữa.',
+      ),
+      'REPAIR' => (
+        Icons.build_outlined,
+        'Sau khi sửa xong, quay lại công việc để lập báo cáo và nghiệm thu.',
+      ),
+      'REJECTED' => (
+        Icons.info_outline,
+        'Khách đã từ chối. Kiểm tra lý do trước khi xử lý tiếp.',
+      ),
+      _ => (
+        Icons.inventory_2_outlined,
+        'Đối chiếu số lượng linh kiện với kho trước khi sửa.',
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: colors.primary),
+          const SizedBox(width: 12),
+          Expanded(child: Text(hint)),
+        ],
+      ),
+    );
+  }
+
   Widget field(String label, TextEditingController c, {int lines = 1}) =>
       TextField(
         controller: c,
@@ -418,163 +527,234 @@ class _VisitState extends State<VisitScreen> {
                 absorbing: busy,
                 child: ListView(
                   padding: const EdgeInsets.all(18),
-                  children: [
-                    Text(snapshot.number, style: theme.textTheme.labelLarge),
-                    Text(snapshot.title, style: theme.textTheme.titleLarge),
-                    if (step == 'DIAGNOSIS') ...[
-                      Text(
-                        visit['warranty'] == 'IN_WARRANTY'
-                            ? 'Còn hạn · Cần đối chiếu nguyên nhân'
-                            : 'Ngoài hạn hoặc không có bảo hành',
-                      ),
-                      if (policy?['terms'] is String) Text(policy!['terms']),
-                      if (policy?['coveredCauses'] is List)
-                        Text(
-                          'Được bảo hành: ${(policy!['coveredCauses'] as List).map((c) => causes[c]).join(', ')}',
-                        ),
-                      if ((visit['history'] as List).isNotEmpty &&
-                          visit['history'].last['action'] == 'review')
-                        Text('Quản lý: ${visit['history'].last['reason']}'),
-                      const Text(
-                        'Thêm ảnh kiểm tra ở mục tệp đính kèm của công việc trước khi xác nhận.',
-                      ),
-                      select('Nguyên nhân', cause, causes, (v) => cause = v),
-                      field('Tình trạng thực tế', diagnosis, lines: 3),
-                      field('Phương án sửa chữa', plan, lines: 3),
-                      select('Phạm vi bảo hành', decision, const {
-                        'COVERED': 'Được bảo hành',
-                        'CHARGE': 'Sửa chữa có tính phí',
-                        'REVIEW': 'Cần quản lý xem xét',
-                      }, (v) => decision = v),
-                      if (decision != 'REVIEW') ...[
-                        for (final p in parts)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(p['name']),
-                            subtitle: Text(
-                              decision == 'COVERED'
-                                  ? 'Bảo hành'
-                                  : vnd(
-                                      num.tryParse('${p['price']}')?.toInt() ??
-                                          0,
+                  children:
+                      [
+                            Text(
+                              snapshot.number,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              snapshot.title,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 16),
+                            _visitGuide(step: step),
+                            const SizedBox(height: 16),
+                            if (step == 'DIAGNOSIS') ...[
+                              Text(
+                                visit['warranty'] == 'IN_WARRANTY'
+                                    ? 'Còn hạn · Cần đối chiếu nguyên nhân'
+                                    : 'Ngoài hạn hoặc không có bảo hành',
+                              ),
+                              if (policy?['terms'] is String)
+                                Text(policy!['terms']),
+                              if (policy?['coveredCauses'] is List)
+                                Text(
+                                  'Được bảo hành: ${(policy!['coveredCauses'] as List).map((c) => causes[c]).join(', ')}',
+                                ),
+                              if ((visit['history'] as List).isNotEmpty &&
+                                  visit['history'].last['action'] == 'review')
+                                Text(
+                                  'Quản lý: ${visit['history'].last['reason']}',
+                                ),
+                              const Text(
+                                'Thêm ảnh kiểm tra ở mục tệp đính kèm của công việc trước khi xác nhận.',
+                              ),
+                              select(
+                                'Nguyên nhân',
+                                cause,
+                                causes,
+                                (v) => cause = v,
+                              ),
+                              field('Tình trạng thực tế', diagnosis, lines: 3),
+                              field('Phương án sửa chữa', plan, lines: 3),
+                              select('Phạm vi bảo hành', decision, const {
+                                'COVERED': 'Được bảo hành',
+                                'CHARGE': 'Sửa chữa có tính phí',
+                                'REVIEW': 'Cần quản lý xem xét',
+                              }, (v) => decision = v),
+                              if (decision != 'REVIEW') ...[
+                                for (final p in parts)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(p['name']),
+                                    subtitle: Text(
+                                      decision == 'COVERED'
+                                          ? 'Bảo hành'
+                                          : vnd(
+                                              num.tryParse('${p['price']}')
+                                                      ?.toInt() ??
+                                                  0,
+                                            ),
                                     ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Giảm số lượng',
-                                  onPressed: () {
-                                    if (--p['quantity'] == 0) parts.remove(p);
-                                    changed();
-                                  },
-                                  icon: const Icon(Icons.remove_circle_outline),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Giảm số lượng',
+                                          onPressed: () {
+                                            if (--p['quantity'] == 0) {
+                                              parts.remove(p);
+                                            }
+                                            changed();
+                                          },
+                                          icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                          ),
+                                        ),
+                                        Text('${p['quantity']}'),
+                                        IconButton(
+                                          tooltip: 'Tăng số lượng',
+                                          onPressed: () {
+                                            p['quantity']++;
+                                            changed();
+                                          },
+                                          icon: const Icon(
+                                            Icons.add_circle_outline,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                OutlinedButton.icon(
+                                  onPressed: pick,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Thêm linh kiện'),
                                 ),
-                                Text('${p['quantity']}'),
-                                IconButton(
-                                  tooltip: 'Tăng số lượng',
-                                  onPressed: () {
-                                    p['quantity']++;
-                                    changed();
-                                  },
-                                  icon: const Icon(Icons.add_circle_outline),
-                                ),
+                                if (decision == 'CHARGE')
+                                  Text(
+                                    'Gồm 100.000 ₫ tiền công · Tạm tính ${vnd(parts.fold<int>(100000, (n, p) => n + (num.tryParse('${p['price']}')?.toInt() ?? 0) * (p['quantity'] as int)))}',
+                                  ),
                               ],
+                            ],
+                            if ((step == 'DIAGNOSIS' &&
+                                    parts.isNotEmpty &&
+                                    decision != 'REVIEW') ||
+                                ['SUBMITTING', 'REORDER'].contains(step))
+                              select('Kho xử lý', warehouse, {
+                                for (final w in warehouses) w['id']: w['name'],
+                              }, (v) => warehouse = v),
+                            if (ticket != null) ...[
+                              Text(
+                                "Kho phụ tùng · ${ticket['requestNo']}",
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              for (final line in rows(ticket['lines']))
+                                _partProgress(line, rows(q?['lines'])),
+                              const Divider(),
+                            ],
+                            if (q != null) ...[
+                              Text(
+                                'Chẩn đoán',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              Text(q['diagnosis']),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Phương án sửa chữa',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              Text(
+                                q['plan'],
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 14),
+                              if (step != 'REVIEW') ...[
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        theme.colorScheme.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final l in rows(q['lines']))
+                                        _priceLine(
+                                          "${l['name']} × ${l['quantity']}",
+                                          vnd(l['unitPrice'] * l['quantity']),
+                                        ),
+                                      _priceLine('Tiền công', vnd(q['labor'])),
+                                      const Divider(height: 18),
+                                      Text(
+                                        'Tổng cộng  ${vnd(q['total'])}',
+                                        style: theme.textTheme.titleLarge!
+                                            .copyWith(
+                                              color: theme.colorScheme.primary,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+                              if (q['rejected'] != null)
+                                Text("Khách từ chối · ${q['rejected']}"),
+                              if (q['signed'] != null)
+                                const Text('Đã ký xác nhận báo giá'),
+                            ],
+                            if (step == 'REORDER')
+                              const Text(
+                                'Kho đã đóng phiếu trước khi cấp đủ. Chọn kho để xin cấp phần còn thiếu.',
+                              ),
+                            if (step == 'SUBMITTING')
+                              const Text(
+                                'Phương án đã lưu. Kho chưa xác nhận phiếu. Hãy kiểm tra kho và thử gửi lại.',
+                              ),
+                            if (step == 'QUOTE') ...[
+                              field('Họ tên người đại diện', signer),
+                              field('Chức vụ', title),
+                              field('Điện thoại', phone),
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                value: consent,
+                                onChanged: (b) =>
+                                    setState(() => consent = b ?? false),
+                                title: const Text(
+                                  'Tôi có thẩm quyền và đồng ý với phương án, chi phí sửa chữa.',
+                                ),
+                              ),
+                              SignaturePad(
+                                controller: signature,
+                                enabled: !busy,
+                              ),
+                              TextButton(
+                                onPressed: signature.clear,
+                                child: const Text('Xóa chữ ký'),
+                              ),
+                              ExpansionTile(
+                                title: const Text('Không đồng ý báo giá'),
+                                children: [
+                                  field('Lý do từ chối', reason),
+                                  TextButton(
+                                    onPressed: () => send('reject'),
+                                    child: const Text('Ghi nhận từ chối'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if ([
+                              'QUOTE',
+                              'REJECTED',
+                              'READY',
+                              'REPAIR',
+                            ].contains(step))
+                              TextButton(
+                                onPressed: () => send('revise'),
+                                child: const Text('Lập lại phương án'),
+                              ),
+                          ]
+                          .map(
+                            (w) => Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: w,
                             ),
-                          ),
-                        OutlinedButton.icon(
-                          onPressed: pick,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Thêm linh kiện'),
-                        ),
-                        if (decision == 'CHARGE')
-                          Text(
-                            'Gồm 100.000 ₫ tiền công · Tạm tính ${vnd(parts.fold<int>(100000, (n, p) => n + (num.tryParse('${p['price']}')?.toInt() ?? 0) * (p['quantity'] as int)))}',
-                          ),
-                      ],
-                    ],
-                    if ((step == 'DIAGNOSIS' &&
-                            parts.isNotEmpty &&
-                            decision != 'REVIEW') ||
-                        ['SUBMITTING', 'REORDER'].contains(step))
-                      select('Kho xử lý', warehouse, {
-                        for (final w in warehouses) w['id']: w['name'],
-                      }, (v) => warehouse = v),
-                    if (q != null) ...[
-                      Text(q['diagnosis']),
-                      Text(q['plan'], style: theme.textTheme.titleMedium),
-                      if (step != 'REVIEW') ...[
-                        for (final l in rows(q['lines']))
-                          Text(
-                            "${l['name']} × ${l['quantity']} · ${vnd(l['unitPrice'] * l['quantity'])}",
-                          ),
-                        Text('Tiền công · ${vnd(q['labor'])}'),
-                        Text(
-                          "Tổng cộng  ${vnd(q['total'])}",
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                      ],
-                      if (q['rejected'] != null)
-                        Text("Khách từ chối · ${q['rejected']}"),
-                      if (q['signed'] != null)
-                        const Text('Đã ký xác nhận báo giá'),
-                    ],
-                    if (step == 'REORDER')
-                      const Text(
-                        'Kho đã đóng phiếu trước khi cấp đủ. Chọn kho để xin cấp phần còn thiếu.',
-                      ),
-                    if (step == 'SUBMITTING')
-                      const Text(
-                        'Phương án đã lưu. Kho chưa xác nhận phiếu. Hãy kiểm tra kho và thử gửi lại.',
-                      ),
-                    if (ticket != null) ...[
-                      Text(
-                        "Kho phụ tùng · ${ticket['requestNo']}",
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      for (final l in rows(ticket['lines']))
-                        Text(
-                          "${rows(q!['lines']).firstWhere((p) => p['partId'] == l['partId'])['name']} · Đã cấp ${l['quantityIssued']}/${l['quantityRequested']} · Còn thiếu ${num.parse('${l['quantityRequested']}') - num.parse('${l['quantityIssued']}')}",
-                        ),
-                    ],
-                    if (step == 'WAITING')
-                      const Text(
-                        'Kho đang xử lý. Cập nhật cấp phát sau khi nhận linh kiện.',
-                      ),
-                    if (step == 'QUOTE') ...[
-                      field('Họ tên người đại diện', signer),
-                      field('Chức vụ', title),
-                      field('Điện thoại', phone),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: consent,
-                        onChanged: (b) => setState(() => consent = b ?? false),
-                        title: const Text(
-                          'Tôi có thẩm quyền và đồng ý với phương án, chi phí sửa chữa.',
-                        ),
-                      ),
-                      SignaturePad(controller: signature, enabled: !busy),
-                      TextButton(
-                        onPressed: signature.clear,
-                        child: const Text('Xóa chữ ký'),
-                      ),
-                      ExpansionTile(
-                        title: const Text('Không đồng ý báo giá'),
-                        children: [
-                          field('Lý do từ chối', reason),
-                          TextButton(
-                            onPressed: () => send('reject'),
-                            child: const Text('Ghi nhận từ chối'),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (['QUOTE', 'REJECTED', 'READY', 'REPAIR'].contains(step))
-                      TextButton(
-                        onPressed: () => send('revise'),
-                        child: const Text('Lập lại phương án'),
-                      ),
-                  ].map((w) => Padding(padding: const EdgeInsets.only(bottom: 16), child: w)).toList(),
+                          )
+                          .toList(),
                 ),
               ),
         bottomNavigationBar: SafeArea(

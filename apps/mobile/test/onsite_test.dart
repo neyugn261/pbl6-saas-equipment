@@ -17,6 +17,16 @@ void main() {
   const fontPath = String.fromEnvironment('VISIT_FONT');
   if (fontPath.isNotEmpty) {
     setUpAll(() async {
+      const icons = String.fromEnvironment('VISIT_ICONS');
+      if (icons.isNotEmpty) {
+        final loader = FontLoader('MaterialIcons')
+          ..addFont(
+            File(icons)
+                .readAsBytes()
+                .then((bytes) => ByteData.view(bytes.buffer)),
+          );
+        await loader.load();
+      }
       for (final name in [
         'Roboto',
         'Ahem',

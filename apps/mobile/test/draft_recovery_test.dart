@@ -252,6 +252,9 @@ void main() {
     await t.tap(find.byKey(const Key('checklist-save')));
     await t.pump();
     await t.ensureVisible(find.text('Tổng quan'));
+    await t.pump();
+    await t.ensureVisible(find.text('Tổng quan'));
+    await t.pump();
     await t.tap(find.text('Tổng quan'));
     await t.pump();
     expect(find.text('Checklist thực hiện'), findsOneWidget);
