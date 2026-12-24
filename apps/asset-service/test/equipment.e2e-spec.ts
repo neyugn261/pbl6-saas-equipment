@@ -32,6 +32,7 @@ const now = new Date('2026-10-21T00:00:00.000Z');
 const equipmentRow = (overrides: Record<string, unknown> = {}) => ({
   id: equipmentId, tenantId: tenantA, modelId: modelA, customerId: customerA,
   customerSiteId: siteA, locationId: locationA, assetCode: 'P-01', serialNumber: 'S-01',
+  snapshotVersion: 0,
   installationDate: null, handoverDate: null, status: 'ACTIVE', createdAt: now, updatedAt: now,
   ...overrides,
 });
@@ -331,7 +332,8 @@ describe('equipment HTTP contract (e2e)', () => {
     expect(issued.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(issued.body.url).toBe(`http://portal.test/portal/qr/${issued.body.token}`);
     expect(qrCodes.issue).toHaveBeenCalledWith({ tenantId: tenantA, customerId: null }, equipmentId,
-      expect.any(String), issued.body.token, ['SERVICE_MANAGER']);
+      expect.any(String), issued.body.token, ['SERVICE_MANAGER'],
+      { snapshotVersion: 0, branchId: FIXTURE_BRANCH });
     await request(app.getHttpServer()).get(`/qr/${issued.body.token}`).expect(401);
     await request(app.getHttpServer()).get('/qr/short')
       .set('authorization', `Bearer ${staff}`).expect(400);

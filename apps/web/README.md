@@ -4,6 +4,8 @@ Web React + Vite gọi Identity, Organization, Asset và Service Request qua API
 
 Web sử dụng giao diện **Workshop** (xám ấm, cam đất, điều hướng ngang) cho cả 8 vai trò, kết hợp bàn xử lý **Field Desk** và hồ sơ **Casebook**. Menu, dashboard và thao tác theo vai trò hiện hành; khách hàng dùng `/portal`, quản trị nền tảng dùng `/admin`, nhân viên dùng `/app`. Dashboard, danh sách và hồ sơ lấy dữ liệu thật từ API trong phạm vi quyền của tài khoản; dữ liệu bản mẫu không được dùng để thay thế luồng ứng dụng. Flutter trong `apps/mobile` là ứng dụng riêng và không thay đổi trong đợt này.
 
+Quản trị viên khách hàng mở **Thiết bị → Hồ sơ thiết bị → Thông tin & bảo hành** để xem và in tem QR đã cấp cho thiết bị của mình. Nhà cung cấp tiếp tục quản lý việc cấp, thu hồi và bật tra cứu công khai.
+
 ### Không gian Service Manager
 
 - `/dashboard`: nhóm **Cần tôi xử lý / Chờ khách hàng / Chờ đội thực hiện / Cần xem lại kết quả**. Bao gồm yêu cầu đã tiếp nhận, chờ thông tin/chi phí, bàn giao, bảo trì thất bại và kết quả chờ xác nhận. Mỗi nguồn lấy tối đa 6 hồ sơ; hỗ trợ hồ sơ cũ trước hoặc ưu tiên cao trước ở nguồn có API tương ứng. Tổng từng bộ lọc lấy từ server, không cộng trùng Request và WO. Lỗi dữ liệu hiển thị riêng và không được coi là số 0.

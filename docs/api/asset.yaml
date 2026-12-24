@@ -669,6 +669,30 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/EquipmentNotFound' }
+  /equipment/{equipmentId}/qr-codes/printable:
+    parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+    get:
+      tags: [QR codes]
+      summary: View or print an existing QR as a customer admin
+      description: |
+        Requires CUSTOMER_ADMIN with an active customer link. Reads equipment
+        belonging to the caller's tenant and customer. Returns the portal URL
+        for an active code. This operation never issues, rotates or revokes a QR.
+      x-permissions: [equipment:read]
+      x-user-types: [CUSTOMER]
+      responses:
+        '200':
+          description: Printable QR state
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerPrintableQr' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/EquipmentNotFound' }
   /qr/{token}:
     parameters:
       - name: token
@@ -1132,6 +1156,19 @@ components:
         canIssue: { type: boolean, description: False for RETIRED equipment; caller must still have qr:manage }
         canPrint: { type: boolean, description: True only for ACTIVE printable code }
         reason: { enum: [EQUIPMENT_RETIRED, null] }
+    CustomerPrintableQr:
+      type: object
+      required: [state, code, canPrint]
+      properties:
+        state: { enum: [ACTIVE, NOT_ISSUED, REVOKED, INELIGIBLE] }
+        code:
+          oneOf:
+            - type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+            - { type: 'null' }
+        canPrint: { type: boolean, description: True only for ACTIVE printable code }
     QrCode:
       type: object
       required: [id, equipmentId, token, url, createdAt]

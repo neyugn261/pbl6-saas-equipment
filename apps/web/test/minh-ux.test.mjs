@@ -5,6 +5,55 @@ import assert from "node:assert/strict";
 import { hooks, nodes, webTab } from "./helpers/web-tab.mjs";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+test("QR scan offers a scoped sign-in when public lookup is unavailable and keeps active public forms", async () => {
+  for (const [status, profile, canReport] of [
+    [404, null, false],
+    [404, { userType: "CUSTOMER" }, false],
+    [200, null, true],
+    [200, null, false],
+  ]) {
+    const tab = webTab(async () => Response.json({
+      name: "Máy bơm", model: "MB-1", warrantyStatus: "IN_WARRANTY",
+      formToken: canReport ? "fixture" : null, formExpiresAt: canReport ? "2030-01-01" : null,
+    }, { status }));
+    const h = hooks();
+    const { PublicQrLandingPage } = tab.load("routes/MinhAssetUx.tsx", {
+      react: h.react,
+      "react/jsx-runtime": h.jsx,
+      "react-router-dom": { Link: "link", Navigate: "navigate", useParams: () => ({ token: "sample-token" }) },
+      "../api/client": tab.client,
+      "../api/config": tab.config,
+      "../auth/session": { ...tab.session, useSession: () => ({ profile }) },
+      "./registration-shared": {},
+      "./registration-data": {},
+      "../components/Badges": {},
+      "./administration-ui": {},
+      "../features/equipment/spreadsheet": {},
+      "../features/equipment/handover-file": {},
+      "../features/equipment/catalogue-demo": {},
+      "../features/equipment/import-error-files": {},
+      "./minh-asset-ux.css": {},
+      "../features/equipment/excel-import.css": {},
+    });
+    const { type, props } = h.render(PublicQrLandingPage);
+    h.render(type, props);
+    await settle();
+    const tree = h.render(type, props);
+    const secure = "/portal/qr/sample-token/secure";
+    if (profile) {
+      assert.equal(tree.type, "navigate");
+      assert.equal(tree.props.to, secure);
+    } else {
+      assert.equal(nodes(tree, (n) => n.type === "link" && n.props.to === secure).length, 1);
+      assert.equal(nodes(tree, (n) => n.type === "form").length, canReport ? 1 : 0);
+      assert.equal(nodes(tree, (n) => n.props.role === "alert").length, 0);
+      const guidedLink = nodes(tree, (n) => n.props.className === "minh-qr-open");
+      assert.equal(guidedLink.length, status === 404 ? 1 : 0);
+    }
+    h.unmount();
+  }
+});
+
 test('customer site picker renders the real array contract, searches locally and reports bad responses without crashing', () => {
   const tab = webTab(async () => { throw new Error('Unexpected fetch'); });
   const h = hooks(), paths = [];

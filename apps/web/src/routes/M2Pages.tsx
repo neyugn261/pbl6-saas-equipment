@@ -828,6 +828,8 @@ export function DossierPage() {
     profile.roles.some((role) =>
       ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
     );
+  const canPrintAsCustomer =
+    profile?.userType === "CUSTOMER" && profile.roles.includes("CUSTOMER_ADMIN");
   const canEdit = canManageEquipment && dossier && dossier.equipment.status !== "RETIRED";
   return (
     <div className="m2-page sd-page equipment-dossier">
@@ -910,8 +912,9 @@ export function DossierPage() {
                           ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
                         ]} />
                       </ServiceCard>}
-                      {canManageEquipment && id && (
-                        <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} />
+                      {(canManageEquipment || canPrintAsCustomer) && id && (
+                        <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)}
+                          customerView={canPrintAsCustomer} />
                       )}
                       {canManageEquipment &&
                         dossier.equipment.status === "RETIRED" && (

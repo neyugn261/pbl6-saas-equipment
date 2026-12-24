@@ -118,11 +118,11 @@ paths:
       tags: [PublicQR]
       description: qr:manage, tenant staff and servicing branch scope.
       responses:
-        '200': { description: 'enabled, hasQr, eligible, routingReady, name, publicUrl' }
+        '200': { description: 'enabled, hasQr, eligible, routingReady, acceptingInquiries, name, publicUrl' }
         '404': { description: Equipment/site unavailable in scope }
     put:
       tags: [PublicQR]
-      description: Explicitly enable/disable current QR. Defaults private; movement invalidates the previously enabled projection.
+      description: Enable or disable public lookup and refresh the servicing branch for inquiries. New QR codes default to public lookup. Movement invalidates the previously enabled projection.
       requestBody:
         required: true
         content:
@@ -137,7 +137,6 @@ paths:
         '200': { description: 'enabled, publicUrl' }
         '404': { description: QR/equipment/site unavailable }
         '409': { description: Equipment changed while setting access }
-        '422': { description: PUBLIC_QR_ROUTING_REQUIRED; assign the active customer site to a servicing branch first }
   /public/equipment-by-qr/{token}:
     get:
       tags: [PublicQR]
@@ -146,7 +145,7 @@ paths:
         - $ref: '#/components/parameters/QrToken'
       responses:
         '200':
-          description: No-store projection. No serial/customer/location/history/equipment ID. Warranty status does not decide incident coverage.
+          description: No-store projection with model and warranty status. Form fields are null until a servicing branch is bound to the QR.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PublicEquipment' }
@@ -380,6 +379,6 @@ components:
         name: { type: string }
         model: { type: string }
         warrantyStatus: { type: string, enum: [NO_WARRANTY, IN_WARRANTY, OUT_OF_WARRANTY] }
-        formToken: { type: string }
-        formExpiresAt: { type: string, format: date-time }
+        formToken: { type: [string, 'null'] }
+        formExpiresAt: { type: [string, 'null'], format: date-time }
         notice: { type: string }

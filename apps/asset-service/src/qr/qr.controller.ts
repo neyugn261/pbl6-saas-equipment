@@ -14,6 +14,14 @@ export class EquipmentQrController {
     return this.qr.current(principal, id);
   }
 
+  @Get('printable')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermissions('equipment:read')
+  @AllowUserTypes('CUSTOMER')
+  printable(@CurrentUser() principal: Principal, @Param('equipmentId', ParseUUIDPipe) id: string) {
+    return this.qr.customerPrintable(principal, id);
+  }
+
   @Post()
   @RequirePermissions('qr:manage')
   @AllowUserTypes('TENANT_STAFF')
