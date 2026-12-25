@@ -24,6 +24,19 @@ Tài khoản cũ chưa có tên trong Organization hiển thị mã rút gọn c
 5. Trang QR công khai nếu nhà cung cấp đã bật vẫn có biểu mẫu liên hệ riêng. Biểu mẫu đó không tạo Issue Report hay Service Request.
    Ứng dụng Flutter phục vụ kỹ thuật viên. Camera điện thoại mở đường dẫn web trên tem.
 
+## Nhu cầu hỗ trợ khi tạo Service Request
+
+Từ 25/12/2026, Customer Admin chọn đúng một nhu cầu khi tạo trực tiếp, tạo từ thiết bị quét QR sau đăng nhập hoặc chuyển báo lỗi đủ điều kiện. Hai API tạo mới và chuyển báo lỗi kiểm tra cùng danh sách giá trị.
+
+| Nhu cầu | Giá trị gửi | Cách xử lý |
+|---|---|---|
+| Báo sự cố / Sửa chữa | `REPAIR` | Mặc định trên portal. Áp dụng cả khi chưa biết nguyên nhân hoặc máy còn bảo hành. Quản lý tiếp nhận, kiểm tra thời hạn và điều phối lệnh sửa chữa theo [ADR 0034](0034-onsite-service.md). Kỹ thuật viên chẩn đoán trước khi xác định phạm vi bảo hành và chi phí. |
+| Bảo trì theo yêu cầu | `MAINTENANCE` | Vệ sinh, kiểm tra hoặc bảo dưỡng ngoài lịch. Xử lý theo quy trình độc lập. Tạo yêu cầu không tự tạo hay thay đổi Maintenance Plan hoặc Maintenance Task. |
+
+API trả HTTP 400 nếu gửi `WARRANTY`, `INSPECTION` hoặc loại khác ngoài hai giá trị trên. Bảo hành được đánh giá theo chính sách và chẩn đoán. Khảo sát độc lập vẫn là lựa chọn nghiệp vụ của nhà cung cấp khi đủ điều kiện. Giữ nguyên phân loại và lịch sử hồ sơ đã tạo, kể cả các ca bảo hành và khảo sát cũ. Không thay đổi loại Work Order.
+
+Bản nháp cũ có loại không còn được phép sẽ hiển thị **Báo sự cố / Sửa chữa** kèm nhắc kiểm tra lại. Khách hàng có thể đổi nhu cầu trước khi gửi.
+
 ## Các API qua Gateway
 
 | Phương thức | Đường dẫn | Dữ liệu |

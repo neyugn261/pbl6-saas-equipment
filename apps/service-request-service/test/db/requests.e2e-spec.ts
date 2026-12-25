@@ -85,7 +85,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       .agent(app.getHttpServer())
       .set(
         'authorization',
-        authorization('CUSTOMER_USER', tenantId, customerId),
+        authorization('CUSTOMER_ADMIN', tenantId, customerId),
       );
 
   // Maintenance still supports the independent approval and estimate endpoints.
@@ -97,8 +97,16 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       description: 'Created by the database-backed e2e test.',
     });
 
+  it.each(['WARRANTY', 'INSPECTION'])('rejects new customer requests of type %s', async type => {
+    await createRequest('Unsupported need', type).expect(400);
+  });
+
   it.each(['REPAIR', 'WARRANTY'])('requires technician diagnosis for %s', async type => {
-    const created = await createRequest('Onsite service', type).expect(201);
+    const created = await createRequest('Onsite service', 'REPAIR').expect(201);
+    if (type === 'WARRANTY') {
+      // Simulate a record created before the customer selection was narrowed.
+      await prisma.serviceRequest.update({ where: { id: created.body.id }, data: { type } });
+    }
     const route = '/service-requests/' + created.body.id;
     await staff().post(route + '/review').expect(200);
     const { body } = await staff().get(route).expect(200);

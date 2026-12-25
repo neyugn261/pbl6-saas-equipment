@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useSupportRequest } from './use-support-request';
+import { roomPaths, type Room } from './room-paths';
+import { states } from './issue-states';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useSession } from '../auth/session';
@@ -11,16 +14,6 @@ import { DirectoryPagination } from './registration-shared';
 import './site-issues.css';
 
 export const reports = '/service-requests/issue-reports';
-const states = {
-  SITE_PENDING:'Chờ quản lý cơ sở xác minh',
-  SITE_REJECTED:'Cơ sở từ chối',
-  PENDING: 'Chờ xử lý',
-  FORWARDED: 'Đã chuyển nhà cung cấp',
-  PROCESSING: 'Đang xử lý',
-  COMPLETED: 'Đã hoàn thành',
-  CLOSED_INTERNAL: 'Đã đóng nội bộ',
-  REJECTED: 'Yêu cầu bị từ chối hoặc hủy',
-};
 export type Issue = {
   id: string;
   equipmentId: string;
@@ -39,30 +32,23 @@ export type Issue = {
   serviceRequestId?: string;
   requestNo?: string;
 };
-function useCounts(enabled = true) {
+export function PendingCount() {
+  const { profile } = useSession();
+  const status = profile?.roles.includes('CUSTOMER_ADMIN') ? 'PENDING' : 'SITE_PENDING';
   const [revision, set] = useState(0);
-  const refresh = useCallback(() => set((v) => v + 1), []);
   useEffect(() => {
-    if (!enabled) return;
+    const refresh = () => set(v => v + 1);
     const timer = setInterval(refresh, 30000);
     window.addEventListener('issues-changed', refresh);
     return () => {
       clearInterval(timer);
       window.removeEventListener('issues-changed', refresh);
     };
-  }, [enabled, refresh]);
-  const summary = useDirectory<{ pending: number; processing: number }>(
-    'requestsLive',
-    enabled ? reports + '/summary' : null,
-    revision,
+  }, []);
+  const { value } = useDirectory<Page<Issue>>(
+    'requestsLive', reports + '?displayStatus=' + status + '&page=1&pageSize=1', revision,
   );
-  return { ...summary, refresh };
-}
-export function PendingCount() {
-  const { value: counts } = useCounts();
-  return counts ? (
-    <strong className="site-count">{counts.pending}</strong>
-  ) : null;
+  return value ? <strong className="site-count">{value.total}</strong> : null;
 }
 export function IssueImages({ busy }: { busy: boolean }) {
   const [previews, setPreviews] = useState<{ name: string; url: string }[]>([]);
@@ -156,6 +142,7 @@ export function IssueInbox() {
     [rev, reload] = useState(0),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
+  const request = useSupportRequest(() => reload(v => v + 1));
   const sites = useDirectory<{ id: string; name: string }[]>(
     'organization',
     admin && profile?.customerId && !id ? '/customers/' + profile.customerId + '/branch-directory' : null,
@@ -201,6 +188,7 @@ export function IssueInbox() {
   }
   return (
     <section className="site-work">
+      {admin && request.content}
       <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi từ cơ sở' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi'} /></header>
       {id ? (
         <button
@@ -364,9 +352,9 @@ export function IssueInbox() {
                 <textarea name="note" maxLength={2000} required />
               </label>
               <button disabled={busy}>Đóng báo lỗi</button>{' '}
-              <Link to={'/portal/requests/new?issueReportId=' + row.id}>
+              <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => request.open(row)}>
                 Chuyển nhà cung cấp →
-              </Link>
+              </button>
             </form>
           )}
         </article>
@@ -400,22 +388,6 @@ function EquipmentInfo({ item }: { item: EquipmentRecord }) {
     </>
   );
 }
-type Room = { id: string; parentId: string | null; name: string; type: string; status: string };
-function roomPaths(rooms: Room[]) {
-  const byId = new Map(rooms.map(room => [room.id, room]));
-  return rooms.map(room => {
-    const path: string[] = [];
-    const seen = new Set<string>();
-    let node: Room | undefined = room;
-    while (node && !seen.has(node.id)) {
-      seen.add(node.id);
-      path.unshift(node.name);
-      node = node.parentId ? byId.get(node.parentId) : undefined;
-    }
-    return { ...room, path: path.join(' › ') };
-  }).sort((a, b) => a.path.localeCompare(b.path, 'vi'));
-}
-
 function LocationTree({ rooms, counts, choose }: {
   rooms: Room[];
   counts: Record<string, number>;
@@ -472,7 +444,7 @@ function ServiceVisits({ equipment }: { equipment: EquipmentRecord }) {
   </section>;
 }
 
-export function SiteEquipment({ overview = false }: { overview?: boolean }) {
+export function SiteEquipment() {
   const navigate = useNavigate();
   const { profile } = useSession(),
     [page, go] = useState(1),
@@ -482,7 +454,6 @@ export function SiteEquipment({ overview = false }: { overview?: boolean }) {
     [busy, wait] = useState(false);
   const id = params.get('equipment');
   const report = params.has('report');
-  const summary = useCounts(overview && !id);
   const site = useDirectory<{ name: string }>(
     'organization',
     profile?.customerSiteId ? '/sites/' + profile.customerSiteId : null,
@@ -490,7 +461,7 @@ export function SiteEquipment({ overview = false }: { overview?: boolean }) {
   );
   const tree = useDirectory<Room[]>('organization', profile?.customerSiteId ? '/sites/' + profile.customerSiteId + '/locations' : null, revision);
   const rooms = roomPaths(tree.value ?? []);
-  const [filters, filter] = useState('');
+  const [filters, filter] = useState(() => params.get('q') ? new URLSearchParams({ q: params.get('q')! }).toString() : '');
   const applied = new URLSearchParams(filters);
   const list = useDirectory<Page<EquipmentRecord> & { locationCounts: Record<string, number> }>(
     'assetM2',
@@ -559,7 +530,7 @@ export function SiteEquipment({ overview = false }: { overview?: boolean }) {
   return (
     <section className="site-work">
       <header className="ws-heading page-title-header">
-        <PageTitle title={id ? (report ? 'Báo lỗi thiết bị' : 'Chi tiết thiết bị') : overview ? 'Tổng quan cơ sở' : 'Thiết bị tại cơ sở'} />
+        <PageTitle title={id ? (report ? 'Báo lỗi thiết bị' : 'Chi tiết thiết bị') : 'Thiết bị tại cơ sở'} />
         <p className="page-title-description">{site.value?.name || 'Cơ sở của tôi'}</p>
       </header>
       {(site.error || selected.error || list.error) && (
@@ -569,32 +540,13 @@ export function SiteEquipment({ overview = false }: { overview?: boolean }) {
         </p>
       )}
       {(list.loading || selected.loading) && <p>Đang tải thiết bị…</p>}
-      {!id && overview && (
-        <div className="site-metrics">
-          <article>
-            <strong>{list.value?.total ?? '—'}</strong>Thiết bị
-          </article>
-          <article>
-            <strong>{summary.value?.pending ?? '—'}</strong>Chờ xử lý
-          </article>
-          <article>
-            <strong>{summary.value?.processing ?? '—'}</strong>Đang xử lý
-          </article>
-        </div>
-      )}
-      {summary.error && (
-        <p role="alert">
-          Không tải được số liệu báo lỗi.{' '}
-          <button type="button" onClick={summary.refresh}>Thử tải lại</button>
-        </p>
-      )}
       {tree.error && <p role="alert">{tree.error}</p>}
-      {!id && !overview && list.value && <LocationTree rooms={rooms} counts={list.value.locationCounts ?? {}} choose={locationId => {
+      {!id && list.value && <LocationTree rooms={rooms} counts={list.value.locationCounts ?? {}} choose={locationId => {
         applied.set('locationId', locationId);
         filter(applied.toString());
         go(1);
       }} />}
-      {!id && !overview && <form className="site-tools" key={filters + Boolean(tree.value)} onSubmit={e => {
+      {!id && <form className="site-tools" key={filters + Boolean(tree.value)} onSubmit={e => {
         e.preventDefault();
         const query = new URLSearchParams();
         new FormData(e.currentTarget).forEach((v, k) => { if (String(v).trim()) query.set(k, String(v).trim()); });

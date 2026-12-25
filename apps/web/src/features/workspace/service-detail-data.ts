@@ -271,3 +271,22 @@ export function workOrderNextStep(order: Row) {
       ];
   }
 }
+
+export function customerRequestStep(status: string, type: string) {
+  switch (status) {
+    case "NEW":
+    case "REVIEWING":
+      if (type === "MAINTENANCE") return "Bộ phận dịch vụ sẽ xem xét nội dung bảo trì và trao đổi với bạn về lịch thực hiện.";
+      if (type === "INSPECTION") return "Bộ phận dịch vụ sẽ xem xét yêu cầu khảo sát.";
+      return "Bộ phận dịch vụ sẽ kiểm tra sự cố và phạm vi bảo hành của thiết bị.";
+    case "ACCEPTED":
+      return "Yêu cầu đã được tiếp nhận. Bạn có thể theo dõi tiến độ tại đây.";
+    case "PROCESSING":
+      return "Công việc đang được thực hiện. Bạn có thể trao đổi thêm ở bên dưới.";
+    case "CANCELLED":
+    case "REJECTED":
+      return "Xem chi tiết trong lịch sử xử lý.";
+    default:
+      return requestResponsibility(status)[1] + ".";
+  }
+}

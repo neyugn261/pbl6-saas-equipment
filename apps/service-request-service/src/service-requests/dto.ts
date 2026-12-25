@@ -40,6 +40,10 @@ export const REQUEST_TYPES = [
 ] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 
+// Keep all historical request types readable. Only these needs can be submitted.
+export const CUSTOMER_REQUEST_TYPES = ['REPAIR', 'MAINTENANCE'] as const satisfies readonly RequestType[];
+export type CustomerRequestType = (typeof CUSTOMER_REQUEST_TYPES)[number];
+
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 export type RequestPriority = (typeof PRIORITIES)[number];
 
@@ -54,8 +58,8 @@ export class CreateServiceRequestDto {
   @IsUUID()
   equipmentId!: string;
 
-  @IsIn(REQUEST_TYPES)
-  type!: RequestType;
+  @IsIn(CUSTOMER_REQUEST_TYPES)
+  type!: CustomerRequestType;
 
   @IsOptional()
   @IsIn(PRIORITIES)

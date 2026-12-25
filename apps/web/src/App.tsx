@@ -18,6 +18,7 @@ import {
 import { RequestLinkedOrders } from "./features/workspace/CustomerServicePanel";
 import {
   serviceLabels,
+  customerRequestStep,
   requestResponsibility,
 } from "./features/workspace/service-detail-data";
 import RequestCloseoutSummary from "./features/workspace/RequestCloseoutSummary";
@@ -91,6 +92,7 @@ import "./App.css";
 import "./restored.css";
 import "./m2.css";
 import "./features/workspace/workshop.css";
+import "./features/workspace/customer-request.css";
 
 const DossierPage = lazy(() =>
   import("./routes/M2Pages").then((module) => ({
@@ -386,6 +388,7 @@ function useLoad<T>(load: () => Promise<T>, key: string) {
   };
 }
 function Frame({
+  customHeader,
   title,
   action,
   eyebrow,
@@ -393,6 +396,7 @@ function Frame({
   children,
 }: {
   title: string;
+  customHeader?: ReactNode;
   action?: ReactNode;
   eyebrow?: string;
   description?: string;
@@ -400,12 +404,12 @@ function Frame({
 }) {
   return (
     <>
-      <header className="m1-header page-title-header">
+      {customHeader ?? <header className="m1-header page-title-header">
         {eyebrow && <span className="m1-eyebrow page-title-eyebrow">{eyebrow}</span>}
         <h1>{title}</h1>
         {action && <div className="ws-actions page-title-actions">{action}</div>}
         {description && <p className="page-title-description">{description}</p>}
-      </header>
+      </header>}
       {children}
     </>
   );
@@ -921,8 +925,75 @@ function RequestDetailPage() {
       onChange={() => void refreshRequest()}
     />
   );
+  const customerView = profile?.userType === "CUSTOMER";
+  const maintenance = customerView && current?.type === "MAINTENANCE";
+  const requestActions = current && (
+    <div className="m1-actions">
+      {isManager && current.status === 'ACCEPTED' && current.branchId && <QuickDispatch key={`${sessionGeneration}:${current.id}`} requestId={current.id} branchId={current.branchId} onChanged={() => void refreshRequest()}/>}
+      <button className="request-refresh-action" disabled={busy} onClick={() => void refreshRequest()}>
+        Làm mới trạng thái
+      </button>
+      {inspectionAllowed && (
+        <button type="button" disabled={busy} onClick={() => inspectionDialog.current?.showModal()}>
+          Tạo lệnh khảo sát
+        </button>
+      )}
+      {current.status === "ACCEPTED" &&
+        isManager && (
+          <button
+            id="request-create-order"
+            disabled={busy}
+            onClick={() => void createWorkOrder()}
+          >
+            Tạo lệnh công việc
+          </button>
+        )}
+      {current.allowedActions
+        ?.filter((action) => actions.includes(action))
+        .map((action) => (
+          <button
+            id={`request-${action}`}
+            disabled={busy}
+            key={action}
+            onClick={() => {
+              setPendingAction(action);
+              setActionReason("");
+              actionDialog.current?.showModal();
+            }}
+          >
+            {action === "confirm" && profile?.userType !== "CUSTOMER"
+              ? "Xác nhận thay khách hàng"
+              : (actionLabels[action] ?? action)}
+          </button>
+        ))}
+    </div>
+  );
+  const customerHeader = customerView && current ? (
+    <header className="customer-request">
+      <div className="customer-request-top">
+        <div>
+          <div className="customer-request-meta">
+            <strong>{current.requestNo}</strong>
+            <StatusBadge status={current.status} />
+            <span>{maintenance ? "Bảo trì theo yêu cầu" : requestTypeLabels[current.type] ?? current.type}</span>
+          </div>
+          <h1>{current.title}</h1>
+          <div className="customer-request-meta">
+            <time dateTime={current.createdAt}>Gửi lúc {formatDate(current.createdAt)}</time>
+            <span>Ưu tiên <PriorityBadge priority={current.priority} /></span>
+          </div>
+        </div>
+        {requestActions}
+      </div>
+      <div className="customer-request-next">
+        <strong>{["CLOSED", "CANCELLED", "REJECTED"].includes(current.status) ? "Kết quả" : "Bước tiếp theo"}</strong>
+        <span>{customerRequestStep(current.status, current.type)}</span>
+      </div>
+    </header>
+  ) : undefined;
   return (
     <Frame
+      customHeader={customerHeader}
       title={current?.title ?? "Yêu cầu dịch vụ"}
       eyebrow={current?.requestNo}
       description={
@@ -936,12 +1007,12 @@ function RequestDetailPage() {
       ) : (
         current && (
           <>
-            <div className="m1-entity-status">
+            {!customerView && <div className="m1-entity-status">
               <StatusBadge status={current.status} />
               <PriorityBadge priority={current.priority} />
               <span>{requestTypeLabels[current.type] ?? current.type}</span>
-            </div>
-            {current.onsite && profile?.userType === "CUSTOMER" && <OnsiteSummary requestId={current.id} />}
+            </div>}
+            {current.onsite && customerView && <OnsiteSummary key={version} requestId={current.id} embedded />}
             {entry.state?.created && (
               <ServiceNotice title="Biên nhận yêu cầu dịch vụ">
                 <p>
@@ -951,14 +1022,14 @@ function RequestDetailPage() {
                 </p>
               </ServiceNotice>
             )}
-            <ServiceNotice
+            {!customerView && <ServiceNotice
               title={`Bên cần hành động: ${requestResponsibility(current.status)[0]}`}
             >
               <p>
                 {requestResponsibility(current.status)[1]}. Người kiểm tra bảo
                 hành và người thực hiện công việc được ghi riêng trong lịch sử.
               </p>
-            </ServiceNotice>
+            </ServiceNotice>}
             {(current.status === "RESOLVED" ||
               current.status === "CLOSED" ||
               (Boolean(current.resolutionResult) && showRepairResult)) && (
@@ -994,45 +1065,7 @@ function RequestDetailPage() {
                 </ServiceNotice>
               </section>
             )}
-            <div className="m1-actions">
-              {isManager && current.status === 'ACCEPTED' && current.branchId && <QuickDispatch key={`${sessionGeneration}:${current.id}`} requestId={current.id} branchId={current.branchId} onChanged={() => void refreshRequest()}/>}
-              <button className="request-refresh-action" disabled={busy} onClick={() => void refreshRequest()}>
-                Làm mới trạng thái
-              </button>
-              {inspectionAllowed && (
-                <button type="button" disabled={busy} onClick={() => inspectionDialog.current?.showModal()}>
-                  Tạo lệnh khảo sát
-                </button>
-              )}
-              {current.status === "ACCEPTED" &&
-                isManager && (
-                  <button
-                    id="request-create-order"
-                    disabled={busy}
-                    onClick={() => void createWorkOrder()}
-                  >
-                    Tạo lệnh công việc
-                  </button>
-                )}
-              {current.allowedActions
-                ?.filter((action) => actions.includes(action))
-                .map((action) => (
-                  <button
-                    id={`request-${action}`}
-                    disabled={busy}
-                    key={action}
-                    onClick={() => {
-                      setPendingAction(action);
-                      setActionReason("");
-                      actionDialog.current?.showModal();
-                    }}
-                  >
-                    {action === "confirm" && profile?.userType !== "CUSTOMER"
-                      ? "Xác nhận thay khách hàng"
-                      : (actionLabels[action] ?? action)}
-                  </button>
-                ))}
-            </div>
+            {!customerView && requestActions}
             {inspectionEligible && activeOrders.error && <p role="alert">Chưa kiểm tra được lệnh đang mở. Dùng Làm mới trạng thái để thử lại.</p>}
             {activeOrder && (
               <p><Link to={`/app/work-orders/${activeOrder.id}`}>Mở lệnh đang xử lý {activeOrder.workOrderNo}</Link></p>
@@ -1050,7 +1083,7 @@ function RequestDetailPage() {
                 </div>
               </form>
             </dialog>
-            {current.status === "PROCESSING" && (
+            {!customerView && current.status === "PROCESSING" && (
               <p role="status">
                 Đang chờ kết quả từ Work Order. Kết quả có thể xuất hiện sau ít
                 phút; dùng “Làm mới trạng thái” để kiểm tra.
@@ -1068,10 +1101,10 @@ function RequestDetailPage() {
                   key: "overview",
                   label: "Thông tin & trao đổi",
                   content: (
-                    <div className="sd-columns request-overview">
+                    <div className={customerView ? "sd-columns request-overview customer-overview" : "sd-columns request-overview"}>
                       <div className="sd-stack request-overview-main">
-                        <ServiceCard title="Mô tả sự cố">
-                          <p className="request-overview-description">{current.description || "Chưa có mô tả sự cố."}</p>
+                        <ServiceCard title={maintenance ? "Nội dung bảo trì" : "Mô tả sự cố"}>
+                          <p className="request-overview-description">{current.description || "Chưa có mô tả."}</p>
                         </ServiceCard>
                         <ServiceCard title="Trao đổi" description="Theo dõi phản hồi và bổ sung thông tin cho yêu cầu này.">
                           <RequestActivity
@@ -1169,7 +1202,7 @@ function RequestDetailPage() {
                         </div>
                       </div>
                       <aside className="sd-stack request-overview-aside" aria-label="Thông tin liên quan đến yêu cầu">
-                        <ServiceCard title="Thông tin yêu cầu">
+                        {!customerView && <ServiceCard title="Thông tin yêu cầu">
                           <ServiceFacts items={[
                             { label: "Trạng thái", value: <StatusBadge status={current.status} /> },
                             { label: "Ưu tiên", value: <PriorityBadge priority={current.priority} /> },
@@ -1177,7 +1210,7 @@ function RequestDetailPage() {
                             { label: "Bảo hành khi xét duyệt", value: current.warrantyCheck?.result ? <StatusBadge status={current.warrantyCheck.result} /> : "Chưa kiểm tra" },
                             { label: "Thời điểm gửi", value: formatDate(current.createdAt) },
                           ]} />
-                        </ServiceCard>
+                        </ServiceCard>}
                         <ServiceCard title="Thiết bị liên quan">
                           <Link className="m1-equipment-link" to={`${profile?.userType === "CUSTOMER" ? "/portal" : "/app"}/equipment/${current.equipmentId}`}>
                             <span className="m1-entity-avatar" aria-hidden="true"><Boxes size={19} /></span>
@@ -1205,7 +1238,7 @@ function RequestDetailPage() {
                 },
                 {
                   key: "decision",
-                  label: intake ? "Hồ sơ & chính sách" : "Bảo hành & dự toán",
+                  label: intake ? "Hồ sơ & chính sách" : maintenance ? "Hồ sơ & dự toán" : "Bảo hành & dự toán",
                   content: (
                     <div className="sd-stack request-policy-section">
                       <RequestDossierExtras
@@ -1360,6 +1393,10 @@ const tenantRoles = [
   "INVENTORY_STAFF",
 ];
 import { MemberEquipment, MemberManagement } from './routes/SiteMembers';
+function SiteHome() {
+  const { search } = useLocation();
+  return new URLSearchParams(search).has('equipment') ? <SiteEquipment /> : <DashboardPage />;
+}
 const customerRoles = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
 function HistoryFeedPageRoute() {
   const { id } = useParams();
@@ -1676,9 +1713,10 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     { path: '/admin/upgrade-requests', element: <PlatformUpgradeRequestsPage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
     { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
-    {path:'/portal/member',element:<MemberEquipment/>,roles:['CUSTOMER_USER']},
+    {path:'/portal/member',element:<DashboardPage/>,roles:['CUSTOMER_USER']},
+    {path:'/portal/member/equipment',element:<MemberEquipment/>,roles:['CUSTOMER_USER']},
     {path:'/portal/members',element:<MemberManagement/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
-    {path:'/portal/site',element:<SiteEquipment overview/>,roles:['CUSTOMER_SITE_MANAGER']},
+    {path:'/portal/site',element:<SiteHome/>,roles:['CUSTOMER_SITE_MANAGER']},
     {path:'/portal/site-equipment',element:<SiteEquipment/>,roles:['CUSTOMER_SITE_MANAGER']},
     {path:'/portal/issues',element:<IssueInbox/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER']},
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
@@ -1814,7 +1852,7 @@ function Authenticated() {
     return <Navigate to={target} replace />;
   }
   return (
-    profile.roles.includes('CUSTOMER_USER') && !['/portal/member','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? <Navigate replace to="/portal/member"/> :
+    profile.roles.includes('CUSTOMER_USER') && !['/portal/member','/portal/member/equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? <Navigate replace to="/portal/member"/> :
     profile.roles.includes('CUSTOMER_SITE_MANAGER') && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) && !['/portal/members','/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
     <Layout key={getSessionGeneration()}>
       <Routes>

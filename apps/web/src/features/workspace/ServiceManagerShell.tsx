@@ -57,9 +57,10 @@ export default function ServiceManagerShell({
     : customer
       ? "Dịch vụ thiết bị của bạn"
       : roleNames[role];
-  const homePath = platform ? "/admin/dashboard" : "/dashboard";
+  const homePath = platform ? "/admin/dashboard" : role === 'CUSTOMER_USER' ? '/portal/member'
+    : role === 'CUSTOMER_SITE_MANAGER' ? '/portal/site' : customer ? '/portal' : '/dashboard';
   const homeLabel = customer
-    ? "Dịch vụ của tôi"
+    ? "Bàn làm việc"
     : platform
       ? "Tổng quan"
       : "Bàn làm việc";
@@ -73,7 +74,7 @@ export default function ServiceManagerShell({
     item.path.endsWith("/equipment-history"),
   );
   const footerPath =
-    role==='CUSTOMER_USER'?'/portal/member':role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
+    role==='CUSTOMER_USER'?'/portal/member/equipment':role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
     (platform ? "/admin/tenants" : "/app/inventory/warehouses");
   const footerLabel = role==='CUSTOMER_USER'?'Thiết bị của cơ sở':role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
     ? (profile.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện đã ghi nhận' : 'Lịch sử thiết bị đã ghi nhận')
@@ -94,6 +95,8 @@ export default function ServiceManagerShell({
     "/admin",
     "/admin/dashboard",
     "/portal",
+    "/portal/member",
+    "/portal/site",
   ].includes(location.pathname);
   const activeGroup = section?.group ?? groups[0];
   const localLinks = navigation.filter((item) => item.group === activeGroup);

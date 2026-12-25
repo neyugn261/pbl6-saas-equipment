@@ -9,7 +9,7 @@ test('member navigation limits the portal to site assets, own reports and accoun
   assert.equal(home(['CUSTOMER_USER']),'/portal/member')
   assert.ok(!creators.includes('CUSTOMER_USER'))
   assert.deepEqual(Array.from(navigationFor(['CUSTOMER_USER']),n=>n.path).sort(),
-    ['/portal/issues','/portal/member','/portal/notifications','/portal/profile'])
+    ['/portal/issues','/portal/member/equipment','/portal/notifications','/portal/profile'])
 })
 
 test('QR requires active membership and falls back to customer admin without a site manager', async () => {

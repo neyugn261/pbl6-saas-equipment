@@ -1,3 +1,4 @@
+import { useSupportRequest } from "../../routes/use-support-request";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -1621,7 +1622,13 @@ export function WorkspaceRequestsPage() {
     `/service-requests?${params}`,
     query.revision,
   );
-  const canCreate = customer;
+  const canCreate = customer && profile.roles.includes("CUSTOMER_ADMIN");
+  const request = useSupportRequest(query.refresh);
+  const createAction = canCreate && (
+    <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => request.open()}>
+      <Plus size={16} /> Tạo yêu cầu
+    </button>
+  );
   const options = [
     "NEW",
     "REVIEWING",
@@ -1647,15 +1654,11 @@ export function WorkspaceRequestsPage() {
         actions={
           <>
             <Refresh onClick={query.refresh} />
-            {canCreate && (
-              <Link className="ws-button" to={`${base}/new`}>
-                <Plus size={16} />
-                Tạo yêu cầu
-              </Link>
-            )}
+            {createAction}
           </>
         }
       />
+      {canCreate && request.content}
       {customer && (
         <div className="ws-help">
           <Info size={17} />
@@ -1845,14 +1848,7 @@ export function WorkspaceRequestsPage() {
                   ? "Chọn thiết bị và mô tả vấn đề để gửi yêu cầu hỗ trợ. Các phản hồi và tiến độ sẽ được cập nhật trong hồ sơ của yêu cầu."
                   : "Kiểm tra bộ lọc để tìm yêu cầu khách hàng đã gửi và tiếp tục tiếp nhận, thẩm định hoặc điều phối."
               }
-              action={
-                canCreate && (
-                  <Link className="ws-button" to={`${base}/new`}>
-                    <Plus size={15} />
-                    Tạo yêu cầu
-                  </Link>
-                )
-              }
+              action={createAction}
             />
           )}
         </DataState>

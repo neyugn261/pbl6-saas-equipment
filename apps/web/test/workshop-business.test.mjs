@@ -310,91 +310,21 @@ test("handover warranty information is current reference, separate from the sent
   );
 });
 
-test("customer dashboard switches focus to named equipment records and uses the equipment route instead of handover", () => {
-  const h = hooks(),
-    tab = webTab(async () => {}),
-    calls = [];
-  const session = {
-    useSession: () => ({
-      profile: {
-        roles: ["CUSTOMER_USER"],
-        userType: "CUSTOMER",
-        fullName: "Khách hàng",
-      },
-    }),
-  };
-  const data = tab.load("features/workspace/workspace-data.ts", {
-    react: h.react,
-    "../../api/client": tab.client,
+test("dashboard keeps staff desks separate from customer work", () => {
+  const h = hooks(), tab = webTab(), session = {};
+  const { default: Dashboard } = tab.load("features/workspace/RoleDashboard.tsx", {
+    "react/jsx-runtime": h.jsx,
+    "react-router-dom": {Link:"a",useSearchParams:()=>[new URLSearchParams()]},
+    "lucide-react": {},
     "../../auth/session": session,
+    "./OperationsDesk": {default:"OperationsDesk"},
+    "./staff-desk.css": {},
+    "./ServiceManagerDashboard": {default:"ServiceManagerDashboard"},
+    "./InventoryStaffDashboard": {default:"InventoryStaffDashboard"},
+    "./CustomerDashboard": {__esModule:true,default:"customer-desk"},
+    "../../routes/AdministrationDashboard": {TenantAdministrationDashboard:"tenant-admin-dashboard"},
+    "./role-workspace": tab.load("features/workspace/role-workspace.ts"),
   });
-  const { default: Dashboard } = tab.load(
-    "features/workspace/RoleDashboard.tsx",
-    {
-      react: h.react,
-      "react/jsx-runtime": h.jsx,
-      "react-router-dom": {
-        Link: "a",
-        useSearchParams: () => [new URLSearchParams()],
-      },
-      "lucide-react": Object.fromEntries(
-        [
-          "ArrowRight",
-          "Bell",
-          "Boxes",
-          "CheckCircle2",
-          "ClipboardList",
-          "Clock3",
-          "Info",
-          "Plus",
-          "RefreshCw",
-          "ShieldCheck",
-          "Wrench",
-        ].map((name) => [name, name]),
-      ),
-      "../../auth/session": session,
-      "./OperationsDesk": { default:"OperationsDesk" },
-      "./staff-desk.css": {},
-      "./ServiceManagerDashboard": { default: "ServiceManagerDashboard" },
-      "./InventoryStaffDashboard": { default: "InventoryStaffDashboard" },
-      "../../routes/AdministrationDashboard": {
-        PlatformAdministrationDashboard: "platform-admin-dashboard",
-        TenantAdministrationDashboard: "tenant-admin-dashboard",
-      },
-      "./RequestFollowUpQueue": { default: "follow-up" },
-      "./MaintenancePlanningDeskQueue": { default: "planning-queue" },
-      "./role-workspace": tab.load("features/workspace/role-workspace.ts"),
-      "./service-detail-data": tab.load(
-        "features/workspace/service-detail-data.ts",
-      ),
-      "./WorkspaceUI": {
-        Badge: "Badge",
-        DataState: "DataState",
-        EmptyState: "EmptyState",
-        PageHeading: "PageHeading",
-      },
-      "./workspace-data": {
-        ...data,
-        useWorkspaceData: (area, path) => {
-          calls.push({ area, path });
-          return ready({
-            items: path.startsWith("/equipment?")
-              ? [
-                  {
-                    id: "eq",
-                    assetCode: "TB-042",
-                    displayName: "Bơm tuần hoàn",
-                    status: "ACTIVE",
-                  },
-                ]
-              : [],
-            total: 1,
-          });
-        },
-      },
-    },
-  );
-  const original = session.useSession;
   session.useSession = () => ({profile:{roles:["TENANT_ADMIN"],userType:"TENANT_STAFF"}});
   const admin = Dashboard();
   assert.equal(nodes(admin,n=>n.type==="a").length,5);
@@ -403,43 +333,11 @@ test("customer dashboard switches focus to named equipment records and uses the 
   const own = Dashboard();
   assert.equal(nodes(own,n=>n.type==="nav").length,0);
   assert.equal(nodes(own,n=>n.props.desk==="technician" && !n.props.admin).length,1);
-  session.useSession = original;
-  const root = Dashboard(),
-    render = () => h.render(root.type, root.props);
-  let tree = render();
-  const metric = nodes(
-    tree,
-    (n) =>
-      typeof n.type === "function" &&
-      n.props.metric?.path.startsWith("/equipment?"),
-  )[0];
-  metric.props.onSelect();
-  tree = render();
-  assert.equal(calls.at(-1).area, "assetM2");
-  assert.ok(calls.at(-1).path.startsWith("/equipment?"));
-  assert.ok(
-    nodes(
-      tree,
-      (n) =>
-        n.type === "a" &&
-        n.props.to === "/portal/equipment/eq" &&
-        n.props.children === "TB-042",
-    ).length,
-  );
-  assert.ok(
-    nodes(
-      tree,
-      (n) => n.type === "small" && n.props.children === "Bơm tuần hoàn",
-    ).length,
-  );
-  assert.equal(
-    nodes(tree, (n) => n.props.to === "/portal/equipment-handovers/eq").length,
-    0,
-  );
-  assert.equal(
-    nodes(tree, (n) => n.type === "Badge")[0].props.label,
-    "Đã đưa vào dịch vụ",
-  );
+  for (const role of ["CUSTOMER_USER","CUSTOMER_SITE_MANAGER","CUSTOMER_ADMIN"]) {
+    session.useSession = () => ({profile:{roles:[role],userType:"CUSTOMER"}});
+    assert.equal(Dashboard().type,"customer-desk");
+    assert.equal(Dashboard().props.role,role);
+  }
 });
 
 test("work order addresses preserve parent order and omit absent levels or an absent location", () => {

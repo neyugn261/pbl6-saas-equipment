@@ -159,8 +159,8 @@ async function main() {
         inquiry = { id: result.reference };
       }
       const title = `DEMO UX · Khảo sát máy ${code}`;
-      let request = await ensure(S + '?pageSize=100', manager, row => row.title === title, S,
-        { equipmentId: equipment.id, type: 'INSPECTION', priority: 'NORMAL', title, description: `${marker} · Khảo sát trước khi xác định bảo hành và dự toán.` });
+      let request = await ensure(S + '?pageSize=100', portal, row => row.title === title, S,
+        { equipmentId: equipment.id, type: 'MAINTENANCE', priority: 'NORMAL', title, description: `${marker} · Khảo sát trước khi xác định bảo hành và dự toán.` });
       if (request.status === 'NEW' && !verifyOnly) request = await call(`${S}/${request.id}/review`, manager, 'POST', {});
       const order = await ensure(W + '?pageSize=100', manager, row => row.serviceRequestId === request.id, W,
         { serviceRequestId: request.id, type: 'INSPECTION', title });

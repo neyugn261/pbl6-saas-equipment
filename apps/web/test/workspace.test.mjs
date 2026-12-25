@@ -161,6 +161,7 @@ test("plan creation submits one intent; an unknown result never reports saved or
   const { PlanCreate } = local.load(
     "features/workspace/OperationsPages.tsx",
     {
+      '../../routes/use-support-request': {},
       './TableToolbar': { default: 'table-toolbar' },
       react: h.react,
       "react/jsx-runtime": h.jsx,
@@ -250,6 +251,11 @@ function operationsFixture(profile, search, response) {
   const icons = ["ArrowRight", "CalendarDays", "CheckCircle2", "Clock3", "Eye", "Info", "Plus", "RefreshCw", "Users", "Wrench"];
   let params = new URLSearchParams(search);
   const module = local.load("features/workspace/OperationsPages.tsx", {
+    "../../routes/use-support-request": local.load("routes/use-support-request.tsx", {
+      react: {...h.react, Suspense: "suspense"},
+      "./LazyRequestForm": {RequestForm:"request-form"},
+      "react/jsx-runtime": h.jsx, "react-router-dom": {Link:"a"},
+    }),
     './TableToolbar': { __esModule: true, default: 'table-toolbar' },
     react: h.react, "react/jsx-runtime": h.jsx,
     "react-router-dom": { Link: "a", useSearchParams: () => [params, next => { params = typeof next === "function" ? next(params) : next; }] },
@@ -332,17 +338,29 @@ test('handover filters preserve the customer endpoint and clear the active searc
   assert.equal(nodes(resetTree, node => node.type === 'table-toolbar')[0].props.onReset, undefined);
 });
 
-test('request list and empty state offer creation only to customer accounts', () => {
-  for (const role of ['SERVICE_MANAGER', 'CUSTOMER_ADMIN', 'CUSTOMER_USER']) {
-    const customer = role !== 'SERVICE_MANAGER';
-    const fixture = operationsFixture({ roles: [role], userType: customer ? 'CUSTOMER' : 'TENANT_STAFF' }, '', { items: [], total: 0 });
-    const tree = fixture.render('WorkspaceRequestsPage');
+test('only customer admins can open the support dialog, preserving list filters and page', () => {
+  for (const role of ['SERVICE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER','CUSTOMER_SITE_MANAGER']) {
+    const search = 'page=2&q=pump&status=NEW';
+    const fixture = operationsFixture({ roles:[role], userType:role === 'SERVICE_MANAGER' ? 'TENANT_STAFF' : 'CUSTOMER' },search,{items:[],total:0});
+    const render = () => fixture.render('WorkspaceRequestsPage');
+    const tree = render();
     const heading = nodes(tree, node => node.type === 'PageHeading')[0];
-    const actions = nodes(heading.props.actions, node => typeof node.props.to === 'string' && node.props.to.endsWith('/new'));
-    assert.equal(actions.length, customer ? 1 : 0);
+    const actions = nodes(heading.props.actions, node => node.props['aria-haspopup'] === 'dialog');
     const empty = nodes(tree, node => node.type === 'EmptyState')[0];
-    assert.equal(Boolean(empty.props.action), customer);
-    if (customer) assert.equal(actions[0].props.to, '/portal/requests/new');
+    assert.equal(actions.length, role === 'CUSTOMER_ADMIN' ? 1 : 0);
+    assert.equal(Boolean(empty.props.action),role === 'CUSTOMER_ADMIN');
+    if(role !== 'CUSTOMER_ADMIN') continue;
+    assert.equal(actions[0].type,'button');
+    const popup = () => nodes(render(),n=>n.type==='request-form')[0]?.props.popup;
+    actions[0].props.onClick();
+    popup().close();
+    assert.equal(popup(),undefined);
+    assert.equal(fixture.params().toString(),search);
+    empty.props.action.props.onClick();
+    popup().created('req');
+    assert.equal(popup(),undefined);
+    assert.equal(nodes(render(),n=>n.props.to==='/portal/requests/req').length,1);
+    assert.equal(fixture.params().toString(),search);
   }
 });
 
