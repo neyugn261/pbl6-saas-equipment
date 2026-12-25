@@ -51,6 +51,7 @@ class _VisitState extends State<VisitScreen> {
       phone = TextEditingController(),
       reason = TextEditingController();
   final signature = SignatureController();
+  bool showMissing = false;
   String? cause, decision, warehouse, error;
   bool consent = false, busy = false, loading = true, committed = false;
   List<Json> parts = [], warehouses = [];
@@ -178,6 +179,15 @@ class _VisitState extends State<VisitScreen> {
     changed();
   }
 
+  String? get signatureError {
+    if ([signer, title, phone].any((field) => field.text.trim().isEmpty)) {
+      return 'Cần thông tin người đại diện.';
+    }
+    if (!consent) return 'Vui lòng xác nhận đồng ý với báo giá.';
+    if (signature.isEmpty) return 'Vui lòng ký vào khung chữ ký.';
+    return null;
+  }
+
   Future<void> send(String action) async {
     if (busy) return;
     final charge = decision == 'CHARGE';
@@ -203,13 +213,12 @@ class _VisitState extends State<VisitScreen> {
       setState(() => error = 'Chọn kho xử lý trước khi tiếp tục.');
       return;
     }
-    if (action == 'sign' &&
-        (!consent ||
-            signature.isEmpty ||
-            [signer, title, phone].any((c) => c.text.trim().isEmpty))) {
-      setState(
-        () => error = 'Cần thông tin người đại diện, đồng thuận và chữ ký.',
-      );
+    if (action == 'sign' && signatureError != null) {
+      FocusScope.of(context).unfocus();
+      setState(() {
+        showMissing = true;
+        error = null;
+      });
       return;
     }
     if (action == 'reject' && reason.text.trim().isEmpty) {
@@ -458,12 +467,22 @@ class _VisitState extends State<VisitScreen> {
   Widget field(String label, TextEditingController c, {int lines = 1}) =>
       TextField(
         controller: c,
+        keyboardType: c == phone ? TextInputType.phone : null,
+        textInputAction: c == signer || c == title
+            ? TextInputAction.next
+            : null,
         minLines: lines,
         maxLines: lines,
         maxLength: lines > 1 ? 2000 : 150,
         onChanged: (_) => changed(),
         decoration: InputDecoration(
           labelText: label,
+          errorText:
+              showMissing &&
+                  [signer, title, phone].contains(c) &&
+                  c.text.trim().isEmpty
+              ? 'Vui lòng nhập ${label.toLowerCase()}'
+              : null,
           border: const OutlineInputBorder(),
           counterText: '',
         ),
@@ -538,9 +557,7 @@ class _VisitState extends State<VisitScreen> {
                               snapshot.title,
                               style: theme.textTheme.titleLarge,
                             ),
-                            const SizedBox(height: 16),
                             _visitGuide(step: step),
-                            const SizedBox(height: 16),
                             if (step == 'DIAGNOSIS') ...[
                               Text(
                                 visit['warranty'] == 'IN_WARRANTY'
@@ -678,15 +695,18 @@ class _VisitState extends State<VisitScreen> {
                                           vnd(l['unitPrice'] * l['quantity']),
                                         ),
                                       _priceLine('Tiền công', vnd(q['labor'])),
-                                      const Divider(height: 18),
-                                      Text(
-                                        'Tổng cộng  ${vnd(q['total'])}',
-                                        style: theme.textTheme.titleLarge!
-                                            .copyWith(
-                                              color: theme.colorScheme.primary,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                      ),
+                                      if (step != 'QUOTE')
+                                        const Divider(height: 18),
+                                      if (step != 'QUOTE')
+                                        Text(
+                                          'Tổng cộng  ${vnd(q['total'])}',
+                                          style: theme.textTheme.titleLarge!
+                                              .copyWith(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -706,12 +726,17 @@ class _VisitState extends State<VisitScreen> {
                                 'Phương án đã lưu. Kho chưa xác nhận phiếu. Hãy kiểm tra kho và thử gửi lại.',
                               ),
                             if (step == 'QUOTE') ...[
+                              Text(
+                                'Đại diện khách hàng',
+                                style: theme.textTheme.titleLarge,
+                              ),
                               field('Họ tên người đại diện', signer),
                               field('Chức vụ', title),
                               field('Điện thoại', phone),
                               CheckboxListTile(
                                 contentPadding: EdgeInsets.zero,
                                 value: consent,
+                                isError: showMissing && !consent,
                                 onChanged: (b) =>
                                     setState(() => consent = b ?? false),
                                 title: const Text(
@@ -757,28 +782,75 @@ class _VisitState extends State<VisitScreen> {
                           .toList(),
                 ),
               ),
-        bottomNavigationBar: SafeArea(
-          minimum: EdgeInsets.fromLTRB(
-            12,
-            8,
-            12,
-            12 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (error != null)
-                Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-              if (action != null)
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 52),
+        bottomNavigationBar: Material(
+          color: theme.colorScheme.surface,
+          elevation: 8,
+          shadowColor: Colors.black26,
+          child: SafeArea(
+            top: false,
+            minimum: EdgeInsets.fromLTRB(
+              12,
+              8,
+              12,
+              12 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (step == 'QUOTE' && q != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('Tổng cộng', style: theme.textTheme.titleMedium),
+                        Text(
+                          vnd(q['total']),
+                          style: theme.textTheme.titleLarge!.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  onPressed: busy || loading ? null : () => send(action),
-                  child: Text(busy ? 'Đang lưu…' : label!),
-                ),
-            ],
+                  if (showMissing && error == null)
+                    ListenableBuilder(
+                      listenable: signature,
+                      builder: (context, _) {
+                        final message = signatureError;
+                        return message == null
+                            ? const SizedBox.shrink()
+                            : Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  message,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                              );
+                      },
+                    ),
+                ],
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                if (action != null)
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 52),
+                    ),
+                    onPressed: busy || loading ? null : () => send(action),
+                    child: Text(busy ? 'Đang lưu…' : label!),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

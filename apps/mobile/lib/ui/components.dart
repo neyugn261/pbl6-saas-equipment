@@ -226,8 +226,18 @@ class SoftCard extends StatelessWidget {
                   color.withValues(alpha: .12),
                   Theme.of(context).colorScheme.surfaceContainerLow,
                 ))
+        : color == AppColors.paper
+        ? Colors.white
         : color,
-    borderRadius: BorderRadius.circular(20),
+    elevation: 1.5,
+    shadowColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .12),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(
+        color: Theme.of(context).colorScheme.outlineVariant
+            .withValues(alpha: .7),
+      ),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
@@ -297,7 +307,7 @@ class Pill extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
               color: _foreground(context),
             ),
           ),
@@ -308,7 +318,9 @@ class Pill extends StatelessWidget {
 }
 
 class ChoicePills extends StatelessWidget {
+  final bool wrap;
   const ChoicePills({
+    this.wrap = false,
     super.key,
     required this.labels,
     required this.selected,
@@ -318,39 +330,41 @@ class ChoicePills extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: List.generate(
-        labels.length,
-        (i) => Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: ChoiceChip(
-            label: Text(labels[i]),
-            selected: i == selected,
-            showCheckmark: false,
-            onSelected: (_) => onSelected(i),
-            selectedColor: Theme.of(context).colorScheme.primary,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            side: BorderSide(
-              color: i == selected
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.outlineVariant,
-            ),
-            shape: const StadiumBorder(),
-            labelStyle: TextStyle(
-              color: i == selected
-                  ? Theme.of(context).colorScheme.onPrimary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+  Widget build(BuildContext context) {
+    final choices = List.generate(
+      labels.length,
+      (i) => Padding(
+        padding: EdgeInsets.only(right: wrap ? 0 : 8),
+        child: ChoiceChip(
+          label: Text(labels[i]),
+          selected: i == selected,
+          showCheckmark: false,
+          onSelected: (_) => onSelected(i),
+          selectedColor: Theme.of(context).colorScheme.primary,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          side: BorderSide(
+            color: i == selected
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.outlineVariant,
           ),
+          shape: const StadiumBorder(),
+          labelStyle: TextStyle(
+            color: i == selected
+                ? Theme.of(context).colorScheme.onPrimary
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: wrap ? 4 : 8, vertical: 8),
         ),
       ),
-    ),
-  );
+    );
+    if (wrap) return Wrap(spacing: 6, children: choices);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: choices),
+    );
+  }
 }
 
 class InfoRow extends StatelessWidget {

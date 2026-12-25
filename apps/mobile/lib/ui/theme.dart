@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const ink = Color(0xff171a1b);
-  static const muted = Color(0xff626973);
+  static const ink = Color(0xff182044);
+  static const muted = Color(0xff59647c);
   static const paper = Color(0xfff4f5f9);
   static const line = Color(0xffdde1e9);
-  static const teal = Color(0xff619fa3);
+  static const teal = Color(0xff087f79);
   static const peach = Color(0xfff6b77e);
-  static const berry = Color(0xffad5678);
-  static const violet = Color(0xff5547b5);
+  static const berry = Color(0xffae365c);
+  static const violet = Color(0xff5042c6);
   static const paleTeal = Color(0xffeaf3f2);
   static const palePeach = Color(0xfffff1e3);
   static const paleBerry = Color(0xfff8edf1);
@@ -25,15 +25,15 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
   final muted = dark ? const Color(0xffb3bcb9) : AppColors.muted;
   final surface = dark ? const Color(0xff14151c) : Colors.white;
   final paper = dark ? const Color(0xff21232e) : AppColors.paper;
-  final line = dark ? const Color(0xff3e4945) : AppColors.line;
+  final line = dark ? const Color(0xff393d54) : AppColors.line;
   final primary = dark ? const Color(0xffc1b7ff) : AppColors.violet;
   final teal = dark ? const Color(0xff9bd2d2) : AppColors.teal;
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
-    scaffoldBackgroundColor: surface,
+    scaffoldBackgroundColor: dark ? surface : const Color(0xfff5f7fc),
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.teal,
+      seedColor: AppColors.violet,
       brightness: brightness,
       primary: primary,
       secondary: teal,
@@ -84,10 +84,10 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
       surfaceTintColor: Colors.transparent,
       foregroundColor: ink,
       elevation: 0,
-      centerTitle: true,
+      centerTitle: false,
       titleTextStyle: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
         color: ink,
       ),
     ),
@@ -103,7 +103,7 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: paper,
+      fillColor: dark ? paper : surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
@@ -111,11 +111,11 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide(color: teal),
+        borderSide: BorderSide(color: primary, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
@@ -146,7 +146,9 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: primary.withValues(alpha: .13),
+      indicatorColor: primary,
+      elevation: 5,
+      shadowColor: ink.withValues(alpha: .15),
       height: 70,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
@@ -160,7 +162,9 @@ ThemeData technicianTheme({Brightness brightness = Brightness.light}) {
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           size: 24,
-          color: states.contains(WidgetState.selected) ? primary : muted,
+          color: states.contains(WidgetState.selected)
+              ? (dark ? const Color(0xff25195c) : Colors.white)
+              : muted,
         ),
       ),
     ),

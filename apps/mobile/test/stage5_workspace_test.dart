@@ -65,6 +65,51 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  for (final stillQuoted in [true, false]) {
+    testWidgets(
+      'home verifies quote before opening, still quoted: $stillQuoted',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(360, 740);
+        addTearDown(t.view.reset);
+        final quote = {
+          ...api.workOrder(),
+          'onsite': {
+            'step': 'QUOTE',
+            'version': 2,
+            'proposal': {
+              'diagnosis': 'Mòn',
+              'plan': 'Thay mới',
+              'lines': [],
+              'labor': 100000,
+              'total': 100000,
+            },
+          },
+        };
+        f.handler = (r) async {
+          if (r.url.path.endsWith('/work-orders')) {
+            return jsonResponse(api.page([quote], size: 100));
+          }
+          if (r.url.path.endsWith('/work-orders/${api.orderId}') &&
+              stillQuoted) {
+            return jsonResponse(quote);
+          }
+          return api.workspaceResponse(r, f);
+        };
+        await open(t);
+        await tap(t, find.text('Xem báo giá và ký'));
+        if (stillQuoted) {
+          expect(find.text('Tổng cộng').hitTestable(), findsOneWidget);
+          await t.tap(find.byType(BackButton).hitTestable());
+          await t.pumpAndSettle();
+        }
+        expect(find.text('Chi tiết công việc'), findsOneWidget);
+        expect(find.text('Checklist').hitTestable(), findsOneWidget);
+        expect(find.text('Phụ tùng').hitTestable(), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets(
     'home recommendation opens the assigned job without mutating it',
     (t) async {

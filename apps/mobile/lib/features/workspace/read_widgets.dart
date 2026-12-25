@@ -122,15 +122,20 @@ class ReadPage extends StatelessWidget {
     body: SafeArea(top: false, child: child),
     bottomNavigationBar: bottom == null
         ? null
-        : Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: bottom,
+        : Material(
+            color: Theme.of(context).colorScheme.surface,
+            elevation: 6,
+            shadowColor: Colors.black26,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: bottom,
+                ),
               ),
             ),
           ),
@@ -216,13 +221,17 @@ class WorkCard extends StatelessWidget {
             Expanded(
               child: Text(
                 order.number,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .5,
+                ),
               ),
             ),
             const Icon(Icons.chevron_right_rounded, size: 22),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         Text(order.title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 14),
         Wrap(
@@ -239,7 +248,7 @@ class WorkCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const Divider(height: 24),
         Row(
           children: [
             Icon(

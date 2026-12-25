@@ -507,84 +507,106 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
       _ => 'Xem công việc',
     };
     return Material(
-      color: theme.brightness == Brightness.dark
-          ? const Color(0xff38316f)
-          : AppColors.violet,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => work == null
-            ? _go(2)
-            : openPage(context, JobReadScreen(repo: repo, id: work.id)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.bolt_rounded,
-                    color: Color(0xffffda98),
-                    size: 22,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xff34267f), Color(0xff5544c5), Color(0xff385fba)],
+          ),
+        ),
+        child: InkWell(
+          onTap: () => work == null
+              ? _go(2)
+              : openPage(
+                  context,
+                  JobReadScreen(
+                    repo: repo,
+                    id: work.id,
+                    openQuote: work.status == 'IN_PROGRESS' && step == 'QUOTE',
                   ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      work == null ? 'Lịch làm việc' : 'Việc tiếp theo',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                ),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.bolt_rounded,
+                      color: Color(0xffffda98),
+                      size: 22,
                     ),
-                  ),
-                  if (work != null)
-                    Flexible(
+                    const SizedBox(width: 5),
+                    Expanded(
                       child: Text(
-                        work.number,
+                        work == null ? 'Lịch làm việc' : 'Việc tiếp theo',
                         style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                work?.title ?? 'Bạn chưa có việc cần xử lý',
-                style: theme.textTheme.titleLarge!.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+                    if (work != null)
+                      Flexible(
+                        child: Text(
+                          work.number,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                work == null
-                    ? 'Xem lịch để chuẩn bị cho ca tiếp theo.'
-                    : [
-                        label(work.status),
-                        if (work.start != null)
-                          dateText(work.start, time: true),
-                      ].join(' · '),
-                style: const TextStyle(color: Color(0xffe7e3ff)),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      work == null ? 'Mở lịch' : hint,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
+                const SizedBox(height: 12),
+                Text(
+                  work?.title ?? 'Bạn chưa có việc cần xử lý',
+                  style: theme.textTheme.titleLarge!.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  work == null
+                      ? 'Xem lịch để chuẩn bị cho ca tiếp theo.'
+                      : [
+                          label(work.status),
+                          if (work.start != null)
+                            dateText(work.start, time: true),
+                        ].join(' · '),
+                  style: const TextStyle(color: Color(0xffe7e3ff)),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        work == null ? 'Mở lịch' : hint,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                  const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-                ],
-              ),
-            ],
+                    const CircleAvatar(
+                      radius: 16,
+                      backgroundColor: Colors.white,
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 20,
+                        color: AppColors.violet,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -601,6 +623,7 @@ class _LiveWorkspaceState extends State<LiveWorkspace>
     width: (width - 12) / 2,
     child: SoftCard(
       onTap: tap,
+      color: Color.alphaBlend(color.withValues(alpha: .075), Colors.white),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -102,40 +102,45 @@ class _WorkCalendarState extends State<WorkCalendar> {
           }),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            IconButton(
-              tooltip: 'Kỳ trước',
-              onPressed: () => _move(-1),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Expanded(
-              child: TextButton(
-                key: const Key('calendar-date'),
-                onPressed: _chooseDate,
-                child: Text(
-                  view.mode == CalendarMode.month
-                      ? '${view.date.month}/${view.date.year}'
-                      : dateText(view.date),
+        Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Kỳ trước',
+                onPressed: () => _move(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: TextButton(
+                  key: const Key('calendar-date'),
+                  onPressed: _chooseDate,
+                  child: Text(
+                    view.mode == CalendarMode.month
+                        ? '${view.date.month}/${view.date.year}'
+                        : dateText(view.date),
+                  ),
                 ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Kỳ sau',
-              onPressed: () => _move(1),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
+              IconButton(
+                tooltip: 'Kỳ sau',
+                onPressed: () => _move(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
         ),
         Align(
           alignment: Alignment.center,
-          child: TextButton(
+          child: TextButton.icon(
+            icon: const Icon(Icons.today_rounded, size: 18),
             key: const Key('calendar-today'),
             onPressed: () => setState(() {
               view.date = businessToday();
               view.wholePeriod = true;
             }),
-            child: const Text('Hôm nay'),
+            label: const Text('Hôm nay'),
           ),
         ),
         if (view.mode != CalendarMode.day) ...[

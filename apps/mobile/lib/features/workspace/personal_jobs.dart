@@ -146,7 +146,7 @@ class _PersonalJobsState extends State<PersonalJobs> {
                       _filter.page = 1;
                     }),
                   ),
-            hintText: 'Tìm theo mã hoặc tên công việc',
+            hintText: 'Mã hoặc tên công việc',
             prefixIcon: Icon(Icons.search),
             counterText: '',
           ),

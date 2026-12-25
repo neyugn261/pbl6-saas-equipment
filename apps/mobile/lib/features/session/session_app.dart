@@ -154,121 +154,156 @@ class _LoginPageState extends State<_LoginPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: AutofillGroup(
-              child: Form(
-                key: _form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: BorderRadius.circular(15),
+    body: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+            Colors.transparent,
+            Theme.of(context).colorScheme.secondary.withValues(alpha: .07),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                elevation: 12,
+                shadowColor: Colors.black12,
+                borderRadius: BorderRadius.circular(28),
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: AutofillGroup(
+                    child: Form(
+                      key: _form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      AppColors.violet,
+                                      Color(0xff387abb),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                                child: const Icon(
+                                  Icons.handyman_rounded,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Servio',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineLarge,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          child: Icon(
-                            Icons.handyman_rounded,
-                            color: Theme.of(context).colorScheme.onPrimary,
+                          const SizedBox(height: 26),
+                          Text(
+                            'Chào bạn!',
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Servio',
-                              style: Theme.of(context).textTheme.headlineLarge,
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Đăng nhập bằng tài khoản kỹ thuật viên để xem công việc được giao.',
+                          ),
+                          const SizedBox(height: 24),
+                          if (widget.session.message != null) ...[
+                            _Notice(widget.session.message!),
+                            const SizedBox(height: 16),
+                          ],
+                          TextFormField(
+                            key: const Key('email'),
+                            controller: _email,
+                            enabled: !widget.session.busy,
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.mail_outline),
+                              labelText: 'Email',
+                            ),
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.username],
+                            textInputAction: TextInputAction.next,
+                            autocorrect: false,
+                            textCapitalization: TextCapitalization.none,
+                            validator: (v) =>
+                                v == null ||
+                                    v.trim().length > 255 ||
+                                    !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                        .hasMatch(v.trim())
+                                ? 'Nhập email hợp lệ.'
+                                : null,
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            key: const Key('password'),
+                            controller: _password,
+                            enabled: !widget.session.busy,
+                            obscureText: _obscure,
+                            enableSuggestions: false,
+                            autocorrect: false,
+                            autofillHints: const [AutofillHints.password],
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => unawaited(_submit()),
+                            decoration: InputDecoration(
+                              prefixIcon: Icon(Icons.lock_outline),
+                              labelText: 'Mật khẩu',
+                              suffixIcon: IconButton(
+                                onPressed: widget.session.busy
+                                    ? null
+                                    : () =>
+                                          setState(() => _obscure = !_obscure),
+                                tooltip: _obscure
+                                    ? 'Hiện mật khẩu'
+                                    : 'Ẩn mật khẩu',
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                              ),
+                            ),
+                            validator: (v) =>
+                                v == null || v.isEmpty || v.length > 128
+                                ? 'Nhập mật khẩu (tối đa 128 ký tự).'
+                                : null,
+                          ),
+                          const SizedBox(height: 24),
+                          FilledButton(
+                            key: const Key('login'),
+                            onPressed: widget.session.busy ? null : _submit,
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(
+                                widget.session.busy
+                                    ? 'Đang đăng nhập…'
+                                    : 'Đăng nhập',
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 36),
-                    Text(
-                      'Chào bạn!',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Đăng nhập bằng tài khoản kỹ thuật viên để xem công việc được giao.',
-                    ),
-                    const SizedBox(height: 24),
-                    if (widget.session.message != null) ...[
-                      _Notice(widget.session.message!),
-                      const SizedBox(height: 16),
-                    ],
-                    TextFormField(
-                      key: const Key('email'),
-                      controller: _email,
-                      enabled: !widget.session.busy,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.mail_outline),
-                        labelText: 'Email',
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.username],
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      textCapitalization: TextCapitalization.none,
-                      validator: (v) =>
-                          v == null ||
-                              v.trim().length > 255 ||
-                              !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                  .hasMatch(v.trim())
-                          ? 'Nhập email hợp lệ.'
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('password'),
-                      controller: _password,
-                      enabled: !widget.session.busy,
-                      obscureText: _obscure,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.password],
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => unawaited(_submit()),
-                      decoration: InputDecoration(
-                        prefixIcon: Icon(Icons.lock_outline),
-                        labelText: 'Mật khẩu',
-                        suffixIcon: IconButton(
-                          onPressed: widget.session.busy
-                              ? null
-                              : () => setState(() => _obscure = !_obscure),
-                          tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                          icon: Icon(
-                            _obscure
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                        ),
-                      ),
-                      validator: (v) => v == null || v.isEmpty || v.length > 128
-                          ? 'Nhập mật khẩu (tối đa 128 ký tự).'
-                          : null,
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      key: const Key('login'),
-                      onPressed: widget.session.busy ? null : _submit,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          widget.session.busy ? 'Đang đăng nhập…' : 'Đăng nhập',
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

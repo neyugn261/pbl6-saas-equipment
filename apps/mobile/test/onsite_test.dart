@@ -164,6 +164,19 @@ void main() {
             await tester.tap(find.text('Đồng ý và ký báo giá'));
             await tester.pumpAndSettle();
             expect(find.textContaining('Cần thông tin'), findsOneWidget);
+            await tester.drag(
+              find.byType(ListView).first,
+              const Offset(0, -650),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.textContaining('600.000').hitTestable(),
+              findsOneWidget,
+            );
+            expect(
+              find.text('Vui lòng nhập họ tên người đại diện'),
+              findsOneWidget,
+            );
           }
           flow.dispose();
         });
