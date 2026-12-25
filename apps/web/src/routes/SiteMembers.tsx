@@ -320,9 +320,7 @@ export function MemberQr({ token }: { token: string }) {
               <p>
                 {item.siteName} · Serial {item.serialNumber}
               </p>
-              {!item.hasManager ? (
-                <p>Cơ sở chưa có quản lý tiếp nhận. Vui lòng liên hệ quản trị khách hàng.</p>
-              ) : item.status === 'RETIRED' ? (
+              {item.status === 'RETIRED' ? (
                 <p>Thiết bị đã ngừng sử dụng.</p>
               ) : (
                 <form onSubmit={send}>
@@ -346,7 +344,7 @@ export function MemberQr({ token }: { token: string }) {
                   </label>
                   <IssueImages busy={busy} />
                   <button disabled={busy}>
-                    {busy ? 'Đang gửi…' : 'Gửi báo lỗi cho quản lý cơ sở'}
+                    {busy ? 'Đang gửi…' : item.hasManager ? 'Gửi báo lỗi cho quản lý cơ sở' : 'Gửi báo lỗi cho quản trị khách hàng'}
                   </button>
                 </form>
               )}

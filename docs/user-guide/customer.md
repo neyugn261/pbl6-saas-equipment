@@ -8,12 +8,12 @@ Một doanh nghiệp khách hàng có thể có nhiều cơ sở. Cơ sở đặ
 | **Customer Site Manager** | Quản lý cơ sở được giao, duyệt thành viên, đổi phòng đặt máy trong cơ sở, xác minh báo lỗi và chuyển lên Customer Admin khi cần. |
 | **Customer User** | Xem máy tại các cơ sở đã được duyệt, quét QR để báo lỗi và theo dõi báo lỗi của mình tại cơ sở còn quyền. |
 
-## Chuẩn bị cơ sở trước khi nhập thiết bị
+## Đại diện khách hàng và phân công cơ sở
 
-1. Tenant Admin hoặc Service Manager tạo hồ sơ khách hàng. Tenant Admin mời quản trị viên của khách hàng. Nếu đã có hồ sơ và tài khoản, dùng lại.
-2. Customer Admin chọn **Thêm cơ sở**, nhập tên và địa chỉ. Hệ thống cấp mã cố định. Chủ khách hàng chỉ định quản lý và gán nhân viên theo cơ sở. Nhân viên cũng có thể xin tham gia để được duyệt.
-3. Customer Admin hoặc quản lý được phân công khai báo vị trí lắp đặt nếu cần. Tenant Admin nhận thông báo và phân bổ chi nhánh dịch vụ cho cơ sở mới.
-4. Bên cung cấp tải mẫu 02 và tra mã khách hàng, cơ sở. Nếu cơ sở chưa được phân bổ, có thể nhập máy nhưng lịch bảo trì có thể phải chờ phân bổ.
+1. Service Manager kiểm tra rồi xác nhận file 02. Hệ thống tạo khách hàng, cơ sở, liên hệ và vị trí còn thiếu theo các dòng hợp lệ. Cơ sở mới chưa có người phụ trách riêng.
+2. Với khách hàng mới, Tenant Admin dùng tên và email đại diện trong file để mời Customer Admin. Người nhận tự kích hoạt. Với khách đã có Customer Admin, cơ sở mới thuộc phạm vi của tài khoản đó.
+3. Tenant Admin phân bổ chi nhánh dịch vụ cho cơ sở. Việc này độc lập với phân công quản lý bên khách hàng.
+4. Customer Admin có thể tự quản lý hoặc vào **Quản lý cơ sở → Mời quản lý** để giao một cơ sở. Khi chưa có quản lý riêng, báo lỗi của thành viên chuyển trực tiếp đến Customer Admin.
 
 Muốn ngừng cơ sở, hãy thu hồi quyền nhân viên và giải quyết yêu cầu tham gia đang chờ. Khi ngừng, phân công quản lý được thu hồi, lịch sử thiết bị được giữ lại.
 
@@ -33,8 +33,8 @@ Máy đã giao và nhập thành công không cần xác nhận lại. Nếu nh�
 ## Quét QR và báo lỗi
 
 1. Dùng camera điện thoại mở đường dẫn trên tem. Chọn đăng nhập để báo lỗi cho quản lý cơ sở. Nếu trang công khai có biểu mẫu liên hệ, biểu mẫu đó chỉ gửi thông tin cho nhà cung cấp.
-2. Khi chưa có quyền, chọn **Yêu cầu tham gia cơ sở**. Đợi quản lý duyệt rồi mở lại tem. Nếu chưa có người phụ trách, liên hệ Customer Admin.
-3. Đối chiếu máy và serial. Nhập sự cố, mô tả, đính kèm tối đa 3 ảnh PNG hoặc JPEG, mỗi ảnh tối đa 5 MiB. Chọn **Gửi báo lỗi cho quản lý cơ sở**.
+2. Khi chưa có quyền, chọn **Yêu cầu tham gia cơ sở**. Đợi quản lý duyệt rồi mở lại tem. Khi chưa có quản lý cơ sở, Customer Admin duyệt yêu cầu.
+3. Đối chiếu máy và serial. Nhập sự cố, mô tả, đính kèm tối đa 3 ảnh PNG hoặc JPEG, mỗi ảnh tối đa 5 MiB. Chọn nút gửi báo lỗi cho quản lý cơ sở hoặc quản trị khách hàng.
 4. Theo dõi tại **Báo lỗi của tôi** (`/portal/issues`). Nếu đã có báo lỗi đang mở của bạn cho máy đó, theo dõi mã cũ. Giới hạn 3 lần gửi thành công trong 60 giây cho mỗi thành viên.
 
 ## Xử lý báo lỗi

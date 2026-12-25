@@ -142,9 +142,9 @@ export function SiteAccounts({ site, detail = false }: { site: Site; detail?: bo
     {link ? account?.fullName || 'Đang đồng bộ' : 'Chưa phân công'}
     {account?.status === 'INVITED' && <small>Chờ kích hoạt</small>}
     {account?.status === 'SUSPENDED' && <small>Đã khóa</small>}{' '}
-    {active && link && <button className="site-action" onClick={() => select('view')}>Xem / Thay đổi</button>}
+    {active && link && detail && <button className="site-action" onClick={() => select('view')}>Xem / Thay đổi</button>}
     {active && !link && detail && <button className="site-action" onClick={() => select('invite')}>Mời quản lý</button>}
-    {active && !link && options.length > 0 && <button className="site-action" onClick={() => select('assign')}>Gán quản lý có sẵn</button>}
+    {active && !link && detail && options.length > 0 && <button className="site-action" onClick={() => select('assign')}>Gán quản lý có sẵn</button>}
     {mode === 'invite' ? <ManagerInviteDialog sites={[site]} close={close} changed={close} />
       : mode && <AdminDialog title={'Quản lý · ' + site.name} close={close} busy={busy}>
         <form className="live-form admin-form" onSubmit={submit}>

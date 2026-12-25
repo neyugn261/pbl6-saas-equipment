@@ -1,8 +1,6 @@
-# Demo Servio: seed → model và bảo hành → gói bảo trì → thiết bị tại cơ sở đã có
+# Demo Servio — nhập thiết bị và tạo hồ sơ khách hàng
 
-> Tài khoản Customer User đã kích hoạt vẫn cần quyền ACTIVE tại cơ sở của máy và cơ sở phải có quản lý để gửi báo lỗi. Kiểm tra theo [kịch bản demo](end-to-end-demo.md).
-
-Kịch bản này dùng mã doanh nghiệp **MP**, gồm dữ liệu sẵn trong seed và hai file Excel nhập thêm. Không tự tạo tài khoản từ email trong Excel. Khách hàng có sẵn trong seed có tài khoản đã kích hoạt; với khách mới, hoàn tất [thiết lập cơ sở](customer.md) trước khi nhập file 02.
+Dùng doanh nghiệp MP. Customer Admin đại diện cho mọi cơ sở của khách hàng. Không tạo tài khoản hoặc tự phân công người quản lý cơ sở khi nhập Excel.
 
 ## 1. Chuẩn bị và chạy
 
@@ -128,15 +126,25 @@ Từ Bàn làm việc, bấm **Cấu hình gói bảo trì**, rồi **Tạo gói
 
 Gói `BT-DD-TV-SAM-01-3T` của model seed đã có sẵn. Không tạo lại. Sau khi tạo đủ ba gói, các model mới ra khỏi hàng chờ cần cấu hình; chúng vẫn có số thiết bị là 0 cho đến khi nhập file 2.
 
-## 6. File 02 — nhập thiết bị vào cơ sở đã có
+## 6. File 02 — nhập thiết bị và tạo hồ sơ còn thiếu
 
-Đăng nhập Service Manager. Tải mẫu demo 02, kiểm tra danh sách rồi xác nhận. Trên dữ liệu mới, AP26-001 đến AP26-003 thuộc AP-HCM, AP26-004 đến AP26-006 thuộc AP-DN. Mỗi cơ sở có ba vị trí P101, KT và VH. AP26-002 chờ xác nhận, năm máy còn lại đã bàn giao. Nếu thay mã cơ sở bằng mã chưa có, dòng đó bị báo lỗi và không sinh cơ sở. Sửa rồi nhập lại dòng lỗi.
+Đăng nhập Service Manager, tải file 02 mới trong trang Thiết bị. Mở sheet **Khách hàng và cơ sở**. Mỗi khách hàng mới dùng một cặp customerAdminName và customerAdminEmail thống nhất cho mọi cơ sở. Kiểm tra trước khi xác nhận. Kết quả trên seed mới:
 
-## 7. Demo quyền theo cơ sở
+| Thiết bị | Khách hàng | Cơ sở | Kết quả |
+|---|---|---|---|
+| NK26-001, NK26-002 | An Phúc | AP-HCM, AP-DN | Dùng lại hai cơ sở |
+| NK26-003 | An Phúc | AP-CT | Tạo cơ sở thuộc khách hiện có |
+| NK26-004, NK26-006 | Minh Châu | MC-HCM | Tạo khách hàng và cơ sở |
+| NK26-005 | Minh Châu | MC-DN | Dùng chung người đại diện Minh Châu |
 
-1. Đăng nhập customer.admin@demo.local, kiểm tra hai cơ sở AP-HCM và AP-DN cùng các quản lý và nhân viên đã được gán sẵn. Xác nhận AP26-002 sau khi kiểm tra bàn giao.
-2. Kiểm tra customer.user@demo.local tại AP-HCM và member.ap@demo.local tại AP-DN. Lọc theo AP26- để đối chiếu từng nhóm máy. Hai quản lý tương ứng là site.manager.hcm@demo.local và site.manager.dn@demo.local. Khi chạy lại, seed giữ các phân công đã thay đổi và các quyền đã thu hồi.
-3. Để thử khách mới, làm theo [hướng dẫn cổng khách hàng](customer.md). Dùng mã thực tế của cơ sở vừa tạo khi nhập máy mới. Không tái sử dụng serial đã nhập.
+NK26-002 chờ xác nhận bàn giao. Năm máy còn lại đã giao. Các cơ sở mới chưa có quản lý riêng. Nhập lại cùng dữ liệu không được tạo trùng.
+
+## 7. Kiểm tra người đại diện
+
+1. Tenant Admin mời đại diện Minh Châu bằng customer.new@demo.local và phân bổ chi nhánh dịch vụ cho cơ sở mới. Excel không tạo mật khẩu.
+2. Customer Admin An Phúc (customer.admin@demo.local) thấy thêm AP-CT. Mở **Quản lý cơ sở** và kiểm tra trạng thái **Chưa phân công**. Người đại diện Minh Châu sau khi kích hoạt thấy cả MC-HCM và MC-DN.
+3. Nhân viên customer.user@demo.local thuộc AP-HCM, member.ap@demo.local thuộc AP-DN. Khi chưa có quản lý, báo lỗi đi thẳng tới Customer Admin. Để thử luồng có quản lý, chọn **Mời quản lý** và chọn cơ sở trước khi gửi lời mời.
+4. Chạy lại seed không xóa các phân công cũ. Dùng cơ sở mới để kiểm tra trạng thái chưa phân công.
 
 ## 8. Khi kết quả khác kỳ vọng
 

@@ -934,6 +934,52 @@ paths:
       x-user-types: [TENANT_STAFF]
       responses:
         '204': { description: Deleted }
+  /customers/{customerId}/import-sites:
+    parameters:
+      - in: path
+        name: customerId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Create a site from an equipment workbook without manager assignment
+      x-permissions: [customer:manage]
+      x-user-types: [TENANT_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, address]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 50 }
+                name: { type: string, minLength: 1, maxLength: 150 }
+                address: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerSite' }
+  /sites/{siteId}/import-locations:
+    parameters:
+      - $ref: '#/components/parameters/SiteId'
+    post:
+      summary: Create a location from an equipment workbook
+      x-permissions: [customer:manage]
+      x-user-types: [TENANT_STAFF]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Location' }
   /customers/{customerId}/sites:
     parameters:
       - $ref: '#/components/parameters/CustomerId'

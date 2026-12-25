@@ -158,6 +158,25 @@
   text-align: right;
   white-space: nowrap;
 }
+.portal-branch-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+.portal-branch-actions .row-icon-action {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+.portal-branch-actions .row-icon-action:hover {
+  background: color-mix(in srgb, var(--shop-accent) 10%, transparent);
+}
 .portal-branch-detail { grid-template-columns: minmax(0, 1fr); }
 .portal-branch-detail .sd-card-body { overflow-wrap: anywhere; }
 .live-site-user-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
@@ -287,6 +306,38 @@
 .admin-dialog .admin-form-actions,
 .staff-branch-assignment .admin-form-actions {
   margin-top: 0;
+}
+.portal-site-dialog .admin-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--shop-line, var(--ws-line));
+}
+.portal-site-dialog .admin-actions .ws-button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: var(--shop-radius, 4px);
+}
+.portal-site-dialog .admin-actions .ws-button--secondary {
+  background: var(--shop-paper, #fcfcf9);
+  border-color: var(--shop-line, #cdd4cb);
+  color: var(--shop-ink, #242e2d);
+}
+.portal-site-dialog .admin-actions .ws-button--secondary:hover:not(:disabled) {
+  background: var(--shop-soft, #e5e9e2);
+  border-color: var(--shop-muted, #596762);
+}
+.portal-site-dialog .admin-actions .ws-button--primary {
+  background: var(--shop-accent, #b34d27);
+  border-color: var(--shop-accent, #b34d27);
+  color: #fff;
+}
+.portal-site-dialog .admin-actions .ws-button--primary:hover:not(:disabled) {
+  background: var(--shop-hover, #8e3d1f);
+  border-color: var(--shop-hover, #8e3d1f);
 }
 .admin-dialog textarea {
   min-height: 0;

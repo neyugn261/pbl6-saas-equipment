@@ -113,7 +113,9 @@ export function catalogueDemoWorkbook(): WorkbookSheet[] {
 
 export function handoverDemoWorkbook(): WorkbookSheet[] {
   const sheets = serviceHandoverWorkbook();
-  sheets[0].rows = scenario.customers.map(site => ({ ...site }));
+  sheets[0].rows = scenario.customers.map(site => Object.fromEntries(
+    sheets[0].headers.map(key => [key, site[key as keyof typeof site] ?? '']),
+  ));
   const available: SheetRow[] = [...seededModels, ...newModels];
   const date = "2026-12-12";
   sheets[1].rows = scenario.devices.map((device, index) => {
@@ -142,8 +144,8 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
       locationName,
       locationPath,
       displayName: `${model.modelName} · Demo ${index + 1}`,
-      serialNumber: String(9260001 + index).padStart(12, "0"),
-      assetCode: `AP26-${String(index + 1).padStart(3, "0")}`,
+      serialNumber: String(9360001 + index).padStart(12, "0"),
+      assetCode: `NK26-${String(index + 1).padStart(3, "0")}`,
       purchaseDate: "2026-12-01",
       actualHandoverDate: pending ? "" : date,
       installationDate: pending ? "" : date,
@@ -166,17 +168,17 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
     {
       Bước: "2",
       "Nội dung":
-        "Đăng nhập Service Manager HCM, Thiết bị > Nhập Excel, kiểm tra rồi xác nhận. Kỳ vọng 3 máy AP-HCM và 3 máy AP-DN của An Phúc.",
+        "Đăng nhập Service Manager HCM, Thiết bị > Nhập Excel, kiểm tra rồi xác nhận. Kỳ vọng 3 máy An Phúc và 3 máy Minh Châu. Tạo AP-CT, MC-HCM và MC-DN nếu chưa có.",
     },
     {
       Bước: "3",
       "Nội dung":
-        "Customer Admin kiểm tra mã thiết bị AP26-002 và xác nhận nhận thiết bị đang chờ bàn giao.",
+        "Customer Admin kiểm tra mã thiết bị NK26-002 và xác nhận nhận thiết bị đang chờ bàn giao.",
     },
     {
       Bước: "4",
       "Nội dung":
-        "Đối chiếu AP-HCM với chi nhánh HCM và AP-DN với chi nhánh DN. Mỗi cơ sở có một máy ở P101, KT và VH.",
+        "Tenant Admin mời người đại diện Minh Châu một lần cho cả hai cơ sở. Customer Admin có thể phân công người phụ trách sau.",
     },
     {
       Bước: "Lưu ý",

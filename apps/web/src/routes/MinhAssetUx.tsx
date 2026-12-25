@@ -51,7 +51,7 @@ type ImportRow = {
   serialNumber?: string;
 };
 type RowIssue = { sheet: string; row: number; column: string; message: string; suggestion: string };
-
+class WorkbookSiteCodeConflict extends Error {}
 type CatalogIssue = { entered: string; reason: string; count: number };
 type CatalogPreviewRow =
   | { row: number; valid: false; column: string; message: string; classification: string }
@@ -148,15 +148,17 @@ const catalogPreview = (rows: { sourceRow: number; modelCatalog: Record<string, 
     "/bulk-handovers/catalog-preview", { method: "POST", body: { rows } },
   );
 async function lookupWorkbookOrganizations(workbook: BusinessWorkbook): Promise<OrgLookups> {
-
+  const customerRows = workbook["Khách hàng và cơ sở"] ?? [];
   const equipmentRows = workbook["Thiết bị bàn giao"] ?? [];
   const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
   const body = {
-    customerCodes: unique(equipmentRows.map(row => textField(row, "customerCode"))),
-    sites: unique(equipmentRows.map(row => keyOf(textField(row, "customerCode"), textField(row, "siteCode"))))
+    customerCodes: unique([...customerRows.map(row => textField(row, "customerCode")), ...equipmentRows.map(row => textField(row, "customerCode"))]),
+    sites: unique([...customerRows, ...equipmentRows].map(row => keyOf(textField(row, "customerCode"), textField(row, "siteCode"))))
       .map(key => { const [customerCode, code] = key.split("\u0000"); return { customerCode, code }; }),
     locations: unique(equipmentRows.flatMap(row => (workbookLocations(row) ?? []).map(location => workbookLocationKey(row, location.code))))
       .map(key => { const [customerCode, code, locationCode] = key.split("\u0000"); return { customerCode, code, locationCode }; }),
+    contacts: unique(customerRows.filter(row => textField(row, "contactCode")).map(row => keyOf(textField(row, "customerCode"), textField(row, "contactCode"))))
+      .map(key => { const [customerCode, code] = key.split("\u0000"); return { customerCode, code }; }),
   };
   return api.organization<OrgLookups>("/lookups/batch", { method: "POST", body: Object.fromEntries(Object.entries(body).filter(([, values]) => values.length)) });
 }
@@ -256,7 +258,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
   }
 
   async function inspectBusinessWorkbook(workbook: BusinessWorkbook) {
-
+    const customers = workbook["Khách hàng và cơ sở"] ?? [];
     const sourceRows = workbook["Thiết bị bàn giao"] ?? [];
     type CatalogueResolution = { row: number; valid: boolean; message?: string; column?: string; issues?: { column: string; message: string }[]; serviceCommitment?: Record<string, unknown> & { warranty: { status: string; snapshot?: Record<string, string> }; maintenance: { status: string; snapshot?: Record<string, string> } } };
     let catalogueRows: CatalogueResolution[] = [];
@@ -279,8 +281,76 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     ]);
     const catalogByLine = new Map(catalog.rows.map(row => [row.row, row]));
     const catalogIssues = new Map<string, CatalogIssue>();
+    const customerDefs = new Map<string, SheetRow>();
+    const siteDefs = new Map<string, SheetRow>();
+    const customersBySiteCode = new Map<string, Set<string>>();
+    const declarationErrors = new Map<string, string[]>();
+    const primaryByCustomer = new Map<string, Set<string>>();
+    const adminsByCustomer = new Map<string, Map<string, { name: string; email: string }>>();
+    for (const [index, row] of customers.entries()) {
+      const customerCode = textField(row, "customerCode"), siteCode = textField(row, "siteCode");
+      const key = keyOf(customerCode, siteCode), errors: string[] = [];
+      const at = `Khách hàng và cơ sở · dòng ${workbookSourceRow(row, index)} · cột `;
+      for (const field of ['customerCode', 'customerName', 'siteCode', 'siteName', 'siteAddress']) {
+        if (!textField(row, field)) errors.push(`${at}${field}: bổ sung thông tin bắt buộc.`);
+      }
+      const previous = customerDefs.get(customerCode);
+      if (previous && textField(previous, "customerName") !== textField(row, "customerName")) {
+        for (const other of customers.filter(item => textField(item, 'customerCode') === customerCode)) {
+          const otherKey = keyOf(customerCode, textField(other, 'siteCode'));
+          declarationErrors.set(otherKey, [...(declarationErrors.get(otherKey) ?? []), `${at}customerName: CONFLICT; thống nhất tên cho cùng mã khách.`]);
+        }
+        errors.push(`${at}customerName: CONFLICT; thống nhất tên cho cùng mã khách.`);
+      }
+      customerDefs.set(customerCode, row);
+      const priorSite = siteDefs.get(key);
+      if (priorSite && ['siteName', 'siteAddress'].some(field => textField(priorSite, field) !== textField(row, field))) errors.push(`${at}siteCode: CONFLICT; thống nhất thông tin cơ sở.`);
+      siteDefs.set(key, row);
+      if (customerCode && siteCode) {
+        const owners = customersBySiteCode.get(siteCode) ?? new Set<string>();
+        owners.add(customerCode);
+        customersBySiteCode.set(siteCode, owners);
+      }
+      const contactCode = textField(row, 'contactCode');
+      const handoverContact = textField(row, 'handoverContact').toUpperCase();
+      if (handoverContact && !['YES', 'NO'].includes(handoverContact)) errors.push(`${at}handoverContact: dùng YES hoặc NO.`);
+      if (['contactName', 'contactPosition', 'contactPhone', 'contactEmail', 'handoverContact'].some(field => textField(row, field)) && !contactCode)
+        errors.push(`${at}contactCode: bổ sung mã khi khai báo liên hệ.`);
+      if (contactCode && !textField(row, 'contactName')) errors.push(`${at}contactName: bổ sung tên cho liên hệ đã khai báo mã.`);
+      if (contactCode && handoverContact === 'YES') {
+        const primary = primaryByCustomer.get(customerCode) ?? new Set<string>();
+        primary.add(contactCode);
+        primaryByCustomer.set(customerCode, primary);
+      }
+      const admin = { name: textField(row, 'customerAdminName'), email: textField(row, 'customerAdminEmail').toLowerCase() };
+      if (admin.name || admin.email) {
+        if (!admin.name || admin.name.length > 150 || admin.email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admin.email)) {
+          errors.push(`${at}customerAdminName,customerAdminEmail: bổ sung họ tên và email hợp lệ của quản trị viên.`);
+        } else {
+          const admins = adminsByCustomer.get(customerCode) ?? new Map();
+          admins.set(keyOf(admin.name, admin.email), admin);
+          adminsByCustomer.set(customerCode, admins);
+        }
+      }
+      declarationErrors.set(key, [...(declarationErrors.get(key) ?? []), ...errors]);
+    }
+    const contactsByKey = new Map<string, SheetRow[]>();
+    for (const row of customers) {
+      if (!textField(row, 'contactCode')) continue;
+      const key = keyOf(textField(row, 'customerCode'), textField(row, 'contactCode'));
+      contactsByKey.set(key, [...(contactsByKey.get(key) ?? []), row]);
+    }
+    for (const definitions of contactsByKey.values()) {
+      const signatures = new Set(definitions.map(row => keyOf(...['siteCode', 'contactName', 'contactEmail', 'contactPhone', 'contactPosition'].map(field => textField(row, field)), textField(row, 'handoverContact').toUpperCase())));
+      if (signatures.size <= 1) continue;
+      for (const row of definitions) {
+        const key = keyOf(textField(row, 'customerCode'), textField(row, 'siteCode'));
+        declarationErrors.set(key, [...(declarationErrors.get(key) ?? []), `Khách hàng và cơ sở · dòng ${workbookSourceRow(row, customers.indexOf(row))} · cột contactCode,contactName: CONFLICT; thống nhất thông tin cho cùng mã liên hệ.`]);
+      }
+    }
     const customerByCode = new Map(customerLookup.customers.map(row => [keyOf(row.code), row]));
     const siteByCode = new Map(customerLookup.sites.map(row => [keyOf(row.customerCode, row.code), row]));
+    const existingSiteOwner = new Map(customerLookup.sites.map(row => [row.code, row.customerCode]));
     const locationByCode = new Map(customerLookup.locations.map(row => [keyOf(row.customerCode, row.siteCode, row.code ?? ""), row]));
     const locationDeclarations = new Map<string, Set<string>>();
     for (const row of equipmentRows) {
@@ -307,6 +377,12 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       const errors: string[] = [];
       if (documentConflicts.has(workbookSourceRow(row, index))) errors.push('batchCode,documentNo,documentDate: CONFLICT; cùng chứng từ trong một lô của khách hàng có nhiều ngày khác nhau. Đối chiếu các dòng liên quan.');
       const customerCode = textField(row, "customerCode"), siteCode = textField(row, "siteCode");
+      errors.push(...(declarationErrors.get(keyOf(customerCode, siteCode)) ?? []));
+      if ((customersBySiteCode.get(siteCode)?.size ?? 0) > 1 && existingSiteOwner.get(siteCode) !== customerCode)
+        errors.push(`siteCode: CONFLICT. Mã ${siteCode} được dùng cho nhiều khách hàng. Đặt mã cơ sở riêng cho từng khách.`);
+      const admins = adminsByCustomer.get(customerCode);
+      if (admins && admins.size > 1) errors.push('customerAdminName,customerAdminEmail: CONFLICT; cùng mã khách phải dùng một quản trị viên.');
+      if ((primaryByCustomer.get(customerCode)?.size ?? 0) > 1) errors.push('handoverContact: CONFLICT; mỗi khách chỉ được khai báo một liên hệ chính.');
       const manufacturerCode = textField(row, "manufacturerCode"), categoryCode = textField(row, "categoryCode"), modelCode = textField(row, "modelCode");
       const assetCode = textField(row, "assetCode"), serialNumber = textField(row, "serialNumber");
       const deliveryMethod = textField(row, "deliveryMethod").toUpperCase();
@@ -321,6 +397,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       for (const field of ['batchCode', 'customerCode', 'siteCode', 'manufacturerCode', 'categoryCode', 'modelCode', 'assetCode', 'serialNumber']) {
         if (!textField(row, field)) errors.push(`${field}: bổ sung mã bắt buộc.`);
       }
+      if (!siteDefs.has(keyOf(customerCode, siteCode))) errors.push("Không tìm thấy khai báo khách và cơ sở tương ứng trong sheet Khách hàng và cơ sở.");
       if (!['STORE', 'CUSTOMER_SITE'].includes(deliveryMethod)) errors.push("deliveryMethod phải là STORE hoặc CUSTOMER_SITE.");
       if ("sellerHandoverStatus" in row && !["DELIVERED", "PENDING"].includes(sellerState)) errors.push("sellerHandoverStatus phải là DELIVERED hoặc PENDING.");
       if (sellerState === "PENDING" && textField(row, "actualHandoverDate")) errors.push("sellerHandoverStatus,actualHandoverDate: hồ sơ chờ giao phải để trống ngày giao thực tế.");
@@ -343,27 +420,32 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         catalogIssues.set(key, group);
         errors.push(`Thiết bị bàn giao · dòng ${line} · cột ${catalogRow.column}: ${catalogRow.classification === "CONFLICT" ? "CONFLICT; " : ""}${catalogRow.message}`);
       }
+      const cRow = customers.find(candidate => textField(candidate, "customerCode") === customerCode);
       const customer = customerByCode.get(keyOf(customerCode));
+      if (!customer && !admins?.size) errors.push('customerAdminName,customerAdminEmail: khách hàng mới cần họ tên và email người đại diện để gửi lời mời.');
+      if (customer && cRow && customer.name !== textField(cRow, 'customerName')) errors.push('customerName: CONFLICT; mã khách đã có tên khác trong Organization.');
+      if (customer && customer.status !== 'ACTIVE') errors.push("Khách hàng đã ngừng hoạt động.");
+      if (!customer && !cRow) errors.push("Khách chưa có trong Organization và thiếu dữ liệu để tạo mới.");
       const site = siteByCode.get(keyOf(customerCode, siteCode));
-      if (!customer) errors.push('customerCode: Chưa có khách hàng. Hãy tạo hồ sơ tại trang Khách hàng.');
-      else if (customer.status !== 'ACTIVE') errors.push('customerCode: Khách hàng đã ngừng hoạt động.');
-      else if (!site || site.customerId !== customer.id) errors.push('siteCode: Không tìm thấy cơ sở thuộc khách hàng này. Yêu cầu quản trị khách hàng tạo cơ sở trước.');
-      else if (site.status !== 'ACTIVE') errors.push('siteCode: Cơ sở đã ngừng hoạt động.');
+      if (site && (!customer || site.customerId !== customer.id)) errors.push('siteCode: Cơ sở không thuộc khách hàng đã chọn.');
+      if (site && site.status !== 'ACTIVE') errors.push("Cơ sở đã ngừng hoạt động.");
       const locationCode = textField(row, "locationCode");
       const locationName = textField(row, "locationName");
       const location = locationCode ? locationByCode.get(keyOf(customerCode, siteCode, locationCode)) : undefined;
       const path = workbookLocations(row);
-      if (!path) errors.push("locationPath: dùng LOẠI|MÃ|TÊN theo từng cấp, ngăn cách bằng >; vị trí cuối phải khớp locationCode và locationName.");
+      if (deliveryMethod === "CUSTOMER_SITE" && !locationCode) errors.push("locationCode: bắt buộc khai báo vị trí lắp đặt cho thiết bị bàn giao tại cơ sở.");
+      if (!path || (deliveryMethod === "CUSTOMER_SITE" && path.length === 0)) errors.push("locationPath: bắt buộc khai báo đường dẫn vị trí theo LOẠI|MÃ|TÊN; vị trí cuối phải khớp locationCode và locationName.");
       for (const node of path ?? []) {
         const key = workbookLocationKey(row, node.code);
         const existing = locationByCode.get(key);
+        if (existing && existing.status !== 'ACTIVE') errors.push('locationCode: Vị trí đã ngừng hoạt động.');
         const parent = node.parentCode ? locationByCode.get(workbookLocationKey(row, node.parentCode)) : null;
-        if (!existing || existing.status !== 'ACTIVE') errors.push('locationCode: Vị trí chưa tồn tại hoặc đã ngừng hoạt động. Liên hệ quản lý cơ sở.');
         if ((locationDeclarations.get(key)?.size ?? 0) > 1 || (existing && node.explicit && (
           existing.name !== node.name || existing.type !== node.type || (existing.parentId ?? null) !== (parent?.id ?? null) || (node.parentCode && !parent)
         ))) errors.push(`locationPath: CONFLICT; kiểm tra tên, loại và vị trí cha của mã ${node.code} trong cơ sở.`);
       }
       if (!locationCode && locationName) errors.push("locationCode: bổ sung mã khi đã khai báo tên vị trí.");
+      if (locationCode && !location && !locationName && !textField(row, "locationPath")) errors.push("locationName: bổ sung tên để tạo vị trí mới.");
       if (location?.name && locationName && location.name !== locationName) errors.push("locationName: CONFLICT; mã vị trí đã có tên khác.");
       if (!catalogueResolution) throw new Error(`Thiếu kết quả đối chiếu model ở dòng ${line}. Kiểm tra lại danh sách.`);
       const resolved = catalogueResolution.serviceCommitment;
@@ -371,6 +453,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         ...resolved,
         source: 'SELLER_WORKBOOK',
         batchCode: textField(row, 'batchCode').normalize('NFC').toUpperCase(),
+        ...(admins?.values().next().value ? { customerAdmin: admins.values().next().value } : {}),
         ...Object.fromEntries(['documentNo', 'documentDate', 'deliveryEvidence'].flatMap(key => textField(row, key) ? [[key, textField(row, key)]] : [])),
         sellerHandoverStatus: sellerState,
       };
@@ -399,8 +482,9 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
         classification: errors.some(error => error.includes("CONFLICT")) ? "CONFLICT" : errors.some(error => error.includes("Trùng")) ? "DUPLICATE" : errors.length ? "MISSING_INFORMATION" : "NEW",
       });
     }
-    const validSites = new Set(prepared.filter(row => !row.errors.length).map(row => row.siteId));
-    setUnrouted(customerLookup.sites.filter(site => validSites.has(site.id) && !site.defaultServicingBranchId).map(site => site.code));
+    setUnrouted([...new Set(prepared.filter(item => !item.errors.length && !siteByCode.get(keyOf(
+      textField(item.source, 'customerCode'), textField(item.source, 'siteCode')))?.defaultServicingBranchId)
+      .map(item => textField(item.source, 'siteCode')))]);
     setPreparedWorkbookRows(prepared);
     const rows = prepared.map(row => {
       const issues = row.errors.map(message => {
@@ -427,19 +511,163 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     setPreview({ valid: rows.every(row => row.valid), count: rows.length, rows, catalogIssues: [...catalogIssues.values()] });
   }
 
-  async function workbookRequestBody(prepared: PreparedWorkbookRow[]) {
-    const resolved = prepared.filter(item => !item.errors.length);
-    pendingErrors.current = preview?.rows.filter(row => !row.valid) ?? [];
+  async function ensureWorkbookOrganizations(workbook: BusinessWorkbook) {
+    const customerRows = workbook["Khách hàng và cơ sở"] ?? [];
+    let refs = await lookupWorkbookOrganizations(workbook);
+    const customerByCode = new Map(refs.customers.map(row => [keyOf(row.code), row]));
+    const siteByCode = new Map(refs.sites.map(row => [keyOf(row.customerCode, row.code), row]));
+    const contactByCode = new Map(refs.contacts.map(row => [keyOf(row.customerCode, row.code ?? ""), row]));
+    const locationByCode = new Map(refs.locations.map(row => [keyOf(row.customerCode, row.siteCode, row.code ?? ""), row]));
+    async function lookupAgain() {
+      refs = await lookupWorkbookOrganizations(workbook);
+      refs.customers.forEach(row => customerByCode.set(keyOf(row.code), row));
+      refs.sites.forEach(row => siteByCode.set(keyOf(row.customerCode, row.code), row));
+      refs.contacts.forEach(row => contactByCode.set(keyOf(row.customerCode, row.code ?? ""), row));
+      refs.locations.forEach(row => locationByCode.set(keyOf(row.customerCode, row.siteCode, row.code ?? ""), row));
+    }
+    const uniqueCustomers = new Map<string, SheetRow>();
+    for (const row of customerRows) if (!uniqueCustomers.has(textField(row, "customerCode"))) uniqueCustomers.set(textField(row, "customerCode"), row);
+    for (const [code, row] of uniqueCustomers) {
+      if (customerByCode.has(keyOf(code))) continue;
+      try {
+        const created = await api.organization<{ id: string; code: string; name: string; status: string }>("/customers", {
+          method: "POST", body: { code, name: textField(row, "customerName"), ...(textField(row, "taxCode") ? { taxCode: textField(row, "taxCode") } : {}), ...(textField(row, "customerAddress") ? { address: textField(row, "customerAddress") } : {}) },
+        });
+        customerByCode.set(keyOf(code), created);
+        createdOrganization.current.customers.push({ id: created.id, code, name: created.name });
+      } catch (error) {
+        await lookupAgain();
+        if (!customerByCode.has(keyOf(code))) throw error;
+      }
+    }
+    const uniqueSites = new Map<string, SheetRow>();
+    for (const row of customerRows) uniqueSites.set(keyOf(textField(row, "customerCode"), textField(row, "siteCode")), row);
+    for (const [key, row] of uniqueSites) {
+      if (siteByCode.has(key)) continue;
+      const customer = customerByCode.get(keyOf(textField(row, "customerCode")));
+      if (!customer) throw new Error("Không xác định được khách " + textField(row, "customerCode") + " để tạo cơ sở.");
+      try {
+        const created = await api.organization<{ id: string; customerId: string; code: string; status: string }>("/customers/" + customer.id + "/import-sites", {
+          method: "POST", body: { code: textField(row, "siteCode"), name: textField(row, "siteName"), address: textField(row, "siteAddress") },
+        });
+        siteByCode.set(key, { ...created, customerCode: textField(row, "customerCode") });
+        createdOrganization.current.sites.push({ id: created.id, code: created.code, name: textField(row, "siteName"), customerId: customer.id, context: customer.name });
+      } catch (error) {
+        await lookupAgain();
+        if (!siteByCode.has(key)) {
+          if (error instanceof ApiError && error.code === "UNIQUE_VIOLATION")
+            throw new WorkbookSiteCodeConflict(`Mã cơ sở ${textField(row, "siteCode")} đã được sử dụng trong doanh nghiệp. Kiểm tra mã của khách ${textField(row, "customerCode")}.`);
+          throw error;
+        }
+      }
+    }
+    for (const row of workbook["Thiết bị bàn giao"] ?? []) {
+      const customerCode = textField(row, "customerCode"), siteCode = textField(row, "siteCode");
+      const path = workbookLocations(row);
+      if (!path) throw new Error("locationPath: cây vị trí không hợp lệ.");
+      const site = siteByCode.get(keyOf(customerCode, siteCode));
+      if (!site) throw new Error("Không xác định được cơ sở " + siteCode + " để tạo vị trí.");
+      for (const node of path) {
+        const key = workbookLocationKey(row, node.code);
+        const parent = node.parentCode ? locationByCode.get(workbookLocationKey(row, node.parentCode)) : null;
+        if (node.parentCode && !parent) throw new Error(`locationPath: chưa tìm thấy vị trí cha ${node.parentCode}.`);
+        if (!locationByCode.has(key)) {
+          try {
+            const created = await api.organization<OrgLookups["locations"][number]>("/sites/" + site.id + "/import-locations", {
+              method: "POST", body: { code: node.code, name: node.name, type: node.type, ...(parent ? { parentId: parent.id } : {}) },
+            });
+            locationByCode.set(key, { ...created, customerCode, siteCode });
+            createdOrganization.current.locations.push({ id: created.id, code: node.code, name: node.name, customerId: site.customerId, context: siteCode });
+          } catch (error) {
+            await lookupAgain();
+            if (!locationByCode.has(key)) throw error;
+          }
+        }
+        const location = locationByCode.get(key);
+        if (!location || location.status !== "ACTIVE" ||
+          (node.explicit && (location.name !== node.name || location.type !== node.type || (location.parentId ?? null) !== (parent?.id ?? null)))) {
+          throw new Error(`locationPath: kiểm tra loại, tên, trạng thái và vị trí cha của mã ${node.code}.`);
+        }
+      }
+    }
+    const uniqueContacts = new Map<string, SheetRow>();
+    for (const row of customerRows) if (textField(row, "contactCode") && textField(row, "contactName")) uniqueContacts.set(keyOf(textField(row, "customerCode"), textField(row, "contactCode")), row);
+    for (const [key, row] of uniqueContacts) {
+      if (contactByCode.has(key)) continue;
+      const customer = customerByCode.get(keyOf(textField(row, "customerCode")));
+      if (!customer) throw new Error("Không xác định được khách " + textField(row, "customerCode") + " để tạo liên hệ.");
+      const site = siteByCode.get(keyOf(textField(row, "customerCode"), textField(row, "siteCode")));
+      try {
+        const created = await api.organization<{ id: string; code: string; customerId: string }>("/customers/" + customer.id + "/contacts", {
+          method: "POST", body: {
+            code: textField(row, "contactCode"), name: textField(row, "contactName"),
+            ...(site?.id ? { customerSiteId: site.id } : {}),
+            ...(textField(row, "contactPosition") ? { position: textField(row, "contactPosition") } : {}),
+            ...(textField(row, "contactPhone") ? { phone: textField(row, "contactPhone") } : {}),
+            ...(textField(row, "contactEmail") ? { email: textField(row, "contactEmail") } : {}),
+            ...(textField(row, "handoverContact").toUpperCase() === "YES" ? { isPrimary: true } : {}),
+          },
+        });
+        contactByCode.set(key, { ...created, customerCode: textField(row, "customerCode") });
+        createdOrganization.current.contacts.push({ id: created.id, code: created.code, name: textField(row, "contactName"), customerId: customer.id, context: customer.name });
+      } catch (error) {
+        await lookupAgain();
+        if (!contactByCode.has(key)) throw error;
+      }
+    }
+    const matched = await lookupWorkbookOrganizations(workbook);
+    for (const row of customerRows) {
+      const customer = matched.customers.find(item => item.code === textField(row, 'customerCode'));
+      const site = matched.sites.find(item => item.customerCode === textField(row, 'customerCode') && item.code === textField(row, 'siteCode'));
+      const contact = matched.contacts.find(item => item.customerCode === textField(row, 'customerCode') && item.code === textField(row, 'contactCode'));
+      if (!customer || customer.name !== textField(row, 'customerName') || customer.status !== 'ACTIVE') throw new Error('customerCode,customerName: CONFLICT; đối chiếu khách trong Organization.');
+      if (!site || site.status !== 'ACTIVE' || (site.name !== undefined && site.name !== textField(row, 'siteName')) || (site.address !== undefined && site.address !== textField(row, 'siteAddress'))) throw new Error('siteCode,siteName,siteAddress: CONFLICT; đối chiếu cơ sở trong Organization.');
+      const primary = textField(row, 'handoverContact').toUpperCase();
+      if (textField(row, 'contactCode') && (!contact || (contact.name !== undefined && contact.name !== textField(row, 'contactName')) || (contact.customerSiteId && contact.customerSiteId !== site.id) || (textField(row, 'contactEmail') && contact.email !== textField(row, 'contactEmail')) || (textField(row, 'contactPhone') && contact.phone !== textField(row, 'contactPhone')) || (textField(row, 'contactPosition') && contact.position !== textField(row, 'contactPosition')) || (primary && contact.isPrimary !== undefined && contact.isPrimary !== (primary === 'YES')))) throw new Error('contactCode: CONFLICT; đối chiếu liên hệ trong Organization.');
+    }
+    return matched;
+  }
+
+  async function workbookRequestBody(workbook: BusinessWorkbook, prepared: PreparedWorkbookRow[]) {
+    const resolved: PreparedWorkbookRow[] = [];
+    const orgErrors: Preview['rows'] = [];
+    let refs: OrgLookups = { customers: [], sites: [], locations: [], contacts: [] };
+    for (const item of prepared.filter(item => !item.errors.length)) {
+      const customerCode = textField(item.source, 'customerCode'), siteCode = textField(item.source, 'siteCode');
+      const scoped = { ...workbook,
+        'Khách hàng và cơ sở': (workbook['Khách hàng và cơ sở'] ?? []).filter(row => textField(row, 'customerCode') === customerCode && textField(row, 'siteCode') === siteCode),
+        'Thiết bị bàn giao': [item.source],
+      };
+      try {
+        const found = await ensureWorkbookOrganizations(scoped);
+        refs = { customers: [...refs.customers, ...found.customers], sites: [...refs.sites, ...found.sites], locations: [...refs.locations, ...found.locations], contacts: [...refs.contacts, ...found.contacts] };
+        resolved.push(item);
+      } catch (cause) {
+        const siteConflict = cause instanceof WorkbookSiteCodeConflict;
+        orgErrors.push({ row: item.row, sheet: 'Thiết bị bàn giao', column: siteConflict ? 'siteCode' : 'customerCode,siteCode,contactCode,locationCode', valid: false, classification: 'CONFLICT', message: errorText(cause),
+          suggestion: siteConflict ? 'Dùng mã cơ sở riêng trong doanh nghiệp rồi nhập lại.' : 'Đối chiếu các mã trong dữ liệu khách hàng. Sửa dòng liên quan rồi nhập lại.' });
+      }
+    }
+    pendingErrors.current = [...(preview?.rows.filter(row => !row.valid) ?? []), ...orgErrors];
+    if (orgErrors.length) setPreview(current => current ? { ...current, valid: false, rows: current.rows.map(row => orgErrors.find(error => error.row === row.row) ?? row) } : current);
+    if (!resolved.length) throw new Error('Không còn dòng hợp lệ sau đối chiếu Organization.');
+    const customerByCode = new Map(refs.customers.map(row => [keyOf(row.code), row]));
+    const siteByCode = new Map(refs.sites.map(row => [keyOf(row.customerCode, row.code), row]));
+    const locationByCode = new Map(refs.locations.map(row => [keyOf(row.customerCode, row.siteCode, row.code ?? ""), row]));
     const rows = resolved.map(item => {
       const source = item.source;
-      if (!item.customerId || !item.siteId) throw new Error('Thiếu mã khách hàng hoặc cơ sở.');
+      const customerCode = textField(source, "customerCode"), siteCode = textField(source, "siteCode"), locationCode = textField(source, "locationCode");
+      const customer = customerByCode.get(keyOf(customerCode));
+      const site = siteByCode.get(keyOf(customerCode, siteCode));
+      const location = locationCode ? locationByCode.get(keyOf(customerCode, siteCode, locationCode)) : undefined;
+      if (!customer || !site || (locationCode && !location)) throw new Error("Không hoàn tất đối chiếu khách hàng và cơ sở ở dòng thiết bị " + item.row + ".");
       return {
         sheet: "Thiết bị bàn giao",
         sourceRow: item.row,
         modelCatalog: workbookModel(source),
-        customerId: item.customerId,
-        customerSiteId: item.siteId,
-        ...(item.locationId ? { locationId: item.locationId } : {}),
+        customerId: customer.id,
+        customerSiteId: site.id,
+        ...(location?.id ? { locationId: location.id } : {}),
         assetCode: textField(source, "assetCode"),
         serialNumber: textField(source, "serialNumber"),
         deliveryMethod: textField(source, "deliveryMethod").toUpperCase(),
@@ -461,7 +689,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     if (resolvedByBackend.errors.length) setPreview(current => current ? { ...current, valid: false, rows: current.rows.map(row => resolvedByBackend.errors.find(error => error.row === row.row) ?? row) } : current);
     if (!resolvedByBackend.rows.length) throw new Error('Backend chưa ánh xạ được dòng hợp lệ; kiểm tra mã nghiệp vụ.');
     const first = resolvedByBackend.rows[0];
-    return { allowPartial: true, customerId: first.customerId, customerSiteId: first.customerSiteId, deliveryMethod: first.deliveryMethod, rows: resolvedByBackend.rows };
+    return { allowPartial: true, requireLocation: true, customerId: first.customerId, customerSiteId: first.customerSiteId, deliveryMethod: first.deliveryMethod, rows: resolvedByBackend.rows };
   }
   async function readFile(file: File) {
     const readId = ++fileRead.current;
@@ -475,7 +703,8 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     try {
       if (!name.endsWith('.xlsx')) throw new Error('Chỉ nhận file Excel .xlsx. Tải mẫu file 02 trong cửa sổ này.');
       const workbook = await parseXlsxWorkbook(file);
-      if (!workbook['Thiết bị bàn giao']) throw new Error('File 02 cần sheet Thiết bị bàn giao.');
+      if (!workbook['Khách hàng và cơ sở'] || !workbook['Thiết bị bàn giao'])
+        throw new Error('File 02 cần hai sheet Khách hàng và cơ sở, Thiết bị bàn giao.');
       if (workbook['Model và bảo hành'] || workbook['Điều khoản dịch vụ'])
         throw new Error('File thuộc mẫu nhập cũ hoặc file 01. Tải mẫu file 02: bảo hành và gói được đối chiếu từ hệ thống.');
       if (readId !== fileRead.current || generation !== getSessionGeneration()) return;
@@ -512,7 +741,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     try {
       if (!activeCommand) {
         if (!businessWorkbook || !preparedWorkbookRows) throw new Error("Hãy kiểm tra dữ liệu trước khi xác nhận.");
-        const body = await workbookRequestBody(preparedWorkbookRows);
+        const body = await workbookRequestBody(businessWorkbook, preparedWorkbookRows);
 
         const verified = await api.asset<Preview>("/bulk-handovers/preview", { method: "POST", body });
         const columnNames: Record<string, string> = { modelId: 'manufacturerCode,categoryCode,modelCode', customerId: 'customerCode', customerSiteId: 'siteCode', locationId: 'locationCode', handoverDate: 'actualHandoverDate', warranty: 'warrantySource', maintenance: 'maintenancePackageCode,maintenancePackageRevision' };
@@ -616,7 +845,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
     { label: "Cơ sở đã tạo", countLabel: "cơ sở mới", rows: organization.sites.map(row => ({ ...row, path: `/app/customers/${row.customerId}#section=sites` })) },
     { label: "Vị trí đã tạo", countLabel: "vị trí mới", rows: organization.locations.map(row => ({ ...row, path: `/app/customers/${row.customerId}#section=sites` })) },
     { label: "Liên hệ đã tạo", countLabel: "liên hệ mới", rows: organization.contacts.map(row => ({ ...row, path: `/app/customers/${row.customerId}` })) },
-  ].filter(group => group.rows.length);
+  ];
   const warrantyGroup = { label: "Bảo hành đã tạo", countLabel: "bảo hành mới", rows: (result?.createdWarranties ?? []).map(row => ({
     id: row.id, code: row.serialNumber, name: row.assetCode, path: `/app/equipment/${row.equipmentId}`, context: `${row.startDate} – ${row.endDate}`,
   })) };
@@ -648,7 +877,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       {!result && !resolvingBatch && !command && (
         <form id={formId} onSubmit={(event) => void check(event)} className="bulk-import__form">
           <fieldset disabled={busy || locked}>
-            <p className="excel-import-intro">Dùng mã khách hàng và mã cơ sở đã có. Chỉ nhập mã vị trí nếu cơ sở đã khai báo vị trí đó.</p>
+            <p className="excel-import-intro">Khai báo khách hàng và cơ sở trong file. Khi xác nhận, hệ thống tạo hồ sơ còn thiếu. Quản trị viên khách hàng đại diện cho các cơ sở và có thể phân công quản lý sau.</p>
             {preview && unrouted.length > 0 && <p role="status">Chờ phân bổ chi nhánh phục vụ: {unrouted.join(', ')}. Có thể nhập thiết bị trước khi phân bổ.</p>}
             <label className="excel-import-file">
               <input
@@ -670,8 +899,8 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
               </span>
             </label>
             <div className="excel-import-downloads">
-              <button type="button" className="ws-button ws-button--secondary" disabled={exporting} onClick={() => void exportSites()}>{exporting ? 'Đang tải danh sách…' : 'Tải mẫu kèm mã khách hàng và cơ sở'}</button>
               <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook()}>Tải mẫu Excel trống</button>
+              <button type="button" className="ws-button ws-button--secondary" disabled={exporting} onClick={() => void exportSites()}>{exporting ? 'Đang tải danh sách…' : 'Tải mẫu kèm mã khách hàng và cơ sở'}</button>
               <button type="button" className="ws-button ws-button--secondary" onClick={() => downloadHandoverWorkbook(true)}>Tải Excel demo · 6 thiết bị</button>
             </div>
           </fieldset>
@@ -837,7 +1066,6 @@ function PublicQrLanding({ token }: { token: string }) {
       setBusy(false);
     }
   }
-  if (profile?.roles?.includes('CUSTOMER_USER')) return <Navigate to={securePath} replace />;
   if (publicUnavailable && profile) return <Navigate to={securePath} replace />;
 
   return (
@@ -846,7 +1074,6 @@ function PublicQrLanding({ token }: { token: string }) {
         <span className="minh-eyebrow">DỊCH VỤ THIẾT BỊ</span>
         <h1>Thông tin và hỗ trợ thiết bị</h1>
         <p>Tra cứu bằng mã được dán trên máy.</p>
-        {!publicUnavailable && !profile && <Link to={securePath}>Đăng nhập để báo lỗi cho quản lý cơ sở</Link>}
       </header>
       {error && (
         <p role="alert" className="m1-error">
@@ -955,10 +1182,12 @@ function PublicQrLanding({ token }: { token: string }) {
           <p role="status">
             Tra cứu công khai không khả dụng cho mã này. Đăng nhập để kiểm tra mã và mở hồ sơ thiết bị theo quyền.
           </p>
-          <Link className="minh-qr-open" to={securePath}>Đăng nhập để xem hồ sơ và báo lỗi cho quản lý cơ sở</Link>
+          <Link className="minh-qr-open" to={securePath}>Đăng nhập để xem hồ sơ</Link>
         </section>
       ) : (
-        profile && <Link to={securePath}>Mở hồ sơ thiết bị</Link>
+        <Link to={securePath}>
+          {profile ? "Mở hồ sơ thiết bị" : "Đăng nhập để xem hồ sơ thiết bị"}
+        </Link>
       )}
     </main>
   );

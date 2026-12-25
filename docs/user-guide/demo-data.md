@@ -43,8 +43,6 @@ Minh Phát dùng mã doanh nghiệp `MP`. Đăng nhập bằng email của tài 
 | technician.dn02@demo.local | Technician | Đà Nẵng 02, còn trống lịch |
 | customer.admin@demo.local | Customer Admin | Bệnh viện An Phúc |
 | customer.user@demo.local | Customer User | An Phúc AP-HCM |
-| site.manager.hcm@demo.local | Customer Site Manager | An Phúc AP-HCM |
-| site.manager.dn@demo.local | Customer Site Manager | An Phúc AP-DN |
 | member.ap@demo.local | Customer User | An Phúc AP-DN |
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |

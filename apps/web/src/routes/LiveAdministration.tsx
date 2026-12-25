@@ -812,7 +812,7 @@ export function ProfilePage() {
 type SiteEdit = { site?: Site; customerId: string; done: () => void; close: () => void }
 function SiteDialog({ site, customerId, done, close }: SiteEdit) {
   const { run, error, busy } = useMutation()
-  return <AdminDialog title={site ? 'Chỉnh sửa cơ sở' : 'Thêm cơ sở'} close={close} busy={busy}>
+  return <AdminDialog className="portal-site-dialog" title={site ? 'Chỉnh sửa cơ sở' : 'Thêm cơ sở'} close={close} busy={busy}>
     <form className="admin-stack" onSubmit={event => {
       event.preventDefault()
       const { name, address, status } = values(event)
@@ -843,7 +843,6 @@ export function PortalLocationsPage() {
   const [revision, refresh] = useState(0)
   const [editing, setEditing] = useState<Site | 'new' | null>(null)
   const [inviting, setInviting] = useState<Site[] | null>(null)
-  const [managerRevision, refreshManagers] = useState(0)
   const activeSiteId = params.get('siteId')
   const canManageUsers = profile?.roles.includes('CUSTOMER_ADMIN') === true
   const data = useDirectory<Site[]>(
@@ -862,7 +861,7 @@ export function PortalLocationsPage() {
         <button type="button" className="ws-button ws-button--primary" onClick={() => setEditing('new')}><Plus size={16} /> Thêm cơ sở</button>
       </>}>
       {canManageUsers && inviting && <ManagerInviteDialog sites={inviting} close={() => setInviting(null)}
-        changed={() => refreshManagers(n => n + 1)} />}
+        changed={() => refresh(n => n + 1)} />}
       {canManageUsers && profile?.customerId && editing && <SiteDialog customerId={profile.customerId}
         site={editing === 'new' ? undefined : editing} close={() => setEditing(null)}
         done={() => { setEditing(null); refresh(n => n + 1) }} />}
@@ -889,7 +888,7 @@ export function PortalLocationsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.value.map(site => <PortalBranch key={site.id + ':' + managerRevision} site={site} edit={canManageUsers ? () => setEditing(site) : undefined} />)}
+                      {data.value.map(site => <PortalBranch key={site.id} site={site} edit={canManageUsers ? () => setEditing(site) : undefined} />)}
                     </tbody>
                   </table>
                 </div>
@@ -922,10 +921,12 @@ function PortalBranch({ site, edit }: { site: Site; edit?: () => void }) {
       {profile?.roles.includes('CUSTOMER_ADMIN')&&<td data-label="Người quản lý"><SiteAccounts site={site}/></td>}
       <td data-label="Trạng thái"><StatusBadge status={site.status} /></td>
       <td>
-        {edit && <button type="button" className="row-icon-action" title="Chỉnh sửa cơ sở" aria-label={`Chỉnh sửa ${site.name}`} onClick={edit}><Pencil size={16} /></button>}
-        <Link className="row-icon-action" to={details} title="Xem chi tiết" aria-label={`Xem chi tiết ${site.name}`}>
-          <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        <div className="portal-branch-actions">
+          {edit && <button type="button" className="row-icon-action" title="Chỉnh sửa cơ sở" aria-label={`Chỉnh sửa ${site.name}`} onClick={edit}><Pencil size={16} /></button>}
+          <Link className="row-icon-action" to={details} title="Xem chi tiết" aria-label={`Xem chi tiết ${site.name}`}>
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
       </td>
     </tr>
   )
@@ -957,7 +958,7 @@ export function PortalBranchDetailPage() {
         {canManageUsers&&<div><SiteAccounts key={site.id} site={site} detail/></div>}
         <ServiceSections key={site.id} items={[
           { key: 'equipment', label: 'Thiết bị', content: <EquipmentDirectory site={site} /> },
-          { key: 'locations', label: 'Vị trí lắp đặt', content: <ServiceCard title="Cây vị trí lắp đặt"><>{canManageUsers && site.status === 'ACTIVE' && <SiteLocations siteId={site.id} changed={() => refresh(n => n + 1)} />}<SiteLocationContents key={revision} siteId={site.id} /></></ServiceCard> },
+          { key: 'locations', label: 'Vị trí lắp đặt', content: <ServiceCard title="Địa điểm đặt thiết bị" description="Quản lý các tầng, khu vực và phòng thuộc cơ sở này."><>{canManageUsers && site.status === 'ACTIVE' && <SiteLocations siteId={site.id} changed={() => refresh(n => n + 1)} />}<SiteLocationContents key={revision} siteId={site.id} /></></ServiceCard> },
           ...(canManageUsers ? [{ key: 'users', label: 'Nhân viên', content: <UsersPage site={site} /> }] : []),
         ]} />
       </div>}

@@ -12,7 +12,7 @@ test('member navigation limits the portal to site assets, own reports and accoun
     ['/portal/issues','/portal/member','/portal/notifications','/portal/profile'])
 })
 
-test('QR requires active site membership and an assigned manager before reporting', async () => {
+test('QR requires active membership and falls back to customer admin without a site manager', async () => {
   const tab=webTab(), host=hooks(), calls=[]
   let scan={membership:'NONE',customerSiteId:'site-a',id:'device',status:'ACTIVE'}
   const {MemberQr}=tab.load('routes/SiteMembers.tsx',{
@@ -33,11 +33,14 @@ test('QR requires active site membership and an assigned manager before reportin
   const forms=()=>nodes(render(),n=>n.type==='form')
   await nodes(render(),n=>n.type==='button')[0].props.onClick()
   assert.equal(calls[0],'/site-members/site-a/join')
-  for(const membership of ['PENDING','REVOKED','REJECTED','ACTIVE']){
+  for(const membership of ['PENDING','REVOKED','REJECTED']){
     scan={...scan,membership}
     assert.equal(forms().length,0)
   }
+  scan={...scan,membership:'ACTIVE',hasManager:false}
+  assert.match(JSON.stringify(render()), /Gửi báo lỗi cho quản trị khách hàng/)
   scan={...scan,hasManager:true}
+  assert.match(JSON.stringify(render()), /Gửi báo lỗi cho quản lý cơ sở/)
   await forms()[0].props.onSubmit({preventDefault(){},currentTarget:{}})
   assert.deepEqual(calls[1],['/reports','qr-code','device'])
   assert.equal(calls[2],'/portal/issues?id=report')

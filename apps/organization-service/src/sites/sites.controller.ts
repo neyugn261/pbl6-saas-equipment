@@ -24,7 +24,7 @@ import {
   RequirePermissions,
 } from '@pbl6/auth';
 import { CreateLocationDto, UpdateLocationDto } from './dto/location.dto';
-import { CustomerSiteInput, UpdateSiteDto } from './dto/site.dto';
+import { CustomerSiteInput, ImportSiteDto, UpdateSiteDto } from './dto/site.dto';
 import { LocationsService } from './locations.service';
 import type { LocationResponse, SiteResponse } from './site.response';
 import { SitesService } from './sites.service';
@@ -45,6 +45,28 @@ export class SitesController {
     @CurrentUser() user: Principal,
   ): Promise<SiteResponse[]> {
     return this.sites.list(dataScope(user), customerId);
+  }
+
+  @Post('customers/:customerId/import-sites')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('customer:manage')
+  importSite(
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() body: ImportSiteDto,
+    @CurrentUser() user: Principal,
+  ): Promise<SiteResponse> {
+    return this.sites.importSite(dataScope(user), customerId, body);
+  }
+
+  @Post('sites/:siteId/import-locations')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('customer:manage')
+  importLocation(
+    @Param('siteId', ParseUUIDPipe) siteId: string,
+    @Body() body: CreateLocationDto,
+    @CurrentUser() user: Principal,
+  ): Promise<LocationResponse> {
+    return this.locations.create(dataScope(user), siteId, body);
   }
 
   @Post('customers/:customerId/sites')

@@ -63,7 +63,7 @@ test("current demo files add model policies then six handed-over devices against
   const saved = new TextDecoder().decode(
     f.spreadsheet.makeXlsxWorkbook(handover),
   );
-  assert.ok(saved.includes(">000009260001</t>"));
+  assert.ok(saved.includes(">000009360001</t>"));
   assert.ok(saved.includes(">AP-HCM</t>"));
 });
 test("model catalogue rejects duplicate models and missing input sheet", () => {

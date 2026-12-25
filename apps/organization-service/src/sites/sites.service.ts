@@ -5,7 +5,7 @@ import { notFound, unprocessable } from '../common/errors';
 import { assertCustomerVisible } from '../common/scope';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerSite } from '../generated/prisma/client.js';
-import type { CreateSiteDto, UpdateSiteDto } from './dto/site.dto';
+import type { CreateSiteDto, ImportSiteDto, UpdateSiteDto } from './dto/site.dto';
 import { type SiteResponse, toSiteResponse } from './site.response';
 import { SitesRepository } from './sites.repository';
 
@@ -25,6 +25,15 @@ export class SitesService {
 
   async get(scope: DataScope, id: string): Promise<SiteResponse> {
     return toSiteResponse(await this.load(scope, id));
+  }
+
+  async importSite(scope: DataScope, customerId: string, input: ImportSiteDto): Promise<SiteResponse> {
+    if (scope.customerId) throw new ForbiddenException();
+    const customer = await this.customers.load(scope, customerId);
+    if (customer.status !== 'ACTIVE') throw unprocessable('CUSTOMER_INACTIVE', 'Khách hàng đã ngừng hoạt động.');
+    // Customer Admin covers the whole customer. No individual manager or routing is inferred.
+    const { code, name, address } = input;
+    return toSiteResponse(await this.sites.createSite({ tenantId: scope.tenantId, customerId, code, name, address }));
   }
 
   async create(
