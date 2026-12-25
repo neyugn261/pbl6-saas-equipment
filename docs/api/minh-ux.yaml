@@ -306,6 +306,7 @@ components:
       required: [customerId, customerSiteId, deliveryMethod]
       properties:
         allowPartial: { type: boolean, default: false, description: Confirm valid rows and retain invalid row diagnostics; false keeps legacy atomic behavior. }
+        requireLocation: { type: boolean, description: When true, CUSTOMER_SITE rows must include a locationId or defaultLocationId. Used by the customer handover workbook flow. }
         customerId: { type: string, format: uuid }
         customerSiteId: { type: string, format: uuid }
         deliveryMethod: { type: string, enum: [STORE, CUSTOMER_SITE] }

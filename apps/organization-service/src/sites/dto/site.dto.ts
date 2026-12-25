@@ -28,12 +28,14 @@ export class CustomerSiteInput {
   address: string;
 }
 
-export class CreateSiteDto extends CustomerSiteInput {
+export class ImportSiteDto extends CustomerSiteInput {
   @Transform(trim)
   @IsString()
   @Length(1, 50)
   code: string;
+}
 
+export class CreateSiteDto extends ImportSiteDto {
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 6 })
   @Min(-90)

@@ -184,10 +184,6 @@ export class IssuesController {
     }>('/qr/member/' + token, { accessToken: p.accessToken });
     if (asset.membership !== 'ACTIVE' || !asset.customerSiteId || asset.customerId !== p.customerId)
       throw new ForbiddenException();
-    if (!asset.hasManager)
-      throw new ConflictException(
-        'Cơ sở chưa có quản lý tiếp nhận. Vui lòng liên hệ quản trị khách hàng.',
-      );
     return asset;
   }
   @Post('attachments')
@@ -337,7 +333,7 @@ export class IssuesController {
       const row = await tx.customerIssueReport.create({
         data: {
           ...owner,
-          siteReview: member ? 'WAITING' : null,
+          siteReview: scanned?.hasManager ? 'WAITING' : null,
           equipmentId: asset.id,
           reportCode: 'BL-' + String(seq.last_value).padStart(4, '0'),
           equipmentName: asset.equipmentName || asset.assetCode,
@@ -360,7 +356,7 @@ export class IssuesController {
         if (linked.count !== input.photoIds.length)
           throw new BadRequestException('Ảnh không hợp lệ hoặc đã hết hạn.');
       }
-      const displayStatus = member ? 'SITE_PENDING' : 'PENDING';
+      const displayStatus = scanned?.hasManager ? 'SITE_PENDING' : 'PENDING';
       await issueEvent(tx, row, displayStatus);
       return { ...row, displayStatus };
     });

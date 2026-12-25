@@ -78,6 +78,7 @@ export class BulkRow {
 }
 export class BulkInput {
   @ValidateIf(present) @IsBoolean() allowPartial?: boolean;
+  @ValidateIf(present) @IsBoolean() requireLocation?: boolean;
   @ValidateIf(present) @IsUUID() defaultLocationId?: string;
   @ValidateIf(present) @IsUUID() defaultModelId?: string;
   @IsUUID() customerId: string;

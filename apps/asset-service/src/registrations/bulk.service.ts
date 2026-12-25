@@ -340,6 +340,9 @@ export class BulkHandoverService {
             throw new Error('Chỉ ghi ngày lắp đặt và đưa vào sử dụng khi bàn giao tại cơ sở.');
         }
         column = 'modelId,customerId,customerSiteId,locationId,purchaseDate';
+        if (input.requireLocation && (row.deliveryMethod ?? input.deliveryMethod) === 'CUSTOMER_SITE' && !(row.locationId ?? input.defaultLocationId)) {
+          invalidInput('Thiết bị bàn giao tại cơ sở phải có vị trí lắp đặt.');
+        }
         // Always validate backend tenant/customer/site scope, including EXISTING rows.
         const details = this.equipmentDetails(input, row);
         const validationKey = inputHash({ ...details, modelId, assetCode: undefined, serialNumber: undefined });

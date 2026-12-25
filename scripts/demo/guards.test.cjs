@@ -90,7 +90,7 @@ test("business labels have practical codes and fault titles; account emails rema
         );
     }
   assert.equal(catalog.tenant.code, "MP");
-  assert.equal(catalog.users.length, 18);
+  assert.equal(catalog.users.length, 16);
   assert.ok(
     catalog.users
       .filter((u) => u.userType !== "PLATFORM_STAFF")
@@ -126,9 +126,13 @@ test("inter-warehouse demo staff belong to one warehouse in their branch", () =>
   }
 });
 
-test('An Phúc has a manager and a distinct employee for each routed site', () => {
+test('Customer Admin represents each customer, managers are assigned after import', () => {
   const managers = catalog.users.filter(u => u.role === 'CUSTOMER_SITE_MANAGER');
-  const member = catalog.users.find(u => u.email === 'member.ap@demo.local');
+  for (const customer of [...catalog.customers, catalog.administration.customer]) {
+    const owners = catalog.users.filter(u => u.customerId === customer.id && u.role === 'CUSTOMER_ADMIN');
+    assert.equal(owners.length, 1);
+    assert.equal(owners[0].customerSiteId, null);
+  }
   for (const [code, branch, email] of [
     ['AP-HCM', 'HCM', 'customer.user@demo.local'],
     ['AP-DN', 'DN', 'member.ap@demo.local'],
@@ -139,9 +143,6 @@ test('An Phúc has a manager and a distinct employee for each routed site', () =
     assert.equal(user.customerId, site.customerId);
     assert.equal(user.customerSiteId, site.id);
     assert.equal(user.role, 'CUSTOMER_USER');
-    assert.equal(managers.filter(u => u.customerSiteId === site.id).length, 1);
   }
-  assert.equal(new Set(managers.map(u => u.customerSiteId)).size, 2);
-  assert.ok(managers.every(u => u.customerId === member.customerId &&
-    catalog.sites.some(site => site.id === u.customerSiteId && site.customerId === u.customerId)));
+  assert.equal(managers.length, 0);
 });
