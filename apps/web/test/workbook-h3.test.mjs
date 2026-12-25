@@ -1,3 +1,4 @@
+import seed from '../../../scripts/demo/catalog.cjs';
 import { loadCatalogueDemo } from "./helpers/catalogue-demo.mjs";
 import applianceModels from "../../../scripts/demo/appliance-catalogue.json" with { type: "json" };
 import test from 'node:test';
@@ -220,19 +221,27 @@ test('the walkthrough maps six devices to seeded/new models and reuses the seede
     } } : { status: 'NO' },
   } }));
   const app = setup(book, { catalogueResolutions: resolutions });
-  app.refs.customers.push({ id: 'seeded-customer', code: 'BV-AP', name: 'Bệnh viện Đa khoa An Phúc', status: 'ACTIVE' });
-  app.refs.sites.push({ id: 'seeded-dn', code: 'AP-DN', name: 'An Phúc - Đà Nẵng', customerId: 'seeded-customer', customerCode: 'BV-AP', status: 'ACTIVE' });
-  app.refs.sites.push({ id: 'seeded-site', code: 'AP-HCM', name: 'An Phúc - HCM', customerId: 'seeded-customer', customerCode: 'BV-AP', status: 'ACTIVE' });
+  const customer = seed.customers.find(c => c.code === 'BV-AP');
+  app.refs.customers.push({ ...customer, status: 'ACTIVE' });
+  for (const site of seed.sites.filter(s => s.customerId === customer.id)) {
+    app.refs.sites.push({ ...site, customerCode: customer.code, status: 'ACTIVE' });
+    for (const location of seed.locations.filter(l => l.customerSiteId === site.id)) {
+      app.refs.locations.push({ ...location, customerCode: customer.code, siteCode: site.code, status: 'ACTIVE' });
+    }
+  }
+  const originalLocations = app.refs.locations.slice();
   await app.inspect();
   await app.click('Xác nhận 6 dòng hợp lệ');
   const rows = app.calls.find(call => call.path === '/bulk-handovers').options.body.rows;
   assert.equal(rows.length, 6);
-  assert.ok(rows.slice(0, 3).every(row => row.customerId === 'seeded-customer'));
+  assert.ok(rows.slice(0, 3).every(row => row.customerId === customer.id));
   assert.equal(app.refs.sites.length, 5);
   for (const [index, row] of rows.entries()) {
     const site = app.refs.sites.find(site => site.code === data[index].siteCode);
     assert.equal(row.customerSiteId, site.id);
     assert.equal(row.customerId, site.customerId);
+    const seeded = originalLocations.find(l => l.customerSiteId === site.id && l.code === data[index].locationCode);
+    if (seeded) assert.equal(row.locationId, seeded.id, data[index].assetCode);
     assert.ok(row.locationId);
   }
   assert.equal(app.calls.filter(c => c.path.endsWith('/import-sites')).length, 3);

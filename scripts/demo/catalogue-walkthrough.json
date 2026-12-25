@@ -106,7 +106,7 @@
       "batchCode": "NK26-AP-DN-01",
       "cycle": 3,
       "withMaintenance": true,
-      "locationPath": "BUILDING|A|Tòa nhà A>FLOOR|T1|Tầng 1>AREA|KT|Khu kỹ thuật",
+      "locationPath": "AREA|KT|Khu kỹ thuật",
       "siteCode": "AP-DN",
       "pending": true
     },
