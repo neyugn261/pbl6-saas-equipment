@@ -8,6 +8,14 @@ Một doanh nghiệp khách hàng có thể có nhiều cơ sở. Cơ sở đặ
 | **Customer Site Manager** | Quản lý cơ sở được giao, duyệt thành viên, đổi phòng đặt máy trong cơ sở, xác minh báo lỗi và chuyển lên Customer Admin khi cần. |
 | **Customer User** | Xem máy tại các cơ sở đã được duyệt, quét QR để báo lỗi và theo dõi báo lỗi của mình tại cơ sở còn quyền. |
 
+## Bàn làm việc
+
+Chọn một thẻ để xem danh sách tương ứng, rồi mở hồ sơ để xử lý. Mỗi trang hiển thị tối đa 5 hồ sơ. Bấm **Làm mới** để cập nhật số liệu.
+
+- **Customer Admin** mặc định xem **Yêu cầu đã gửi** của doanh nghiệp, mới nhất trước. Sau khi gửi yêu cầu sửa chữa hoặc bảo trì trên Bàn làm việc, danh sách trở về trang đầu. Mỗi yêu cầu hiển thị tên máy, mã thiết bị và vị trí lắp đặt hiện tại theo hồ sơ. Chọn một dòng để xem tiến độ và trao đổi. Các thẻ còn lại hiển thị báo lỗi đã chuyển đến doanh nghiệp, yêu cầu cần trả lời bên dịch vụ, dự toán chờ duyệt và phiếu bàn giao chờ xác nhận. Với máy nhập Excel, mở **Thiết bị và nhận máy** để xác nhận trực tiếp trong danh sách.
+- **Customer Site Manager** mở **Chờ xác minh** để xem báo lỗi mới tại cơ sở. Chọn **Chọn thiết bị báo lỗi** để tự báo sự cố cho quản trị viên.
+- **Customer User** theo dõi báo lỗi của mình tại **Bàn làm việc** và mở **Xem thiết bị** để xem máy theo cơ sở. Quét QR trên máy bằng camera điện thoại để gửi báo lỗi.
+
 ## Đại diện khách hàng và phân công cơ sở
 
 1. Service Manager kiểm tra rồi xác nhận file 02. Hệ thống tạo khách hàng, cơ sở, liên hệ và vị trí còn thiếu theo các dòng hợp lệ. Cơ sở mới chưa có người phụ trách riêng.
@@ -49,6 +57,25 @@ Site Manager mở **Báo lỗi cơ sở**, kiểm tra nội dung, ghi chú và c
 
 Báo lỗi do Site Manager tự lập chuyển thẳng tới Customer Admin. Việc chuyển lên quản trị chưa tạo Service Request. Chỉ Customer Admin có quyền gửi yêu cầu chính thức, kể cả khi tạo trực tiếp từ thiết bị.
 
+## Chọn thiết bị khi tạo yêu cầu hỗ trợ
+
+Customer Admin bấm **Tạo yêu cầu** trong danh sách hoặc **Tạo yêu cầu hỗ trợ** trên Bàn làm việc để mở biểu mẫu ngay trên trang. Đóng bằng nút **×** hoặc phím **Esc** để giữ nguyên trang và bộ lọc. Sau khi gửi thành công, chọn **Xem yêu cầu** trong thông báo để mở hồ sơ.
+
+Tìm nhanh bằng mã tài sản, serial, tên hoặc mã model rồi nhấn Enter. Mở **Bộ lọc** để chọn cơ sở, vị trí lắp đặt, tình trạng bảo hành, hãng, loại thiết bị và model. Chọn cơ sở trước khi chọn vị trí. Khi thu gọn, các tiêu chí đang áp dụng hiện dưới ô tìm kiếm. Bấm **×** trên từng tiêu chí để bỏ, hoặc **Xóa bộ lọc** để tìm lại từ đầu.
+
+Đối chiếu mã tài sản, serial và vị trí rồi bấm vào dòng thiết bị. Danh sách thu gọn để bạn nhập tiêu đề và mô tả. Nếu chọn nhầm, bấm **Đổi thiết bị** để quay lại kết quả với bộ lọc cũ. Nội dung đã soạn vẫn được giữ lại. Khi chuyển một báo lỗi lên nhà cung cấp, hệ thống giữ nguyên thiết bị của báo lỗi.
+
+Ở bước **Nội dung yêu cầu**, chọn một trong hai **Nhu cầu hỗ trợ**. Quy tắc này cũng áp dụng khi chuyển báo lỗi lên nhà cung cấp.
+
+- **Báo sự cố / Sửa chữa** (mặc định) khi máy hỏng, chạy bất thường hoặc chưa rõ nguyên nhân. Ví dụ, điều hòa không làm lạnh. Dù máy còn bảo hành, vẫn chọn mục này. Nhà cung cấp sẽ kiểm tra chính sách bảo hành và nguyên nhân hỏng trước khi xác định chi phí.
+- **Bảo trì theo yêu cầu** khi cần vệ sinh, kiểm tra hoặc bảo dưỡng ngoài lịch, ví dụ vệ sinh điều hòa trước mùa hè. Kiểm tra **Lịch bảo trì** để tránh yêu cầu trùng. Gửi yêu cầu không làm thay đổi lịch định kỳ.
+
+Nếu mở bản nháp cũ từng chọn bảo hành hoặc kiểm tra, hãy rà lại lựa chọn mặc định trước khi gửi. Bạn vẫn xem được các yêu cầu cũ theo loại ban đầu.
+
+Trong ô **Mô tả**, nêu triệu chứng và ảnh hưởng đến việc sử dụng máy. Nếu cần, ghi thêm mã lỗi, thời điểm xảy ra hoặc người liên hệ. Các thông tin bổ sung trong bản nháp cũ xuất hiện ngay trong ô này để bạn kiểm tra và chỉnh sửa trước khi gửi.
+
 ## Theo dõi yêu cầu chính thức
+
+Khi có mục **Cần trả lời bên dịch vụ**, mở yêu cầu và đọc câu hỏi trong **Trao đổi**. Trả lời bằng bình luận để bên dịch vụ tiếp tục xem xét. Ví dụ, cho biết máy mất nguồn từ lúc nào hoặc bộ phận nào cần vệ sinh. Bạn không cần nhập lại hồ sơ khách hàng hay thông tin thiết bị đã có.
 
 Customer Admin mở **Yêu cầu hỗ trợ** (`/portal/requests`), theo dõi trạng thái, bổ sung thông tin và kiểm tra kết quả đã công bố. Với sửa chữa hoặc bảo hành có phí, đại diện tại chỗ xem và ký hoặc từ chối phương án của kỹ thuật viên. Với yêu cầu khác, chỉ phản hồi báo giá trên portal khi có thao tác tương ứng. Tệp nội bộ và dữ liệu kho không hiển thị cho khách hàng.

@@ -463,9 +463,12 @@ module.exports = async function ({
   const tech = await call('POST', W + '/technicians', manager,
     { userId: users.techA.id, branchId: branchA.id, employeeCode: 'TA' }, 201);
   const issue = await call('POST', R, successor, { ...content, equipmentId: eqA.id }, 201);
-  const forwardInspection = () => call('POST', R + '/' + issue.id + '/forward', admin,
-    { ...content, type: 'INSPECTION', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
-  const [forwarded, repeated] = await Promise.all([forwardInspection(), forwardInspection()]);
+  for (const type of ['WARRANTY', 'INSPECTION']) {
+    await call('POST', R + '/' + issue.id + '/forward', admin, { ...content, type }, 400);
+  }
+  const forwardMaintenance = () => call('POST', R + '/' + issue.id + '/forward', admin,
+    { ...content, type: 'MAINTENANCE', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
+  const [forwarded, repeated] = await Promise.all([forwardMaintenance(), forwardMaintenance()]);
   assert.ok(forwarded.serviceRequestId);
   assert.equal(repeated.serviceRequestId, forwarded.serviceRequestId);
   await call('POST', '/api/service-requests/' + forwarded.serviceRequestId + '/review', manager, {});

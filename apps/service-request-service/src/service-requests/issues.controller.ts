@@ -43,7 +43,7 @@ import { ASSET_CLIENT, type AssetClient } from '../asset/asset-client';
 import { ServiceRequestsService } from './service-requests.service';
 import { IssuePhotos } from './issue-photos';
 import { display, groups, issueEvent } from './issue-events';
-import { REQUEST_TYPES, PRIORITIES, type RequestType, type RequestPriority } from './dto';
+import { CUSTOMER_REQUEST_TYPES, PRIORITIES, type CustomerRequestType, type RequestPriority } from './dto';
 
 class Content {
   @IsString() @Matches(/\S/) @MaxLength(200) title!: string;
@@ -65,8 +65,8 @@ class Close {
 class Triage extends Close {
   @IsIn(['ESCALATED', 'CLOSED', 'REJECTED']) decision!: 'ESCALATED' | 'CLOSED' | 'REJECTED';
 }
-class Forward extends Content {
-  @IsIn(REQUEST_TYPES) type!: RequestType;
+export class Forward extends Content {
+  @IsIn(CUSTOMER_REQUEST_TYPES) type!: CustomerRequestType;
   @IsOptional() @IsIn(PRIORITIES) priority?: RequestPriority;
   @IsOptional() @IsString() @MaxLength(2000) reviewNote?: string;
 }

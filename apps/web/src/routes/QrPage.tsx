@@ -1,3 +1,4 @@
+import { useSupportRequest } from './use-support-request'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
@@ -21,6 +22,7 @@ function EquipmentQr() {
   } | null>(null)
   const loading = resolved?.token !== token
   const equipment = resolved && resolved.token === token ? resolved.equipment : null
+  const request = useSupportRequest(undefined, equipment?.id)
   const error = resolved && resolved.token === token ? resolved.error : null
 
   useEffect(() => {
@@ -51,6 +53,7 @@ function EquipmentQr() {
       <header className="m1-header">
         <h1>Thiết bị từ mã QR</h1>
       </header>
+      {request.content}
       {loading ? (
         <p role="status">Đang kiểm tra mã QR…</p>
       ) : error ? (
@@ -70,12 +73,9 @@ function EquipmentQr() {
               {profile &&
                 has(profile.roles, creators) &&
                 equipment.status !== 'RETIRED' && (
-                  <Link
-                    className="m1-button"
-                    to={`/requests/new?equipmentId=${encodeURIComponent(equipment.id)}`}
-                  >
-                    Tạo yêu cầu dịch vụ
-                  </Link>
+                  <button type="button" className="m1-button" aria-haspopup="dialog" onClick={() => request.open()}>
+                    Tạo yêu cầu hỗ trợ
+                  </button>
                 )}
             </div>
             {profile?.roles.includes('CUSTOMER_ADMIN') && equipment.status!=='RETIRED' && <AdminReport equipmentId={equipment.id}/>}

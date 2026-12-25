@@ -696,10 +696,10 @@ async function main() {
   const requests = await call(
     "POST",
     "/api/service-requests",
-    regularToken,
+    customerToken,
     {
       equipmentId: draft.equipmentId,
-      type: "WARRANTY",
+      type: "REPAIR",
       title: "Serial-specific failure",
       description: "Manufacturing issue after delivery",
     },
@@ -713,7 +713,7 @@ async function main() {
     {},
     200,
   );
-  const assessment = await call(
+  await call(
     "POST",
     `/api/service-requests/${requests.id}/warranty-assessment`,
     manager,
@@ -723,18 +723,20 @@ async function main() {
       decision: "COVERED",
       reason: "Checked the signed original serial warranty",
     },
-    200,
+    409,
   );
+  const assessment = await call("GET", `/api/service-requests/${requests.id}`, manager);
+  assert.equal(assessment.onsite, true);
   assert.equal(
-    assessment.coverageAssessment.policySnapshot.schema,
+    assessment.appliedWarrantyPolicy.schema,
     "seller-warranty.v1",
   );
   assert.equal(
-    assessment.coverageAssessment.policySnapshot.registrationId,
+    assessment.appliedWarrantyPolicy.registrationId,
     draft.id,
   );
   record(
-    "H4/H7 Customer User incident and live per-serial seller warranty assessment",
+    "H4/H7 Customer Admin repair and per-serial warranty snapshot before onsite diagnosis",
     { serviceRequestId: requests.id },
   );
   const receipt0 = await call(

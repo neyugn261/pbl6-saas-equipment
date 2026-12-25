@@ -510,9 +510,10 @@ async function main() {
       customerToken,
       {
         equipmentId: eq.id,
-        type: "WARRANTY",
-        title: "Warranty request",
-        description: "Does not start",
+        // This suite exercises independent inspection, acceptance and estimates.
+        type: "MAINTENANCE",
+        title: "On-demand maintenance",
+        description: "Check and service equipment outside the regular schedule",
       },
       201,
     );

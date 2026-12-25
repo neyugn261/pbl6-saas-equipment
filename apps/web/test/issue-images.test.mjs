@@ -5,6 +5,9 @@ import { hooks, nodes, webTab } from './helpers/web-tab.mjs'
 test('issue images preview selected files and release URLs on replacement and close', () => {
   const host = hooks(), released = []
   const { IssueImages } = webTab().load('routes/SiteIssues.tsx', {
+    './use-support-request': {},
+    './room-paths': webTab().load('routes/room-paths.ts'),
+    './issue-states': webTab().load('routes/issue-states.ts'),
     react: host.react, 'react/jsx-runtime': host.jsx, './site-issues.css': {},
     '../components/PageTitle': {}, '../components/Badges': {},
     '../features/workspace/ServiceDetailUI': {}, './registration-shared': {},

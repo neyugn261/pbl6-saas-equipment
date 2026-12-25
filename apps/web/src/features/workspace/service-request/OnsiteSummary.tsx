@@ -180,7 +180,9 @@ export function VisitDetails({
 export default function OnsiteSummary({
   requestId,
   manager = false,
+  embedded = false,
 }: {
+  embedded?: boolean;
   requestId: string;
   manager?: boolean;
 }) {
@@ -193,11 +195,11 @@ export default function OnsiteSummary({
   );
   return (
     <DataState {...view} retry={reload}>
-      {view.data?.items.length === 0 && <p>Chưa có lệnh tại hiện trường.</p>}
+      {!embedded && view.data?.items.length === 0 && <p>Chưa có lệnh tại hiện trường.</p>}
       {view.data?.items.map((v) => (
         <VisitDetails key={v.id} visit={v} manager={manager} reload={reload} />
       ))}
-      {view.data && (
+      {!embedded && view.data && (
         <button type="button" className="ws-text-link" onClick={reload}>
           Cập nhật tiến độ
         </button>
