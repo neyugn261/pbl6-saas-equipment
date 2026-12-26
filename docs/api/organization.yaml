@@ -304,7 +304,7 @@ paths:
     put:
       summary: Assign or replace a manager
       description: For an empty site send userId alone. To replace the current manager also send expectedUserId
-        and revision from GET.
+        and revision from GET. A replacement requires a new manager. Both accounts keep their roles.
       requestBody:
         required: true
         content:
@@ -334,39 +334,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
         '503': {$ref: '#/components/responses/SiteUnavailable'}
-    delete:
-      summary: Remove the expected site manager
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expectedUserId, revision]
-              properties:
-                expectedUserId: {type: string, format: uuid}
-                revision: {type: integer, minimum: 1}
-              additionalProperties: false
-      x-permissions: ['site_manager:manage']
-      responses:
-        '200':
-          description: Assignment removed
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [manager]
-                properties:
-                  manager: {type: 'null'}
-        '400': {$ref: '#/components/responses/InvalidSiteInput'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/SiteResourceNotFound'}
-        '409':
-          description: Site inactive or assignment changed
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Error'}
   /internal/my/site-assignment:
     get:
       summary: Verify the active site manager

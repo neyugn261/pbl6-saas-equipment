@@ -21,7 +21,7 @@ info:
     scope before status filtering/counting; detail/estimate reads and draft creation
     also reconcile. No scheduler is required. An expired estimate cannot be approved.
     CUSTOMER accounts only see requests of their own customer (ADR 0003) and
-    only `CUSTOMER` comments. Only CUSTOMER_ADMIN creates new
+    only `CUSTOMER` comments. CUSTOMER_ADMIN and the assigned CUSTOMER_SITE_MANAGER may create new
     Service Requests; SERVICE_MANAGER is explicitly denied creation but keeps
     its existing read, review, estimate, and Work Order permissions. Creating a request validates the equipment but
     does not snapshot its warranty; `review` starts review and records the
@@ -63,11 +63,12 @@ paths:
           schema:
             oneOf:
               - {$ref: '#/components/schemas/IssueDisplayStatus'}
-              - {type: string, enum: [AWAITING_CONFIRMATION]}
+              - {type: string, enum: [AWAITING_CONFIRMATION, ACTION_REQUIRED]}
           description: >
+            ACTION_REQUIRED selects both SITE_PENDING and PENDING before pagination. Each item retains its display status.
             AWAITING_CONFIRMATION selects RESOLVED requests (response displayStatus COMPLETED
             with awaitingConfirmation true). COMPLETED selects only CLOSED requests.
-            CLOSED_INTERNAL includes reports closed after escalation and excludes site rejections.
+            CLOSED_INTERNAL excludes site rejections.
         - name: q
           in: query
           schema: {type: string, maxLength: 200}
@@ -105,7 +106,7 @@ paths:
         '502': {$ref: '#/components/responses/SiteUpstreamError'}
         '503': {$ref: '#/components/responses/SiteUnavailable'}
     post:
-      summary: Submit an internal report. CUSTOMER_USER requires qrToken, ACTIVE membership and a site manager
+      summary: Submit an internal report. CUSTOMER_USER requires qrToken and ACTIVE membership
       requestBody:
         required: true
         content:
@@ -129,7 +130,7 @@ paths:
       x-permissions: ['issue_report:create']
       responses:
         '201':
-          description: Created row. Member reports start at SITE_PENDING, manager and admin reports at PENDING.
+          description: Created row. Member reports start at SITE_PENDING if a manager is assigned. Other reports start at PENDING.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IssueCreated'}
@@ -150,7 +151,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
         '409':
-          description: CONFLICT for a retired machine, missing site manager, duplicate open member report or a fourth
+          description: CONFLICT for a retired machine, duplicate open member report or a fourth
             member submission within 60 seconds
           content:
             application/json:
@@ -220,8 +221,8 @@ paths:
               properties:
                 file: {type: string, format: binary}
                 qrToken: {type: string, maxLength: 255, pattern: '^[A-Za-z0-9_-]{22,255}$'}
-      description: Site managers use their assignment. Members must scan an active site with a manager. Customer
-        Admin has no assigned site for this upload.
+                equipmentId: {type: string, format: uuid}
+      description: Site managers use their assignment. Members supply a QR token. Customer Admin supplies equipmentId to resolve the site through Asset.
       x-permissions: ['issue_report:create']
       responses:
         '201':
@@ -309,7 +310,7 @@ paths:
         '503': {$ref: '#/components/responses/SiteUnavailable'}
   /issue-reports/{id}/triage:
     post:
-      summary: Assigned Site Manager reviews SITE_PENDING without creating a Service Request
+      summary: Customer Admin or assigned Site Manager reviews SITE_PENDING without creating a Service Request
       parameters:
         - in: path
           name: id
@@ -323,13 +324,13 @@ paths:
               type: object
               required: [decision, reviewNote]
               properties:
-                decision: {type: string, enum: [ESCALATED, CLOSED, REJECTED]}
+                decision: {type: string, enum: [CLOSED, REJECTED]}
                 reviewNote: {type: string, maxLength: 2000, pattern: \S}
               additionalProperties: false
       x-permissions: ['issue_report:triage']
       responses:
         '201':
-          description: Site decision recorded. ESCALATED leaves the report PENDING for the admin.
+          description: Decision recorded. Use forward to create a request directly from SITE_PENDING.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IssueDetail'}
@@ -344,7 +345,7 @@ paths:
         '503': {$ref: '#/components/responses/SiteUnavailable'}
   /issue-reports/{id}/close:
     post:
-      summary: Customer Admin closes an eligible report internally
+      summary: Customer Admin or assigned Site Manager closes a pending report internally
       parameters:
         - in: path
           name: id
@@ -372,13 +373,13 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
         '409':
-          description: Report is not pending admin review
+          description: Report is no longer pending
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
   /issue-reports/{id}/forward:
     post:
-      summary: Customer Admin forwards an eligible report into one Service Request
+      summary: Customer Admin or assigned Site Manager forwards SITE_PENDING or PENDING into a single Service Request
       parameters:
         - in: path
           name: id
@@ -410,7 +411,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
         '409':
-          description: Report is not pending admin review or the equipment has moved to another site
+          description: Report is no longer pending or the equipment has moved to another site
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -450,9 +451,10 @@ paths:
     get:
       tags: [Requests]
       summary: List service requests
-      description: Reconciles due/legacy expired estimates within the authenticated scope before filtering and counting, so recovered requests appear in REVIEWING.
+      description: Site Manager reads use current Asset site membership and skip bulk expiration. For other roles this reconciles due/legacy expired estimates within the authenticated scope before filtering and counting, so recovered requests appear in REVIEWING.
       x-permissions: [service_request:read]
       parameters:
+        - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - { name: branchId, in: query, description: Tenant Admin branch filter; staff cannot widen their own branch, schema: { type: string, format: uuid } }
         - { name: unallocated, in: query, description: Tenant Admin central queue, schema: { type: string, enum: ['true', 'false'] } }
         - name: followUp
@@ -517,9 +519,10 @@ paths:
     get:
       tags: [Requests]
       summary: Summarize requests using the list filters and authorization scope
-      description: Reconciles due/legacy expired estimates within the authenticated scope before grouping, using the same expiration recovery as the list API.
+      description: Site Manager reads use current Asset site membership and skip bulk expiration. For other roles this reconciles due/legacy expired estimates within the authenticated scope before grouping, using the same expiration recovery as the list API.
       x-permissions: [service_request:read]
       parameters:
+        - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - { name: customerId, in: query, description: Ignored for CUSTOMER accounts, schema: { type: string, format: uuid } }
         - { name: equipmentId, in: query, schema: { type: string, format: uuid } }
         - { name: equipmentIds, in: query, description: Comma-separated equipment UUIDs, schema: { type: string, maxLength: 10000 } }
@@ -570,7 +573,7 @@ paths:
       tags: [Requests]
       summary: Create a service request
       description: |
-        CUSTOMER_ADMIN creates for their own customer
+        CUSTOMER_ADMIN creates for their own customer and CUSTOMER_SITE_MANAGER for their assigned site
         (`customerId` omitted and taken from the token) and their own equipment.
         SERVICE_MANAGER receives 403 FORBIDDEN, including from old access tokens;
         the role retains its separate request-processing and Work Order actions.
@@ -614,7 +617,7 @@ paths:
     get:
       tags: [Requests]
       summary: Request detail with warranty snapshot and live estimate
-      description: Reconciles due/legacy expired estimates and reads the updated request before returning status, liveEstimate and allowedActions.
+      description: Site Manager reads use current Asset site membership and skip bulk expiration. For other roles this reconciles due/legacy expired estimates and reads the updated request before returning status, liveEstimate and allowedActions.
       x-permissions: [service_request:read]
       responses:
         "200":
@@ -1118,7 +1121,7 @@ components:
     IssueFields:
       type: object
       required: [id, tenantId, customerId, customerSiteId, equipmentId, reportedBy, reportCode, equipmentName, siteName,
-        reporterName, title, description, status, siteReview, siteReviewedBy, siteNote, revision, reviewedBy, reviewedAt,
+        reporterName, title, description, status, siteReview, siteReviewedBy, revision, reviewedBy, reviewedAt,
         reviewNote, createdAt, updatedAt, displayStatus]
       properties:
         id: {type: string, format: uuid}
@@ -1134,9 +1137,8 @@ components:
         title: {type: string}
         description: {type: string}
         status: {type: string, enum: [PENDING, FORWARDED, CLOSED_INTERNAL]}
-        siteReview: {type: [string, 'null'], enum: [null, WAITING, ESCALATED, REJECTED, CLOSED]}
+        siteReview: {type: [string, 'null'], enum: [null, WAITING, REJECTED, CLOSED]}
         siteReviewedBy: {type: [string, 'null'], format: uuid}
-        siteNote: {type: [string, 'null']}
         revision: {type: integer, minimum: 1}
         reviewedBy: {type: [string, 'null'], format: uuid}
         reviewedAt: {type: [string, 'null'], format: date-time}
@@ -1172,10 +1174,10 @@ components:
             serviceRequestId:
               type: [string, 'null']
               format: uuid
-              description: Only returned to CUSTOMER_ADMIN
+              description: Only returned to CUSTOMER_ADMIN or CUSTOMER_SITE_MANAGER
             requestNo:
               type: string
-              description: Only returned to CUSTOMER_ADMIN when linked
+              description: Only returned to CUSTOMER_ADMIN or CUSTOMER_SITE_MANAGER when linked
     IssuePage:
       allOf:
         - {$ref: '#/components/schemas/PageMeta'}

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { dataScope, siteScopeWhere, type Principal } from '@pbl6/auth';
 import { ServiceHttpClient, PaginationQueryDto, toPage } from '@pbl6/service-kit';
 import {
   IsISO8601,
@@ -15,6 +15,7 @@ import { calendarDate, dateText, vietnamToday } from '../common/calendar';
 import { planResponse, taskResponse } from './plans.service';
 
 export class JourneyQuery extends PaginationQueryDto {
+  @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
   @IsOptional() @IsUUID() planId?: string;
   @IsOptional() @IsUUID() taskId?: string;
@@ -33,6 +34,7 @@ export class JourneyService {
     taskId?: string,
   ) {
     const scope = dataScope(p);
+    scope.customerSiteId ??= q.siteId;
     if (q.from && q.to && new Date(q.from) > new Date(q.to))
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
@@ -41,7 +43,7 @@ export class JourneyService {
     if (
       planId &&
       !(await this.db.maintenancePlan.findFirst({
-        where: { ...scopeWhere(scope), id: planId },
+        where: { ...siteScopeWhere(scope), id: planId },
       }))
     )
       throw missing();
@@ -51,7 +53,7 @@ export class JourneyService {
         where: {
           tenantId: scope.tenantId,
           id: taskId,
-          maintenancePlan: scopeWhere(scope),
+          maintenancePlan: siteScopeWhere(scope),
         },
       }))
     )
@@ -62,7 +64,7 @@ export class JourneyService {
         : {}),
       tenantId: scope.tenantId,
       plan: {
-        ...scopeWhere(scope),
+        ...siteScopeWhere(scope),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       },
       ...((planId ?? q.planId) ? { planId: planId ?? q.planId } : {}),
@@ -111,7 +113,7 @@ export class JourneyService {
       where: {
         id,
         tenantId: scope.tenantId,
-        maintenancePlan: scopeWhere(scope),
+        maintenancePlan: siteScopeWhere(scope),
       },
       include: {
         maintenancePlan: true,
@@ -186,10 +188,11 @@ export class JourneyService {
       .map(plan => ({ name: plan.name, date: dateText(plan.nextDueDate) }));
   }
 
-  async summary(p: Principal, equipmentId?: string) {
+  async summary(p: Principal, equipmentId?: string, siteId?: string) {
     const scope = dataScope(p);
+    scope.customerSiteId ??= siteId;
     const where: Prisma.MaintenancePlanWhereInput = {
-      ...scopeWhere(scope),
+      ...siteScopeWhere(scope),
       ...(equipmentId ? { equipmentId } : {}),
     };
     const tasks: Prisma.MaintenanceTaskWhereInput = {

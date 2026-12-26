@@ -87,8 +87,8 @@ module.exports = async function ({
     "POST",
     "/api/service-requests",
     left,
-    { ...content, type: "REPAIR", equipmentId: eqA.id },
-    403,
+    { ...content, type: "REPAIR", equipmentId: eqB.id },
+    422,
   );
   console.log("PASS initial password and scope");
   const member = await fixtureUser("CUSTOMER_USER",tenantId,"member@site.test",customer.id);
@@ -125,16 +125,16 @@ module.exports = async function ({
   assert.equal(queue.total, 1);
   assert.equal(queue.items[0].id, created.id);
   assert.ok(!('serviceRequestId' in queue.items[0]));
-  await call('POST', R + '/' + created.id + '/forward', admin, { ...content, type: 'REPAIR' }, 409);
+  await call('POST', R + '/' + created.id + '/forward', left, { ...content, type: 'REPAIR' }, 404);
   await call('POST', '/api/service-requests', token, { ...content, type: 'REPAIR', equipmentId: eqB.id }, 403);
   await call('POST',R,token,input,409);
-  await call('POST',R+'/'+created.id+'/close',admin,{reviewNote:'too early'},409);
+  await call('POST',R+'/'+created.id+'/close',left,{reviewNote:'wrong site'},404);
   await drain(()=>dbs.notification.notification.findFirst({where:{tenantId,userId:b.id,type:'CustomerIssueReported',payload:{path:['resourceId'],equals:created.id}}}));
-  const review={decision:'ESCALATED',reviewNote:'Đã kiểm tra'};
+  const review={decision:'CLOSED',reviewNote:'Đã kiểm tra'};
   await call('POST',R+'/'+created.id+'/triage',left,review,409);
   await call('POST',R+'/'+created.id+'/triage',right,review,201);
   await call('POST',R+'/'+created.id+'/triage',right,review,409);
-  await call('POST',R+'/'+created.id+'/close',admin,{reviewNote:'Đã xong'},201);
+  await call('POST',R+'/'+created.id+'/close',admin,{reviewNote:'Đã xong'},409);
   assert.equal((await call('GET',R+'/'+created.id,token)).displayStatus,'CLOSED_INTERNAL');
   const membersA = '/api/organization/site-members/' + siteA.id;
   await call('POST', membersA + '/add', left, { email: member.email }, 201);
@@ -168,13 +168,13 @@ module.exports = async function ({
   const receipt=E+'/'+pending.id+'/confirm-receipt';
   assert.equal((await call('GET',E,admin)).items.find(x=>x.id===pending.id).pendingReceipt,true);
   await call('POST',receipt,token,{},403);
-  await call('POST',receipt,right,{},403);
+  await call('POST',receipt,left,{},404);
   await call('POST',receipt,otherCustomerToken,{},404);
   // Either request may win. Check both HTTP results before testing a later replay.
   const confirm = async () => {
     const response = await fetch('http://127.0.0.1:' + ports.gateway + receipt, {
       method: 'POST',
-      headers: { authorization: 'Bearer ' + admin, 'content-type': 'application/json' },
+      headers: { authorization: 'Bearer ' + right, 'content-type': 'application/json' },
       body: '{}',
       signal: AbortSignal.timeout(20000),
     });
@@ -191,8 +191,11 @@ module.exports = async function ({
   const warranty=await dbs.asset.warranty.findFirstOrThrow({where:{tenantId,equipmentId:pending.id}});
   assert.equal(warranty.startDate.toISOString().slice(0,10),confirmed.handoverDate);
   const saved=await dbs.asset.equipmentRegistration.findFirstOrThrow({where:{equipmentId:pending.id}});
-  assert.equal(saved.completedBy,customerUser.id);
+  assert.equal(saved.completedBy,b.id);
   assert.equal(saved.status,'COMPLETED');
+  await drain(() => dbs.notification.notification.findFirst({where: {
+    tenantId, userId: customerUser.id, type: 'EquipmentReceiptConfirmed', payload: {path:['resourceId'], equals:pending.id},
+  }}));
   const receiptScope = { tenantId, equipmentId: pending.id };
   assert.equal(await dbs.asset.warranty.count({ where: receiptScope }), 1);
   const audits = await dbs.asset.equipmentHistory.findMany({
@@ -200,7 +203,7 @@ module.exports = async function ({
   });
   assert.equal(audits.length, 1);
   assert.equal(audits[0].referenceId, saved.id);
-  assert.equal(audits[0].createdBy, customerUser.id);
+  assert.equal(audits[0].createdBy, b.id);
   assert.equal(audits[0].changes.warrantyId, warranty.id);
   assert.equal(audits[0].changes.handoverDate, confirmed.handoverDate);
   const vietnamDate = new Intl.DateTimeFormat('en-CA', {
@@ -223,11 +226,12 @@ module.exports = async function ({
   await move(left, inactive.id, 422);
   await move(left, floor.id, 422);
   await move(right, target.id, 404);
-  await move(admin, target.id, 403);
+  await move(admin, otherRoom.id, 422);
   await drain(async () => (await dbs.notification.recipientSnapshot.count({where: {tenantId, userType: 'TENANT_STAFF'}})) >= 2);
   const moved = await move(left, target.id);
   assert.equal(moved.locationDisplay?.name, 'Tầng 1 › Phòng A');
-  assert.ok(!('batchCode' in moved));
+  assert.equal(moved.batchCode, null);
+  assert.ok(!('sellerImport' in moved));
   await move(left, target.id);
   const list = await call('GET', E + '?locationId=' + target.id, left);
   assert.equal(list.locationCounts[target.id], 1);
@@ -257,6 +261,9 @@ module.exports = async function ({
   }});
   assert.deepEqual(await call('GET', '/api/maintenance/site-maintenance/' + eqA.id, left),
     [{name: 'Bảo trì định kỳ', date: '2030-01-01'}]);
+  const plans = '/api/maintenance/maintenance-plans';
+  assert.equal((await call('GET', plans, left)).total, 1);
+  assert.equal((await call('GET', plans, right)).total, 0);
   console.log('PASS site tree, move, history, notifications and service reads');
   const secondCustomer = await dbs.organization.customer.create({ data: { tenantId: otherTenant, code: 'OTHER', name: 'Other tenant' } });
   const secondSite = await dbs.organization.customerSite.create({ data: {
@@ -400,18 +407,25 @@ module.exports = async function ({
   const second = await call('POST', R, authorSession,
     { ...content, equipmentId: eqA.id, qrToken: qrA.token }, 201);
   assert.equal(second.displayStatus, 'SITE_PENDING');
-  const escalated = await call('POST', R + '/' + second.id + '/triage', left, review, 201);
-  assert.equal(escalated.displayStatus, 'PENDING');
-  assert.equal(escalated.siteReview, 'ESCALATED');
-  const send = () =>
+  const pendingPath = R + '?displayStatus=ACTION_REQUIRED&siteId=' + siteA.id + '&pageSize=1';
+  for (const actor of [left, admin]) {
+    const firstPage = await call('GET', pendingPath, actor);
+    const nextPage = await call('GET', pendingPath + '&page=2', actor);
+    assert.equal(firstPage.total, 2);
+    assert.deepEqual([firstPage.items[0].displayStatus, nextPage.items[0].displayStatus].sort(), ['PENDING', 'SITE_PENDING']);
+  }
+  await call('GET', pendingPath, right, undefined, 404);
+  console.log('PASS combined issue queue, site scope and pagination');
+  await call('POST', R + '/' + second.id + '/triage', left, { ...review, decision: 'ESCALATED' }, 400);
+  const send = actor =>
     call(
       "POST",
       R + "/" + second.id + "/forward",
-      admin,
+      actor,
       { ...content, type: "REPAIR" },
       201,
     );
-  const [x, y] = await Promise.all([send(), send()]);
+  const [x, y] = await Promise.all([send(left), send(admin)]);
   assert.ok(x.serviceRequestId);
   assert.equal(x.serviceRequestId, y.serviceRequestId);
   assert.equal(x.status, 'FORWARDED');
@@ -420,11 +434,20 @@ module.exports = async function ({
     await dbs["service-request"].serviceRequest.count({ where: { tenantId } }),
     1,
   );
+  await call('GET', '/api/service-requests/' + x.serviceRequestId, left);
+  await call('GET', '/api/service-requests/' + x.serviceRequestId, right, undefined, 404);
+  assert.equal((await call('GET','/api/service-requests',right)).total, 0);
   const existing = await call("GET", site, admin);
-  await call("DELETE", site, admin, {
-    expectedUserId: a.id,
-    revision: existing.manager.revision,
-  });
+  const expectedManager = { expectedUserId: a.id, revision: existing.manager.revision };
+  await call('DELETE', site, admin, expectedManager, 404);
+  await call('PUT', site, admin, expectedManager, 400);
+  assert.equal((await call('GET', site, admin)).manager.userId, a.id);
+  const next = await call('POST', M, admin, { ...provision(siteA), ...expectedManager }, 201);
+  assert.equal(next.assignment, 'SYNCING');
+  for (const userId of [a.id, next.id]) {
+    assert.ok(await dbs.identity.userRole.findFirst({ where: { userId, role: { code: 'CUSTOMER_SITE_MANAGER' } } }));
+  }
+  console.log('PASS manager replacement preserves both roles and standalone removal is unavailable');
   await call("GET", E, left, undefined, 403);
   await call("GET", sites + siteA.id, left, undefined, 403);
   assert.equal(
@@ -432,7 +455,6 @@ module.exports = async function ({
     "PENDING",
   );
   await move(left, target.id, 403);
-  const next = await call('POST', M, admin, provision(siteA), 201);
   await drain(() => dbs.identity.userCustomerLink.findFirst({where:{userId: next.id, status: 'ACTIVE'}}));
   const successor = await sign(next);
   assert.equal((await call('GET', R + '/' + second.id, successor)).id, second.id);
@@ -519,6 +541,16 @@ module.exports = async function ({
   assert.equal(Number(line.quantityReturned), 0);
   assert.equal(line.recipients[0].reference, 'Test');
   console.log('PASS assigned warehouse and parts reconciliation');
+  const direct = await call('POST', '/api/service-requests', right,
+    { ...content, type: 'REPAIR', equipmentId: eqB.id }, 201);
+  assert.equal(direct.branchId, branchB.id);
+  const directPath = '/api/service-requests/' + direct.id;
+  await call('POST', directPath + '/comments', right, { content: 'Bổ sung thông tin' }, 201);
+  await call('POST', directPath + '/comments', successor, { content: 'Khác cơ sở' }, 404);
+  assert.equal((await call('GET', '/api/service-requests?siteId=' + siteB.id, admin)).total, 1);
+  assert.deepEqual((await call('GET', W + '/onsite-requests/' + direct.id, right)).items, []);
+  await call('GET', directPath + '/result/attachments', successor, undefined, 404);
+  console.log('PASS direct request, site routing, comments, scoped results and admin site filter');
   const otherSite = "/api/organization/sites/" + siteB.id + "/manager";
   const prior = (await call("GET", otherSite, admin)).manager;
   await call("PUT", otherSite, admin, {
@@ -530,6 +562,20 @@ module.exports = async function ({
   await call("GET", E, left, undefined, 403);
   assert.equal((await call("GET", otherSite, admin)).manager.userId, a.id);
   console.log("PASS replay and replacement");
+  const original = (await call('GET', site, admin)).manager;
+  const change = { ...provision(siteA), expectedUserId: original.userId, revision: original.revision };
+  await call('POST', M, admin, { ...change, revision: original.revision + 1 }, 409);
+  await call('POST', M, admin, { ...change, email: first.email }, 409);
+  assert.equal((await call('GET', site, admin)).manager.userId, original.userId);
+  const replacement = await call('POST', M, admin, change, 201);
+  assert.equal(replacement.assignment, 'SYNCING');
+  assert.equal((await call('POST', M, admin, change, 201)).id, replacement.id);
+  assert.equal((await call('GET', site, admin)).manager.userId, replacement.id);
+  await call('GET', E, successor, undefined, 403);
+  const directory = await call('GET', '/api/organization/site-members/directory', admin);
+  assert.ok(!directory.items.some(u => u.id === original.userId));
+  assert.ok(directory.items.some(u => u.id === replacement.id));
+  console.log('PASS manager invitation, conflicts, replay and directory after replacement');
   const legacy = await fixtureUser(
     "CUSTOMER_USER",
     tenantId,

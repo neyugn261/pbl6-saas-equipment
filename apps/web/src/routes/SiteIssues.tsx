@@ -1,3 +1,5 @@
+import { PageHeading } from '../features/workspace/WorkspaceUI';
+import { AdminDialog } from './administration-ui';
 import { useSupportRequest } from './use-support-request';
 import { roomPaths, type Room } from './room-paths';
 import { states } from './issue-states';
@@ -7,7 +9,6 @@ import { api } from '../api/client';
 import { useSession } from '../auth/session';
 import { useDirectory, errorText } from './registration-data';
 import type { EquipmentRecord, Page } from '../types/domain';
-import { PageTitle } from '../components/PageTitle';
 import { StatusBadge } from '../components/Badges';
 import { DirectoryPagination } from './registration-shared';
 import './site-issues.css';
@@ -26,29 +27,10 @@ export type Issue = {
   awaitingConfirmation?: boolean;
   displayStatus: keyof typeof states;
   reviewNote?: string;
-  siteNote?: string;
   photos: { id: string }[];
   serviceRequestId?: string;
   requestNo?: string;
 };
-export function PendingCount() {
-  const { profile } = useSession();
-  const status = profile?.roles.includes('CUSTOMER_ADMIN') ? 'PENDING' : 'SITE_PENDING';
-  const [revision, set] = useState(0);
-  useEffect(() => {
-    const refresh = () => set(v => v + 1);
-    const timer = setInterval(refresh, 30000);
-    window.addEventListener('issues-changed', refresh);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('issues-changed', refresh);
-    };
-  }, []);
-  const { value } = useDirectory<Page<Issue>>(
-    'requestsLive', reports + '?displayStatus=' + status + '&page=1&pageSize=1', revision,
-  );
-  return value ? <strong className="site-count">{value.total}</strong> : null;
-}
 export function IssueImages({ busy }: { busy: boolean }) {
   const [previews, setPreviews] = useState<{ name: string; url: string }[]>([]);
   const [error, setError] = useState('');
@@ -131,34 +113,164 @@ function Pager({
 }) {
   return total > 0 || page > 1 ? <DirectoryPagination page={page} total={total} label="kết quả" onChange={set} /> : null;
 }
-export function IssueInbox() {
+export function IssueInbox({ closeDialog }: { closeDialog?: () => void }) {
   const { profile } = useSession(),
     admin = profile?.roles.includes('CUSTOMER_ADMIN'), manager=profile?.roles.includes('CUSTOMER_SITE_MANAGER');
-  const [params, set] = useSearchParams(),
-    id = params.get('id');
-  const [filter, change] = useState(''),
+  const [params] = useSearchParams();
+  const title = admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi';
+  const directId = params.get('id');
+  if (directId && closeDialog) return <IssueDetail id={directId} title={title} closeDialog={closeDialog} />;
+  const list = <IssueList key={params.toString()} />;
+  return closeDialog
+    ? <AdminDialog title={title} close={closeDialog} className="issue-inbox-popup">{list}</AdminDialog>
+    : <div className="ws-page"><PageHeading title={title} />{list}</div>;
+}
+
+function IssueList() {
+  const { profile } = useSession();
+  const admin = profile?.roles.includes('CUSTOMER_ADMIN'), manager = profile?.roles.includes('CUSTOMER_SITE_MANAGER');
+  const [params] = useSearchParams();
+  const [id, selectIssue] = useState<string | null>(null);
+  const [filter, change] = useState(() => {
+    const initial = new URLSearchParams();
+    for (const key of ['siteId', 'displayStatus']) {
+      const value = params.get(key);
+      if (value) initial.set(key, value);
+    }
+    return initial.toString();
+  }),
     [page, go] = useState(1),
-    [rev, reload] = useState(0),
-    [error, fail] = useState(''),
-    [busy, wait] = useState(false);
+    [rev, reload] = useState(0);
   const applied = new URLSearchParams(filter);
-  const request = useSupportRequest(() => reload(v => v + 1));
   const sites = useDirectory<{ id: string; name: string }[]>(
     'organization',
-    admin && profile?.customerId && !id ? '/customers/' + profile.customerId + '/branch-directory' : null,
+    admin && profile?.customerId ? '/customers/' + profile.customerId + '/branch-directory' : null,
     rev,
   );
   const list = useDirectory<Page<Issue>>(
     'requestsLive',
-    id ? null : reports + '?pageSize=20&page=' + page + '&' + filter,
+    reports + '?pageSize=20&page=' + page + '&' + filter,
     rev,
   );
-  const detail = useDirectory<Issue>(
-      'requestsLive',
-      id ? reports + '/' + id : null,
-      rev,
-    ),
-    row = detail.value;
+  return (
+    <>
+    <section className="site-work portal-issues">
+      {manager && <div className="page-title-actions">
+        <Link className="ws-button ws-button--primary" to="/portal/site-info#section=equipment">Chọn thiết bị báo lỗi</Link>
+      </div>}
+        <form
+          className={admin ? 'site-tools site-tools--admin' : 'site-tools'} key={filter}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = new URLSearchParams();
+            new FormData(e.currentTarget).forEach((v, k) => {
+              if (v) q.set(k, String(v));
+            });
+            change(q.toString());
+            go(1);
+          }}
+        >
+          <label>
+            Thiết bị
+            <input name="q" defaultValue={applied.get('q') ?? ''} maxLength={200} placeholder="Tên, mã hoặc serial" />
+          </label>
+          {admin && (
+            <label>
+              Cơ sở
+              <select key={sites.value ? 'ready' : 'loading'} name="siteId" disabled={sites.loading} defaultValue={applied.get('siteId') ?? ''}>
+                <option value="">Tất cả</option>
+                {sites.value?.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Trạng thái
+            <select name="displayStatus" defaultValue={applied.get('displayStatus') ?? ''}>
+              <option value="">Tất cả</option>
+              {(admin || manager) && <option value="ACTION_REQUIRED">Báo lỗi cần xử lý</option>}
+              {Object.entries(states).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Từ ngày
+            <input type="date" name="from" defaultValue={applied.get('from') ?? ''} />
+          </label>
+          <label>
+            Đến ngày
+            <input type="date" name="to" defaultValue={applied.get('to') ?? ''} />
+          </label>
+          <button className="ws-button">Áp dụng</button>
+          <button type="reset" className="ws-button ws-button--secondary" onClick={() => { change(''); go(1); }}>Đặt lại</button>
+        </form>
+      {(list.error || sites.error) && <p role="alert">{list.error || sites.error} <button onClick={() => reload(v => v + 1)}>Thử lại</button></p>}
+      {list.loading && <p>Đang tải…</p>}
+      {list.value && (
+        <>
+          <div className="ws-table-wrap">
+            <table className="ws-table">
+              <thead>
+                <tr>
+                  {[
+                    'Báo lỗi',
+                    'Cơ sở',
+                    'Thiết bị',
+                    'Người báo',
+                    'Ngày gửi',
+                    'Trạng thái',
+                  ].map((s) => (
+                    <th key={s}>{s}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {list.value.items.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      <button type="button" className="issue-open" aria-haspopup="dialog" onClick={() => selectIssue(i.id)}>{i.title || i.reportCode}</button>
+                      {i.title && <small>{i.reportCode}</small>}
+                    </td>
+                    <td>{i.siteName}</td>
+                    <td>{i.equipmentName}</td>
+                    <td>{i.reporterName}</td>
+                    <td>{new Date(i.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })}</td>
+                    <td>
+                      <StatusBadge status={i.displayStatus} label={i.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[i.displayStatus]} />
+                    </td>
+                  </tr>
+                ))}
+                {!list.value.total && <tr><td colSpan={6} className="portal-issues-empty">Chưa có báo lỗi phù hợp.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {list.value.total > 0 && <Pager page={page} total={list.value.total} set={go} />}
+        </>
+      )}
+    </section>
+      {id && <IssueDetail id={id} title="Chi tiết báo lỗi" closeDialog={() => {
+        selectIssue(null);
+        reload(v => v + 1);
+      }} />}
+    </>
+  );
+}
+
+function IssueDetail({ id, title, closeDialog }: { id: string; title: string; closeDialog: () => void }) {
+  const { profile } = useSession();
+  const admin = profile?.roles.includes('CUSTOMER_ADMIN'), manager = profile?.roles.includes('CUSTOMER_SITE_MANAGER');
+  const [rev, reload] = useState(0);
+  const [error, fail] = useState('');
+  const [busy, wait] = useState(false);
+  const request = useSupportRequest(() => reload(v => v + 1));
+  const detail = useDirectory<Issue>('requestsLive', reports + '/' + id, rev);
+  const row = detail.value;
   async function triage(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const form=new FormData(e.currentTarget);
@@ -187,185 +299,71 @@ export function IssueInbox() {
     }
   }
   return (
-    <section className={admin || manager ? 'site-work portal-issues' : 'site-work'}>
-      {admin && request.content}
-      <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi'} />
-        {manager && !id && <>
-          <div className="page-title-actions"><Link className="ws-button ws-button--primary" to="/portal/site-info#section=equipment">Chọn thiết bị báo lỗi</Link></div>
-          <p className="page-title-description">Xác minh báo lỗi của nhân viên, xử lý tại cơ sở hoặc chuyển cho quản trị khách hàng.</p>
-        </>}
-        {admin && !id && <p className="page-title-description">Xem báo lỗi từ các cơ sở, xử lý nội bộ hoặc chuyển thành yêu cầu hỗ trợ cho nhà cung cấp.</p>}
-      </header>
-      {id ? (
-        <button
-          onClick={() => {
-            set({});
-            fail('');
-          }}
-        >
-          ← Danh sách
-        </button>
-      ) : (
-        <form
-          className={admin ? 'site-tools site-tools--admin' : 'site-tools'} key={filter}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const q = new URLSearchParams();
-            new FormData(e.currentTarget).forEach((v, k) => {
-              if (v) q.set(k, String(v));
-            });
-            change(q.toString());
-            go(1);
-          }}
-        >
-          <label>
-            Thiết bị
-            <input name="q" defaultValue={applied.get('q') ?? ''} maxLength={200} placeholder="Tên, mã hoặc serial" />
-          </label>
-          {admin && (
-            <label>
-              Cơ sở
-              <select name="siteId" defaultValue={applied.get('siteId') ?? ''}>
-                <option value="">Tất cả</option>
-                {sites.value?.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label>
-            Trạng thái
-            <select name="displayStatus" defaultValue={applied.get('displayStatus') ?? ''}>
-              <option value="">Tất cả</option>
-              {Object.entries(states).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Từ ngày
-            <input type="date" name="from" defaultValue={applied.get('from') ?? ''} />
-          </label>
-          <label>
-            Đến ngày
-            <input type="date" name="to" defaultValue={applied.get('to') ?? ''} />
-          </label>
-          <button className="ws-button">Áp dụng</button>
-          <button type="reset" className="ws-button ws-button--secondary" onClick={() => { change(''); go(1); }}>Đặt lại</button>
-        </form>
-      )}
-      {(error || list.error || detail.error || sites.error) && (
-        <p role="alert">
-          {error || list.error || detail.error || sites.error}{' '}
-          <button
-            onClick={() => {
-              fail('');
-              reload((v) => v + 1);
-            }}
-          >
-            Thử lại
-          </button>
-        </p>
-      )}
-      {(detail.loading || list.loading) && <p>Đang tải…</p>}
-      {list.value && (
-        <>
-          <div className="ws-table-wrap">
-            <table className="ws-table">
-              <thead>
-                <tr>
-                  {[
-                    'Báo lỗi',
-                    'Cơ sở',
-                    'Thiết bị',
-                    'Người báo',
-                    'Ngày gửi',
-                    'Trạng thái',
-                  ].map((s) => (
-                    <th key={s}>{s}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {list.value.items.map((i) => (
-                  <tr key={i.id}>
-                    <td>
-                      <Link to={'?id=' + i.id}>{i.title || i.reportCode}</Link>
-                      {i.title && <small>{i.reportCode}</small>}
-                    </td>
-                    <td>{i.siteName}</td>
-                    <td>{i.equipmentName}</td>
-                    <td>{i.reporterName}</td>
-                    <td>{new Date(i.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })}</td>
-                    <td>
-                      <StatusBadge status={i.displayStatus} label={i.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[i.displayStatus]} />
-                    </td>
-                  </tr>
-                ))}
-                {!list.value.total && <tr><td colSpan={6} className="portal-issues-empty">Chưa có báo lỗi phù hợp.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          {list.value.total > 0 && <Pager page={page} total={list.value.total} set={go} />}
-        </>
-      )}
+    <AdminDialog title={title} busy={busy} close={closeDialog} className="issue-popup issue-detail">
+    <section className="site-work">
+      {(admin || manager) && request.content}
+      {(error || detail.error) && <p role="alert">{error || detail.error} <button onClick={() => {
+        fail('');
+        reload(v => v + 1);
+      }}>Thử lại</button></p>}
+      {detail.loading && <p>Đang tải…</p>}
       {row && (
         <article>
-          <StatusBadge status={row.displayStatus} label={row.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[row.displayStatus]} />
-          <h2>
-            {row.reportCode} · {row.title}
-          </h2>
-          <p>
-            {row.siteName} · {row.equipmentName}
-          </p>
-          <small>
-            {row.reporterName} ·{' '}
-            {new Date(row.createdAt).toLocaleString('vi-VN')}
-          </small>
-          <p>{row.description}</p>
+          <div className="issue-heading">
+            <strong>{row.reportCode}</strong>
+            <StatusBadge status={row.displayStatus} label={row.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[row.displayStatus]} />
+          </div>
+          <h2>{row.title}</h2>
+          <dl className="issue-meta">
+            <div><dt>Cơ sở</dt><dd>{row.siteName}</dd></div>
+            <div><dt>Thiết bị</dt><dd>{row.equipmentName}</dd></div>
+            <div><dt>Người báo</dt><dd>{row.reporterName}</dd></div>
+            <div><dt>Thời gian báo</dt><dd>{new Date(row.createdAt).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short'})}</dd></div>
+          </dl>
+          <div className="issue-description"><strong>Mô tả sự cố</strong><p>{row.description}</p></div>
           {row.photos.map((f) => (
             <Photo
               key={f.id}
               path={reports + '/' + row.id + '/attachments/' + f.id}
             />
           ))}
-          {row.siteNote && <p><b>Phản hồi của quản lý cơ sở</b><br/>{row.siteNote}</p>}
-          {manager && row.displayStatus==='SITE_PENDING' && <form onSubmit={triage}>
-            <label>Kết quả xác minh<select name="decision"><option value="ESCALATED">Chuyển quản trị khách hàng</option><option value="CLOSED">Đã xử lý nội bộ</option><option value="REJECTED">Từ chối báo lỗi</option></select></label>
+          {(manager || admin) && row.displayStatus==='SITE_PENDING' && <form onSubmit={triage}>
+            <label>Kết quả xác minh<select name="decision"><option value="CLOSED">Đã xử lý nội bộ</option><option value="REJECTED">Từ chối báo lỗi</option></select></label>
             <label>Ghi chú xác minh<textarea required name="note" maxLength={2000}/></label>
-            <div className="site-form-actions"><button disabled={busy}>Lưu kết quả</button></div>
+            <div className="site-form-actions"><button className="ws-button--secondary" disabled={busy}>Lưu kết quả</button><button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => request.open(row)}>Chuyển nhà cung cấp →</button></div>
           </form>}
-          {row.reviewNote && row.reviewNote!==row.siteNote && (
+          {row.reviewNote && (
             <p>
-              <b>Phản hồi của quản trị viên</b>
+              <b>Kết quả xử lý nội bộ</b>
               <br />
               {row.reviewNote}
             </p>
           )}
-          {admin && row.serviceRequestId && (
-            <Link to={'/portal/requests/' + row.serviceRequestId}>
-              Xem {row.requestNo}
-            </Link>
+          {(admin || manager) && row.serviceRequestId && (
+            <footer className="issue-request">
+              <Link to={'/portal/requests/' + row.serviceRequestId}>
+                Xem yêu cầu {row.requestNo || 'dịch vụ'} <span aria-hidden="true">→</span>
+              </Link>
+            </footer>
           )}
-          {admin && row.displayStatus === 'PENDING' && (
+          {(admin || manager) && row.displayStatus === 'PENDING' && (
             <form onSubmit={close}>
               <label>
                 Lý do đóng nội bộ
-                <textarea name="note" maxLength={2000} required />
+                <textarea name="note" rows={3} placeholder="Nhập lý do nếu đóng báo lỗi tại cơ sở" maxLength={2000} required />
               </label>
-              <button disabled={busy}>Đóng báo lỗi</button>{' '}
-              <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => request.open(row)}>
-                Chuyển nhà cung cấp →
-              </button>
+              <div className="site-form-actions">
+                <button className="ws-button--secondary" disabled={busy}>Đóng báo lỗi</button>
+                <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => request.open(row)}>
+                  Chuyển nhà cung cấp →
+                </button>
+              </div>
             </form>
           )}
         </article>
       )}
     </section>
+    </AdminDialog>
   );
 }
 const operationLabels = { UNKNOWN: 'Chưa ghi nhận vận hành', OPERATIONAL: 'Vận hành bình thường', DEGRADED: 'Vận hành hạn chế', NOT_OPERATIONAL: 'Không vận hành' };
@@ -422,7 +420,13 @@ function ServiceVisits({ equipment }: { equipment: EquipmentRecord }) {
   </section>;
 }
 
-export function SiteEquipment({ id }: { id: string }) {
+type EquipmentPopup = {
+  action: 'move' | 'report';
+  close: () => void;
+  done: (message: string) => void;
+};
+
+export function SiteEquipment({ id, popup }: { id: string; popup?: EquipmentPopup }) {
   const navigate = useNavigate();
   const { profile } = useSession();
   const [params, set] = useSearchParams();
@@ -430,15 +434,17 @@ export function SiteEquipment({ id }: { id: string }) {
   const [error, fail] = useState('');
   const [notice, notify] = useState('');
   const [busy, wait] = useState(false);
-  const report = params.has('report');
-  const moving = params.has('move');
-  const tree = useDirectory<Room[]>('organization', profile?.customerSiteId ? '/sites/' + profile.customerSiteId + '/locations' : null, revision);
-  const rooms = roomPaths(tree.value ?? []);
+  const report = popup ? popup.action === 'report' : params.has('report');
+  const moving = popup ? popup.action === 'move' : params.has('move');
+  const admin = profile?.roles.includes('CUSTOMER_ADMIN');
   const selected = useDirectory<EquipmentRecord>(
     'assetM2',
     '/equipment/' + id,
     revision,
   );
+  const siteId = profile?.customerSiteId || selected.value?.customerSiteId;
+  const tree = useDirectory<Room[]>('organization', !report && siteId ? '/sites/' + siteId + '/locations' : null, revision);
+  const rooms = roomPaths(tree.value ?? []);
   async function move(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const locationId = new FormData(e.currentTarget).get('locationId');
@@ -447,6 +453,7 @@ export function SiteEquipment({ id }: { id: string }) {
     fail('');
     try {
       await api.assetM2('/equipment/' + id + '/location', { method: 'PATCH', body: { locationId } });
+      if (popup) return popup.done('Đã cập nhật vị trí lắp đặt cho ' + selected.value?.assetCode + '.');
       notify('Đã cập nhật vị trí lắp đặt.');
       reload(v => v + 1);
     } catch (err) { fail(errorText(err)); }
@@ -467,6 +474,7 @@ export function SiteEquipment({ id }: { id: string }) {
       for (const file of files) {
         const body = new FormData();
         body.set('file', file);
+        body.set('equipmentId', id);
         photoIds.push(
           (
             await api.requestsLive<{ id: string }>(reports + '/attachments', {
@@ -488,6 +496,7 @@ export function SiteEquipment({ id }: { id: string }) {
         },
       });
       window.dispatchEvent(new Event('issues-changed'));
+      if (popup) return popup.done('Đã gửi báo lỗi ' + result.reportCode + ' cho ' + selected.value?.assetCode + '.');
       navigate('/portal/issues?id=' + result.id, { replace: true });
     } catch (err) {
       fail(errorText(err));
@@ -495,17 +504,20 @@ export function SiteEquipment({ id }: { id: string }) {
       wait(false);
     }
   }
-  return (
+  const content = (
     <section className="site-work portal-issues site-devices">
       {selected.error && <p role="alert">{selected.error} <button type="button" onClick={() => reload(v => v + 1)}>Thử tải lại</button></p>}
       {selected.loading && <p>Đang tải thiết bị…</p>}
       {tree.error && <p role="alert">{tree.error}</p>}
-      <button className="ws-button--secondary" disabled={busy} onClick={() => navigate('/portal/site-info#section=equipment')}>
+      {!popup && <button className="ws-button--secondary" disabled={busy} onClick={() => navigate(admin ? '/portal/locations/' + siteId + '#section=equipment' : '/portal/site-info#section=equipment')}>
         ← Danh sách thiết bị
-      </button>
+      </button>}
       {selected.value && (
         <article>
-          <EquipmentInfo item={selected.value} />
+          {popup ? <div className="issue-device-context">
+            <strong>{selected.value.displayName || selected.value.model?.name} · {selected.value.assetCode}</strong>
+            <p>Sê-ri {selected.value.serialNumber} · {selected.value.locationDisplay?.name || 'Chưa ghi nhận vị trí'}</p>
+          </div> : <EquipmentInfo item={selected.value} />}
           {!report && <>
             {selected.value.status !== 'RETIRED' && <form className="site-move-form" onSubmit={move}>
               <label>Đổi phòng lắp đặt
@@ -519,11 +531,11 @@ export function SiteEquipment({ id }: { id: string }) {
               {notice && !error && <p role="status">{notice}</p>}
               {error && <p role="alert">{error}</p>}
             </form>}
-            {!moving && <ServiceVisits equipment={selected.value} />}
+            {!moving && !admin && <ServiceVisits equipment={selected.value} />}
           </>}
           {report ? (
             <form key={id} onSubmit={send}>
-              <h2>Báo lỗi thiết bị</h2>
+              {!popup && <h2>Báo lỗi thiết bị</h2>}
               <label>
                 Tiêu đề sự cố
                 <input name="title" required maxLength={200} />
@@ -537,7 +549,7 @@ export function SiteEquipment({ id }: { id: string }) {
               <div><IssueImages busy={busy} /></div>
               {error && <p role="alert">{error}</p>}
               <div className="site-form-actions">
-                <button className="ws-button--secondary" type="button" disabled={busy} onClick={() => { fail(''); set({ equipment: id }); }}>Hủy</button>
+                <button className="ws-button--secondary" type="button" disabled={busy} onClick={() => { if (popup) popup.close(); else { fail(''); set({ equipment: id }); } }}>Hủy</button>
                 <button disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi báo lỗi'}</button>
               </div>
             </form>
@@ -553,4 +565,6 @@ export function SiteEquipment({ id }: { id: string }) {
       )}
     </section>
   );
+  return popup ? <AdminDialog className="issue-popup equipment-action-popup" title={report ? 'Báo lỗi thiết bị' : 'Đổi vị trí lắp đặt'}
+    busy={busy} close={popup.close}>{content}</AdminDialog> : content;
 }

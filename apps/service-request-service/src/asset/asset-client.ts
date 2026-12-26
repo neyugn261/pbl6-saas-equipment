@@ -27,7 +27,7 @@ export interface WarrantyStatus {
 }
 
 export interface AssetClient {
-  searchEquipmentIds(query: string, accessToken: string): Promise<string[]>;
+  searchEquipmentIds(query: string, accessToken: string, siteId?: string): Promise<string[]>;
   getEquipment(
     id: string,
     accessToken: string,
@@ -49,10 +49,10 @@ export class HttpAssetClient implements AssetClient {
     });
   }
 
-  async searchEquipmentIds(query: string, accessToken: string): Promise<string[]> {
+  async searchEquipmentIds(query: string, accessToken: string, siteId?: string): Promise<string[]> {
     const ids = new Set<string>();
     for (let page = 1; ; page++) {
-      const params = new URLSearchParams({ q: query, page: String(page), pageSize: String(MAX_PAGE_SIZE) });
+      const params = new URLSearchParams({ ...(query ? { q: query } : {}), ...(siteId ? { siteId } : {}), page: String(page), pageSize: String(MAX_PAGE_SIZE) });
       const result = await this.http.get<Page<{ id: string }>>(`/equipment?${params}`, { accessToken });
       for (const item of result.items) ids.add(item.id);
       if (page * result.pageSize >= result.total) return [...ids];

@@ -8,6 +8,7 @@ test('member navigation limits the portal to site assets, own reports and accoun
   const {home,creators}=tab.load('auth/access.ts')
   assert.equal(home(['CUSTOMER_USER']),'/portal/member')
   assert.ok(!creators.includes('CUSTOMER_USER'))
+  assert.ok(creators.includes('CUSTOMER_SITE_MANAGER'))
   assert.deepEqual(Array.from(navigationFor(['CUSTOMER_USER']),n=>n.path).sort(),
     ['/portal/issues','/portal/member/equipment','/portal/notifications','/portal/profile'])
 })
@@ -65,6 +66,8 @@ test('customer admin separates personnel and sites from internal reports', () =>
   assert.deepEqual(Array.from(manager, item => [item.path, item.group]), [
     ['/portal/site-info', 'Doanh nghiệp của bạn'],
     ['/portal/issues', 'Dịch vụ của bạn'],
+    ['/portal/requests', 'Dịch vụ & bảo trì'],
+    ['/portal/maintenance', 'Dịch vụ & bảo trì'],
     ['/portal/notifications', 'Tiện ích'],
     ['/portal/profile', 'Tiện ích'],
   ])

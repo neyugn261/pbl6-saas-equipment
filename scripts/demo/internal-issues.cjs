@@ -12,10 +12,9 @@ const samples = [
     note: "Đã kiểm tra tại chỗ. Máy tắt đúng lịch hẹn giờ của phòng.",
   },
   {
-    id: 8305, code: "SA-LO-002", hours: 72, review: "ESCALATED",
+    id: 8305, code: "SA-LO-002", hours: 72, verified: true,
     title: "Điều khiển không phản hồi",
     description: "Không thể thay đổi nhiệt độ bằng điều khiển từ xa.",
-    note: "Đã xác minh, đề nghị kiểm tra điều khiển dự phòng.",
     closed: "Đã thay pin và kiểm tra lại. Điều khiển hoạt động bình thường.",
   },
   {
@@ -24,10 +23,9 @@ const samples = [
     description: "Tiếng rung xuất hiện sau khoảng 15 phút chạy ở tốc độ cao.",
   },
   {
-    id: 8307, code: "SA-LO-002", hours: 4, review: "ESCALATED",
+    id: 8307, code: "SA-LO-002", hours: 4, verified: true,
     title: "Nước nhỏ từ dàn lạnh",
     description: "Nước nhỏ xuống sàn khi máy chạy liên tục trong giờ khám.",
-    note: "Đã xác minh và tạm ngưng sử dụng máy. Đề nghị kiểm tra đường thoát nước.",
   },
   {
     id: 8308, code: "SA-LO-001", hours: 1, review: "WAITING",
@@ -54,7 +52,7 @@ async function seedInternalIssues(db, { equipment, managers, cases, admin, membe
         if (strict) throw new Error("Missing equipment or manager for " + sample.code);
         continue;
       }
-      const reporter = sample.review ? member : manager;
+      const reporter = sample.review || sample.verified ? member : manager;
       const request = sample.request ? await tx.serviceRequest.findFirstOrThrow({
         where: { id: cases[sample.request].id, tenantId, customerId: site.customerId, equipmentId: asset.id },
       }) : null;
@@ -74,8 +72,8 @@ async function seedInternalIssues(db, { equipment, managers, cases, admin, membe
         reportedBy: reporter.id, reporterName: reporter.fullName,
         title: request?.title ?? sample.title, description: request?.description ?? sample.description,
         status: request ? "FORWARDED" : reviewed ? "CLOSED_INTERNAL" : "PENDING",
-        siteReview: sample.review ?? null, siteNote: sample.note ?? null,
-        siteReviewedBy: sample.note ? manager.id : null,
+        siteReview: sample.review ?? null,
+        siteReviewedBy: rejected || sample.verified ? manager.id : null,
         reviewedBy: reviewed ? (rejected ? manager.id : admin.id) : null,
         reviewNote: rejected ? sample.note : sample.closed ?? null,
         serviceRequestId: request?.id ?? null,

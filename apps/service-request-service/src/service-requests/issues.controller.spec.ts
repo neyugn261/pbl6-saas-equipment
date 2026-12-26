@@ -2,7 +2,7 @@ import { IssuesController } from './issues.controller';
 
 const admin = {
   userType: 'CUSTOMER', roles: ['CUSTOMER_ADMIN'], customerId: 'customer', tenantId: 'tenant',
-} as Parameters<IssuesController['list']>[0];
+} as unknown as Parameters<IssuesController['list']>[0];
 
 async function filter(displayStatus: NonNullable<Parameters<IssuesController['list']>[1]['displayStatus']>) {
   const findMany = jest.fn().mockResolvedValue([]);
@@ -23,12 +23,19 @@ it('separates customer confirmation from closed requests', async () => {
   expect((await filter('COMPLETED')).request).toEqual({ status: 'CLOSED' });
 });
 
-it('keeps escalated reports after internal closure and separates site decisions', async () => {
+it('combines both pending states in one scoped queue before pagination', async () => {
+  const where = await filter('ACTION_REQUIRED');
+  expect(where.status).toBe('PENDING');
+  expect(where.siteReview).toBeUndefined();
+  expect(where.AND).toEqual([{ customerSiteId: 'site' }]);
+});
+
+it('separates pending, closed and rejected reports', async () => {
   expect((await filter('CLOSED_INTERNAL')).AND).toContainEqual({
-    OR: [{ siteReview: null }, { siteReview: { in: ['ESCALATED', 'CLOSED'] } }],
+    OR: [{ siteReview: null }, { siteReview: 'CLOSED' }],
   });
   expect((await filter('PENDING')).AND).toContainEqual({
-    OR: [{ siteReview: null }, { siteReview: { in: ['ESCALATED'] } }],
+    siteReview: null,
   });
   expect((await filter('SITE_REJECTED')).siteReview).toBe('REJECTED');
   expect((await filter('SITE_PENDING')).siteReview).toBe('WAITING');

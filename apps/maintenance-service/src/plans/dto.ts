@@ -42,11 +42,13 @@ export class PatchPlanDto {
   @ValidateIf(optional) @IsIn(statuses) status?: string;
 }
 export class ListPlansDto extends PaginationQueryDto {
+  @ValidateIf(optional) @IsUUID() siteId?: string;
   @ValidateIf(optional) @IsUUID() equipmentId?: string;
   @ValidateIf(optional) @IsUUID() branchId?: string;
   @ValidateIf(optional) @IsIn(statuses) status?: string;
 }
 export class ListTasksDto extends PaginationQueryDto {
+  @ValidateIf(optional) @IsUUID() siteId?: string;
   @ValidateIf(optional) @IsUUID() equipmentId?: string;
   @ValidateIf(optional) @IsUUID() planId?: string;
   @ValidateIf(optional)

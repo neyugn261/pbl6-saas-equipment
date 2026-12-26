@@ -46,6 +46,8 @@ describe('Work Order week 1 — real PostgreSQL, explicit fake upstreams', () =>
     branch: jest.fn(),
     request: jest.fn(),
     equipment: jest.fn(),
+    equipmentContext: jest.fn().mockResolvedValue([]),
+    requestContext: jest.fn().mockResolvedValue([]),
   } satisfies Record<keyof ReferencesClient, jest.Mock>;
 
   beforeAll(async () => {

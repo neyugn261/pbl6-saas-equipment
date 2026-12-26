@@ -15,6 +15,7 @@ import type {
 } from "../../types/domain";
 import EquipmentBatchUpdatePanel from "./EquipmentBatchUpdatePanel";
 import EquipmentAdvancedFilters from "./EquipmentAdvancedFilters";
+import { SiteEquipment } from "../../routes/SiteIssues";
 import EquipmentGridRow from "./EquipmentGridRow";
 import {
   deliveryMethodLabels,
@@ -53,7 +54,7 @@ export default function EquipmentDirectory({
   embeddedView?: { params: URLSearchParams; onChange: (params: URLSearchParams) => void };
 }) {
   const { profile } = useSession();
-  const siteManager = !!site && !!profile?.roles.includes("CUSTOMER_SITE_MANAGER");
+  const siteManager = !!profile?.roles.includes("CUSTOMER_SITE_MANAGER");
   const [routeParams, setRouteParams] = useSearchParams();
   const [panelParams, setPanelParams] = useState(() => new URLSearchParams());
   const embedded = Boolean(customer || site);
@@ -90,7 +91,7 @@ export default function EquipmentDirectory({
   const [receiving, setReceiving] = useState(false);
   const [receiptError, setReceiptError] = useState("");
   const [receiptNotice, setReceiptNotice] = useState("");
-  const canReceive = profile?.userType === "CUSTOMER" && profile.roles.includes("CUSTOMER_ADMIN");
+  const canReceive = profile?.userType === "CUSTOMER" && (profile.roles.includes("CUSTOMER_ADMIN") || profile.roles.includes("CUSTOMER_SITE_MANAGER"));
   useEffect(() => {
     if (receipt && canReceive) receiptDialog.current?.showModal();
   }, [receipt, canReceive]);
@@ -118,6 +119,7 @@ export default function EquipmentDirectory({
       setReceiving(false);
     }
   }
+  const [siteAction, setSiteAction] = useState<{ id: string; action: 'move' | 'report' } | null>(null);
   const [equipmentRevision, setEquipmentRevision] = useState(0);
   const [draftState, setDraftState] = useState({
     key: viewKey,
@@ -496,6 +498,15 @@ export default function EquipmentDirectory({
     });
   return (
     <>
+      {siteAction && <SiteEquipment id={siteAction.id} popup={{
+        action: siteAction.action,
+        close: () => setSiteAction(null),
+        done: message => {
+          setSiteAction(null);
+          setReceiptNotice(message);
+          setEquipmentRevision(n => n + 1);
+        },
+      }} />}
       {canReceive && receipt && (
         <dialog ref={receiptDialog} className="equipment-receipt" aria-labelledby={receiptTitle}
           onCancel={event => { if (receiptLock.current) event.preventDefault(); }}
@@ -948,6 +959,10 @@ export default function EquipmentDirectory({
                       item={item}
                       portal={profile?.userType === "CUSTOMER"}
                       siteManager={siteManager}
+                      onSiteAction={canReceive ? action => {
+                        setReceiptNotice('');
+                        setSiteAction({ id: item.id, action });
+                      } : undefined}
                       canManage={!!canManage}
                       columns={visibleColumns}
                       selected={!!selected[item.id]}

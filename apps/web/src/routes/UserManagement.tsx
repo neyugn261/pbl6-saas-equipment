@@ -19,7 +19,9 @@ export type ManagedUser = {
 
 type Role = { code: string; name: string; userType: string }
 
-export default function UserManagement({ user, canAssignBranch, canAssignRoles, canReissuePassword, close, onUpdated }: {
+export default function UserManagement({ user, canAssignBranch, canAssignRoles, canReissuePassword, close, onUpdated, membership, siteOnly = false }: {
+  membership?: { name: string; remove: () => void }
+  siteOnly?: boolean
   user: ManagedUser
   canAssignBranch: boolean
   canAssignRoles: boolean
@@ -44,7 +46,7 @@ export default function UserManagement({ user, canAssignBranch, canAssignRoles, 
   const nextStatus = status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
 
   return (
-    <AdminDialog title="Quản lý người dùng" className="admin-user-dialog" close={close} busy={action.busy}>
+    <AdminDialog title="Quản lý người dùng" className={membership ? 'admin-user-dialog personnel-dialog' : 'admin-user-dialog'} close={close} busy={action.busy}>
       <div className="admin-user-summary">
         <AccountIdentity name={user.fullName} email={user.email} />
         <StatusBadge status={status} />
@@ -106,14 +108,22 @@ export default function UserManagement({ user, canAssignBranch, canAssignRoles, 
             </section>
           )}
           <section id={`${panelId}-status`} hidden={tab !== 'status'}>
-            <h3>Trạng thái tài khoản</h3>
-            {canChangeStatus && (
-              <>
-                <p>{status === 'ACTIVE'
-                  ? 'Tạm khóa sẽ chặn đăng nhập và thu hồi các phiên đăng nhập hiện có.'
-                  : 'Mở khóa cho phép người dùng đăng nhập lại.'}</p>
-                <div className="ws-form-actions admin-form-actions">
-                  <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={() => {
+            {membership && <div className="personnel-action">
+              <div><h3>{membership.name}</h3><p>Chỉ thu hồi quyền của nhân viên tại cơ sở này.</p></div>
+              <button className="ws-button ws-button--secondary personnel-danger" type="button" disabled={action.busy}
+                onClick={membership.remove}>Gỡ khỏi cơ sở</button>
+            </div>}
+            {!siteOnly && <div className={membership ? 'personnel-action' : undefined}>
+              <div>
+                <h3>Trạng thái tài khoản</h3>
+                {canChangeStatus && <p>{status === 'ACTIVE'
+                  ? 'Tạm khóa sẽ chặn đăng nhập và kết thúc các phiên hiện có.'
+                  : 'Mở khóa cho phép người dùng đăng nhập lại.'}</p>}
+                {status === 'INVITED' && <p>Người dùng cần mở lời mời và đặt mật khẩu để kích hoạt tài khoản.</p>}
+                {status === 'DISABLED' && <p>Tài khoản đang bị chặn đăng nhập.</p>}
+              </div>
+              {canChangeStatus && <div className={membership ? 'personnel-buttons' : 'ws-form-actions admin-form-actions'}>
+                <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={() => {
                     void action.run(async () => {
                       await api.identity(`/users/${user.id}/status`, { method: 'POST', body: { status: nextStatus } })
                       setStatus(nextStatus)
@@ -121,11 +131,8 @@ export default function UserManagement({ user, canAssignBranch, canAssignRoles, 
                       onUpdated()
                     })
                   }}>{nextStatus === 'SUSPENDED' ? 'Tạm khóa' : 'Mở khóa'}</button>
-                </div>
-              </>
-            )}
-            {status === 'INVITED' && <p>Người dùng cần mở lời mời và đặt mật khẩu để kích hoạt tài khoản.</p>}
-            {status === 'DISABLED' && <p>Tài khoản đang bị chặn đăng nhập.</p>}
+              </div>}
+            </div>}
           </section>
           {canReissuePassword && <section id={`${panelId}-password`} hidden={tab !== 'password'}>
             <h3>Cấp lại mật khẩu</h3>

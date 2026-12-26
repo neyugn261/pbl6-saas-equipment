@@ -21,6 +21,18 @@
 .workshop-shell .equipment-grid {
   min-width: 1600px;
 }
+.workshop-shell .equipment-grid th {
+  white-space: nowrap;
+  padding-block: 12px;
+}
+.workshop-shell .equipment-grid td[data-label="Ngày bàn giao"] {
+  min-width: 116px;
+  font-variant-numeric: tabular-nums;
+}
+.workshop-shell .equipment-grid td[data-label="Ngày bàn giao"] .equipment-status-cell > span,
+.workshop-shell .equipment-grid .equipment-warranty-cell small {
+  white-space: nowrap;
+}
 .workshop-shell .equipment-grid td[data-label="Lô tiếp nhận"] {
   min-width: 140px;
 }
@@ -35,7 +47,7 @@
   width: 110px;
   white-space: nowrap;
 }
-.workshop-shell .equipment-grid__actions .row-icon-action + .row-icon-action {
+.workshop-shell .equipment-grid__actions > span + .row-icon-action {
   margin-left: 6px;
 }
 .workshop-shell .equipment-maintenance-cell {
@@ -135,27 +147,60 @@
   .equipment-receipt > footer button { width: 100%; }
 }
 
+
 .equipment-site-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-inline-start: 8px;
-  vertical-align: middle;
+  display:inline-flex;
+  align-items:center;
+  vertical-align:middle;
+  gap:6px;
 }
-.workshop-shell .equipment-grid .equipment-site-actions .ws-button {
-  min-height: 34px;
-  padding: 6px 10px;
-  font-size: 13px;
-  text-decoration: none;
+.workshop-shell .equipment-grid .equipment-site-actions > .row-icon-action {
+  display:inline-grid;
+  place-items:center;
+  box-sizing:border-box;
+  width:34px;
+  height:34px;
+  min-height:34px;
+  margin:0;
+  padding:0;
+  border:1px solid var(--shop-line);
+  border-radius:7px;
+  background:var(--shop-paper);
+  color:var(--shop-ink);
+  cursor:pointer;
 }
-@media (min-width: 960px) {
-  .workshop-shell .equipment-grid:has(.equipment-site-actions) tr > :last-child {
-    position: sticky;
-    right: 0;
-    background: var(--shop-paper);
-    box-shadow: -1px 0 var(--shop-line);
+.workshop-shell .equipment-grid .equipment-site-actions > .row-icon-action:is(:hover,:focus-visible) {
+  background:var(--shop-soft);
+  border-color:var(--shop-accent);
+  color:var(--shop-accent);
+}
+@media (pointer:coarse) {
+  .workshop-shell .equipment-grid .equipment-site-actions > .row-icon-action { width:44px; height:44px; }
+}
+@media (max-width:600px) {
+  .workshop-shell .equipment-grid:has(.equipment-site-actions) .equipment-grid__identity {
+    left:auto;
+    box-shadow:none;
   }
-  .workshop-shell .equipment-grid:has(.equipment-site-actions) tr > th:last-child {
-    background: var(--shop-soft);
-  }
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) {
+  min-width:100%;
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) tr > :last-child {
+  width:1%;
+  min-width:142px;
+  white-space:nowrap;
+  text-align:center;
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) :is(th, td) {
+  padding-inline: 10px;
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) .equipment-grid__identity {
+  min-width: 196px;
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) td[data-label="Lô tiếp nhận"] {
+  min-width: 120px;
+}
+.workshop-shell .equipment-grid:has(.equipment-site-actions) td[data-label="Số sê-ri"] {
+  min-width: 116px;
 }

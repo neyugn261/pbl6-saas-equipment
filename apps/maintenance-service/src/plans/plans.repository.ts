@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { scopeWhere, type DataScope } from '@pbl6/auth';
+import { siteScopeWhere, type DataScope } from '@pbl6/auth';
 import { randomUUID } from 'node:crypto';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId } from '@pbl6/service-kit';
@@ -40,7 +40,8 @@ export class PlansRepository {
   constructor(private readonly db: PrismaService) {}
   async list(scope: DataScope, q: ListPlansDto) {
     const where = {
-      ...scopeWhere(scope),
+      ...siteScopeWhere(scope),
+      ...(!scope.customerSiteId && q.siteId ? { customerSiteId: q.siteId } : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.status ? { status: q.status } : {}),
@@ -58,7 +59,7 @@ export class PlansRepository {
   }
   async detail(scope: DataScope, id: string) {
     const row = await this.db.maintenancePlan.findFirst({
-      where: { ...scopeWhere(scope), id },
+      where: { ...siteScopeWhere(scope), id },
     });
     if (!row) throw missing();
     return row;
@@ -195,7 +196,7 @@ export class PlansRepository {
     return this.db.$transaction(async (tx) => {
       await lockPlan(tx, scope.tenantId, id);
       const before = await tx.maintenancePlan.findFirst({
-        where: { ...scopeWhere(scope), id },
+        where: { ...siteScopeWhere(scope), id },
       });
       if (!before) throw missing();
       const scheduleChanged =
@@ -282,7 +283,8 @@ export class PlansRepository {
     const where: Prisma.MaintenanceTaskWhereInput = {
       tenantId: scope.tenantId,
       maintenancePlan: {
-        ...scopeWhere(scope),
+        ...siteScopeWhere(scope),
+        ...(!scope.customerSiteId && q.siteId ? { customerSiteId: q.siteId } : {}),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       },
       ...(q.planId ? { maintenancePlanId: q.planId } : {}),
@@ -292,7 +294,7 @@ export class PlansRepository {
       this.db.maintenanceTask.findMany({
         where,
         include: { maintenancePlan: { select: { equipmentId: true } } },
-        orderBy: [{ scheduledDate: 'desc' }, { id: 'asc' }],
+        orderBy: [{ scheduledDate: q.status === 'PENDING' ? 'asc' : 'desc' }, { id: 'asc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
@@ -305,7 +307,7 @@ export class PlansRepository {
       where: {
         tenantId: scope.tenantId,
         id,
-        maintenancePlan: { ...scopeWhere(scope) },
+        maintenancePlan: { ...siteScopeWhere(scope) },
       },
       include: { maintenancePlan: { select: { equipmentId: true } } },
     });

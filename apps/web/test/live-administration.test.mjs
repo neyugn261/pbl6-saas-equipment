@@ -35,7 +35,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     './administration-ui': administration,
     './administration-form': forms,
     './TenantContracts': { default: 'tenant-contracts' },
-    './SiteAccounts': { SiteAccounts: 'site-accounts' },
+    './SiteAccounts': { SiteAccounts: 'site-accounts', ManagerInviteDialog: 'manager-invite' },
     './tenant-contract-data': tab.load('routes/tenant-contract-data.ts'),
     './StaffCreateDialog': { __esModule: true, default: 'staff-create-dialog' },
     './StaffInvitations': { __esModule: true, default: 'staff-invitations' },
@@ -480,8 +480,10 @@ test('customer company page reads only the signed-in company and offers no editi
   await settle()
   const tree = host.render(pages.PortalCompanyPage)
   assert.ok(calls[0].endsWith('/customers/customer-a'))
-  assert.equal(nodes(tree, n => n.type === 'section')[0].props.title, 'An Phúc')
-  assert.equal(nodes(tree, n => n.type === 'facts')[0].props.items[0].value, 'AP')
+  const profile = nodes(tree, n => n.type === 'section' && n.props.className === 'branch-profile')[0]
+  assert.equal(nodes(profile, n => n.type === 'h2')[0].props.children, 'An Phúc')
+  assert.deepEqual(nodes(profile, n => n.type === 'dd').map(n => n.props.children),
+    ['AP', 'Chưa cập nhật', 'Chưa cập nhật', 'Chưa cập nhật', 'Chưa cập nhật'])
   assert.equal(nodes(tree, n => n.type === 'button').length, 0)
 })
 
@@ -750,6 +752,39 @@ test('site manager only has site invitation and removal, without company account
   await settle()
   const tree = host.render(pages.UsersPage)
   assert.match(strings(tree), /Mời nhân viên/)
-  assert.match(strings(tree), /Gỡ khỏi cơ sở/)
-  assert.doesNotMatch(strings(tree), /Tất cả cơ sở|Quản lý An/)
+  assert.doesNotMatch(strings(tree), /Gỡ khỏi cơ sở|Tất cả cơ sở|Gán quản lý/)
+  nodes(tree, n => n.props['aria-label'] === 'Quản lý An')[0].props.onClick()
+  const dialog = nodes(host.render(pages.UsersPage), n => n.props.siteOnly)[0]
+  assert.equal(typeof dialog.props.membership.remove, 'function')
+})
+
+test('customer admin can replace the site manager from personnel', async () => {
+  const profile = { id: 'admin', customerId: 'c', roles: ['CUSTOMER_ADMIN'], userType: 'CUSTOMER' }
+  const {host, pages} = setup(() => Response.json({
+    sites: [{id: 'a', name: 'Hà Nội', status: 'ACTIVE'}],
+    items: [{id: 'm', fullName: 'Minh', email: 'minh@example.test', userType: 'CUSTOMER', status: 'ACTIVE',
+      roles: ['CUSTOMER_SITE_MANAGER'], sites: [{customerSiteId:'a', id:null}]}],
+  }), profile)
+  host.render(pages.UsersPage)
+  await settle()
+  const tree = host.render(pages.UsersPage)
+  assert.match(strings(tree), /Gán quản lý/)
+  nodes(tree, n => n.props['aria-label'] === 'Quản lý Minh')[0].props.onClick()
+  const panel = nodes(host.render(pages.UsersPage), n => n.type === 'site-accounts')[0]
+  assert.equal(panel.props.manage.userId, 'm')
+  panel.props.manage.replace()
+  const invite = nodes(host.render(pages.UsersPage), n => n.type === 'manager-invite')[0]
+  assert.equal(invite.props.initial, 'a')
+  assert.equal(invite.props.personnel[0].id, 'm')
+})
+
+test('employee tab leaves manager actions on the site header', async () => {
+  const profile = {id:'admin',customerId:'c',roles:['CUSTOMER_ADMIN'],userType:'CUSTOMER'}
+  const site = {id:'a',name:'Đà Nẵng',status:'ACTIVE'}
+  const {host,pages} = setup(() => Response.json({sites:[site],items:[]}),profile)
+  host.render(pages.UsersPage,{site})
+  await settle()
+  const tree = host.render(pages.UsersPage,{site})
+  assert.match(strings(tree), /Mời nhân viên/)
+  assert.doesNotMatch(strings(tree), /Gán quản lý/)
 })

@@ -9,7 +9,7 @@ import { ServiceCard, ServiceFacts, ServiceSections } from '../features/workspac
 import TableToolbar from '../features/workspace/TableToolbar'
 import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Mail, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
+import { ArrowRight, Building2, Mail, MapPin, Pencil, Plus, UserCog, UserPlus } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import { getSessionGeneration, useSession, type Profile } from '../auth/session'
 import { StatusBadge } from '../components/Badges'
@@ -619,7 +619,7 @@ type StaffSite = Pick<Site, 'id' | 'name' | 'status'>
 type Personnel = ManagedUser & { sites?: { customerSiteId: string; id: string | null }[] }
 type PersonnelRow = ManagedUser & { location?: StaffSite; memberId?: string | null }
 
-export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: boolean } = {}) {
+export function UsersPage({ site, inviting = false, personnelRevision = 0, managerChanged }: { site?: Site; inviting?: boolean; personnelRevision?: number; managerChanged?: () => void } = {}) {
   const [params, setParams] = useSearchParams()
   const { profile } = useSession(),
     [page, setPage] = useState(1),
@@ -627,13 +627,15 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
     [status, setStatus] = useState(''),
     [role, setRole] = useState(''),
     [revision, refresh] = useState(0),
-    [managedUser, manageUser] = useState<ManagedUser | null>(null)
+    [managedUser, manageUser] = useState<PersonnelRow | null>(null)
   const customer = profile?.userType === 'CUSTOMER'
   const manager = profile?.roles.includes('CUSTOMER_SITE_MANAGER')
   const isTenantAdmin = !customer && profile?.roles.includes('TENANT_ADMIN')
   const addingStaff = !customer && params.get('add') === 'staff'
   const [showInvitations, setShowInvitations] = useState(false)
   const [invite, setInvite] = useState(false)
+  const [assignment, setAssignment] = useState<{ sites: StaffSite[]; people: Personnel[]; initial: string } | null>(null)
+  const admin = profile?.roles.includes('CUSTOMER_ADMIN')
   const [remove, setRemove] = useState<PersonnelRow | null>(null)
   const revoke = useMutation()
   const navigate = useNavigate()
@@ -652,7 +654,7 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
   if (status) query.set('status', status)
   if (!customer && role) query.set('role', role)
   const directory = useDirectory<Page<ManagedUser>>('identity', customer ? null : `/users?${query}`, revision)
-  const people = useDirectory<{ items: Personnel[]; sites: StaffSite[] }>('organization', customer ? '/site-members/directory' : null, revision)
+  const people = useDirectory<{ items: Personnel[]; sites: StaffSite[] }>('organization', customer ? '/site-members/directory' : null, revision + personnelRevision)
   const sites = people.value?.sites ?? []
   const byId = new Map(sites.map(s => [s.id, s]))
   const search = q.trim().toLocaleLowerCase('vi-VN')
@@ -674,11 +676,21 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
     setPage(1)
   }
   const inviteLabel = <><UserPlus size={16} aria-hidden="true" /> Mời nhân viên</>
-  const actions = customer ? (site || manager ?
+  function assignManager(target?: StaffSite) {
+    if (!admin || !people.value) return
+    manageUser(null)
+    setAssignment({ sites: target ? [target] : sites, initial: target?.id ?? selected, people: people.value.items })
+  }
+  const actions = customer ? <>
+    {admin && !site && <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog"
+      disabled={!people.value} onClick={() => assignManager()}>
+      <UserCog size={16} aria-hidden="true" /> Gán quản lý
+    </button>}
+    {site || manager ?
     <button type="button" className="ws-button ws-button--primary personnel-invite" disabled={site?.status === 'INACTIVE'} onClick={() => setInvite(true)}>{inviteLabel}</button> :
     <Link className="ws-button ws-button--primary personnel-invite" aria-haspopup="dialog"
-      to={'/portal/users/invite' + (selected ? '?siteId=' + encodeURIComponent(selected) : '')}>{inviteLabel}</Link>
-  ) : <>
+      to={'/portal/users/invite' + (selected ? '?siteId=' + encodeURIComponent(selected) : '')}>{inviteLabel}</Link>}
+  </> : <>
         {isTenantAdmin && <button type="button" className="ws-button ws-button--secondary" aria-haspopup="dialog" onClick={() => setShowInvitations(true)}>
           <Mail size={16} aria-hidden="true" /> Lời mời nhân viên
         </button>}
@@ -690,6 +702,8 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
       {customer && (inviting || invite) && people.value && <InvitePage sites={site ? [site] : sites} initial={selected}
         changed={() => refresh(n => n + 1)}
         close={() => inviting ? navigate('/portal/users' + (selected ? '?siteId=' + encodeURIComponent(selected) : ''), { replace: true }) : setInvite(false)} />}
+      {assignment && <ManagerInviteDialog sites={assignment.sites} personnel={assignment.people} initial={assignment.initial}
+        close={() => setAssignment(null)} changed={() => { refresh(n => n + 1); managerChanged?.() }} />}
       {remove && <AdminDialog title="Gỡ nhân viên khỏi cơ sở" busy={revoke.busy} close={() => setRemove(null)}>
         <div className="admin-stack">
           <p>Gỡ <strong>{remove.fullName}</strong> khỏi {remove.location?.name}? Nhân viên sẽ mất quyền báo lỗi tại cơ sở này.</p>
@@ -713,8 +727,17 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
       )}
       {isTenantAdmin && showInvitations && <StaffInvitations close={() => setShowInvitations(false)}
         onRemoved={() => { setPage(1); refresh(value => value + 1) }} />}
-      {!addingStaff && managedUser && (
-        <UserManagement
+      {!addingStaff && managedUser && (admin && managedUser.roles.includes('CUSTOMER_SITE_MANAGER') && managedUser.location
+        ? <SiteAccounts site={managedUser.location} manage={{
+            userId: managedUser.id,
+            close: () => { manageUser(null); refresh(n => n + 1); managerChanged?.() },
+            replace: () => assignManager(managedUser.location),
+          }}/>
+        : <UserManagement
+          siteOnly={!!manager}
+          membership={managedUser.memberId && managedUser.location?.status === 'ACTIVE'
+            ? { name: managedUser.location.name, remove: () => { setRemove(managedUser); manageUser(null) } }
+            : undefined}
           key={managedUser.id}
           user={managedUser}
           canAssignBranch={managedUser.userType === 'TENANT_STAFF' && Boolean(profile?.roles.includes('TENANT_ADMIN'))}
@@ -774,7 +797,10 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
                       row.id !== profile?.id &&
                       !row.roles.includes('TENANT_ADMIN') &&
                       row.userType !== 'PLATFORM_STAFF' &&
-                      (!customer || (!manager && row.userType === 'CUSTOMER' && row.roles.includes('CUSTOMER_USER') && !row.roles.includes('CUSTOMER_ADMIN')))
+                      (!customer || (row.userType === 'CUSTOMER' && !row.roles.includes('CUSTOMER_ADMIN') && (
+                        (admin && row.roles.includes('CUSTOMER_SITE_MANAGER') && row.location?.status === 'ACTIVE') ||
+                        (row.roles.includes('CUSTOMER_USER') && (admin || (manager && row.memberId && row.location?.status === 'ACTIVE')))
+                      )))
                     return (
                       <tr key={row.id + (row.location?.id ?? '')}>
                         {customer && !site && !manager && <td><strong>{row.location?.name ?? (row.roles.includes('CUSTOMER_ADMIN') ? 'Toàn doanh nghiệp' : 'Chưa gắn cơ sở')}</strong></td>}
@@ -788,15 +814,13 @@ export function UsersPage({ site, inviting = false }: { site?: Site; inviting?: 
                           <StatusBadge status={row.status} />
                         </td>
                         <td className="admin-directory__actions">
-                          {row.memberId && row.location?.status === 'ACTIVE' && <button className="ws-button ws-button--secondary"
-                            aria-label={'Gỡ ' + row.fullName + ' khỏi ' + row.location.name} onClick={() => setRemove(row)}>Gỡ khỏi cơ sở</button>}
-                          {manageable && (!customer || ['ACTIVE', 'SUSPENDED'].includes(row.status)) ? (
+                          {manageable ? (
                             <button type="button" className="ws-button ws-button--secondary"
                               aria-label={`Quản lý ${row.fullName}`} aria-haspopup="dialog" onClick={() => manageUser(row)}>
                               <UserCog size={15} aria-hidden="true" />
                               <span>Quản lý</span>
                             </button>
-                          ) : row.memberId ? null : <span className="admin-field-hint">—</span>}
+                          ) : <span className="admin-field-hint">—</span>}
                         </td>
                       </tr>
                     )
@@ -890,18 +914,25 @@ export function PortalCompanyPage() {
     taxCode: string | null; address: string | null; email: string | null; phone: string | null
   }>('organization', id ? `/customers/${id}` : null, revision)
   const company = data.value
-  return <SetupPage title="Thông tin doanh nghiệp" className="portal-org" wide>
+  return <SetupPage title="Thông tin doanh nghiệp" className="portal-org portal-company" wide>
     <State {...data} retry={() => refresh(n => n + 1)} />
     {!id && <p role="alert">Tài khoản chưa được gắn với doanh nghiệp.</p>}
-    {company && company.id === id && <ServiceCard title={company.name} actions={<StatusBadge status={company.status} />}>
-      <ServiceFacts items={[
-        { label: 'Mã doanh nghiệp', value: company.code },
-        { label: 'Mã số thuế', value: company.taxCode || 'Chưa cập nhật' },
-        { label: 'Địa chỉ', value: company.address || 'Chưa cập nhật' },
-        { label: 'Điện thoại', value: company.phone || 'Chưa cập nhật' },
-        { label: 'Email', value: company.email || 'Chưa cập nhật' },
-      ]} />
-    </ServiceCard>}
+    {company && company.id === id && <section className="branch-profile" aria-label="Thông tin doanh nghiệp">
+      <header>
+        <div>
+          <span className="branch-profile__icon"><Building2 size={21} aria-hidden="true" /></span>
+          <h2>{company.name}</h2>
+        </div>
+        <StatusBadge status={company.status} />
+      </header>
+      <dl>
+        <div><dt>Mã doanh nghiệp</dt><dd>{company.code}</dd></div>
+        <div><dt>Mã số thuế</dt><dd>{company.taxCode || 'Chưa cập nhật'}</dd></div>
+        <div><dt>Điện thoại</dt><dd>{company.phone || 'Chưa cập nhật'}</dd></div>
+        <div><dt>Email</dt><dd>{company.email || 'Chưa cập nhật'}</dd></div>
+        <div><dt>Địa chỉ</dt><dd>{company.address || 'Chưa cập nhật'}</dd></div>
+      </dl>
+    </section>}
   </SetupPage>
 }
 
@@ -1098,6 +1129,8 @@ function SiteEquipmentPanel({ site, canEditLocations, manager = false }: {
 }
 
 export function PortalBranchDetailPage() {
+  const [personnelRevision, updatePersonnel] = useState(0)
+  const [managerRevision, updateManager] = useState(0)
   const { siteId } = useParams()
   const { profile } = useSession()
   const [revision, refresh] = useState(0)
@@ -1113,11 +1146,11 @@ export function PortalBranchDetailPage() {
       <State {...data} retry={() => refresh(value => value + 1)} />
       {(!directory || (data.value && !site)) && <p className="m1-error" role="alert">Không tìm thấy cơ sở trong phạm vi tài khoản.</p>}
       {site && <div className="admin-stack portal-branch-detail">
-        {canManageUsers && <div className="portal-branch-manager"><SiteAccounts key={site.id} site={site} detail/></div>}
+        {canManageUsers && <div className="portal-branch-manager"><SiteAccounts key={site.id} site={site} detail revision={managerRevision} changed={() => updatePersonnel(n => n + 1)}/></div>}
         <ServiceSections key={site.id} items={[
           { key: 'information', label: 'Thông tin cơ sở', content: <SiteFacts site={site} onEdit={canManageUsers ? () => setEditing(true) : undefined} /> },
           { key: 'equipment', label: 'Địa điểm & thiết bị', content: <SiteEquipmentPanel site={site} canEditLocations={canManageUsers} /> },
-          ...(canManageUsers ? [{ key: 'users', label: 'Nhân viên', content: <UsersPage site={site} /> }] : []),
+          ...(canManageUsers ? [{ key: 'users', label: 'Nhân viên', content: <UsersPage site={site} personnelRevision={personnelRevision} managerChanged={() => updateManager(n => n + 1)} /> }] : []),
         ]} />
         {canManageUsers && profile?.customerId && editing && <SiteDialog site={site} customerId={profile.customerId}
           close={() => setEditing(false)} done={() => { setEditing(false); refresh(n => n + 1) }} />}

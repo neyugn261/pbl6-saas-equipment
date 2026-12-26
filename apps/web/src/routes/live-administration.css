@@ -282,7 +282,7 @@
   background: color-mix(in srgb, var(--shop-accent, #a94723) 9%, var(--shop-paper, #fcfcf9));
 }
 .portal-branch-detail .sd-card-body { overflow-wrap: anywhere; }
-.live-site-user-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.live-site-user-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; margin-bottom:16px; }
 @media (max-width: 700px) {
   .registration-directory .portal-branch-table { min-width: 0; }
   .portal-branch-table tbody tr {
@@ -525,12 +525,14 @@
 .admin-user-content > :is(.m1-error, .live-success) {
   margin-block-end: 14px;
 }
-.admin-user-content > section > h3 {
+.admin-user-content > section > h3,
+.admin-user-content > section > div:not(.personnel-action) > div > h3 {
   margin: 0 0 12px;
   font-size: 14px;
   font-weight: 650;
 }
-.admin-user-content > section > p {
+.admin-user-content > section > p,
+.admin-user-content > section > div:not(.personnel-action) > div > p {
   margin: 0 0 14px;
 }
 @media (min-width: 641px) {
@@ -847,6 +849,7 @@
   padding: 0;
   row-gap: 6px;
 }
+.workshop-shell .portal-company > .registration-header,
 .workshop-shell .portal-branch-page--detail > .registration-header {
   margin-bottom: 0;
   row-gap: 0;
@@ -855,6 +858,14 @@
   font-size: clamp(26px, 3vw, 34px);
   line-height: 1.25;
   letter-spacing: -.025em;
+}
+@media (min-width: 981px) {
+  .portal-company .branch-profile dl {
+    grid-template-columns: 1fr 1fr 1fr 1.65fr 1.8fr;
+  }
+}
+@media (min-width: 601px) and (max-width: 980px) {
+  .portal-company .branch-profile dl > div:last-child { grid-column: 1 / -1; }
 }
 .portal-org .registration-directory,
 .portal-access .registration-directory {
@@ -923,3 +934,41 @@
   .portal-people .management-toolbar label { min-width: 0; }
   .portal-people .admin-user-table table { min-width: 800px; }
 }
+
+.workshop-shell dialog.admin-dialog.personnel-dialog {
+  position:fixed; inset:0; margin:auto; width:min(680px,calc(100% - 24px));
+  max-width:none; max-height:calc(100dvh - 32px); overflow:auto;
+}
+.personnel-dialog .admin-user-summary {
+  margin:0 0 14px; padding:14px 16px; background:var(--shop-soft);
+  border:0; border-radius:10px; overflow-wrap:anywhere;
+}
+.personnel-dialog .personnel-action {
+  display:grid; grid-template-columns:minmax(0,1fr) 188px;
+  align-items:center; gap:18px; padding:16px 0; overflow-wrap:anywhere;
+}
+.personnel-dialog .personnel-action + .personnel-action { border-top:1px solid var(--shop-line); }
+.personnel-dialog .personnel-action:last-child { padding-bottom:0; }
+.personnel-dialog .personnel-action h3 { margin:0; font-size:15px; font-weight:650; line-height:1.4; }
+.personnel-dialog .personnel-action p { margin:5px 0 0; font-size:13px; line-height:1.5; color:var(--shop-muted); }
+.personnel-buttons { display:grid; gap:8px; }
+.workshop-shell .personnel-action .ws-button,
+.workshop-shell .portal-branch-detail :is(.portal-manager-actions,.live-site-user-actions) .ws-button {
+  min-height:40px; padding:9px 14px; border-radius:8px; justify-content:center;
+  font-size:13px; font-weight:600; gap:8px; white-space:normal;
+}
+.workshop-shell .personnel-action .ws-button { width:100%; }
+.workshop-shell .personnel-action .ws-button.personnel-danger {
+  color:#a52b24; border-color:#e6b9b4; background:#fff7f6;
+}
+.workshop-shell .personnel-action .ws-button.personnel-danger:hover:not(:disabled) {
+  background:#ffebe8; border-color:#c45248;
+}
+@media (max-width:560px) {
+  .personnel-dialog .personnel-action { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .live-site-user-actions .ws-button { width:100%; }
+}
+.manager-replace-warning { grid-column:1/-1; border:1px solid #e9c5a8; border-radius:8px; padding:14px; background:#fff7ef; color:#713516; font-size:14px; line-height:1.5; }
+.manager-replace-warning p { margin:6px 0 12px; }
+.admin-form .manager-replace-warning label { display:flex; gap:8px; align-items:center; }
+.admin-form .manager-replace-warning input[type=checkbox] { width:17px; height:17px; min-height:0; flex:none; accent-color:var(--shop-accent); }

@@ -2,7 +2,6 @@ import {
   Body,
   ConflictException,
   Controller,
-  Delete,
   Get,
   NotFoundException,
   Param,
@@ -21,10 +20,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '../generated/prisma/client.js';
 import { enqueueMembershipChanged } from './membership-events';
 
-class Expected {
-  @IsUUID() expectedUserId!: string;
-  @IsInt() @Min(1) revision!: number;
-}
 class Assign {
   @IsUUID() userId!: string;
   @IsOptional() @IsUUID() expectedUserId?: string;
@@ -90,23 +85,7 @@ export class SiteManagerController {
     );
     if (user.id !== body.userId || !['ACTIVE', 'INVITED'].includes(user.status))
       throw new ConflictException('Tài khoản chưa hoạt động.');
-    return this.update(p, id, body, body.userId);
-  }
-  @Delete('sites/:id/manager')
-  @RequirePermissions('site_manager:manage')
-  revoke(
-    @CurrentUser() p: Principal,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Expected,
-  ) {
-    return this.update(p, id, body);
-  }
-  private update(
-    p: Principal,
-    id: string,
-    body: Assign | Expected,
-    userId?: string,
-  ) {
+    const { userId } = body;
     const owner = customerOwner(p);
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM customer_sites WHERE id=${id}::uuid AND tenant_id=${owner.tenantId}::uuid AND customer_id=${owner.customerId}::uuid FOR UPDATE`;
@@ -123,14 +102,13 @@ export class SiteManagerController {
       const old = await tx.customerUserMembership.findFirst({
         where: { ...owner, ...active, customerSiteId: id },
       });
-      if (userId && old?.userId === userId) return old;
+      if (old?.userId === userId) return old;
       if (
         (old?.userId ?? null) !== (body.expectedUserId ?? null) ||
         (old?.revision ?? null) !== (body.revision ?? null)
       )
         throw new ConflictException('Phân công đã thay đổi.');
       await retireManager(tx, id);
-      if (!userId) return { manager: null };
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text,0)) IS NULL AS locked`;
       const existing = await tx.customerUserMembership.findUnique({
         where: { userId },

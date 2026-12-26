@@ -29,7 +29,7 @@ const negative = new Set(['REJECTED', 'COST_REJECTED', 'CANCELLED', 'OUT_OF_SERV
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   const tone = positive.has(status) ? 'positive' : warning.has(status) ? 'warning' : negative.has(status) ? 'negative' : 'neutral'
-  return <span className={`status-badge status-badge--${tone}`}><span className="status-badge__dot" />{label ?? statusLabels[status] ?? status}</span>
+  return <span className={`status-badge status-badge--${tone}`} data-status={status}><span className="status-badge__dot" />{label ?? statusLabels[status] ?? status}</span>
 }
 
 const priorityLabels: Record<string, string> = {

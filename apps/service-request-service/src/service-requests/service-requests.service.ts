@@ -232,6 +232,7 @@ function allowedActions(
   ) {
     actions.push('cancel');
   }
+  if (principal.roles.includes('CUSTOMER_SITE_MANAGER')) return canComment ? ['add-comment'] : [];
   if (canComment) actions.push('add-comment');
   if (status === 'RESOLVED' && (isCustomer ? canCreate : canReview)) {
     actions.push('confirm', 'reopen');
@@ -246,6 +247,16 @@ export class ServiceRequestsService {
     @Inject(ASSET_CLIENT) private readonly assets: AssetClient,
     @Inject(INVENTORY_CLIENT) private readonly inventory: InventoryClient,
   ) {}
+
+  private async scopedRequestWhere(principal: Principal, query: ListServiceRequestsDto) {
+    const where = this.requestWhere(principal, query);
+    const { customerSiteId } = branchDataScope(principal);
+    if (customerSiteId && query.siteId && customerSiteId !== query.siteId) throw new NotFoundException();
+    const siteId = customerSiteId ?? query.siteId;
+    if (!siteId) return where;
+    const ids = await this.assets.searchEquipmentIds('', principal.accessToken, siteId);
+    return { AND: [where, { equipmentId: { in: ids } }] };
+  }
 
   private requestWhere(
     principal: Principal,
@@ -379,8 +390,8 @@ export class ServiceRequestsService {
     principal: Principal,
     query: ListServiceRequestsDto,
   ): Promise<Page<ReturnType<typeof publicRequest> & { followUp: ReturnType<typeof followUp> }>> {
-    const where = this.requestWhere(principal, query);
-    await this.reconcileExpiredEstimates(principal);
+    const where = await this.scopedRequestWhere(principal, query);
+    if (!principal.customerSiteId) await this.reconcileExpiredEstimates(principal);
 
     const skip = (query.page - 1) * query.pageSize;
     let requests: ServiceRequest[];
@@ -437,8 +448,8 @@ export class ServiceRequestsService {
   }
 
   async summary(principal: Principal, query: ListServiceRequestsDto) {
-    const where = this.requestWhere(principal, query);
-    await this.reconcileExpiredEstimates(principal);
+    const where = await this.scopedRequestWhere(principal, query);
+    if (!principal.customerSiteId) await this.reconcileExpiredEstimates(principal);
     const groups = await this.prisma.serviceRequest.groupBy({
       by: ['status'],
       where,
@@ -574,6 +585,7 @@ export class ServiceRequestsService {
       });
     }
 
+    if (scope.customerSiteId && equipment.customerSiteId !== scope.customerSiteId) throw new NotFoundException();
     if(expectedSite && equipment.customerSiteId!==expectedSite)throw new ConflictException('Thiết bị đã chuyển cơ sở.');
     const routedBranch = equipment.defaultServicingBranchId ?? null;
     if (
@@ -1961,6 +1973,7 @@ export class ServiceRequestsService {
     requestId: string,
     input: AddCommentDto,
   ) {
+    if (principal.customerSiteId) await this.findRequest(principal, requestId);
     const isCustomer = principal.userType === 'CUSTOMER';
     const visibility: CommentVisibility = isCustomer
       ? 'CUSTOMER'
@@ -2114,7 +2127,13 @@ export class ServiceRequestsService {
         ...(scope.customerId ? { customerId: scope.customerId } : {}),
       },
     });
-    return assertInScope(scope, request);
+    const scoped = assertInScope(scope, request);
+    if (scope.customerSiteId) {
+      const asset = await this.assets.getEquipment(scoped.equipmentId, principal.accessToken);
+      if (!asset || asset.id !== scoped.equipmentId || asset.customerId !== scope.customerId ||
+          asset.customerSiteId !== scope.customerSiteId) throw new NotFoundException();
+    }
+    return scoped;
   }
 
   private async lockRequest(

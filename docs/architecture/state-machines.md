@@ -24,12 +24,11 @@
 | Member submits via QR | PENDING | WAITING | SITE_PENDING |
 | Site Manager declines | CLOSED_INTERNAL | REJECTED | SITE_REJECTED |
 | Site Manager closes locally | CLOSED_INTERNAL | CLOSED | CLOSED_INTERNAL |
-| Site Manager escalates | PENDING | ESCALATED | PENDING |
 | Manager or Admin submits directly | PENDING | null | PENDING |
-| Admin closes a pending report after site review or direct submission | CLOSED_INTERNAL | unchanged | CLOSED_INTERNAL |
-| Admin forwards an eligible report | FORWARDED | unchanged | FORWARDED while SR is NEW |
+| Manager or Admin closes a pending direct report | CLOSED_INTERNAL | unchanged | CLOSED_INTERNAL |
+| Manager or Admin forwards an eligible report | FORWARDED | null | FORWARDED while SR is NEW |
 
-After forwarding, RESOLVED and CLOSED display COMPLETED. REJECTED and CANCELLED display REJECTED. All other SR states after NEW display PROCESSING. Escalation alone creates no SR.
+After forwarding, RESOLVED and CLOSED display COMPLETED. REJECTED and CANCELLED display REJECTED. All other SR states after NEW display PROCESSING.
 
 ## Service Request
 
@@ -69,7 +68,7 @@ stateDiagram-v2
 
 | From | Action | Who | To | Rules and side effects |
 |---|---|---|---|---|
-| — | create | `service_request:create`; CUSTOMER_ADMIN for its own customer and equipment | NEW | Equipment validated through Asset (`tenant_id`, `customer_id`, not `RETIRED`). `request_no` = `SR-<year>-<0001>` from `document_sequences`. Event `ServiceRequestCreated`. |
+| — | create | `service_request:create`; CUSTOMER_ADMIN for its own customer or CUSTOMER_SITE_MANAGER for assigned site equipment | NEW | Equipment validated through Asset (`tenant_id`, `customer_id`, not `RETIRED`). `request_no` = `SR-<year>-<0001>` from `document_sequences`. Event `ServiceRequestCreated`. |
 | NEW | review | `service_request:review` | REVIEWING | Calls Asset warranty-status and atomically stores `review_started_at`, warranty snapshot, and checker. Creating the request does not write warranty checker fields. |
 | REVIEWING | request info | `service_request:review` | AWAITING_INFO | Reason required, stored as a `CUSTOMER` comment. |
 | AWAITING_INFO | info provided | requester side (own customer) by adding a `CUSTOMER` comment, or `service_request:review` | REVIEWING | — |
@@ -241,7 +240,7 @@ the report/status/outbox transaction can commit. Replacement never inherits resu
 
 ## Excel receipt under ADR 0035
 
-Eligible DELIVERED imports complete with the supplied actual date. Eligible PENDING imports remain drafts until Customer Admin confirms receipt. The server uses the current Vietnam date, records CUSTOMER_RECEIPT_CONFIRMED and commits COMPLETED registration and ACTIVE equipment together. See [delivery methods](../user-guide/equipment-delivery-methods.md).
+Eligible DELIVERED imports complete with the supplied actual date. Eligible PENDING imports remain drafts until Customer Admin or the assigned Site Manager confirms receipt. A site receipt notifies the customer admins. The server uses the current Vietnam date, records CUSTOMER_RECEIPT_CONFIRMED and commits COMPLETED registration and ACTIVE equipment together. See [delivery methods](../user-guide/equipment-delivery-methods.md).
 
 ## ADR 0021 — Separate registration delivery methods
 
@@ -254,7 +253,7 @@ on expiry. deliveryMethod null preserves the legacy states. See [ADR 0021](../de
 
 ## ADR 0034 — luồng mặc định cho sửa chữa và bảo hành
 
-Theo [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md), Customer Admin chỉ tạo REPAIR hoặc MAINTENANCE. MAINTENANCE theo yêu cầu giữ luồng độc lập. Các hồ sơ WARRANTY và INSPECTION đã tạo giữ nguyên loại.
+Theo [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md), Customer Admin và Site Manager chỉ tạo REPAIR hoặc MAINTENANCE. MAINTENANCE theo yêu cầu giữ luồng độc lập. Các hồ sơ WARRANTY và INSPECTION đã tạo giữ nguyên loại.
 
 SR REPAIR và hồ sơ WARRANTY đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
 

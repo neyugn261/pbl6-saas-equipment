@@ -193,11 +193,13 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   // Customer roles are additionally limited to their own Customer
   // (customer_user_memberships) by the owning services.
   CUSTOMER_SITE_MANAGER: [
+    'equipment_handover:respond', 'service_request:create', 'service_request:read', 'maintenance:read', 'issue_report:review',
     'customer_location:manage', 'site_member:manage', 'issue_report:triage',
     'issue_report:create', 'issue_report:read_self', 'equipment:read_site', 'equipment:move_site',
     'customer_site:read_self', 'notification:read',
   ],
   CUSTOMER_ADMIN: [
+    'issue_report:triage', 'equipment:move_site', 'equipment:read_site',
     'customer_site:manage', 'customer_location:manage',
     'site_manager:manage', 'issue_report:review', 'issue_report:create', 'issue_report:read_self', 'site_member:manage',
     'equipment_handover:respond',
