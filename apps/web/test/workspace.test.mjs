@@ -326,17 +326,6 @@ test('request filter reset clears search, status, priority and sorting, and retu
   }
 });
 
-test('handover filters preserve the customer endpoint and clear the active search and status together', () => {
-  const fixture = operationsFixture({ roles: ['CUSTOMER_USER'], userType: 'CUSTOMER' }, 'page=2&q=serial&status=ACTIVATED', { items: [], total: 21 });
-  const tree = fixture.render('WorkspaceHandoverPage');
-  assert.ok(fixture.calls[0].path.startsWith('/my/equipment-handovers?'));
-  const toolbar = nodes(tree, node => node.type === 'table-toolbar')[0];
-  assert.equal(toolbar.props.query, 'serial');
-  toolbar.props.onReset();
-  assert.equal(fixture.params().toString(), '');
-  const resetTree = fixture.render('WorkspaceHandoverPage');
-  assert.equal(nodes(resetTree, node => node.type === 'table-toolbar')[0].props.onReset, undefined);
-});
 
 test('only customer admins can open the support dialog, preserving list filters and page', () => {
   for (const role of ['SERVICE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER','CUSTOMER_SITE_MANAGER']) {
@@ -487,6 +476,22 @@ test('equipment identity uses the model name when needed and does not repeat the
     assert.equal(nodes(tree, node => node.type === 'strong')[0].props.children, model?.name ?? 'MB-001');
     assert.equal((JSON.stringify(tree).match(/MB-001/g) ?? []).length, 1);
     assert.ok(JSON.stringify(tree).includes('000123'));
+  }
+});
+
+test("customer maintenance tabs retain equipment and reset filters specific to the previous tab", () => {
+  for (const [page, active, target] of [
+    ["WorkspaceMaintenancePage", "tasks", "history"],
+    ["WorkspaceMaintenanceHistoryPage", "history", "plans"],
+  ]) {
+    const fixture = operationsFixture({ roles: ["CUSTOMER_ADMIN"], userType: "CUSTOMER" },
+      `equipmentId=machine&tab=${active}&page=2&status=COMPLETED`, { items: [], total: 0 });
+    const tree = fixture.render(page);
+    const tabs = nodes(tree, n => n.props.active === active)[0];
+    const buttons = nodes(tabs.type(tabs.props), n => n.type === "button");
+    assert.equal(buttons.length, 3);
+    buttons[target === "history" ? 2 : 0].props.onClick();
+    assert.deepEqual([...new URLSearchParams(fixture.params())], [["tab", target], ["equipmentId", "machine"]]);
   }
 });
 

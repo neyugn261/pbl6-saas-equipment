@@ -2,7 +2,7 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
-  OnApplicationShutdown,
+  BeforeApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer from 'nodemailer';
@@ -22,11 +22,12 @@ function recoveryUrl(base: string | undefined, id: string, route: string) {
 /** Private SMTP job worker; no token or URL enters logs or the event bus. */
 @Injectable()
 export class ActivationDeliveryWorker
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
   private readonly logger = new Logger(ActivationDeliveryWorker.name);
   private timer: ReturnType<typeof setInterval> | undefined;
-  private busy = false;
+  private running?: Promise<void>;
+  private stopping = false;
 
   constructor(
     private readonly config: ConfigService<IdentityEnv, true>,
@@ -35,20 +36,24 @@ export class ActivationDeliveryWorker
 
   onApplicationBootstrap(): void {
     if (!this.config.get('SMTP_HOST', { infer: true })) return;
-    this.timer = setInterval(() => void this.tick(), 5_000);
-    void this.tick();
+    const poll = () => {
+      this.running ??= this.tick().finally(() => { this.running = undefined; });
+    };
+    this.timer = setInterval(poll, 5_000);
+    poll();
   }
 
-  onApplicationShutdown(): void {
+  async beforeApplicationShutdown(): Promise<void> {
+    this.stopping = true;
     if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    await this.running;
   }
 
   private async tick(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
     try {
       // Bound work per poll so request handling is not starved by a backlog.
-      for (let index = 0; index < 20; index += 1) {
+      for (let index = 0; !this.stopping && index < 20; index += 1) {
         const claimed = await this.prisma.$queryRaw<{ id: string }[]>`
           WITH next AS (
             SELECT id FROM activation_deliveries
@@ -66,8 +71,6 @@ export class ActivationDeliveryWorker
         msg: 'Activation delivery poll failed',
         code: error instanceof Error ? error.name : 'UNKNOWN',
       });
-    } finally {
-      this.busy = false;
     }
   }
 

@@ -91,7 +91,6 @@ export function PlatformAdministrationDashboard() {
   </Screen>
 }
 
-type Handover = { customerId: string; expiresAt: string }
 type Staff = { id: string; fullName: string; email: string; status: string; roles: string[] }
 type CustomerWork = RepresentativeReadiness & { count: number }
 const operationalRoles = ['SERVICE_MANAGER', 'DISPATCHER', 'TECHNICIAN', 'INVENTORY_STAFF']
@@ -107,17 +106,8 @@ async function readAll<T>(read: (page: number) => Promise<Page<T>>, active: () =
 }
 
 async function customerWork(active: () => boolean) {
-  const [all, imported] = await Promise.all([
-    readAll(page => api.assetM2<Page<Handover>>(
-      `/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION&page=${page}&pageSize=100`,
-    ), active),
-    api.assetM2<ImportedCustomerAccounts>('/seller-intake?state=ACCOUNT_CANDIDATES&pageSize=1'),
-  ])
+  const imported = await api.assetM2<ImportedCustomerAccounts>('/seller-intake?state=ACCOUNT_CANDIDATES&pageSize=1')
   const grouped = new Map<string, number>()
-  for (const row of all) {
-    if (Date.parse(row.expiresAt) > Date.now())
-      grouped.set(row.customerId, (grouped.get(row.customerId) ?? 0) + 1)
-  }
   for (const task of imported.accountTasks) grouped.set(task.customerId, Math.max(grouped.get(task.customerId) ?? 0, task.count))
   const work: CustomerWork[] = []
   const groups = [...grouped]

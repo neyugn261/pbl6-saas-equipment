@@ -6,16 +6,17 @@ Customer Site thuộc doanh nghiệp khách hàng, khác với Branch của nhà
 Organization giữ một quan hệ doanh nghiệp cho mỗi tài khoản. Bảng customer_site_members cho phép
 tài khoản đó tham gia nhiều cơ sở. Khi nâng cấp, chỉ các liên kết MEMBER đã gán cơ sở rõ ràng
 và còn hiệu lực được chuyển sang ACTIVE. Tài khoản chỉ gắn với doanh nghiệp không tự có quyền tại mọi cơ sở.
-Tài khoản cũ chưa có tên trong Organization hiển thị mã rút gọn cho đến khi quản lý cấp lại bằng email.
+Organization xác định thành viên và quản lý theo cơ sở. Identity cung cấp tên, email, vai trò và trạng thái của các tài khoản trong phạm vi đó.
 
 ## Customer Portal trên điện thoại và máy tính
 
-1. Customer Admin mời tài khoản nhân viên bằng luồng hiện có. Chọn cơ sở khi tạo nhân viên để cấp quyền ngay.
+1. Mỗi cơ sở có tối đa một quản lý đang được phân công. Customer Admin xem nhân sự theo cơ sở trong toàn doanh nghiệp. Site Manager chỉ xem nhân sự tại cơ sở được giao.
+   Cả hai được mời nhân viên. Organization kiểm tra cơ sở, Identity chỉ tạo CUSTOMER_USER và gửi lời mời kích hoạt. Organization liên kết nhân viên với doanh nghiệp và cơ sở. Quản lý không có quyền đổi vai trò hay khóa tài khoản toàn doanh nghiệp.
 2. Site Manager hoặc Customer Admin có thể thêm tài khoản CUSTOMER_USER đã kích hoạt của cùng doanh nghiệp bằng email.
-   Nhân viên cũng có thể đăng nhập sau khi quét QR và xin tham gia. Mỗi cặp tài khoản và cơ sở chỉ có một dòng.
-   PENDING có thể được duyệt hoặc từ chối. ACTIVE có thể bị thu hồi. Yêu cầu lặp không mở lại quyền đã thu hồi.
+   Mỗi cặp tài khoản và cơ sở chỉ có một dòng. Cấp quyền tạo hoặc cập nhật thành ACTIVE, thu hồi chuyển thành REVOKED.
+   QR chỉ nhận diện thiết bị. Người chưa có quyền liên hệ quản lý cơ sở hoặc Customer Admin. Dữ liệu PENDING và REJECTED cũ được giữ lại, không cấp quyền và không chặn ngừng cơ sở.
 3. Khi quét, tải ảnh và gửi, backend xác thực phạm vi theo tài khoản và cơ sở hiện tại của thiết bị.
-   Chỉ người có quyền ACTIVE mới gửi được. Nếu chưa phân công Site Manager, giao diện hướng dẫn liên hệ quản trị.
+   Chỉ người có quyền ACTIVE mới gửi được. Nếu chưa phân công Site Manager, báo lỗi đi thẳng tới Customer Admin.
    Chặn báo lỗi đang mở của cùng người cho cùng máy. Tối đa 3 báo lỗi thành công mỗi phút mỗi tài khoản thành viên.
 4. Báo lỗi SITE_PENDING thông báo cho Site Manager đúng cơ sở. Quản lý ghi chú và chọn REJECTED,
    CLOSED hoặc ESCALATED. Chỉ khi chuyển cấp thì Customer Admin mới được chuyển báo lỗi này thành Service Request.
@@ -43,11 +44,10 @@ Bản nháp cũ có loại không còn được phép sẽ hiển thị **Báo s
 |---|---|---|
 | GET | /api/organization/site-members/company | Tên doanh nghiệp của thành viên hoặc quản lý |
 | GET | /api/organization/site-members/self | Cơ sở và trạng thái của thành viên |
-| POST | /api/organization/site-members/:site/join | Xin tham gia |
 | POST | /api/organization/site-members/:site/add | email của tài khoản đang hoạt động |
 | GET | /api/organization/site-members/:site | Danh sách cho quản lý |
-| POST | /api/organization/site-members/:site/:id/decision | status = ACTIVE, REJECTED hoặc REVOKED |
-| GET | /api/assets/qr/member/:token | Nếu chưa được duyệt, chỉ trả về mã cơ sở và trạng thái |
+| POST | /api/organization/site-members/:site/:id/decision | Thu hồi quyền, status = REVOKED |
+| GET | /api/assets/qr/member/:token | Nếu chưa được cấp quyền, chỉ trả về mã cơ sở và trạng thái |
 | GET | /api/assets/qr/member/equipment/list | Thiết bị của các cơ sở được cấp quyền |
 | POST | /api/service-requests/issue-reports/attachments | multipart gồm file và qrToken cho thành viên |
 | POST | /api/service-requests/issue-reports | equipmentId, title, description, photoIds tùy chọn, qrToken bắt buộc cho thành viên |
@@ -56,7 +56,7 @@ Bản nháp cũ có loại không còn được phép sẽ hiển thị **Báo s
 
 ## Bàn giao
 
-Giữ nguyên luồng yêu cầu bàn giao riêng và lịch sử. Dòng DELIVERED hợp lệ có ngày giao được xử lý theo luồng nhập Excel.
+Từ 26/12/2026, bỏ luồng phiếu bàn giao riêng ở cả hai phía. Giữ ngày giao và lịch sử trên thiết bị. Dòng DELIVERED hợp lệ có ngày giao được xử lý theo luồng nhập Excel.
 Dòng PENDING để trống ngày giao. Cờ pendingReceipt chỉ áp dụng cho hồ sơ Excel đủ điều kiện,
 không suy luận từ OUT_OF_SERVICE đơn lẻ. Customer Admin kiểm tra máy, serial và địa điểm rồi xác nhận.
 Server khóa thiết bị, kiểm tra tenant, customer và hồ sơ, lấy ngày Việt Nam khi xác nhận, lưu người và thời gian,

@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { PackageCheck, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { api } from "../../api/client";
 import { useSession } from "../../auth/session";
 import {
@@ -34,6 +34,13 @@ import {
 import { downloadBlob, makeCsv, makeXlsx } from "./spreadsheet";
 import "./equipment-directory.css";
 
+const operationLabels: Record<string, string> = {
+  OPERATIONAL: "Bình thường",
+  DEGRADED: "Hạn chế",
+  NOT_OPERATIONAL: "Không vận hành",
+  UNKNOWN: "Chưa ghi nhận",
+};
+
 export default function EquipmentDirectory({
   customer,
   site,
@@ -46,6 +53,7 @@ export default function EquipmentDirectory({
   embeddedView?: { params: URLSearchParams; onChange: (params: URLSearchParams) => void };
 }) {
   const { profile } = useSession();
+  const siteManager = !!site && !!profile?.roles.includes("CUSTOMER_SITE_MANAGER");
   const [routeParams, setRouteParams] = useSearchParams();
   const [panelParams, setPanelParams] = useState(() => new URLSearchParams());
   const embedded = Boolean(customer || site);
@@ -75,19 +83,40 @@ export default function EquipmentDirectory({
   const setQuery = (value: string) => setQueryState({ key: viewKey, value });
   const setPage = (value: number) =>
     setViewParams(equipmentViewParams(filters, search, value));
+  const receiptDialog = useRef<HTMLDialogElement>(null);
+  const receiptLock = useRef(false);
+  const receiptTitle = useId();
+  const [receipt, setReceipt] = useState<EquipmentRecord | null>(null);
   const [receiving, setReceiving] = useState(false);
-  async function receive(item: EquipmentRecord) {
-    if(receiving || !window.confirm([
-      'Xác nhận đã nhận thiết bị?',item.displayName || item.model?.name || item.assetCode,
-      'Mã: '+item.assetCode+' · Serial: '+item.serialNumber,
-      'Cơ sở: '+(item.siteDisplay?.name || item.customerSiteId)+(item.locationDisplay?.name?' · '+item.locationDisplay.name:''),
-      'Hôm nay (giờ Việt Nam) sẽ là ngày bàn giao thực tế. Thiết bị sẽ được kích hoạt và bảo hành tính theo cam kết.'
-    ].join('\n'))) return;
+  const [receiptError, setReceiptError] = useState("");
+  const [receiptNotice, setReceiptNotice] = useState("");
+  const canReceive = profile?.userType === "CUSTOMER" && profile.roles.includes("CUSTOMER_ADMIN");
+  useEffect(() => {
+    if (receipt && canReceive) receiptDialog.current?.showModal();
+  }, [receipt, canReceive]);
+
+  async function receive() {
+    if (!canReceive || !receipt?.pendingReceipt || receiptLock.current) return;
+    receiptLock.current = true;
     setReceiving(true);
+    setReceiptError("");
     try {
-      await api.assetM2('/equipment/'+item.id+'/confirm-receipt',{method:'POST'});
-    } catch(e) { window.alert(e instanceof Error?e.message:'Chưa xác nhận được thiết bị.'); }
-    finally { setReceiving(false); setEquipmentRevision(v=>v+1); }
+      await api.assetM2('/equipment/' + receipt.id + '/confirm-receipt', { method: 'POST' });
+      setReceiptNotice("Đã nhận thiết bị " + receipt.assetCode + ".");
+      receiptDialog.current?.close();
+      setReceipt(null);
+      setSelected(current => {
+        const next = { ...current };
+        delete next[receipt.id];
+        return next;
+      });
+      setEquipmentRevision(v => v + 1);
+    } catch (error) {
+      setReceiptError(error instanceof Error ? error.message : "Chưa xác nhận được thiết bị.");
+    } finally {
+      receiptLock.current = false;
+      setReceiving(false);
+    }
   }
   const [equipmentRevision, setEquipmentRevision] = useState(0);
   const [draftState, setDraftState] = useState({
@@ -142,6 +171,7 @@ export default function EquipmentDirectory({
   const appliedLocations = useDirectory<DirectoryRow[]>(
     "organization",
     filters.siteId ? `/sites/${filters.siteId}/locations` : null,
+    revision,
   );
   const optionParams = new URLSearchParams();
   if (draftFilters.customerId)
@@ -206,12 +236,14 @@ export default function EquipmentDirectory({
     NO_WARRANTY: "Không có hiệu lực hôm nay",
   };
   const activeFilterKeys = [
+    ["pendingReceipt"],
     ["batchCode"],
     ["manufacturerId"],
     ["categoryId"],
     ["modelId"],
     ["q"],
     ["status"],
+    ["operationalStatus"],
     ["warranty"],
     ["registrationStatus"],
     ["deliveryMethod"],
@@ -226,6 +258,7 @@ export default function EquipmentDirectory({
     ["installationFrom", "installationTo"],
   ];
   const activeFilterItems = [
+    filters.pendingReceipt ? "Chờ nhận thiết bị" : "",
     filters.batchCode ? `Lô: ${filters.batchCode}` : "",
     filters.manufacturerId
       ? `Hãng: ${allModels.find((row) => row.manufacturerId === filters.manufacturerId)?.manufacturer ?? "đã chọn"}`
@@ -238,6 +271,7 @@ export default function EquipmentDirectory({
       : "",
     search ? `Tìm: ${search}` : "",
     filters.status ? `Trạng thái: ${statusLabels[filters.status]}` : "",
+    filters.operationalStatus ? `Vận hành: ${operationLabels[filters.operationalStatus]}` : "",
     filters.warranty ? `Bảo hành: ${warrantyLabels[filters.warranty]}` : "",
     filters.registrationStatus && canManage
       ? `Hồ sơ: ${registrationLabels[filters.registrationStatus]}`
@@ -277,7 +311,9 @@ export default function EquipmentDirectory({
       ![
         "q",
         "status",
+        "operationalStatus",
         "warranty",
+        "pendingReceipt",
         "batchCode",
         "manufacturerId",
         "categoryId",
@@ -460,6 +496,37 @@ export default function EquipmentDirectory({
     });
   return (
     <>
+      {canReceive && receipt && (
+        <dialog ref={receiptDialog} className="equipment-receipt" aria-labelledby={receiptTitle}
+          onCancel={event => { if (receiptLock.current) event.preventDefault(); }}
+          onClose={() => setReceipt(null)}>
+          <header>
+            <PackageCheck size={22} aria-hidden="true" />
+            <h2 id={receiptTitle}>Xác nhận đã nhận thiết bị</h2>
+            <button type="button" className="equipment-receipt-close" aria-label="Đóng" disabled={receiving}
+              onClick={() => receiptDialog.current?.close()}><X size={19}/></button>
+          </header>
+          <div className="equipment-receipt-body">
+            <strong>{receipt.displayName || receipt.model?.name || receipt.assetCode}</strong>
+            <dl>
+              <div><dt>Mã thiết bị</dt><dd>{receipt.assetCode}</dd></div>
+              <div><dt>Số sê-ri</dt><dd>{receipt.serialNumber}</dd></div>
+              <div><dt>Lô tiếp nhận</dt><dd>{receipt.batchCode || "Chưa có thông tin"}</dd></div>
+              <div><dt>Cơ sở</dt><dd>{receipt.siteDisplay?.name || "Chưa có thông tin"}</dd></div>
+              {receipt.locationDisplay?.name && <div><dt>Vị trí lắp đặt</dt><dd>{receipt.locationDisplay.name}</dd></div>}
+            </dl>
+            <p>Ngày xác nhận theo giờ Việt Nam sẽ là ngày bàn giao thực tế. Thiết bị sẽ được kích hoạt và bảo hành được tính theo cam kết của bên bán.</p>
+            {receiptError && <p role="alert">{receiptError}</p>}
+          </div>
+          <footer>
+            <button type="button" className="ws-button ws-button--secondary" disabled={receiving}
+              onClick={() => receiptDialog.current?.close()}>Quay lại</button>
+            <button type="button" className="ws-button ws-button--primary" disabled={receiving}
+              onClick={receive}>{receiving ? "Đang xác nhận…" : "Xác nhận đã nhận"}</button>
+          </footer>
+        </dialog>
+      )}
+      {canReceive && receiptNotice && <p className="equipment-receipt-notice" role="status">{receiptNotice}</p>}
       <div
         className="equipment-summary equipment-directory__summary"
         aria-label="Tổng quan kết quả đã lọc"
@@ -535,6 +602,14 @@ export default function EquipmentDirectory({
               ))}
             </select>
           </label>
+          {canReceive && <label>
+            <span>Trạng thái nhận máy</span>
+            <select value={draftFilters.pendingReceipt} onChange={event =>
+              setDraftFilters({ ...draftFilters, pendingReceipt: event.target.value })}>
+              <option value="">Tất cả</option>
+              <option value="true">Chờ nhận thiết bị</option>
+            </select>
+          </label>}
           <label>
             <span>Mã lô tiếp nhận</span>
             <input
@@ -655,6 +730,14 @@ export default function EquipmentDirectory({
               ))}
             </select>
           </label>
+          {siteManager && <label>
+            <span>Tình trạng vận hành</span>
+            <select value={draftFilters.operationalStatus}
+              onChange={event => setDraftFilters({ ...draftFilters, operationalStatus: event.target.value })}>
+              <option value="">Tất cả</option>
+              {Object.entries(operationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
           <div className="equipment-filter-bar__actions">
             <button
               type="button"
@@ -853,10 +936,18 @@ export default function EquipmentDirectory({
                 <tbody>
                   {data.value?.items.map((item) => (
                     <EquipmentGridRow
-                      receipt={item.pendingReceipt && profile?.roles.includes("CUSTOMER_ADMIN") && <button type="button" className="ws-button" disabled={receiving} onClick={()=>void receive(item)}>Xác nhận đã nhận thiết bị</button>}
+                      receipt={item.pendingReceipt && canReceive && (
+                        <button type="button" className="ws-button" aria-haspopup="dialog" disabled={receiving}
+                          onClick={() => {
+                            setReceiptNotice("");
+                            setReceiptError("");
+                            setReceipt(item);
+                          }}>Xác nhận đã nhận thiết bị</button>
+                      )}
                       key={item.id}
                       item={item}
                       portal={profile?.userType === "CUSTOMER"}
+                      siteManager={siteManager}
                       canManage={!!canManage}
                       columns={visibleColumns}
                       selected={!!selected[item.id]}

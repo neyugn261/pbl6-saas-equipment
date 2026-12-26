@@ -323,7 +323,7 @@ export class UsersRepository {
 
   private async createInvitedUser(
     tx: Prisma.TransactionClient,
-    data: Pick<Prisma.UserUncheckedCreateInput, 'tenantId' | 'userType' | 'email' | 'fullName' | 'phone'>,
+    data: Pick<Prisma.UserUncheckedCreateInput, 'provisionCustomerId' | 'provisionSiteId' | 'tenantId' | 'userType' | 'email' | 'fullName' | 'phone'>,
   ): Promise<User> {
     try {
       return await tx.user.create({ data: { ...data, status: 'INVITED', passwordHash: null } });
@@ -339,6 +339,8 @@ export class UsersRepository {
   }
 
   async createInvitation(data: {
+    provisionCustomerId?: string;
+    provisionSiteId?: string;
     tenantId: string | null;
     userType: string;
     email: string;
@@ -360,6 +362,8 @@ export class UsersRepository {
       }
 
       const user = await this.createInvitedUser(tx, {
+        provisionCustomerId: data.provisionCustomerId,
+        provisionSiteId: data.provisionSiteId,
         tenantId: data.tenantId,
         userType: data.userType,
         email: data.email,

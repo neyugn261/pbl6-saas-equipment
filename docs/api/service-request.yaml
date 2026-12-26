@@ -60,8 +60,14 @@ paths:
           description: Restrict the current scope to one site.
         - name: displayStatus
           in: query
-          schema: {$ref: '#/components/schemas/IssueDisplayStatus'}
-          description: Filter by the displayed state, including site review and linked request status.
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/IssueDisplayStatus'}
+              - {type: string, enum: [AWAITING_CONFIRMATION]}
+          description: >
+            AWAITING_CONFIRMATION selects RESOLVED requests (response displayStatus COMPLETED
+            with awaitingConfirmation true). COMPLETED selects only CLOSED requests.
+            CLOSED_INTERNAL includes reports closed after escalation and excludes site rejections.
         - name: q
           in: query
           schema: {type: string, maxLength: 200}

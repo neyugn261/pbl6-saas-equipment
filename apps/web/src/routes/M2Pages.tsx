@@ -2139,10 +2139,12 @@ export function RequestDossierExtras({
   equipmentId,
   requestId,
   revision,
+  costsOnly = false,
 }: {
   equipmentId: string;
   requestId: string;
   revision: number;
+  costsOnly?: boolean;
 }) {
   const state = useRemote<Section<Row>>(
     `request-dossier:${equipmentId}:${requestId}:${revision}`,
@@ -2150,12 +2152,13 @@ export function RequestDossierExtras({
       api.assetM2(`/equipment/${equipmentId}/service-requests/${requestId}`),
   );
   return (
-    <ServiceCard title="Quyết định bảo hành và dự toán" description="Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại.">
+    <ServiceCard title={costsOnly ? "Chi phí bảo trì" : "Quyết định bảo hành và dự toán"} description={costsOnly ? undefined : "Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."}>
       <Result state={state}>
         {state.value && (
           <Source section={state.value}>
             {(data) => (
               <div className="sd-stack request-policy-summary">
+                {!costsOnly && <>
                 <ServiceFacts items={[
                   { label: "Bảo hành khi xét duyệt", value: statusLabel[String((data.warrantyCheck as Row | null)?.result)] ?? asText((data.warrantyCheck as Row | null)?.result) },
                   { label: "Bảo hành theo lịch hiện tại", value: statusLabel[String((data.calendarCoverageNow as Row | null)?.result)] ?? asText((data.calendarCoverageNow as Row | null)?.result) },
@@ -2169,6 +2172,7 @@ export function RequestDossierExtras({
                   <h3>Tóm tắt cho khách hàng</h3>
                   <p>{asText((data.request as Row | null)?.resolutionSummary)}</p>
                 </section>
+                </>}
                 <section className="request-estimate-history">
                   <h3>Các phiên bản dự toán</h3>
                   <Source section={data.estimates as Section<Row[]>}>

@@ -175,7 +175,6 @@ export class RegistrationService {
       status: row.status,
       deliveryMethod: row.deliveryMethod,
       handoverDetails: row.handoverDetails,
-      handoverId: row.handoverId,
       maintenanceProvisioning: row.maintenanceProvisioning,
       version: row.version,
       warranty: this.storedWarranty(row),
@@ -196,7 +195,7 @@ export class RegistrationService {
         row.status === 'DRAFT'
           ? [
               'edit',
-              ...(row.createdWithEquipment && !row.handoverId ? ['editEquipmentIdentity'] : []),
+              ...(row.createdWithEquipment ? ['editEquipmentIdentity'] : []),
               ...(canSubmit ? ['submit'] : []),
             ]
           : (row.status === 'PENDING_MAINTENANCE' ||
@@ -218,10 +217,6 @@ export class RegistrationService {
   }
   async list(p: Principal, q: RegistrationQuery) {
     const { tenantId } = dataScope(p);
-    const currentHandover = { supersededById: null };
-    const equipmentFilter = q.handoverStatus
-      ? { handovers: { some: { ...currentHandover, status: q.handoverStatus } } }
-      : {};
     const baseWhere: Prisma.EquipmentRegistrationWhereInput = {
       tenantId,
       ...(q.deliveryMethod ? { deliveryMethod: q.deliveryMethod } : {}),
@@ -230,10 +225,9 @@ export class RegistrationService {
       ...(q.createKey
         ? { createKey: q.createKey, createActorId: p.userId }
         : {}),
-      equipment: { is: equipmentFilter },
     };
     const where: Prisma.EquipmentRegistrationWhereInput = q.equipmentStatus
-      ? { ...baseWhere, equipment: { is: { ...equipmentFilter, status: q.equipmentStatus } } }
+      ? { ...baseWhere, equipment: { is: { status: q.equipmentStatus } } }
       : baseWhere;
     const [rows, total, grouped] = await this.db.$transaction([
       this.db.equipmentRegistration.findMany({
@@ -249,12 +243,6 @@ export class RegistrationService {
               assetCode: true,
               serialNumber: true,
               model: { select: { name: true } },
-              handovers: {
-                where: currentHandover,
-                orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-                take: 1,
-                select: { id: true, status: true },
-              },
             },
           },
         },
@@ -268,10 +256,7 @@ export class RegistrationService {
     ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const counts = new Map(grouped.map((row) => [row.status, row._count._all]));
     const page = toPage(
-      rows.map((row) => {
-        const { handovers, ...equipment } = row.equipment;
-        return { ...this.view(row, p), equipment, handover: handovers[0] ?? null };
-      }),
+      rows.map(row => ({ ...this.view(row, p), equipment: row.equipment })),
       total,
       q,
     );
@@ -349,8 +334,7 @@ export class RegistrationService {
       deliveryMethod === 'STORE' &&
       source.mode === 'NEW' &&
       (source.data.installationDate ||
-        source.data.commissionedDate ||
-        source.data.handoverRequired)
+        source.data.commissionedDate)
     )
       invalidInput(
         'Store handovers do not have installation, commissioning or customer acceptance',
@@ -414,7 +398,6 @@ export class RegistrationService {
               deliveryMethod
                 ? {
                     ...source.data,
-                    handoverRequired: deliveryMethod === 'CUSTOMER_SITE',
                   }
                 : source.data,
               p.roles,
@@ -442,8 +425,7 @@ export class RegistrationService {
         });
       if (deliveryMethod) {
         if (
-          eq.status === 'IN_SERVICE' ||
-          (deliveryMethod === 'STORE' && eq.handoverRequired)
+          eq.status === 'IN_SERVICE'
         )
           throw referenceError('EQUIPMENT_HANDOVER_CONFLICT');
         if (
@@ -457,7 +439,6 @@ export class RegistrationService {
           where: { id: eq.id },
           data: {
             status: 'OUT_OF_SERVICE',
-            handoverRequired: deliveryMethod === 'CUSTOMER_SITE',
           },
         });
       }
@@ -493,8 +474,8 @@ export class RegistrationService {
       const row = await tx.equipmentRegistration.findUnique({
         where:{tenantId_equipmentId:{tenantId:eq.tenantId,equipmentId}},
       });
-      if (!row || !row.importedCommitment || row.status !== 'DRAFT' || row.handoverId ||
-          row.sellerWorkflow || row.policyPreview || eq.currentHandoverId || eq.handoverDate ||
+      if (!row || !row.importedCommitment || row.status !== 'DRAFT' ||
+          row.sellerWorkflow || row.policyPreview || eq.handoverDate ||
           eq.status !== 'OUT_OF_SERVICE' || !row.deliveryMethod)
         throw conflict('RECEIPT_UNAVAILABLE','Thiết bị không còn chờ xác nhận nhận hàng.');
       const terms = sellerTerms(row.importedCommitment);
@@ -529,7 +510,7 @@ export class RegistrationService {
         submittedAt:now,submittedBy:p.userId,completedAt:now,completedBy:p.userId,
         updatedBy:p.userId,version:{increment:1},importedCommitment:json({...terms,sellerHandoverStatus:'DELIVERED'}),
       }});
-      await tx.equipment.update({where:{id:equipmentId},data:{status:'ACTIVE',handoverDate:dbDate(actualDate),handoverRequired:false}});
+      await tx.equipment.update({where:{id:equipmentId},data:{status:'ACTIVE',handoverDate:dbDate(actualDate)}});
       await this.audit(tx,eq,p,'CUSTOMER_RECEIPT_CONFIRMED',row.id,{handoverDate:actualDate,confirmedAt:now.toISOString(),warrantyId});
       return {equipmentId,status:'ACTIVE',handoverDate:actualDate};
     });
@@ -541,7 +522,7 @@ export class RegistrationService {
       where: { tenantId_equipmentId: { tenantId: equipment.tenantId, equipmentId } },
     });
     if (row.id !== registrationId || row.status !== 'DRAFT' || row.version !== 1 ||
-        row.handoverId || row.sellerWorkflow || row.policyPreview || equipment.currentHandoverId ||
+         row.sellerWorkflow || row.policyPreview ||
         equipment.status !== 'OUT_OF_SERVICE' || !row.deliveryMethod || !equipment.handoverDate ||
         !row.importedCommitment) return this.view(row, p);
 
@@ -575,7 +556,7 @@ export class RegistrationService {
       importedCommitment: json({ ...terms, sellerHandoverStatus: 'DELIVERED' }),
       completedAt: now, completedBy: p.userId, updatedBy: p.userId, version: { increment: 1 },
     } });
-    await tx.equipment.update({ where: { id: equipmentId }, data: { status: 'ACTIVE', handoverRequired: false } });
+    await tx.equipment.update({ where: { id: equipmentId }, data: { status: 'ACTIVE' } });
     await this.audit(tx, equipment, p, 'SELLER_DELIVERY_IMPORTED', row.id, {
       handoverDate: dateString(equipment.handoverDate), deliveryMethod: row.deliveryMethod,
       documentNo: terms.documentNo ?? null, warrantyId,
@@ -752,7 +733,6 @@ export class RegistrationService {
             })).length ? { snapshotVersion: { increment: 1 } } : {}),
             ...(deliveryChanged ? {
               status: 'OUT_OF_SERVICE',
-              handoverRequired: nextDelivery === 'CUSTOMER_SITE',
             } : {}),
           },
         });
@@ -768,7 +748,7 @@ export class RegistrationService {
   }
 
   private assertDraftIdentity(row: EquipmentRegistration, eq: Equipment) {
-    if (!row.createdWithEquipment || row.handoverId || eq.currentHandoverId || eq.status === 'IN_SERVICE' || eq.status === 'RETIRED')
+    if (!row.createdWithEquipment ||   eq.status === 'IN_SERVICE' || eq.status === 'RETIRED')
       throw conflict('REGISTRATION_IDENTITY_FROZEN', 'Equipment identity and delivery method can only be edited before its first handover');
   }
 
@@ -804,7 +784,7 @@ export class RegistrationService {
     );
     if (preflight.policyPreview)
       return this.view(
-        await this.modelSetup.submit(p, id, expectedVersion, eq, customer.name),
+        await this.modelSetup.submit(p, id, expectedVersion, eq),
         p,
       );
     if (preflight.deliveryMethod)

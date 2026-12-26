@@ -1,5 +1,5 @@
 import { serviceLabels } from "./service-detail-data";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Info, RefreshCw } from "lucide-react";
 import { PageTitle } from "../../components/PageTitle";
@@ -74,12 +74,14 @@ export function ServiceCard({
 }
 export function ServiceSections({
   items,
+  initialKey,
 }: {
-  items: { key: string; label: string; content: ReactNode }[];
+  initialKey?: string;
+  items: { key: string; label: string; buttonRef?: Ref<HTMLButtonElement>; content: ReactNode }[];
 }) {
   const fromHash = () =>
     new URLSearchParams(window.location?.hash.slice(1) ?? "").get("section");
-  const [selected, setSelected] = useState(fromHash() ?? items[0]?.key);
+  const [selected, setSelected] = useState(fromHash() ?? initialKey ?? items[0]?.key);
   const [visited, setVisited] = useState<string[]>([selected]);
   useEffect(() => {
     const changed = () => {
@@ -103,6 +105,7 @@ export function ServiceSections({
           <button
             key={item.key}
             type="button"
+            ref={item.buttonRef}
             aria-pressed={active === item.key}
             aria-controls={`${instance}-${item.key}`}
             onClick={() => {

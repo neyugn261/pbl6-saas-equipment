@@ -107,16 +107,15 @@ module.exports = async function ({
   await call('GET','/api/assets/qr/'+qr.token,left,undefined,404);
   assert.equal((await call('GET','/api/assets/qr/'+qr.token,right)).id,eqB.id);
   await call('POST',R,token,input,403);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    assert.deepEqual(await call('POST', membership + '/join', token, {}, 201), { status: 'PENDING' });
-  }
-  await call('POST',R,token,input,403);
+  await call('POST', membership + '/join', token, {}, 404);
+  await call('POST', membership + '/add', token, { email: member.email }, 403);
   await call('GET',membership,left,undefined,403);
-  const pendingMembers = await call('GET', membership, right);
-  assert.equal(pendingMembers.length, 1);
-  const [entry] = pendingMembers;
-  const decision=membership+'/'+entry.id+'/decision';
-  await call('POST',decision,right,{status:'ACTIVE'},201);
+  await call('POST', membership + '/add', admin, { email: member.email }, 201);
+  const members = await call('GET', membership, right);
+  assert.equal(members.length, 1);
+  assert.equal(members[0].status, 'ACTIVE');
+  const decision=membership+'/'+members[0].id+'/decision';
+  await call('POST',decision,right,{status:'ACTIVE'},400);
   assert.equal((await call('GET',lookup,token)).id,eqB.id);
   await call('POST',R,token,{...input,equipmentId:eqA.id},404);
   const created=await call('POST',R,token,input,201);
@@ -140,7 +139,7 @@ module.exports = async function ({
   const membersA = '/api/organization/site-members/' + siteA.id;
   await call('POST', membersA + '/add', left, { email: member.email }, 201);
   await call('POST', decision, right, { status: 'REVOKED' }, 201);
-  assert.deepEqual(await call('POST', membership + '/join', token, {}, 201), { status: 'REVOKED' });
+  await call('POST', membership + '/join', token, {}, 404);
   assert.deepEqual(await call('GET', lookup, token), { customerSiteId: siteB.id, membership: 'REVOKED' });
   const remaining = await call('GET', '/api/assets/qr/member/equipment/list', token);
   assert.deepEqual(remaining.items.map(item => item.id), [eqA.id]);
@@ -210,7 +209,7 @@ module.exports = async function ({
   assert.equal(confirmed.handoverDate, vietnamDate.format(saved.completedAt));
   console.log('PASS concurrent receipt, single audit and warranty, replay and scope');
   const room = (site, name, parentId, type = 'ROOM') =>
-    call('POST', sites + site.id + '/locations', admin, { name, parentId, type }, 201);
+    call('POST', sites + site.id + '/import-locations', tenantAdmin, { name, parentId, type }, 201);
   const floor = await room(siteA, 'Tầng 1', undefined, 'FLOOR');
   const target = await room(siteA, 'Phòng A', floor.id);
   const inactive = await room(siteA, 'Phòng B', floor.id);

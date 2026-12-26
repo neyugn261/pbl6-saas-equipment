@@ -121,6 +121,17 @@ export class EquipmentRepository {
     const q = query.q?.trim();
     const search = q ? escapeLikePattern(q) : undefined;
     const filterAnd: Prisma.EquipmentWhereInput[] = [];
+    if (query.pendingReceipt === 'true') filterAnd.push({
+      status: 'OUT_OF_SERVICE', handoverDate: null,
+      registration: { is: {
+        status: 'DRAFT', deliveryMethod: { not: null },
+        sellerWorkflow: { equals: Prisma.DbNull }, policyPreview: { equals: Prisma.DbNull },
+        AND: [
+          { importedCommitment: { path: ['source'], equals: 'SELLER_WORKBOOK' } },
+          { importedCommitment: { path: ['sellerHandoverStatus'], equals: 'PENDING' } },
+        ],
+      } },
+    });
     if (query.batchCode) filterAnd.push({ registration: { is: {
       importedCommitment: { path: ['batchCode'], equals: query.batchCode },
     } } });
@@ -210,7 +221,7 @@ export class EquipmentRepository {
         orderBy,
         include: {
           model: { select: { id: true, manufacturer: true, modelCode: true, name: true, category: true } },
-          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
+          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, sellerWorkflow:true, policyPreview:true } },
           warranties: {
             // A covering period sorts before every ended period. Future and
             // VOID periods never participate, matching warrantyAt(). Bound the
@@ -274,7 +285,7 @@ export class EquipmentRepository {
       where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
       include: {
         model: true,
-        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
+        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, sellerWorkflow:true, policyPreview:true } },
         qrCodes: { where: { revokedAt: null }, select: { id: true }, take: 1 },
       },
     }) as Promise<EquipmentDetailRow | null>;
@@ -330,8 +341,7 @@ export class EquipmentRepository {
         data: {
           tenantId,
           modelId: input.modelId,
-          handoverRequired: input.handoverRequired ?? false,
-          status: input.handoverRequired ? 'OUT_OF_SERVICE' : 'ACTIVE',
+          status: 'ACTIVE',
           customerId: input.customerId,
           customerSiteId: input.customerSiteId,
           locationId: input.locationId ?? null,
@@ -406,11 +416,6 @@ export class EquipmentRepository {
       if (expectedUpdatedAt && before.updatedAt.toISOString() !== expectedUpdatedAt)
         throw new ConflictException({ code: 'EQUIPMENT_CHANGED', message: 'Equipment changed after this file was exported; export a fresh update template.' });
       const registration = await tx.equipmentRegistration.findFirst({ where: { tenantId: scope.tenantId, equipmentId: id } });
-      if (siteMove && before.currentHandoverId && await tx.equipmentHandover.findFirst({
-        where: { id: before.currentHandoverId, equipmentId: id, tenantId: scope.tenantId,
-          status: { in: ['DRAFT', 'PENDING_CUSTOMER_CONFIRMATION'] } },
-        select: { id: true },
-      })) throw new ConflictException({ code: 'HANDOVER_OPEN', message: 'Hồ sơ bàn giao đang chờ hoàn tất.' });
       if (registration?.deliveryMethod) {
         if ([input.handoverDate, input.installationDate, input.commissionedDate].some(day => day && day > todayInVietnam()))
           throw new ConflictException({ code: 'INVALID_ACTUAL_DATE', message: 'Actual equipment dates cannot be in the future' });
@@ -418,12 +423,8 @@ export class EquipmentRepository {
           const k = key as 'handoverDate' | 'installationDate' | 'commissionedDate';
           return input[k] !== undefined && input[k] !== dateString(before[k]);
         });
-        if ((registration.status === 'PENDING_CUSTOMER_CONFIRMATION' && Object.keys(input).some(key => {
-          const k = key as keyof PatchEquipmentDto;
-          const old = before[k as keyof typeof before];
-          return input[k] !== (old instanceof Date ? dateString(old) : old);
-        })) || (registration.status !== 'DRAFT' && dateChanged))
-          throw new ConflictException({ code: 'REGISTRATION_INPUT_FROZEN', message: 'Submitted registration information is frozen; cancel a pending handover before correcting it' });
+        if (registration.status !== 'DRAFT' && dateChanged)
+          throw new ConflictException({ code: 'REGISTRATION_INPUT_FROZEN', message: 'Submitted registration dates are frozen' });
         if (registration.status !== 'COMPLETED' && input.status === 'ACTIVE')
           throw new ConflictException({ code: 'REGISTRATION_NOT_COMPLETED', message: 'Complete the handover registration first' });
         if (registration.deliveryMethod === 'STORE' && (input.installationDate || input.commissionedDate))
@@ -464,13 +465,6 @@ export class EquipmentRepository {
           ? input.purchaseDate
           : dateString(before.purchaseDate);
       const status = input.status ?? before.status;
-      if (before.handoverRequired && status === 'ACTIVE' && before.status !== 'ACTIVE') {
-        const acceptance = before.currentHandoverId && await tx.equipmentHandover.findFirst({
-          where: { id: before.currentHandoverId, tenantId: scope.tenantId, equipmentId: id,
-            customerId: before.customerId, status: 'ACTIVATED', supersededById: null },
-        });
-        if (!acceptance) throw new ConflictException({ code: 'CUSTOMER_ACCEPTANCE_REQUIRED', message: 'Current customer acceptance is required' });
-      }
       const profileBefore = {
         displayName: before.displayName ?? null,
         description: before.description ?? null,

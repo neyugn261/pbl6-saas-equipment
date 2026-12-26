@@ -6,6 +6,7 @@ test('issue images preview selected files and release URLs on replacement and cl
   const host = hooks(), released = []
   const { IssueImages } = webTab().load('routes/SiteIssues.tsx', {
     './use-support-request': {},
+    '../features/workspace/LocationTreeView': {},
     './room-paths': webTab().load('routes/room-paths.ts'),
     './issue-states': webTab().load('routes/issue-states.ts'),
     react: host.react, 'react/jsx-runtime': host.jsx, './site-issues.css': {},

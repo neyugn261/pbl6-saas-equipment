@@ -14,8 +14,8 @@ Tạo hai cơ sở A và B cùng doanh nghiệp, mỗi nơi có máy và QR riê
 | 02 | Customer Admin kiểm tra serial, địa điểm rồi xác nhận máy PENDING hai lần đồng thời. | Chỉ một lần kích hoạt, một lịch sử CUSTOMER_RECEIPT_CONFIRMED. Ngày giao theo giờ Việt Nam, lưu đúng tài khoản. HANDOVER dùng ngày này, PURCHASE và FIXED giữ mốc riêng. |
 | 03 | Thử xác nhận bằng User, Site Manager, Admin khác doanh nghiệp hoặc tenant. Thử máy ngừng hoạt động không có hồ sơ hợp lệ. | Không thay đổi máy, hồ sơ hay bảo hành. Phiếu bàn giao riêng vẫn xử lý ở màn hình riêng. |
 | 04 | Admin mời Site Manager A từ trang cơ sở. Người nhận kích hoạt qua email. | Chỉ quản lý được A. Không thể tự cấp quyền quản lý B. |
-| 05 | User mở QR A khi chưa đăng nhập, đăng nhập rồi xin tham gia hai lần. | Chưa có quyền xem chi tiết máy, một yêu cầu PENDING. Không tải ảnh hoặc gửi báo lỗi được. |
-| 06 | Quản lý A duyệt. Thử cấp bằng email khác doanh nghiệp. | Chỉ thành viên đúng doanh nghiệp được cấp ACTIVE. QR B chưa cho xem máy. |
+| 05 | User chưa có quyền mở QR A rồi đăng nhập. | Hướng dẫn liên hệ quản trị viên. Không tạo quyền, không hiển thị chi tiết máy. Không tải ảnh hoặc gửi báo lỗi được. |
+| 06 | Admin cấp quyền tại A cho nhân viên đã kích hoạt. Thử cấp bằng email khác doanh nghiệp. | Chỉ thành viên đúng doanh nghiệp được cấp ACTIVE. QR B chưa cho xem máy. |
 | 07 | Dùng QR A, thử thay equipmentId bằng máy B, gửi thiếu token, chọn ảnh sai loại hoặc quá 5 MiB. | Các lần sai bị từ chối. Lần hợp lệ cho phép tối đa ba ảnh JPEG/PNG. |
 | 08 | Gửi hợp lệ, kiểm tra thông báo và danh sách. | SITE_PENDING đến quản lý A. Không báo cho quản lý B. Thành viên khác không đọc được nội dung hoặc ảnh. Chưa sinh SR. |
 | 09 | Gửi trùng cùng máy khi còn mở. Thử gửi thành công trên ba máy rồi gửi máy thứ tư trong một phút. | Chặn trùng và giới hạn tần suất. |
@@ -43,7 +43,7 @@ pnpm.cmd --filter web test
 | Ca | Điều script kiểm tra | Phần cần đối chiếu thêm |
 |---|---|---|
 | 02–03 | Hai lệnh nhận cùng máy trả về một 200 và một 409 `RECEIPT_UNAVAILABLE`. Kiểm tra một lịch sử, một bảo hành HANDOVER, người nhận, ngày Việt Nam và quyền khác doanh nghiệp hoặc tenant. | Kiểm tra file đầu vào, PURCHASE, FIXED và hiển thị sau khi tải lại. |
-| 05, 08, 13 | Xin tham gia hai lần, lọc SITE_PENDING, thu hồi B trong phiên đang mở, giữ A, kiểm tra QR và danh sách rồi cấp lại B. Tên A và B đảo so với ca thủ công. | Kiểm tra camera, ảnh sau thu hồi và người không được nhận thông báo. |
+| 05, 08, 13 | Kiểm tra User không thể tự cấp quyền, Admin cấp quyền theo email, lọc SITE_PENDING, thu hồi B trong phiên đang mở, giữ A, kiểm tra QR và danh sách rồi cấp lại B. Tên A và B đảo so với ca thủ công. | Kiểm tra camera, ảnh sau thu hồi và người không được nhận thông báo. |
 | 11–12 | Chặn chuyển tiếp khi còn chờ cơ sở. Sau chuyển cấp, hai lệnh chuyển tiếp đồng thời phải trả cùng mã SR, chỉ có một SR trong DB. Kiểm tra thêm việc chuyển tiếp lặp cho báo lỗi do quản lý tạo. Chặn thành viên và quản lý cơ sở tạo SR trực tiếp. | Kiểm tra trạng thái trên giao diện từng vai trò sau khi tải lại. |
 
 Chạy riêng các bước dùng camera, hộp thư, thông báo và [demo đầu cuối](../user-guide/end-to-end-demo.md). Ghi từng ca chưa chạy hoặc bị chặn, kể cả khi các bài kiểm thử web đã đạt.
@@ -62,8 +62,8 @@ Chạy riêng các bước dùng camera, hộp thư, thông báo và [demo đầ
 | 02 | Mô phỏng đạt ba mốc bảo hành, ghi lịch sử và chặn lần nhận lại. | Chạy hai lệnh đồng thời trên PostgreSQL và kiểm tra ngày ở giao diện. |
 | 03 | Mô phỏng từ chối tenant khác khi xác nhận. | Kiểm tra quyền qua Gateway và đối chiếu dữ liệu sau từng lần bị từ chối. |
 | 04 | Đã kiểm tra cấu trúc phản hồi danh sách quản lý và phân công. | Gửi lời mời, kích hoạt và kiểm tra phạm vi quản lý. |
-| 05 | Mô phỏng QR trả về đúng hai trường với NONE và PENDING. | Quét bằng camera và xin tham gia lặp với phiên thật. |
-| 06 | Mô phỏng QR có quyền ACTIVE hiển thị đúng thiết bị. | Duyệt, cấp bằng email và kiểm tra cơ sở còn lại. |
+| 05 | Mô phỏng QR trả về đúng hai trường với NONE và PENDING. | Quét bằng camera khi chưa có quyền, kiểm tra hướng dẫn liên hệ quản trị viên. |
+| 06 | Mô phỏng QR có quyền ACTIVE hiển thị đúng thiết bị. | Cấp bằng email và kiểm tra cơ sở còn lại. |
 | 07 | Đã đối chiếu quy tắc DTO và tải ảnh. | Kiểm tra các lần tải và gửi qua Gateway với MinIO. |
 | 08 | Mô phỏng đạt lọc SITE_PENDING và khoảng ngày Việt Nam. | Kiểm tra RabbitMQ, người nhận và quyền xem ảnh. |
 | 09 | Đã đối chiếu giới hạn và mã 409 trong controller. | Xác minh báo trùng và giới hạn một phút trên DB. |

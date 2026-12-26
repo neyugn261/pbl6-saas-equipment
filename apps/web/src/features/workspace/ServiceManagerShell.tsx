@@ -73,10 +73,10 @@ export default function ServiceManagerShell({
   const history = navigation.find((item) =>
     item.path.endsWith("/equipment-history"),
   );
-  const footerPath =
-    role==='CUSTOMER_USER'?'/portal/member/equipment':role==='CUSTOMER_SITE_MANAGER'?'/portal/site':history?.path ??
+  const footerPath = role === 'CUSTOMER_ADMIN' ? '/portal/equipment' :
+    role==='CUSTOMER_USER'?'/portal/member/equipment':role==='CUSTOMER_SITE_MANAGER'?'/portal/site-info':history?.path ??
     (platform ? "/admin/tenants" : "/app/inventory/warehouses");
-  const footerLabel = role==='CUSTOMER_USER'?'Thiết bị của cơ sở':role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
+  const footerLabel = role === 'CUSTOMER_ADMIN' ? 'Thiết bị' : role==='CUSTOMER_USER'?'Thiết bị của cơ sở':role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
     ? (profile.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện đã ghi nhận' : 'Lịch sử thiết bị đã ghi nhận')
     : platform
       ? "Doanh nghiệp sử dụng"
@@ -84,9 +84,10 @@ export default function ServiceManagerShell({
   const section = navigation.find(
     (item) =>
       location.pathname === item.path ||
+      (location.pathname === '/portal/equipment-history' && item.path === '/portal/equipment') ||
       (platform && location.pathname === "/admin/contracts" && item.path === "/admin/tenants") ||
       location.pathname.startsWith(`${item.path}/`) ||
-      (item.path === "/app/equipment" && ["/app/equipment-handovers/", "/app/equipment-registrations/"].some(path => location.pathname.startsWith(path))),
+      (item.path === "/app/equipment" && location.pathname.startsWith("/app/equipment-registrations/")),
   );
   const groups = [...new Set(navigation.map((item) => item.group))];
   const dashboard = [

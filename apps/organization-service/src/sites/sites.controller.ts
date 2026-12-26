@@ -7,10 +7,7 @@ import { NotFoundException as OutsideSite } from '@nestjs/common';
 import {
   Body,
   Controller,
-  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -140,18 +137,6 @@ export class SitesController {
     return user.customerSiteId ? rows.map(row => ({ ...row, description: null })) : rows;
   }
 
-  @Post('sites/:siteId/locations')
-  @AllowUserTypes('CUSTOMER')
-  @SiteManagerAccess('customer_location:manage', true)
-  @RequirePermissions('customer_location:manage')
-  async createLocation(
-    @Param('siteId', ParseUUIDPipe) siteId: string,
-    @Body() body: CreateLocationDto,
-    @CurrentUser() user: Principal,
-  ): Promise<LocationResponse> {
-    return this.locations.create(await this.locationScope(user), siteId, body);
-  }
-
   @Patch('locations/:locationId')
   @AllowUserTypes('CUSTOMER')
   @SiteManagerAccess('customer_location:manage', true)
@@ -162,17 +147,5 @@ export class SitesController {
     @CurrentUser() user: Principal,
   ): Promise<LocationResponse> {
     return this.locations.update(await this.locationScope(user), id, body);
-  }
-
-  @Delete('locations/:locationId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @AllowUserTypes('CUSTOMER')
-  @SiteManagerAccess('customer_location:manage', true)
-  @RequirePermissions('customer_location:manage')
-  async removeLocation(
-    @Param('locationId', ParseUUIDPipe) id: string,
-    @CurrentUser() user: Principal,
-  ): Promise<void> {
-    return this.locations.remove(await this.locationScope(user), id);
   }
 }

@@ -28,7 +28,7 @@ const ui = Object.fromEntries(
   ].map((name) => [name, name]),
 );
 
-test("Field Desk covers responsibility queues and never sends unsupported sort to handovers or tasks", () => {
+test("Field Desk covers responsibility queues and never sends unsupported sort to tasks", () => {
   const tab = webTab(async () => {});
   const { decisionGroups, decisionQueues, queuePath, queueListPath } = tab.load(
     "features/workspace/decision-queues.ts",
@@ -39,7 +39,6 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     "AWAITING_INFO",
     "AWAITING_CUSTOMER_APPROVAL",
     "RESOLVED",
-    "PENDING_CUSTOMER_CONFIRMATION",
     "FAILED",
   ]) {
     assert.ok(decisionQueues.some((queue) => queue.status === status));
@@ -52,9 +51,7 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     );
     assert.equal(url.searchParams.get("status"), queue.status);
     const list = new URL(queueListPath(queue, "createdAt"), "http://local");
-    assert.equal(list.searchParams.get(queue.kind === "handover" ? "registrationStatus" : "status"), queue.status);
-    if (queue.kind === "handover")
-      assert.equal(list.pathname, "/app/equipment");
+    assert.equal(list.searchParams.get("status"), queue.status);
     if (queue.kind === "task")
       assert.equal(list.searchParams.get("tab"), "tasks");
   }
@@ -263,7 +260,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
       .filter(Boolean);
     const prefix = customer ? "/portal/" : platform ? "/admin/" : "/app/";
     assert.ok(
-      links.every((path) => path === "/dashboard" || path.startsWith(prefix)),
+      links.every((path) => path === "/dashboard" || (role === "CUSTOMER_ADMIN" && path === "/portal") || path.startsWith(prefix)),
       role,
     );
     const bells = nodes(tree, (n) => n.type === "NotificationBell");

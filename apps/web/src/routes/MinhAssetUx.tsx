@@ -1,3 +1,4 @@
+import { validLevel } from './location-order';
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -127,8 +128,8 @@ function workbookLocations(row: SheetRow) {
   const name = textField(row, "locationName");
   if (!path) return code ? [{ code, name, type: "AREA", parentCode: "", explicit: false }] : [];
   const nodes = path.split(">").map(part => part.split("|").map(value => value.trim()));
-  if (nodes.some(([type, code, name, ...extra]) =>
-    !["BUILDING", "FLOOR", "ROOM", "AREA"].includes(type) || !code || code.length > 50 || !name || name.length > 150 || extra.length > 0)
+  if (nodes.some(([type, code, name, ...extra], index) =>
+    !validLevel(type, nodes[index - 1]?.[0]) || !code || code.length > 50 || !name || name.length > 150 || extra.length > 0)
     || new Set(nodes.map(node => node[1])).size !== nodes.length) return null;
   const [, leafCode, leafName] = nodes[nodes.length - 1];
   if (code !== leafCode || (name && name !== leafName)) return null;
@@ -434,7 +435,7 @@ function BulkHandoverForm({ storageKey, close, onImported }: BulkHandoverProps &
       const location = locationCode ? locationByCode.get(keyOf(customerCode, siteCode, locationCode)) : undefined;
       const path = workbookLocations(row);
       if (deliveryMethod === "CUSTOMER_SITE" && !locationCode) errors.push("locationCode: bắt buộc khai báo vị trí lắp đặt cho thiết bị bàn giao tại cơ sở.");
-      if (!path || (deliveryMethod === "CUSTOMER_SITE" && path.length === 0)) errors.push("locationPath: bắt buộc khai báo đường dẫn vị trí theo LOẠI|MÃ|TÊN; vị trí cuối phải khớp locationCode và locationName.");
+      if (!path || (deliveryMethod === "CUSTOMER_SITE" && path.length === 0)) errors.push("locationPath: bắt buộc khai báo đường dẫn vị trí theo LOẠI|MÃ|TÊN; vị trí cuối phải khớp locationCode và locationName. Thứ tự Tòa nhà → Tầng → Khu vực → Phòng, có thể bỏ cấp.");
       for (const node of path ?? []) {
         const key = workbookLocationKey(row, node.code);
         const existing = locationByCode.get(key);

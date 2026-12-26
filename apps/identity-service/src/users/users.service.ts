@@ -264,6 +264,15 @@ export class UsersService {
     return { tenantId: dataScope(principal).tenantId, email: user.email };
   }
 
+  inviteSiteEmployee(p: Principal, siteId: string, email: string, fullName: string) {
+    const { tenantId, customerId } = dataScope(p);
+    if (!customerId || (!p.roles.includes('CUSTOMER_ADMIN') &&
+      !(p.roles.includes('CUSTOMER_SITE_MANAGER') && p.customerSiteId === siteId))) throw new ForbiddenException();
+    return this.createInvitation(p.userId, tenantId,
+      { email, fullName, userType: 'CUSTOMER', roles: ['CUSTOMER_USER'] },
+      { provisionCustomerId: customerId, provisionSiteId: siteId });
+  }
+
   private async createInvitation(
     inviterId: string,
     tenantId: string,
@@ -271,6 +280,7 @@ export class UsersService {
       InviteUserDto,
       'email' | 'fullName' | 'phone' | 'userType' | 'roles'
     >,
+    site?: { provisionCustomerId: string; provisionSiteId: string },
   ): Promise<InviteUserResult> {
     // Create the account, roles and token together so a failed invitation
     // never leaves an unactivatable account behind.
@@ -278,6 +288,7 @@ export class UsersService {
     const tokenHash = this.hashToken(rawToken);
     const expiresAt = this.activationExpiry();
     const created = await this.usersRepo.createInvitation({
+      ...site,
       tenantId,
       userType: dto.userType,
       email: dto.email,

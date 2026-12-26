@@ -573,224 +573,6 @@ export function WorkspaceTechniciansPage() {
   );
 }
 
-export function WorkspaceHandoverPage() {
-  const { profile } = useSession(),
-    query = useListQuery(),
-    customer = profile?.userType === "CUSTOMER";
-  const base = customer ? "/my/equipment-handovers" : "/equipment-handovers",
-    destination = customer
-      ? "/portal/equipment-handovers"
-      : "/app/equipment-handovers";
-  const params = new URLSearchParams({
-    page: String(query.page),
-    pageSize: "20",
-  });
-  for (const key of ["q", "status"])
-    if (query.params.get(key)) params.set(key, query.params.get(key)!);
-  const state = useWorkspaceData<Page<Row>>(
-    "assetM2",
-    `${base}?${params}`,
-    query.revision,
-  );
-  const tabs = [
-    { status: "", name: "Tất cả" },
-    ...(!customer ? [{ status: "DRAFT", name: "Bản nháp" }] : []),
-    { status: "PENDING_CUSTOMER_CONFIRMATION", name: "Chờ xác nhận" },
-    { status: "ACTIVATED", name: "Đã kích hoạt" },
-    { status: "REJECTED", name: "Đã từ chối" },
-    { status: "EXPIRED", name: "Hết hạn" },
-  ];
-  const canRespond = profile?.roles.includes("CUSTOMER_ADMIN");
-  return (
-    <div className="ws-page">
-      <PageHeading
-        title={
-          customer ? "Bàn giao thiết bị của chúng tôi" : "Bàn giao thiết bị"
-        }
-        description={
-          customer
-            ? "Kiểm tra nội dung bàn giao và theo dõi thiết bị được kích hoạt sau xác nhận."
-            : "Theo dõi thiết bị từ nội dung bàn giao đến khi khách hàng xác nhận và kích hoạt."
-        }
-        actions={
-          <>
-            <Refresh onClick={query.refresh} />
-            {!customer && (
-              <Link className="ws-button" to={`${destination}/new`}>
-                <Plus size={16} />
-                Tạo bàn giao
-              </Link>
-            )}
-          </>
-        }
-      />
-      <div className="ws-help">
-        <Info size={18} />
-        <span>
-          <strong>
-            {customer
-              ? "Kiểm tra kỹ trước khi xác nhận."
-              : "Bàn giao rõ ràng, bắt đầu dịch vụ thuận lợi."}
-          </strong>{" "}
-          {customer
-            ? `Đối chiếu thiết bị, serial, địa điểm và tình trạng thực tế.${!canRespond ? " Quản trị viên khách hàng sẽ thực hiện chấp thuận hoặc từ chối." : ""}`
-            : "Khách hàng cần được gửi nội dung bàn giao trước khi thực hiện xác nhận. Lịch sử từng lần luôn được giữ lại."}
-        </span>
-      </div>
-      <section className="ws-card">
-        <div className="ws-tabs" role="group" aria-label="Trạng thái bàn giao">
-          {tabs.map((tab) => (
-            <button
-              aria-pressed={(query.params.get("status") || "") === tab.status}
-              key={tab.name}
-              onClick={() => query.change({ status: tab.status })}
-            >
-              {tab.name}
-            </button>
-          ))}
-        </div>
-        <TableToolbar
-          query={query.params.get("q") || ""}
-          placeholder="Tìm mã bàn giao, thiết bị hoặc serial…"
-          onQuery={(q) => query.change({ q })}
-          onReset={
-            ["q", "status"].some(key => query.params.get(key))
-              ? () => query.change({ q: "", status: "" })
-              : undefined
-          }
-        >
-          <label>
-            Trạng thái bàn giao
-            <StatusSelect
-              current={query.params.get("status") || ""}
-              options={[
-                "DRAFT",
-                "PENDING_CUSTOMER_CONFIRMATION",
-                "ACTIVATED",
-                "REJECTED",
-                "EXPIRED",
-                "CANCELLED",
-              ].filter((s) => !customer || s !== "DRAFT")}
-              onChange={(status) => query.change({ status })}
-            />
-          </label>
-        </TableToolbar>
-        <DataState {...state} retry={query.refresh}>
-          <div className="ws-table-wrap">
-            <table className="ws-table">
-              <thead>
-                <tr>
-                  <th>HỒ SƠ BÀN GIAO</th>
-                  <th>THIẾT BỊ / SERIAL</th>
-                  <th>{customer ? "ĐỊA ĐIỂM" : "KHÁCH HÀNG"}</th>
-                  <th>HẠN XÁC NHẬN</th>
-                  <th>TRẠNG THÁI</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {state.data?.items.map((row) => {
-                  const snapshot = asRow(row.snapshot);
-                  return (
-                    <tr key={String(row.id)}>
-                      <td data-label="Hồ sơ bàn giao">
-                        <Link
-                          className="ws-text-link"
-                          to={`${destination}/${row.id}`}
-                        >
-                          {value(row.handoverNo)}
-                        </Link>
-                        <small>
-                          {!customer
-                            ? `Người tạo: ${value(row.createdByName ?? snapshot.createdByName, "Tên chưa được cung cấp")}`
-                            : `Ngày bàn giao: ${formatDate(snapshot.deliveryAt)}`}
-                        </small>
-                      </td>
-                      <td data-label="Thiết bị / Serial">
-                        <strong>
-                          {value(snapshot.assetCode)} · {value(snapshot.name)}
-                        </strong>
-                        <small>Serial: {value(snapshot.serialNumber)}</small>
-                      </td>
-                      <td data-label="Khách hàng / Địa điểm">
-                        {value(
-                          customer
-                            ? (snapshot.customerSiteName ??
-                                row.customerSiteName)
-                            : snapshot.customerName,
-                        )}
-                      </td>
-                      <td data-label="Hạn xác nhận">
-                        {formatDate(row.expiresAt, true)}
-                      </td>
-                      <td data-label="Trạng thái">
-                        <Badge status={row.status} />
-                        <NextStep>
-                          {row.status === "DRAFT"
-                            ? "Gửi khách kiểm tra"
-                            : row.status === "PENDING_CUSTOMER_CONFIRMATION"
-                              ? "Chờ quản trị khách xác nhận"
-                              : row.status === "ACTIVATED"
-                                ? "Mở hồ sơ thiết bị"
-                                : "Xem chi tiết và lý do"}
-                        </NextStep>
-                      </td>
-                      <td data-label="Thao tác">
-                        <Link
-                          className="ws-text-link"
-                          to={`${destination}/${row.id}`}
-                        >
-                          Xem chi tiết
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {!state.data?.items.length && (
-            <EmptyState
-              title={
-                customer
-                  ? "Chưa có bàn giao cần theo dõi"
-                  : "Chưa có hồ sơ bàn giao phù hợp"
-              }
-              description={
-                customer
-                  ? "Khi nhà cung cấp gửi bàn giao, bạn sẽ kiểm tra nội dung và theo dõi xác nhận tại đây."
-                  : "Tạo hồ sơ bàn giao cho thiết bị đã đăng ký. Mỗi lần gửi và xác nhận được lưu trong lịch sử."
-              }
-              action={
-                !customer && (
-                  <Link className="ws-button" to={`${destination}/new`}>
-                    <Plus size={15} />
-                    Tạo bàn giao đầu tiên
-                  </Link>
-                )
-              }
-            />
-          )}
-        </DataState>
-        <Pagination
-          page={query.page}
-          total={state.data?.total}
-          onChange={query.turnPage}
-        />
-      </section>
-      {!customer && (
-        <Link
-          className="ws-text-link"
-          to="/app/equipment-registrations/new?handoverRequired=true"
-        >
-          Thiết bị chưa được đăng ký? Đăng ký thiết bị mới{" "}
-          <ArrowRight size={13} />
-        </Link>
-      )}
-    </div>
-  );
-}
-
 export function PlanCreate({
   onClose,
   onSaved,
@@ -990,6 +772,24 @@ export function PlanCreate({
   );
 }
 
+function PortalMaintenanceTabs({ active }: { active: "plans" | "tasks" | "history" }) {
+  const [params, setParams] = useSearchParams();
+  const equipmentId = params.get("equipmentId");
+  return (
+    <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
+      {([["plans", "Kế hoạch bảo trì"], ["tasks", "Công việc bảo trì"], ["history", "Lịch sử"]] as const)
+        .map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={active === key}
+            onClick={() => {
+              if (key !== active) setParams(equipmentId ? { tab: key, equipmentId } : { tab: key });
+            }}>
+            {label}
+          </button>
+        ))}
+    </div>
+  );
+}
+
 export function WorkspaceMaintenancePage() {
   const { profile } = useSession(),
     query = useListQuery(),
@@ -1026,7 +826,7 @@ export function WorkspaceMaintenancePage() {
   return (
     <div className="ws-page">
       <PageHeading
-        title="Bảo trì định kỳ"
+        title={customer ? "Lịch bảo trì" : "Bảo trì định kỳ"}
         description="Chủ động theo dõi các kỳ bảo trì và công việc cần thực hiện cho thiết bị."
         actions={
           <>
@@ -1046,6 +846,7 @@ export function WorkspaceMaintenancePage() {
           </>
         }
       />
+      {customer && <PortalMaintenanceTabs active={tab === "tasks" ? "tasks" : "plans"} />}
       {saved && (
         <p className="ws-help" role="status">
           <CheckCircle2 size={17} />
@@ -1125,13 +926,13 @@ export function WorkspaceMaintenancePage() {
         <span>
           <strong>Ngày đến hạn khác với lịch hẹn.</strong> Theo dõi kỳ bảo trì
           tại đây; lịch thực hiện cụ thể được điều phối trong lệnh công việc.{" "}
-          <Link className="ws-text-link" to={`${base}/maintenance-history`}>
+          {!customer && <Link className="ws-text-link" to={`${base}/maintenance-history`}>
             Xem lịch sử bảo trì
-          </Link>
+          </Link>}
         </span>
       </div>
       <section className="ws-card">
-        <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
+        {!customer && <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
           <button
             aria-pressed={tab === "plans"}
             onClick={() => query.change({ tab: "plans", status: "" })}
@@ -1144,15 +945,13 @@ export function WorkspaceMaintenancePage() {
           >
             Công việc bảo trì
           </button>
-          {!customer && (
             <button
               aria-pressed={tab === "planning"}
               onClick={() => query.change({ tab: "planning", status: "" })}
             >
               Chờ lập kế hoạch
             </button>
-          )}
-        </div>
+        </div>}
         {tab === "planning" ? (
           <MaintenancePlanningPanel
             key={`${query.params.get("planningState") ?? ""}:${query.params.get("q") ?? ""}`}
@@ -1178,10 +977,10 @@ export function WorkspaceMaintenancePage() {
                 }
                 onChange={(status) => query.change({ status })}
               />
-              <Link className="ws-text-link" to={`${base}/maintenance-history`}>
+              {!customer && <Link className="ws-text-link" to={`${base}/maintenance-history`}>
                 Tra cứu lịch sử bảo trì
                 <ArrowRight size={13} />
-              </Link>
+              </Link>}
             </div>
             <DataState {...state} retry={query.refresh}>
               <div className="ws-table-wrap">
@@ -1330,6 +1129,7 @@ export function WorkspaceMaintenanceHistoryPage({
     [advanced, setAdvanced] = useState(false);
   const base = profile?.userType === "CUSTOMER" ? "/portal" : "/app",
     selectedEquipment = equipmentId || query.params.get("equipmentId") || "";
+  const portalHistory = base === "/portal" && !equipmentId;
   const params = new URLSearchParams({
     page: String(query.page),
     pageSize: "20",
@@ -1351,20 +1151,21 @@ export function WorkspaceMaintenanceHistoryPage({
   return (
     <div className="ws-page maintenance-history-page">
       <PageHeading
-        title="Lịch sử bảo trì"
+        title={portalHistory ? "Lịch bảo trì" : "Lịch sử bảo trì"}
         description="Theo dõi từng thay đổi, lần thực hiện và hồ sơ liên quan theo thời gian."
         actions={
           <>
             <Refresh onClick={query.refresh} />
-            <Link
+            {!portalHistory && <Link
               className="ws-button ws-button--secondary"
               to={`${base}/maintenance`}
             >
               Xem kế hoạch
-            </Link>
+            </Link>}
           </>
         }
       />
+      {portalHistory && <PortalMaintenanceTabs active="history" />}
       <section className="ws-card maintenance-history-filters">
         <div className="ws-card-header">
           <div>
@@ -1431,7 +1232,7 @@ export function WorkspaceMaintenanceHistoryPage({
               Lọc theo kế hoạch / công việc
               <ArrowRight size={14} aria-hidden="true" />
             </button>
-            {query.params.toString() && (
+            {["equipmentId", "planId", "taskId", "eventType", "from", "to"].some(key => query.params.get(key)) && (
               <button
                 className="ws-button ws-button--secondary"
                 onClick={() =>

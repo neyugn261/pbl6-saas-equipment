@@ -9,7 +9,6 @@ import { useDirectory, errorText } from './registration-data';
 import type { EquipmentRecord, Page } from '../types/domain';
 import { PageTitle } from '../components/PageTitle';
 import { StatusBadge } from '../components/Badges';
-import { ServiceCard } from '../features/workspace/ServiceDetailUI';
 import { DirectoryPagination } from './registration-shared';
 import './site-issues.css';
 
@@ -142,6 +141,7 @@ export function IssueInbox() {
     [rev, reload] = useState(0),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
+  const applied = new URLSearchParams(filter);
   const request = useSupportRequest(() => reload(v => v + 1));
   const sites = useDirectory<{ id: string; name: string }[]>(
     'organization',
@@ -187,9 +187,15 @@ export function IssueInbox() {
     }
   }
   return (
-    <section className="site-work">
+    <section className={admin || manager ? 'site-work portal-issues' : 'site-work'}>
       {admin && request.content}
-      <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi từ cơ sở' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi'} /></header>
+      <header className="ws-heading page-title-header"><PageTitle title={admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi'} />
+        {manager && !id && <>
+          <div className="page-title-actions"><Link className="ws-button ws-button--primary" to="/portal/site-info#section=equipment">Chọn thiết bị báo lỗi</Link></div>
+          <p className="page-title-description">Xác minh báo lỗi của nhân viên, xử lý tại cơ sở hoặc chuyển cho quản trị khách hàng.</p>
+        </>}
+        {admin && !id && <p className="page-title-description">Xem báo lỗi từ các cơ sở, xử lý nội bộ hoặc chuyển thành yêu cầu hỗ trợ cho nhà cung cấp.</p>}
+      </header>
       {id ? (
         <button
           onClick={() => {
@@ -201,7 +207,7 @@ export function IssueInbox() {
         </button>
       ) : (
         <form
-          className="site-tools"
+          className={admin ? 'site-tools site-tools--admin' : 'site-tools'} key={filter}
           onSubmit={(e) => {
             e.preventDefault();
             const q = new URLSearchParams();
@@ -214,12 +220,12 @@ export function IssueInbox() {
         >
           <label>
             Thiết bị
-            <input name="q" maxLength={200} placeholder="Tên, mã hoặc serial" />
+            <input name="q" defaultValue={applied.get('q') ?? ''} maxLength={200} placeholder="Tên, mã hoặc serial" />
           </label>
           {admin && (
             <label>
               Cơ sở
-              <select name="siteId">
+              <select name="siteId" defaultValue={applied.get('siteId') ?? ''}>
                 <option value="">Tất cả</option>
                 {sites.value?.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -231,7 +237,7 @@ export function IssueInbox() {
           )}
           <label>
             Trạng thái
-            <select name="displayStatus">
+            <select name="displayStatus" defaultValue={applied.get('displayStatus') ?? ''}>
               <option value="">Tất cả</option>
               {Object.entries(states).map(([key, label]) => (
                 <option key={key} value={key}>
@@ -240,17 +246,16 @@ export function IssueInbox() {
               ))}
             </select>
           </label>
-          <details className="site-advanced"><summary>Bộ lọc nâng cao</summary><div>
           <label>
             Từ ngày
-            <input type="date" name="from" />
+            <input type="date" name="from" defaultValue={applied.get('from') ?? ''} />
           </label>
           <label>
             Đến ngày
-            <input type="date" name="to" />
+            <input type="date" name="to" defaultValue={applied.get('to') ?? ''} />
           </label>
-          </div></details>
-          <button className="ws-button">Lọc</button>
+          <button className="ws-button">Áp dụng</button>
+          <button type="reset" className="ws-button ws-button--secondary" onClick={() => { change(''); go(1); }}>Đặt lại</button>
         </form>
       )}
       {(error || list.error || detail.error || sites.error) && (
@@ -274,7 +279,7 @@ export function IssueInbox() {
               <thead>
                 <tr>
                   {[
-                    'Mã báo lỗi',
+                    'Báo lỗi',
                     'Cơ sở',
                     'Thiết bị',
                     'Người báo',
@@ -289,27 +294,28 @@ export function IssueInbox() {
                 {list.value.items.map((i) => (
                   <tr key={i.id}>
                     <td>
-                      <Link to={'?id=' + i.id}>{i.reportCode}</Link>
+                      <Link to={'?id=' + i.id}>{i.title || i.reportCode}</Link>
+                      {i.title && <small>{i.reportCode}</small>}
                     </td>
                     <td>{i.siteName}</td>
                     <td>{i.equipmentName}</td>
                     <td>{i.reporterName}</td>
-                    <td>{new Date(i.createdAt).toLocaleString('vi-VN')}</td>
+                    <td>{new Date(i.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })}</td>
                     <td>
-                      <StatusBadge status={i.displayStatus} label={i.awaitingConfirmation ? 'Chờ khách xác nhận' : states[i.displayStatus]} />
+                      <StatusBadge status={i.displayStatus} label={i.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[i.displayStatus]} />
                     </td>
                   </tr>
                 ))}
+                {!list.value.total && <tr><td colSpan={6} className="portal-issues-empty">Chưa có báo lỗi phù hợp.</td></tr>}
               </tbody>
             </table>
           </div>
-          {!list.value.total && <p>Chưa có báo lỗi phù hợp.</p>}
-          <Pager page={page} total={list.value.total} set={go} />
+          {list.value.total > 0 && <Pager page={page} total={list.value.total} set={go} />}
         </>
       )}
       {row && (
         <article>
-          <StatusBadge status={row.displayStatus} label={row.awaitingConfirmation ? 'Chờ khách xác nhận' : states[row.displayStatus]} />
+          <StatusBadge status={row.displayStatus} label={row.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[row.displayStatus]} />
           <h2>
             {row.reportCode} · {row.title}
           </h2>
@@ -331,7 +337,7 @@ export function IssueInbox() {
           {manager && row.displayStatus==='SITE_PENDING' && <form onSubmit={triage}>
             <label>Kết quả xác minh<select name="decision"><option value="ESCALATED">Chuyển quản trị khách hàng</option><option value="CLOSED">Đã xử lý nội bộ</option><option value="REJECTED">Từ chối báo lỗi</option></select></label>
             <label>Ghi chú xác minh<textarea required name="note" maxLength={2000}/></label>
-            <button disabled={busy}>Lưu kết quả</button>
+            <div className="site-form-actions"><button disabled={busy}>Lưu kết quả</button></div>
           </form>}
           {row.reviewNote && row.reviewNote!==row.siteNote && (
             <p>
@@ -362,6 +368,7 @@ export function IssueInbox() {
     </section>
   );
 }
+const operationLabels = { UNKNOWN: 'Chưa ghi nhận vận hành', OPERATIONAL: 'Vận hành bình thường', DEGRADED: 'Vận hành hạn chế', NOT_OPERATIONAL: 'Không vận hành' };
 function EquipmentInfo({ item }: { item: EquipmentRecord }) {
   return (
     <>
@@ -383,40 +390,11 @@ function EquipmentInfo({ item }: { item: EquipmentRecord }) {
       </p>
       <p className="site-status">
         <StatusBadge status={item.status} label={item.pendingReceipt?"Chờ bàn giao":undefined} />
-        <StatusBadge status={item.operationalStatus || 'UNKNOWN'} label={{ UNKNOWN: 'Chưa ghi nhận vận hành', OPERATIONAL: 'Vận hành bình thường', DEGRADED: 'Vận hành hạn chế', NOT_OPERATIONAL: 'Không vận hành' }[item.operationalStatus || 'UNKNOWN']} />
+        <StatusBadge status={item.operationalStatus || 'UNKNOWN'} label={operationLabels[item.operationalStatus || 'UNKNOWN']} />
       </p>
     </>
   );
 }
-function LocationTree({ rooms, counts, choose }: {
-  rooms: Room[];
-  counts: Record<string, number>;
-  choose: (id: string) => void;
-}) {
-  const children = new Map<string | null, Room[]>();
-  for (const room of rooms) {
-    const group = children.get(room.parentId) ?? [];
-    group.push(room);
-    children.set(room.parentId, group);
-  }
-  function branch(parent: string | null) {
-    const nodes = children.get(parent);
-    if (!nodes) return null;
-    return <ul>{nodes.map(room => <li key={room.id}>
-      {children.has(room.id) ? <details open>
-        <summary>{room.name}{counts[room.id] ? <button onClick={() => choose(room.id)}>Xem {counts[room.id]} thiết bị tại đây</button> : null}</summary>
-        {branch(room.id)}
-      </details> : <button onClick={() => choose(room.id)}>
-        {room.name} · {counts[room.id] ?? 0} thiết bị
-      </button>}
-    </li>)}</ul>;
-  }
-  return <details className="site-tree">
-    <summary>Cây vị trí · {counts.unassigned ?? 0} thiết bị chưa gán vị trí</summary>
-    {branch(null) ?? <p>Chưa có vị trí.</p>}
-  </details>;
-}
-
 function ServiceVisits({ equipment }: { equipment: EquipmentRecord }) {
   const plans = useDirectory<{ name: string; date: string }[]>('maintenance', '/site-maintenance/' + equipment.id);
   const visits = useDirectory<{ scheduledStart: string; scheduledEnd?: string; completedAt?: string; status: string; result?: string; customerNote?: string }[]>(
@@ -444,42 +422,32 @@ function ServiceVisits({ equipment }: { equipment: EquipmentRecord }) {
   </section>;
 }
 
-export function SiteEquipment() {
+export function SiteEquipment({ id }: { id: string }) {
   const navigate = useNavigate();
-  const { profile } = useSession(),
-    [page, go] = useState(1),
-    [params, set] = useSearchParams(),
-    [revision, reload] = useState(0),
-    [error, fail] = useState(''),
-    [busy, wait] = useState(false);
-  const id = params.get('equipment');
+  const { profile } = useSession();
+  const [params, set] = useSearchParams();
+  const [revision, reload] = useState(0);
+  const [error, fail] = useState('');
+  const [notice, notify] = useState('');
+  const [busy, wait] = useState(false);
   const report = params.has('report');
-  const site = useDirectory<{ name: string }>(
-    'organization',
-    profile?.customerSiteId ? '/sites/' + profile.customerSiteId : null,
-    revision,
-  );
+  const moving = params.has('move');
   const tree = useDirectory<Room[]>('organization', profile?.customerSiteId ? '/sites/' + profile.customerSiteId + '/locations' : null, revision);
   const rooms = roomPaths(tree.value ?? []);
-  const [filters, filter] = useState(() => params.get('q') ? new URLSearchParams({ q: params.get('q')! }).toString() : '');
-  const applied = new URLSearchParams(filters);
-  const list = useDirectory<Page<EquipmentRecord> & { locationCounts: Record<string, number> }>(
-    'assetM2',
-    id ? null : '/equipment?pageSize=20&page=' + page + '&' + filters,
-    revision,
-  );
   const selected = useDirectory<EquipmentRecord>(
     'assetM2',
-    id ? '/equipment/' + id : null,
+    '/equipment/' + id,
     revision,
   );
   async function move(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const locationId = new FormData(e.currentTarget).get('locationId');
+    notify('');
     wait(true);
     fail('');
     try {
       await api.assetM2('/equipment/' + id + '/location', { method: 'PATCH', body: { locationId } });
+      notify('Đã cập nhật vị trí lắp đặt.');
       reload(v => v + 1);
     } catch (err) { fail(errorText(err)); }
     finally { wait(false); }
@@ -528,126 +496,60 @@ export function SiteEquipment() {
     }
   }
   return (
-    <section className="site-work">
-      <header className="ws-heading page-title-header">
-        <PageTitle title={id ? (report ? 'Báo lỗi thiết bị' : 'Chi tiết thiết bị') : 'Thiết bị tại cơ sở'} />
-        <p className="page-title-description">{site.value?.name || 'Cơ sở của tôi'}</p>
-      </header>
-      {(site.error || selected.error || list.error) && (
-        <p role="alert">
-          {site.error || selected.error || list.error}{' '}
-          <button type="button" disabled={busy} onClick={() => reload((value) => value + 1)}>Thử tải lại</button>
-        </p>
-      )}
-      {(list.loading || selected.loading) && <p>Đang tải thiết bị…</p>}
+    <section className="site-work portal-issues site-devices">
+      {selected.error && <p role="alert">{selected.error} <button type="button" onClick={() => reload(v => v + 1)}>Thử tải lại</button></p>}
+      {selected.loading && <p>Đang tải thiết bị…</p>}
       {tree.error && <p role="alert">{tree.error}</p>}
-      {!id && list.value && <LocationTree rooms={rooms} counts={list.value.locationCounts ?? {}} choose={locationId => {
-        applied.set('locationId', locationId);
-        filter(applied.toString());
-        go(1);
-      }} />}
-      {!id && <form className="site-tools" key={filters + Boolean(tree.value)} onSubmit={e => {
-        e.preventDefault();
-        const query = new URLSearchParams();
-        new FormData(e.currentTarget).forEach((v, k) => { if (String(v).trim()) query.set(k, String(v).trim()); });
-        filter(query.toString());
-        go(1);
-      }}>
-        <label>Tìm thiết bị<input name="q" placeholder="Mã, serial hoặc model" defaultValue={applied.get('q') ?? ''} /></label>
-        <label>Vị trí và số thiết bị<select name="locationId" defaultValue={applied.get('locationId') ?? ''}>
-          <option value="">Mọi vị trí</option>
-          {rooms.map(room => <option key={room.id} value={room.id}>{room.path} ({list.value?.locationCounts?.[room.id] ?? 0})</option>)}
-        </select></label>
-        <label>Bảo hành<select name="warranty" defaultValue={applied.get('warranty') ?? ''}>
-          <option value="">Tất cả</option><option value="IN_WARRANTY">Còn hạn</option><option value="OUT_OF_WARRANTY">Hết hạn</option><option value="NO_WARRANTY">Chưa có</option>
-        </select></label>
-        <label>Tình trạng<select name="operationalStatus" defaultValue={applied.get('operationalStatus') ?? ''}>
-          <option value="">Tất cả</option><option value="OPERATIONAL">Bình thường</option><option value="DEGRADED">Hạn chế</option><option value="NOT_OPERATIONAL">Không vận hành</option><option value="UNKNOWN">Chưa ghi nhận</option>
-        </select></label>
-        <button>Lọc thiết bị</button>
-        <button className="ws-button--secondary" type="reset" onClick={() => { filter(''); go(1); }}>Xóa lọc</button>
-      </form>}
-      {id ? (
-        <>
-          <button
-            disabled={busy}
-            onClick={() => {
-              set({});
-              fail('');
-            }}
-          >
-            ← Danh sách thiết bị
-          </button>
-          {selected.value && (
-            <article>
-              <EquipmentInfo item={selected.value} />
-              {!report && <>
-                {selected.value.status !== 'RETIRED' && <form onSubmit={move}>
-                  <label>Đổi phòng lắp đặt
-                    <select required name="locationId" defaultValue="">
-                      <option value="">Chọn phòng mới</option>
-                      {rooms.filter(room => room.status === 'ACTIVE' && room.type === 'ROOM' && room.id !== selected.value?.locationId)
-                        .map(room => <option key={room.id} value={room.id}>{room.path}</option>)}
-                    </select>
-                  </label>
-                  <button disabled={busy}>Lưu vị trí</button>
-                  {error && <p role="alert">{error}</p>}
-                </form>}
-                <ServiceVisits equipment={selected.value} />
-              </>}
-              {report ? (
-                <form key={id} onSubmit={send}>
-                  <h2>Báo lỗi thiết bị</h2>
-                  <label>
-                    Tiêu đề sự cố
-                    <input name="title" required maxLength={200} />
-                  </label>
-                  <label>
-                    Mô tả sự cố
-                    <textarea name="description" required maxLength={9600} />
-                  </label>
-                  <label>Người liên hệ và điện thoại<input name="contact" maxLength={160} /></label>
-                  <label>Giờ có thể tiếp cận thiết bị<input name="window" maxLength={160} /></label>
-                  <div><IssueImages busy={busy} /></div>
-                  {error && <p role="alert">{error}</p>}
-                  <div className="site-form-actions">
-                    <button className="ws-button--secondary" type="button" disabled={busy} onClick={() => { fail(''); set({ equipment: id }); }}>Hủy</button>
-                    <button disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi báo lỗi'}</button>
-                  </div>
-                </form>
-              ) : (
-                <button
-                  disabled={selected.value.status === 'RETIRED'}
-                  onClick={() => set({ equipment: id, report: '1' })}
-                >
-                  Báo lỗi
-                </button>
-              )}
-            </article>
+      <button className="ws-button--secondary" disabled={busy} onClick={() => navigate('/portal/site-info#section=equipment')}>
+        ← Danh sách thiết bị
+      </button>
+      {selected.value && (
+        <article>
+          <EquipmentInfo item={selected.value} />
+          {!report && <>
+            {selected.value.status !== 'RETIRED' && <form className="site-move-form" onSubmit={move}>
+              <label>Đổi phòng lắp đặt
+                <select required name="locationId" defaultValue="" disabled={busy || tree.loading} autoFocus={moving}>
+                  <option value="">Chọn phòng mới</option>
+                  {rooms.filter(room => room.status === 'ACTIVE' && room.type === 'ROOM' && room.id !== selected.value?.locationId)
+                    .map(room => <option key={room.id} value={room.id}>{room.path}</option>)}
+                </select>
+              </label>
+              <button disabled={busy}>Lưu vị trí</button>
+              {notice && !error && <p role="status">{notice}</p>}
+              {error && <p role="alert">{error}</p>}
+            </form>}
+            {!moving && <ServiceVisits equipment={selected.value} />}
+          </>}
+          {report ? (
+            <form key={id} onSubmit={send}>
+              <h2>Báo lỗi thiết bị</h2>
+              <label>
+                Tiêu đề sự cố
+                <input name="title" required maxLength={200} />
+              </label>
+              <label>
+                Mô tả sự cố
+                <textarea name="description" required maxLength={9600} />
+              </label>
+              <label>Người liên hệ và điện thoại<input name="contact" maxLength={160} /></label>
+              <label>Giờ có thể tiếp cận thiết bị<input name="window" maxLength={160} /></label>
+              <div><IssueImages busy={busy} /></div>
+              {error && <p role="alert">{error}</p>}
+              <div className="site-form-actions">
+                <button className="ws-button--secondary" type="button" disabled={busy} onClick={() => { fail(''); set({ equipment: id }); }}>Hủy</button>
+                <button disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi báo lỗi'}</button>
+              </div>
+            </form>
+          ) : !moving && (
+            <button
+              disabled={selected.value.status === 'RETIRED'}
+              onClick={() => set({ equipment: id, report: '1' })}
+            >
+              Báo lỗi
+            </button>
           )}
-        </>
-      ) : (
-        <>
-          <ServiceCard title="Thiết bị tại cơ sở" description="Thông tin thiết bị, bảo hành và báo lỗi tại cơ sở của bạn." flushBody>
-          <div className="site-equipment-list">
-          {list.value?.items.map((item) => (
-            <article className="site-equipment-row" key={item.id}>
-              <div className="site-equipment-info">
-              <EquipmentInfo item={item} />
-              </div><div className="site-row-actions"><Link className="ws-button ws-button--secondary" to={'?equipment=' + item.id}>Chi tiết</Link>
-              <button
-                disabled={item.status === 'RETIRED'}
-                onClick={() => set({ equipment: item.id, report: '1' })}
-              >
-                Báo lỗi
-              </button></div>
-            </article>
-          ))}
-          {list.value?.total === 0 && <p>Chưa có thiết bị.</p>}
-          </div>
-          <Pager page={page} total={list.value?.total || 0} set={go} />
-          </ServiceCard>
-        </>
+        </article>
       )}
     </section>
   );

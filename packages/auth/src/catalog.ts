@@ -56,8 +56,8 @@ export function permissionsOf(roles: readonly string[]): Set<PermissionCode> {
 export const PERMISSIONS = {
   'customer_site:manage': 'Manage own customer sites',
   'customer_location:manage': 'Manage installation locations within assigned sites',
-  'site_member:manage': 'Review site memberships',
-  'site_member:self': 'Request site access and read assigned equipment',
+  'site_member:manage': 'Manage site access for existing members',
+  'site_member:self': 'Read assigned sites and equipment',
   'issue_report:triage': 'Triage member reports',
   'site_manager:manage': 'Manage site managers',
   'issue_report:review': 'Review customer issues',

@@ -8,6 +8,7 @@ import { equipmentLifecycleLabel } from "../workspace/service-detail-data";
 export default function EquipmentGridRow({
   item,
   portal,
+  siteManager = false,
   canManage,
   columns,
   selected,
@@ -17,6 +18,7 @@ export default function EquipmentGridRow({
   receipt?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
+  siteManager?: boolean;
   canManage: boolean;
   columns: string[];
   selected: boolean;
@@ -29,13 +31,15 @@ export default function EquipmentGridRow({
       string
     >
   )[maintenance?.frequencyUnit ?? ""];
-  const detailPath = `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
+  const detailPath = siteManager
+    ? `/portal/site-info?equipment=${encodeURIComponent(item.id)}`
+    : `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
   const cells: Record<string, { label: string; content: ReactNode }> = {
     batch: {
       label: "Lô tiếp nhận",
       content: (
         <div className="equipment-status-cell">
-          <strong>{item.batchCode || "Chưa ghi nhận lô"}</strong>
+          <strong>{portal && item.batchCode === undefined ? "Chưa có dữ liệu lô" : item.batchCode || "Chưa ghi nhận lô"}</strong>
           {item.sellerImport?.documentNo && (
             <small>{item.sellerImport.documentNo}</small>
           )}
@@ -224,6 +228,14 @@ export default function EquipmentGridRow({
         >
           <Eye size={17} aria-hidden="true" />
         </Link>
+        {siteManager && item.status !== "RETIRED" && (
+          <span className="equipment-site-actions">
+            <Link className="ws-button ws-button--secondary" to={detailPath + "&move=1"}
+              aria-label={`Đổi vị trí ${item.assetCode}`}>Đổi vị trí</Link>
+            <Link className="ws-button ws-button--primary" to={detailPath + "&report=1"}
+              aria-label={`Báo lỗi ${item.assetCode}`}>Báo lỗi</Link>
+          </span>
+        )}
         {canManage &&
           !portal &&
           !item.sellerImport &&

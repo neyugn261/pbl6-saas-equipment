@@ -75,3 +75,87 @@
     flex-wrap: wrap;
   }
 }
+
+.workshop-shell dialog.equipment-receipt {
+  width: min(510px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  background: var(--shop-paper);
+  border: 1px solid var(--shop-line);
+  border-radius: 12px;
+  box-shadow: 0 18px 64px #16291f30;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.equipment-receipt > header, .equipment-receipt > footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px;
+}
+.equipment-receipt > header { border-bottom: 1px solid var(--shop-line); color: var(--shop-accent); }
+.equipment-receipt > header svg { flex: none; }
+.workshop-shell .equipment-receipt h2 { margin: 0; font-size: 18px; line-height: 1.35; }
+.equipment-receipt-close {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 7px;
+  background: transparent;
+  color: var(--shop-muted);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.equipment-receipt-close:hover { background: var(--shop-soft); }
+.equipment-receipt-body { padding: 20px 22px; }
+.equipment-receipt-body > strong { font-size: 16px; }
+.equipment-receipt-body dl { margin: 16px 0; display: grid; gap: 10px; }
+.equipment-receipt-body dl > div { display: grid; grid-template-columns: 32% minmax(0,1fr); gap: 12px; }
+.equipment-receipt-body dt { color: var(--shop-muted); }
+.equipment-receipt-body dd { margin: 0; font-weight: 550; }
+.equipment-receipt-body p { margin: 0; background: var(--shop-canvas); padding: 12px; border-radius: 8px; font-size: 13px; }
+.equipment-receipt-body [role="alert"] { margin-top: 10px; color: #982e23; background: #fff0ed; }
+.equipment-receipt > footer { justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--shop-line); }
+.workshop-shell .equipment-receipt > footer .ws-button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.workshop-shell .equipment-receipt > footer .ws-button:disabled { opacity: .6; cursor: wait; }
+.equipment-receipt-notice { padding: 12px 16px; color: #246f56; background: var(--shop-paper); border-left: 3px solid currentColor; }
+@media (max-width: 480px) {
+  .equipment-receipt > header, .equipment-receipt > footer, .equipment-receipt-body { padding: 14px; }
+  .equipment-receipt > footer button { width: 100%; }
+}
+
+.equipment-site-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: 8px;
+  vertical-align: middle;
+}
+.workshop-shell .equipment-grid .equipment-site-actions .ws-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+  text-decoration: none;
+}
+@media (min-width: 960px) {
+  .workshop-shell .equipment-grid:has(.equipment-site-actions) tr > :last-child {
+    position: sticky;
+    right: 0;
+    background: var(--shop-paper);
+    box-shadow: -1px 0 var(--shop-line);
+  }
+  .workshop-shell .equipment-grid:has(.equipment-site-actions) tr > th:last-child {
+    background: var(--shop-soft);
+  }
+}

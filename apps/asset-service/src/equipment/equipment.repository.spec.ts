@@ -15,6 +15,23 @@ const base = () => ({ id: equipmentId, tenantId, modelId, customerId, customerSi
   installationDate: null, handoverDate: null, status: 'ACTIVE', snapshotVersion: 0, createdAt: now, updatedAt: now });
 
 describe('EquipmentRepository', () => {
+  it('filters pending workbook receipts before pagination within the customer scope', async () => {
+    const findMany = jest.fn().mockResolvedValue([]), count = jest.fn().mockResolvedValue(0);
+    const repo = new EquipmentRepository({ equipment: { findMany, count } } as unknown as PrismaService);
+    await repo.list({ tenantId, customerId }, { page: 1, pageSize: 5, sort: '-createdAt', pendingReceipt: 'true' });
+    const where = findMany.mock.lastCall![0].where;
+    expect(where).toMatchObject({ tenantId, customerId, AND: [{
+      status: 'OUT_OF_SERVICE', handoverDate: null,
+      registration: { is: { status: 'DRAFT', deliveryMethod: { not: null },
+        AND: [
+          { importedCommitment: { path: ['source'], equals: 'SELLER_WORKBOOK' } },
+          { importedCommitment: { path: ['sellerHandoverStatus'], equals: 'PENDING' } },
+        ],
+      } },
+    }] });
+    expect(count.mock.calls[0][0].where).toEqual(where);
+  });
+
   it('combines lot, model and canonical manufacturer/category filters with customer scope for rows, counts and summaries', async () => {
     const findMany = jest.fn().mockResolvedValue([]), count = jest.fn().mockResolvedValue(0);
     const repo = new EquipmentRepository({ equipment: { findMany, count } } as unknown as PrismaService);

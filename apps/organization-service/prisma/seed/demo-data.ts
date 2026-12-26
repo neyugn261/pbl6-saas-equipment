@@ -71,43 +71,8 @@ type CatalogContact = {
 
 async function seedLocations(prisma: PrismaClient, tenantId: string) {
   const locations = catalog.locations as CatalogLocation[];
-  const expectedById = new Map(locations.map(location => [location.id, location]));
-
+  // Only insert missing fixtures. Imported records and edited rows belong to the user.
   await prisma.$transaction(async tx => {
-    const existing = await tx.location.findMany({
-      where: { tenantId },
-      select: { id: true, customerSiteId: true, parentId: true, code: true },
-    });
-    const staleIds = new Set(existing
-      .filter(row => {
-        const expected = expectedById.get(row.id);
-        return !expected ||
-          expected.customerSiteId !== row.customerSiteId ||
-          expected.parentId !== row.parentId ||
-          expected.code !== row.code;
-      })
-      .map(row => row.id));
-
-    while (staleIds.size > 0) {
-      const rows = await tx.location.findMany({
-        where: { tenantId, id: { in: [...staleIds] } },
-        select: { id: true, parentId: true },
-      });
-      const parentIds = new Set(rows
-        .map(row => row.parentId)
-        .filter((id): id is string => id !== null));
-      const leafIds = rows
-        .filter(row => !parentIds.has(row.id))
-        .map(row => row.id);
-      if (leafIds.length === 0) {
-        throw new Error('Cannot replace stale demo locations because their hierarchy contains a cycle');
-      }
-      await tx.location.deleteMany({
-        where: { tenantId, id: { in: leafIds } },
-      });
-      for (const id of leafIds) staleIds.delete(id);
-    }
-
     for (const location of locations)
       await tx.location.upsert({
         where: { id: location.id },
@@ -119,26 +84,8 @@ async function seedLocations(prisma: PrismaClient, tenantId: string) {
 
 async function seedContacts(prisma: PrismaClient, tenantId: string) {
   const contacts = [...catalog.contacts, administration.contact] as CatalogContact[];
-  const expectedById = new Map(contacts.map(contact => [contact.id, contact]));
-
+  // Only insert missing fixtures. Imported records and edited rows belong to the user.
   await prisma.$transaction(async tx => {
-    const existing = await tx.customerContact.findMany({
-      where: { tenantId },
-      select: { id: true, customerId: true, customerSiteId: true },
-    });
-    const staleIds = existing
-      .filter(row => {
-        const expected = expectedById.get(row.id);
-        return !expected ||
-          expected.customerId !== row.customerId ||
-          expected.customerSiteId !== row.customerSiteId;
-      })
-      .map(row => row.id);
-    if (staleIds.length > 0)
-      await tx.customerContact.deleteMany({
-        where: { tenantId, id: { in: staleIds } },
-      });
-
     for (const contact of contacts)
       await tx.customerContact.upsert({
         where: { id: contact.id },
