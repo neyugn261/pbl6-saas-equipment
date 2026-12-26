@@ -314,9 +314,10 @@ const tokens = {},
 async function main() {
   await r.preflight();
   const fs = require("node:fs");
+  let upgrading = false;
   if (fs.existsSync(r.stateFile)) {
     const saved = JSON.parse(fs.readFileSync(r.stateFile, "utf8"));
-    if (saved.ready && saved.version === 2) {
+    if (saved.ready && [2, 3].includes(saved.version)) {
       let same = false;
       await owner("organization", async (_, read) => {
         const [tenant] = await read(
@@ -326,13 +327,17 @@ async function main() {
         );
         same = tenant?.created_at.toISOString() === saved.created;
       });
-      if (same) {
+      if (same && saved.version === 3) {
         console.log("BK already seeded. Preserving current user data.");
         return;
       }
+      if (same) {
+        upgrading = true;
+        r.state = saved;
+      }
     }
   }
-  await organization();
+  if (!upgrading) await organization();
   console.log("Organization ready");
   await r.start();
   if (
@@ -361,8 +366,11 @@ async function main() {
     sessions.push(login.refreshToken);
   }
   console.log("30 logins OK");
-  await assets();
-  await extra();
+  if (!upgrading) {
+    await assets();
+    await extra();
+  }
+  await siteExamples();
   await r.idle();
   await verify();
   r.state.created = (
@@ -371,7 +379,7 @@ async function main() {
     })
   ).createdAt.toISOString();
   r.state.ready = true;
-  r.state.version = 2;
+  r.state.version = 3;
   r.save();
 }
 async function assets() {
@@ -1092,7 +1100,9 @@ async function scenarios(equipment) {
       });
       continue;
     }
-    const member = i < 13;
+    const member =
+      ["WAITING", "REJECTED", "CLOSED"].includes(state) ||
+      report_code === data["Quản lý cơ sở"].forward;
     const qr = member
       ? await r.dbs.asset.equipmentQrCode.findFirstOrThrow({
           where: { equipmentId, revokedAt: null, tenantId: tenant_id },
@@ -1107,36 +1117,38 @@ async function scenarios(equipment) {
     );
     assert.equal(issue.reportCode, report_code);
     const path = route + "/" + issue.id;
+    // Forward BL-0009 after the original orders to preserve document numbers.
+    if (
+      state === "PENDING" ||
+      state === "WAITING" ||
+      report_code === data["Quản lý cơ sở"].forward
+    )
+      continue;
     if (member) {
-      if (state === "WAITING") continue;
-      const decision = state === "INTERNAL" ? "ESCALATED" : state;
       await api(
         "POST",
         path + "/triage",
         tokens[siteManager],
         {
-          decision,
+          decision: state,
           reviewNote:
-            decision === "ESCALATED"
-              ? "Đã xác minh tại cơ sở. " + description
-              : description +
-                " Đã kiểm tra lại, thiết bị hoạt động bình thường.",
+            description + " Đã kiểm tra lại, thiết bị hoạt động bình thường.",
         },
-        [200, 201],
+        201,
       );
-      if (state === "INTERNAL")
-        await api(
-          "POST",
-          path + "/close",
-          tokens[portal],
-          {
-            reviewNote:
-              n === 15
-                ? "Đã sắp lại khay, cửa tủ đóng kín."
-                : "Đã đổ nước và hướng dẫn nhân viên vệ sinh khay.",
-          },
-          [200, 201],
-        );
+    } else if (state === "INTERNAL") {
+      await api(
+        "POST",
+        path + "/close",
+        tokens[portal],
+        {
+          reviewNote:
+            n === 15
+              ? "Đã sắp lại khay, cửa tủ đóng kín."
+              : "Đã đổ nước và hướng dẫn nhân viên vệ sinh khay.",
+        },
+        201,
+      );
     } else {
       await api(
         "POST",
@@ -1737,6 +1749,78 @@ async function extra() {
       );
     }
   }
+}
+// Shared by a new installation and the in-place v2 upgrade.
+async function siteExamples() {
+  const { receipts, forward, direct } = data["Quản lý cơ sở"];
+  const db = r.dbs["service-request"];
+  const devices = new Map();
+  for (const code of receipts) {
+    const { manager, siteManager } = context(code);
+    const eq = await r.dbs.asset.equipment.findFirstOrThrow({
+      where: { tenantId: tenant_id, assetCode: code },
+    });
+    devices.set(code, eq.id);
+    const path = "/api/assets/equipment/" + eq.id;
+    const actor = tokens[siteManager];
+    await api("GET", path, actor);
+    const receipt = await r.dbs.asset.equipmentHistory.findFirst({
+      where: {
+        tenantId: tenant_id,
+        equipmentId: eq.id,
+        eventType: "CUSTOMER_RECEIPT_CONFIRMED",
+      },
+    });
+    if (!receipt && eq.status === "OUT_OF_SERVICE")
+      await api("POST", path + "/confirm-receipt", actor, {}, [200, 201]);
+    if (!(await api("GET", path, tokens[manager])).hasActiveQr)
+      await api("POST", path + "/qr-codes", tokens[manager], {}, 201);
+    console.log("Received", code);
+  }
+  const [, code] = data["Báo lỗi"].find(([key]) => key === forward);
+  const issue = await db.customerIssueReport.findFirstOrThrow({
+    where: { tenantId: tenant_id, reportCode: forward },
+  });
+  assert.equal(issue.customerSiteId, id(context(code).s));
+  if (issue.status === "PENDING") {
+    await api(
+      "POST",
+      S + "/issue-reports/" + issue.id + "/forward",
+      tokens[context(code).siteManager],
+      {
+        title: issue.title,
+        description: issue.description,
+        type: "REPAIR",
+        priority: "HIGH",
+      },
+      201,
+    );
+  }
+  const equipmentId = devices.get(direct.code);
+  assert(equipmentId);
+  const requesterId = context(direct.code).siteManager;
+  const existing = await db.serviceRequest.findFirst({
+    where: {
+      tenantId: tenant_id,
+      equipmentId,
+      requesterId,
+      title: direct.title,
+    },
+  });
+  if (!existing)
+    await api(
+      "POST",
+      S,
+      tokens[requesterId],
+      {
+        equipmentId,
+        title: direct.title,
+        description: direct.description,
+        type: "REPAIR",
+      },
+      201,
+    );
+  console.log("Site requests ready");
 }
 async function verify() {
   for (const c of ["AV", "MP", "GL", "HL"]) {

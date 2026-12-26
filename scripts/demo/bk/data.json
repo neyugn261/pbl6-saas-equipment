@@ -879,7 +879,7 @@
       "D−5",
       "",
       "",
-      "Cấp QR sau nhận"
+      "Quản lý cơ sở nhận, chi nhánh cấp QR"
     ],
     [
       "BK-DN-0005",
@@ -1126,7 +1126,7 @@
       "D−5",
       "",
       "",
-      "Cấp QR sau nhận"
+      "Quản lý cơ sở nhận, chi nhánh cấp QR"
     ],
     [
       "BK-HCM-0024",
@@ -1865,9 +1865,15 @@
   "Kịch bản": [
     [
       "BK-DN-0004",
-      "Nhận máy đồng thời",
-      "Customer Admin AV",
-      "Hai lần xác nhận cùng serial, một lịch sử và một bảo hành HANDOVER."
+      "Xác nhận đã nhận máy",
+      "Quản lý AV1",
+      "Một lịch sử nhận, một bảo hành và thông báo cho quản trị doanh nghiệp."
+    ],
+    [
+      "BK-HCM-0023",
+      "Xác nhận đã nhận máy và tạo yêu cầu trực tiếp",
+      "Quản lý GL1",
+      "Nhận máy, báo rung dàn lạnh tại phòng làm việc mà không qua báo lỗi nội bộ."
     ],
     [
       "BK-DN-0010",
@@ -1885,7 +1891,7 @@
       "BK-DN-0006",
       "Ngăn mát không đủ lạnh",
       "Quản lý AV2",
-      "Đã chuyển cấp, Customer Admin có thể chuyển tiếp đúng một SR."
+      "Chuyển BL-0009 trực tiếp cho nhà cung cấp, chờ tiếp nhận tại Đà Nẵng."
     ],
     [
       "BK-DN-0008",
@@ -2010,7 +2016,7 @@
     ],
     [
       "Nhận máy",
-      "Customer Admin nhận 4 máy chờ trực tiếp từ danh sách.",
+      "Quản lý AV1 và GL1 đã nhận máy. Còn hai máy chờ nhận.",
       "Chỉ kích hoạt sau khi đăng ký hoàn tất. Không tạo phiếu riêng."
     ],
     [
@@ -2026,7 +2032,7 @@
     [
       "Ngoại lệ",
       "Chuẩn bị một ca cần bổ sung thông tin và một ca hủy trước phân công. Dự toán SR và khảo sát chỉ tạo theo điều kiện API hiện hành.",
-      "Chỉ gửi REPAIR hoặc MAINTENANCE từ Customer Admin. Không tạo song song dự toán SR cho ca onsite."
+      "Admin hoặc quản lý cơ sở gửi REPAIR hoặc MAINTENANCE. Không tạo song song dự toán SR cho ca onsite."
     ],
     [
       "Thông báo",
@@ -2100,21 +2106,21 @@
       "BL-0009",
       "BK-DN-0006",
       "AV2",
-      "ESCALATED",
+      "NEW",
       "Ngăn mát không đủ lạnh"
     ],
     [
       "BL-0010",
       "BK-DN-0017",
       "MP2",
-      "ESCALATED",
+      "PENDING",
       "Lồng giặt có tiếng cọ"
     ],
     [
       "BL-0011",
       "BK-HCM-0033",
       "HL1",
-      "ESCALATED",
+      "PENDING",
       "Dàn lạnh báo lỗi"
     ],
     [
@@ -2217,8 +2223,8 @@
     ],
     [
       "Thiết bị",
-      "40 máy • 36 QR • 36 bảo hành • 4 máy chờ nhận",
-      "4 hồ sơ DRAFT chưa phát QR. Máy 0012 đã chuyển phòng."
+      "40 máy • 38 QR • 38 bảo hành • 2 máy chờ nhận",
+      "2 hồ sơ DRAFT chưa phát QR. Máy 0012 đã chuyển phòng."
     ],
     [
       "Bảo trì",
@@ -2232,12 +2238,12 @@
     ],
     [
       "Báo lỗi",
-      "24 báo lỗi • 6 mỗi khách • 11 liên kết yêu cầu",
+      "24 báo lỗi • 6 mỗi khách • 12 liên kết yêu cầu",
       "2 chờ xác nhận, 2 hoàn tất, 1 yêu cầu bị từ chối và 1 bị hủy."
     ],
     [
       "Dịch vụ",
-      "28 yêu cầu • 36 lệnh • 22 báo cáo",
+      "30 yêu cầu • 36 lệnh • 22 báo cáo",
       "12 ca lịch sử đã đóng và 2 ca chờ xác nhận theo luồng cũ. Máy 0005 chờ bổ sung thông tin."
     ],
     [
@@ -2267,5 +2273,17 @@
       "Đối chiếu nhóm giặt sấy gia dụng, mục đích thương mại và địa điểm sử dụng.",
       "https://www.lg.com/vn/tro-giup/bao-hanh/"
     ]
-  ]
+  ],
+  "Quản lý cơ sở": {
+    "receipts": [
+      "BK-DN-0004",
+      "BK-HCM-0023"
+    ],
+    "forward": "BL-0009",
+    "direct": {
+      "code": "BK-HCM-0023",
+      "title": "Dàn lạnh rung khi chạy quạt tốc độ cao",
+      "description": "Khi chạy thử tại phòng làm việc, dàn lạnh rung và phát tiếng rè ở mức quạt cao. Nhờ kiểm tra ngàm vỏ và giá treo."
+    }
+  }
 }
