@@ -243,6 +243,39 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /attachments/{attachmentId}/preview:
+    get:
+      tags: [Attachments]
+      operationId: previewStaffAttachment
+      summary: Read a verified PNG or JPEG inline
+      description: |
+        Same TENANT_STAFF work_order:read and parent scope as download.
+        Returns image bytes after size, type and checksum verification.
+        Cache-Control is private, no-store. No public storage URL is returned.
+      parameters:
+        - $ref: "#/components/parameters/AttachmentId"
+      responses:
+        "200":
+          description: Verified image (up to 10 MiB)
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /attachments/{attachmentId}/download:
     get:
       tags: [Attachments]

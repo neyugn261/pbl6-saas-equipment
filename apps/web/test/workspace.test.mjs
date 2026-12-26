@@ -516,3 +516,36 @@ test("customer maintenance history never renders internal notes and uses inclusi
   assert.equal(url.searchParams.get("from"), "2026-11-01T00:00:00+07:00");
   assert.equal(url.searchParams.get("to"), "2026-11-06T23:59:59.999+07:00");
 });
+
+test('service queue keeps the selected order and filters in the return link without changing the API query', () => {
+  const rows = ['one', 'two'].map(id => ({ id, workOrderNo: 'WO-' + id, status: 'IN_PROGRESS', title: id, onsite: { step: 'WAITING' } }));
+  const fixture = operationsFixture({roles:['SERVICE_MANAGER'], userType:'TENANT_STAFF'}, 'page=2&status=IN_PROGRESS', {items:rows, total:24});
+  function render() {
+    const tree = fixture.render('WorkspaceWorkOrdersPage');
+    const queue = nodes(tree, node => node.type?.name === 'ServiceQueue')[0];
+    return queue.type(queue.props);
+  }
+  let tree = render();
+  const select = nodes(tree, n => n.type === 'button' && n.props['aria-pressed'] === false).at(-1);
+  select.props.onClick();
+  tree = render();
+  const link = nodes(tree,n => n.type === 'a' && n.props.to === '/app/work-orders/two')[0];
+  assert.equal(link.props.state.returnTo, '/app/work-orders?page=2&status=IN_PROGRESS&focus=two');
+  assert.ok(!fixture.calls.some(c => c.path.includes('focus=')));
+  nodes(tree, n => n.type === 'button' && n.props.children === 'Bảng')[0].props.onClick();
+  assert.equal(nodes(render(), n => n.type === 'table').length, 1);
+});
+
+test('onsite guidance never overrides terminal states and requires an actual warehouse receipt', () => {
+  const tab = webTab(async () => { throw Error('Unexpected request'); });
+  const { workOrderNextStep } = tab.load('features/workspace/service-detail-data.ts');
+  const step = (status, onsite) => workOrderNextStep({status, onsite});
+  const waiting = {step:'WAITING', ticket:{requestNo:'PR-123', fulfillmentStatus:'PARTIALLY_ISSUED'}};
+  assert.match(step('IN_PROGRESS',waiting)[0], /Chờ kho/);
+  assert.match(step('IN_PROGRESS',waiting)[1], /PR-123/);
+  assert.match(step('IN_PROGRESS',{...waiting,ticket:{fulfillmentStatus:'FULLY_ISSUED'}})[0], /cấp đủ/);
+  assert.match(step('IN_PROGRESS',{step:'QUOTE',proposal:{total:410000}})[1], /410.000/);
+  for (const status of ['CANCELLED','COMPLETED','ON_HOLD','ASSIGNED'])
+    assert.deepEqual(step(status,waiting), step(status,null));
+  assert.deepEqual(step('IN_PROGRESS',{step:'UNKNOWN'}),step('IN_PROGRESS',null));
+});

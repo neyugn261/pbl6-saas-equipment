@@ -1,5 +1,5 @@
 import { useSupportRequest } from "../../routes/use-support-request";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -61,6 +61,7 @@ function useListQuery() {
     const next = new URLSearchParams(params);
     next.delete("page");
     next.delete('preview');
+    next.delete('focus');
     next.delete('view');
     Object.entries(values).forEach(([key, value]) =>
       value ? next.set(key, value) : next.delete(key),
@@ -77,6 +78,7 @@ function useListQuery() {
       setParams((previous) => {
         const next = new URLSearchParams(previous);
         next.set("page", String(page));
+        next.delete('focus');
         next.delete('preview');
         next.delete('view');
         return next;
@@ -123,8 +125,183 @@ function Refresh({ onClick }: { onClick: () => void }) {
     </button>
   );
 }
+// Same result set, filters and detail routes as the table. Only the selected
+// record mounts lookups for its equipment and customer.
+function ServiceQueue({
+  enabled,
+  orders = false,
+  rows,
+  children,
+}: {
+  enabled: boolean;
+  orders?: boolean;
+  rows: Row[];
+  children: ReactNode;
+}) {
+  const [params, setParams] = useSearchParams();
+  const selected = useRef<HTMLButtonElement>(null);
+  const focus = params.get("focus");
+  useEffect(() => {
+    const button = selected.current;
+    const list = button?.parentElement;
+    if (!focus || !list || !button) return;
+    const offset = button.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (offset.top < bounds.top || offset.bottom > bounds.bottom)
+      list.scrollTop += offset.top - bounds.top;
+    if (offset.left < bounds.left || offset.right > bounds.right)
+      list.scrollLeft += offset.left - bounds.left;
+  }, [focus, rows, enabled, params]);
+  if (!enabled || !rows.length) return children;
+  const table = params.get("layout") === "table" || params.get("view") === "list";
+  const base = orders ? "/app/work-orders" : "/app/service-requests";
+  function update(key: string, val: string) {
+    const next = new URLSearchParams(params);
+    if (key === "layout" && next.get("view") === "list") next.delete("view");
+    next.set(key, val);
+    setParams(next, { replace: true });
+  }
+  const row = rows.find((item) => item.id === focus) ?? rows[0];
+  const code = (item: Row) => value(orders ? item.workOrderNo : item.requestNo);
+  const follow = asRow(row.followUp);
+  const [role, task] = requestResponsibility(row.status);
+  const intakeTask = row.type === "MAINTENANCE" && row.status === "NEW"
+    ? "Kiểm tra nhu cầu bảo trì và thời gian khách đề nghị."
+    : task;
+  const [title, description] = orders
+    ? workOrderNextStep(row)
+    : [serviceLabels[String(follow.responsibleRole)] ?? role, value(follow.nextAction, intakeTask)];
+  const href = base + "/" + row.id;
+  const returnTo = base + (params.size ? "?" + params : "");
+  const technician = row.currentTechnicianId
+    ? value(row.currentTechnicianName, "Đã phân công")
+    : "Chưa phân công";
+  const label = (item: Row) => (!orders && item.status === "ACCEPTED" ? "Đã tiếp nhận" : undefined);
+  return (
+    <>
+      <div className="sq-switch">
+        <strong>
+          {rows.length} {orders ? "lệnh" : "yêu cầu"} trên trang
+        </strong>
+        <div role="group" aria-label="Cách hiển thị">
+          <button type="button" aria-pressed={!table} onClick={() => update("layout", "queue")}>
+            Hàng chờ
+          </button>
+          <button type="button" aria-pressed={table} onClick={() => update("layout", "table")}>
+            Bảng
+          </button>
+        </div>
+      </div>
+      {table ? (
+        children
+      ) : (
+        <div className="sq-split">
+          <div
+            className="sq-list"
+            role="group"
+            aria-label={orders ? "Chọn lệnh công việc" : "Chọn yêu cầu"}
+          >
+            {rows.map((item) => (
+              <button
+                type="button"
+                key={String(item.id)}
+                ref={item === row ? selected : undefined}
+                aria-pressed={item === row}
+                onClick={() => update("focus", String(item.id))}
+              >
+                <span className="sq-line">
+                  <b>{code(item)}</b>
+                  <Badge status={item.status} label={label(item)} />
+                </span>
+                <strong>{value(item.title)}</strong>
+                <span className="sq-line">
+                  <span>{orders ? workOrderNextStep(item)[0] : formatDate(item.createdAt, true)}</span>
+                  {["HIGH", "URGENT"].includes(String(item.priority)) && (
+                    <PriorityBadge priority={String(item.priority)} />
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+          <article className="sq-focus" aria-live="polite" key={String(row.id)}>
+            <div className="sq-line">
+              <span>
+                {code(row)} · {serviceLabels[String(row.type)] ?? value(row.type)}
+              </span>
+              <PriorityBadge priority={String(row.priority ?? "NORMAL")} />
+            </div>
+            <h2>{value(row.title)}</h2>
+            <p className="sq-customer">
+              <RelatedName
+                area="organization"
+                path={row.customerId ? "/customers/" + row.customerId : null}
+                initial={row.customerName}
+              />
+            </p>
+            {Boolean(row.description) && <p className="sq-text">{value(row.description)}</p>}
+            <div className="sq-next">
+              <div>
+                <strong>{title}</strong>
+                <p>{description}</p>
+              </div>
+              <Link className="ws-button" state={{ returnTo }} to={href}>
+                {orders
+                  ? "Mở lệnh"
+                  : ["CLOSED", "CANCELLED", "REJECTED"].includes(String(row.status))
+                    ? "Xem hồ sơ"
+                    : row.status === "PROCESSING"
+                      ? "Theo dõi yêu cầu"
+                      : "Xử lý yêu cầu"}{" "}
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+            <dl className="sq-facts">
+              <div>
+                <dt>Thiết bị</dt>
+                <dd>
+                  <EquipmentIdentity equipmentId={row.equipmentId} showCurrentSite={!orders} />
+                </dd>
+              </div>
+              {orders ? (
+                <>
+                  <div>
+                    <dt>Địa điểm thực hiện</dt>
+                    <dd>
+                      {[row.siteAddress, row.currentRoom].filter(Boolean).join(" · ") ||
+                        "Chưa có địa chỉ"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Kỹ thuật viên</dt>
+                    <dd>{technician}</dd>
+                  </div>
+                  <div>
+                    <dt>Lịch dự kiến</dt>
+                    <dd>
+                      {row.scheduledStart ? formatDate(row.scheduledStart, true) : "Chưa lên lịch"}
+                    </dd>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <dt>Gửi lúc</dt>
+                  <dd>{formatDate(row.createdAt, true)}</dd>
+                  {Boolean(row.resolutionResult) && (
+                    <dd>{serviceLabels[String(row.resolutionResult)]}</dd>
+                  )}
+                </div>
+              )}
+            </dl>
+          </article>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function WorkspaceWorkOrdersPage() {
   const { profile } = useSession(),
+    manager = profile?.userType === "TENANT_STAFF" && profile.roles.includes("SERVICE_MANAGER"),
     query = useListQuery();
   const technician =
     profile?.roles.includes("TECHNICIAN") &&
@@ -190,7 +367,7 @@ export function WorkspaceWorkOrdersPage() {
         }
         actions={<Refresh onClick={query.refresh} />}
       />
-      <div className="ws-help">
+      {!manager && <div className="ws-help">
         <Info size={17} />
         <span>
           <strong>
@@ -202,8 +379,8 @@ export function WorkspaceWorkOrdersPage() {
             ? "Mở công việc để xem địa điểm, checklist và các thao tác được phép."
             : "Lệnh chờ phân công cần được điều phối; lệnh tạm dừng cần kiểm tra nguyên nhân."}
         </span>
-      </div>
-      <section className="ws-card">
+      </div>}
+      <section className={manager ? "ws-card sq-directory" : "ws-card"}>
         <div className="ws-tabs" role="group" aria-label="Nhóm công việc">
           {tabs.map((tab) => (
             <button
@@ -216,6 +393,7 @@ export function WorkspaceWorkOrdersPage() {
           ))}
         </div>
         <TableToolbar
+          compact={manager}
           query={query.params.get("q") || ""}
           placeholder="Tìm mã lệnh, tiêu đề công việc…"
           onQuery={(q) => query.change({ q })}
@@ -274,6 +452,7 @@ export function WorkspaceWorkOrdersPage() {
           {contextFilters.map(filter => <button type="button" className="ws-button ws-button--secondary" key={filter.key} aria-label={`Bỏ điều kiện ${filter.label}`} onClick={() => query.change({ [filter.key]: "" })}>{filter.label}<span aria-hidden="true">×</span></button>)}
         </div>}
         <DataState {...state} retry={query.refresh}>
+          <ServiceQueue enabled={Boolean(manager)} orders rows={state.data?.items ?? []}>
           <div className="ws-table-wrap">
             <table className="ws-table ws-workorder-table">
               <colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
@@ -294,6 +473,7 @@ export function WorkspaceWorkOrdersPage() {
                     <td data-label="Lệnh công việc">
                       <Link
                         className="ws-text-link ws-order-number"
+                        state={manager ? { returnTo: `/app/work-orders?${query.params}` } : undefined}
                         to={`/app/work-orders/${row.id}`}
                       >
                         {value(row.workOrderNo)}
@@ -375,6 +555,7 @@ export function WorkspaceWorkOrdersPage() {
                     <td data-label="Thao tác">
                       <Link
                         className="ws-button ws-button--secondary ws-order-detail"
+                        state={manager ? { returnTo: `/app/work-orders?${query.params}` } : undefined}
                         to={`/app/work-orders/${row.id}`}
                         aria-label={`Xem chi tiết lệnh ${value(row.workOrderNo)}`}
                       >
@@ -386,6 +567,7 @@ export function WorkspaceWorkOrdersPage() {
               </tbody>
             </table>
           </div>
+          </ServiceQueue>
           {!state.data?.items.length && (
             <EmptyState
               title="Chưa có công việc phù hợp"
@@ -1446,7 +1628,7 @@ export function WorkspaceRequestsPage() {
   return (
     <div className="ws-page">
       <PageHeading
-        title={customer ? "Yêu cầu hỗ trợ" : "Yêu cầu dịch vụ"}
+        title={customer ? "Yêu cầu hỗ trợ" : manager ? "Tiếp nhận yêu cầu" : "Yêu cầu dịch vụ"}
         description={
           customer
             ? "Gửi vấn đề của thiết bị và theo dõi phản hồi từ nhà cung cấp tại một nơi."
@@ -1470,7 +1652,7 @@ export function WorkspaceRequestsPage() {
           </span>
         </div>
       )}
-      <section className="ws-card">
+      <section className={manager ? "ws-card sq-directory" : "ws-card"}>
         <div className="ws-tabs" role="group" aria-label="Nhóm yêu cầu">
           {(manager ? [
             { name: 'Tất cả', status: '' },
@@ -1500,6 +1682,7 @@ export function WorkspaceRequestsPage() {
           ))}
         </div>
         <TableToolbar
+          compact={manager}
           query={query.params.get("q") || ""}
           placeholder="Tìm mã hoặc nội dung yêu cầu…"
           onQuery={(q) => query.change({ q })}
@@ -1546,6 +1729,7 @@ export function WorkspaceRequestsPage() {
           </label>
         </TableToolbar>
         <DataState {...state} retry={query.refresh}>
+          <ServiceQueue enabled={Boolean(manager)} rows={state.data?.items ?? []}>
           <div className="ws-table-wrap">
             <table className="ws-table ws-request-table">
               <colgroup>
@@ -1641,6 +1825,7 @@ export function WorkspaceRequestsPage() {
               </tbody>
             </table>
           </div>
+          </ServiceQueue>
           {!state.data?.items.length && (
             <EmptyState
               title="Chưa có yêu cầu phù hợp"

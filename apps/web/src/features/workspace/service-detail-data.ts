@@ -226,6 +226,56 @@ export function formatServiceMoney(input: unknown, currency = "VND") {
   const decimal = fraction?.replace(/0+$/, "");
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}${decimal ? `,${decimal}` : ""} ${currency}`;
 }
+// Onsite steps refine an active job only. Hold and terminal states take precedence.
+function onsiteNextStep(order: Row) {
+  const visit = order.onsite as
+    | {
+        step?: string;
+        proposal?: { total?: number; plan?: string };
+        ticket?: { requestNo?: string; fulfillmentStatus?: string };
+      }
+    | undefined;
+  if (!visit) return;
+  const total = visit.proposal?.total;
+  switch (visit.step) {
+    case "DIAGNOSIS":
+      return ["Đang chẩn đoán", "Kỹ thuật viên kiểm tra nguyên nhân và đề xuất phương án tại máy."];
+    case "REVIEW":
+      return ["Cần quản lý xem xét", "Mở yêu cầu gốc để xem chẩn đoán và phản hồi phương án tại chỗ."];
+    case "QUOTE":
+      return [
+        "Chờ khách ký báo giá",
+        (typeof total === "number" ? formatServiceMoney(total, "VND") + " · " : "") +
+          "Chưa cấp vật tư khi khách chưa ký.",
+      ];
+    case "REJECTED":
+      return ["Khách từ chối báo giá", "Kiểm tra lý do từ chối và thống nhất phương án tiếp theo."];
+    case "SUBMITTING":
+      return ["Đang xác nhận với kho", "Chờ đồng bộ phiếu cấp vật tư của phương án hiện tại."];
+    case "WAITING":
+      return visit.ticket?.fulfillmentStatus === "FULLY_ISSUED"
+        ? ["Kho đã cấp đủ", "Chờ kỹ thuật viên đồng bộ phiếu tại hiện trường."]
+        : [
+            "Chờ kho cấp linh kiện",
+            [
+              visit.ticket?.requestNo,
+              visit.proposal?.plan || "Kiểm tra số lượng còn thiếu trên phiếu cấp.",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ];
+    case "REORDER":
+      return [
+        "Cần bổ sung linh kiện",
+        "Kiểm tra số lượng đã cấp và đề nghị bổ sung của kỹ thuật viên.",
+      ];
+    case "READY":
+      return ["Sẵn sàng sửa chữa", "Chờ kỹ thuật viên bắt đầu sửa chữa tại máy."];
+    case "REPAIR":
+      return ["Đang sửa chữa", visit.proposal?.plan || "Theo dõi kết quả sửa chữa và nghiệm thu."];
+  }
+}
+
 export function workOrderNextStep(order: Row) {
   switch (order.status) {
     case "CREATED":
@@ -245,7 +295,7 @@ export function workOrderNextStep(order: Row) {
         "Kỹ thuật viên đã nhận công việc. Kiểm tra lịch dự kiến và thông tin liên hệ tại địa điểm.",
       ];
     case "IN_PROGRESS":
-      return [
+      return onsiteNextStep(order) ?? [
         "Theo dõi tiến độ xử lý",
         "Theo dõi checklist, phụ tùng và báo cáo trước khi thông báo kết quả cho khách hàng.",
       ];

@@ -90,8 +90,9 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
   const explicitNone = equipment?.sellerImport?.warrantyStatus === 'NO';
   const address = data.site.data?.address ?? equipment?.siteDisplay?.address;
   const showDispatch = dispatchPending || step?.kind === 'assign' || step?.kind === 'dispatch' || view === 'inspection';
+  const foldIncident = step && ['working','finished','result'].includes(step.kind);
   const showEstimate = !showDispatch && (estimatePending || !view && step?.kind === 'estimate');
-  return <div className="sd-page sm-request-workspace">
+  return <div className="sd-page sm-request-workspace sq-request">
     <ServiceHeader back={back} backLabel="Hàng chờ yêu cầu" code={request?.requestNo} title={request?.title ?? 'Xử lý yêu cầu dịch vụ'} status={request?.status} statusLabel={request?.status === 'ACCEPTED' ? 'Đã tiếp nhận' : undefined} actions={<RefreshButton refresh={() => void refresh()} busy={mutation.busy || data.request.loading} />} />
     <DataState loading={data.request.loading} error={data.request.error} retry={() => void refresh()}>
       {request && step && <>
@@ -99,12 +100,14 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
         {(error || mutation.error) && <p className="sm-request-warning" role="alert">{error || mutation.error}</p>}
         <div className="sm-request-columns">
           <div className="sm-request-main">
-            <ServiceCard title="Sự cố khách hàng đã gửi" actions={<PriorityBadge priority={request.priority} />}>
+            {!foldIncident && (
+            <ServiceCard title="Nội dung khách hàng gửi" actions={<PriorityBadge priority={request.priority} />}>
               <p className="sd-prose sm-request-description">{request.description || 'Chưa có mô tả sự cố.'}</p>
               <small>{serviceLabels[request.type] ?? request.type} · Gửi lúc {formatDate(request.createdAt, true)}</small>
             </ServiceCard>
+            )}
             <section aria-label="Công việc hiện tại" className="sm-request-current">
-              <ServiceCard title={title ?? 'Bước tiếp theo'} description={dispatchPending || estimatePending ? 'Lần gửi trước đang được kiểm tra. Không gửi thêm trước khi biết kết quả.' : step.detail} actions={!terminal && <details className="sm-request-menu"><summary>Thao tác khác</summary><div>
+              <ServiceCard title={title ?? 'Bước tiếp theo'} description={dispatchPending || estimatePending ? 'Lần gửi trước đang được kiểm tra. Không gửi thêm trước khi biết kết quả.' : step.kind === 'working' && order ? undefined : step.detail} actions={!terminal && <details className="sm-request-menu"><summary>Thao tác khác</summary><div>
                 {available('request-info') && <button disabled={extrasDisabled} onClick={() => { setView('info'); setReason(''); }}>Yêu cầu bổ sung</button>}
                 {!request.onsite && request.status === 'REVIEWING' && request.branchId && !order && <button disabled={extrasDisabled} onClick={() => setView('inspection')}>Khảo sát tại máy</button>}
                 {available('assess-warranty') && request.coverageAssessment && <button disabled={extrasDisabled} onClick={() => setView('assessment')}>Thẩm định lại sự cố</button>}
@@ -113,6 +116,11 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                 {available('reopen') && <button disabled={extrasDisabled} onClick={() => { setAction('reopen'); setReason(''); dialog.current?.showModal(); }}>Yêu cầu xử lý tiếp</button>}
                 {['reject', 'cancel'].filter(available).map(a => <button className="sd-danger" key={a} disabled={extrasDisabled} onClick={() => { setAction(a); setReason(''); dialog.current?.showModal(); }}>{a === 'reject' ? 'Từ chối tiếp nhận' : 'Hủy yêu cầu'}</button>)}
               </div></details>}>
+                {['review', 'dispatch', 'assign'].includes(step.kind) && <div className="sq-coverage">
+                  <strong>{equipment?.assetCode}</strong>
+                  <span>{!request.warrantyCheck && data.warranty.loading ? 'Đang tra cứu bảo hành…' : warrantyLabel(warranty, explicitNone)}</span>
+                  {request.onsite && warranty === 'IN_WARRANTY' && <small>Cần xác minh nguyên nhân tại máy.</small>}
+                </div>}
                 {request.coverageAssessment && ['accept', 'dispatch', 'estimate'].includes(step.kind) && <p><strong>{request.coverageAssessment.decision === 'COVERED' ? 'Sự cố được bảo hành' : 'Sự cố không thuộc bảo hành'}</strong> · {request.coverageAssessment.reason}</p>}
                 {inspection && step.stage === 1 && <div className="sm-request-warning"><strong>Đã hoàn tất khảo sát {inspection.workOrderNo}</strong><p>{request.resolutionSummary || 'Đọc báo cáo khảo sát trước khi chốt phương án.'}</p><Link to={`/app/work-orders/${inspection.id}`}>Xem báo cáo khảo sát →</Link></div>}
                 {mutation.pending ? <button className="ws-button ws-button--secondary" disabled={mutation.busy} onClick={() => void reconcile()}>Kiểm tra kết quả đã ghi nhận</button> : showDispatch ? <ManagerDispatchStep activityChanged={setChildBusy} key={`${id}:${order?.id ?? (view === 'inspection' ? 'inspection' : 'new')}`} request={request} order={order} inspection={view === 'inspection' || order?.type === 'INSPECTION'} address={address} changed={data.refresh} /> : showEstimate ? <DataState {...data.estimates} retry={() => void refresh()}>
@@ -131,6 +139,11 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
               </ServiceCard>
             </section>
             {request.onsite && ['PROCESSING','CLOSED','REVIEWING'].includes(request.status) && <OnsiteSummary requestId={request.id} manager />}
+            {foldIncident && <details className="sm-request-fold">
+              <summary>Nội dung yêu cầu ban đầu · {serviceLabels[request.type] ?? request.type}</summary>
+              <PriorityBadge priority={request.priority} /> <small>Gửi lúc {formatDate(request.createdAt, true)}</small>
+              <p className="sd-prose">{request.description || 'Chưa có mô tả sự cố.'}</p>
+            </details>}
             {request.resolutionResult === 'UNRESOLVED' && !inspection && <ServiceCard title="Lần xử lý trước chưa giải quyết được sự cố"><p className="sd-prose">{request.resolutionSummary}</p><p>Kiểm tra báo cáo trước khi lập phương án tiếp theo.</p></ServiceCard>}
             <details className="sm-request-fold" open={step.kind === 'waiting-info' || request.status === 'COST_REJECTED'}><summary>Trao đổi với khách hàng & nội bộ</summary><ManagerRequestComments request={request} revision={data.revision} refresh={() => void refresh()} busy={extrasDisabled} post={(content, visibility) => run('comments', { content, visibility })} /></details>
             <details className="sm-request-fold" open={Boolean(terminal)}><summary>Lịch sử xử lý yêu cầu</summary><ManagerRequestHistory id={id} revision={data.revision} refresh={() => void refresh()} /></details>
@@ -139,7 +152,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
           <aside className="sm-request-aside">
             <ServiceCard title="Thiết bị & khách hàng"><DataState {...data.equipment} retry={() => void refresh()}>
               {equipment && <><Link className="ws-text-link" to={`/app/equipment/${equipment.id}`}>{equipment.displayName || equipment.model?.name || equipment.assetCode}</Link><ServiceFacts items={[
-                { label: 'Mã thiết bị', value: equipment.assetCode }, { label: 'Serial', value: equipment.serialNumber }, { label: 'Model', value: equipment.model?.name ?? 'Chưa ghi nhận' },
+                { label: 'Mã thiết bị', value: equipment.assetCode }, { label: 'Serial', value: equipment.serialNumber }, ...(equipment.displayName && equipment.displayName !== equipment.model?.name ? [{ label: 'Model', value: equipment.model?.name ?? 'Chưa ghi nhận' }] : []),
                 { label: 'Khách hàng', value: <RelatedName area="organization" path={`/customers/${request.customerId}`} initial={equipment.customerDisplay?.name} fallback="Chưa tải được tên khách hàng" /> },
                 { label: 'Địa điểm', value: equipment.siteDisplay?.name || <RelatedName area="organization" path={`/sites/${equipment.customerSiteId}`} fallback="Chưa tải được địa điểm" /> },
                 ...(address ? [{ label: 'Địa chỉ', value: address }] : []), ...(equipment.locationDisplay?.name ? [{ label: 'Vị trí', value: equipment.locationDisplay.name }] : []),

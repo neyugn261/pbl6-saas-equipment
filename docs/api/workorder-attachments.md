@@ -90,6 +90,10 @@ chọn CUSTOMER; UI phải hiển thị rõ trước khi publish. Không đổi 
 5. Download lấy link mới khi người dùng bấm; không prefetch/cache link vào
    localStorage. Danh sách có loading/empty/error; unavailable không phải zero.
 
+## Xem ảnh trong báo cáo công việc
+
+Web nội bộ lấy ảnh qua `GET /attachments/{attachmentId}/preview` với quyền đọc của tệp gốc. Work Order Service kiểm tra phạm vi lệnh, loại ảnh PNG hoặc JPEG, dung lượng và checksum trước khi trả dữ liệu ảnh với `Cache-Control: private, no-store`. Web dùng mã tệp từ phương án đã ký và biên bản nghiệm thu để phân biệt chữ ký, không suy ra từ tên tệp. Tab Báo cáo giữ riêng nguồn tệp của lệnh và nguồn tệp của báo cáo. API công bố cho khách hàng giữ nguyên.
+
 ## Q1 — Replay đã chốt phía owner
 
 Authorize target trước khi tra key; so fingerprint trước quota/new-transition

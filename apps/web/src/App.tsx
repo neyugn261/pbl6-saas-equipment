@@ -93,6 +93,7 @@ import "./App.css";
 import "./restored.css";
 import "./m2.css";
 import "./features/workspace/workshop.css";
+import "./features/workspace/service-queue.css";
 import "./features/workspace/customer-request.css";
 
 const DossierPage = lazy(() =>

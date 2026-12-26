@@ -3,18 +3,21 @@ import { Search } from "lucide-react";
 import "./management.css";
 
 export default function TableToolbar({
+  compact = false,
   query,
   onQuery,
   placeholder = "Tìm theo tên hoặc mã…",
   children,
   onReset,
 }: {
+  compact?: boolean;
   query: string;
   onQuery: (value: string) => void;
   placeholder?: string;
   children?: ReactNode;
   onReset?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState({ base: query, value: query });
   const draft =
     editing.base === query || editing.value.trim() === query
@@ -51,6 +54,9 @@ export default function TableToolbar({
           />
         </span>
       </label>
+      {compact && <button type="button" className="sq-filters ws-button ws-button--secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Thu gọn bộ lọc' : onReset ? 'Bộ lọc và sắp xếp · Đang lọc' : 'Bộ lọc và sắp xếp'}
+      </button>}
       {children}
       <div className="management-toolbar__actions">
         <button type="submit" className="ws-button">Tìm</button>

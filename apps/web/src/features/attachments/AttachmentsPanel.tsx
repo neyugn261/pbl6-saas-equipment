@@ -20,10 +20,12 @@ type UploadTicket = {
   headers: Record<string, string>
   expiresAt: string
 }
-type Props =
-  | { kind: 'WORK_ORDER'; workOrderId: string }
+type Signature = { id: string; label: string; signer: string; date: string }
+type Props = { title?: string; refreshKey?: number } & (
+  | { kind: 'WORK_ORDER'; workOrderId: string; signatures?: Signature[] }
   | { kind: 'SERVICE_REPORT'; workOrderId: string }
   | { kind: 'SERVICE_REQUEST_RESULT'; requestId: string }
+)
 
 const maxBytes = 10 * 1024 * 1024
 const mimeTypes = new Set(['image/jpeg', 'image/png', 'application/pdf'])
@@ -83,6 +85,69 @@ function preparePath(props: Props) {
   return null
 }
 
+function SignaturePreview({
+  signature,
+  file,
+}: {
+  signature: Signature
+  file: (url?: string) => React.ReactNode
+}) {
+  const [src, setSrc] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const { id, label, signer, date } = signature
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+    const generation = getSessionGeneration()
+    api
+      .workorders<Blob>(`/attachments/${encodeURIComponent(id)}/preview`, { responseType: 'blob' })
+      .then((blob) => {
+        if (!active || generation !== getSessionGeneration()) return
+        if (!['image/png', 'image/jpeg'].includes(blob.type)) throw new Error('Invalid image')
+        objectUrl = URL.createObjectURL(blob)
+        setSrc(objectUrl)
+      })
+      .catch(() => {
+        if (active && generation === getSessionGeneration()) setSrc('error')
+      })
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [id, attempt])
+  return (
+    <figure className="sq-signature">
+      <figcaption>
+        <strong>{label}</strong>
+        {signer && <span>{signer}</span>}
+        {date && <small>{date}</small>}
+      </figcaption>
+      {src === 'error' ? (
+        <div role="status">
+          Không thể xem ảnh chữ ký.{' '}
+          <button
+            type="button"
+            className="ws-text-link"
+            onClick={() => {
+              setSrc('')
+              setAttempt((v) => v + 1)
+            }}
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : src ? (
+        <a href={src} target="_blank" rel="noreferrer" aria-label={`Mở ảnh gốc · ${label}`}>
+          <img src={src} alt={label} onError={() => setSrc('error')} />
+        </a>
+      ) : (
+        <span role="status">Đang tải chữ ký…</span>
+      )}
+      {file(src && src !== 'error' ? src : undefined)}
+    </figure>
+  )
+}
+
 export function AttachmentsPanel(props: Props) {
   const { profile } = useSession()
   const sessionGeneration = getSessionGeneration()
@@ -104,7 +169,8 @@ export function AttachmentsPanel(props: Props) {
   const uploadPath = preparePath(props)
   const isRequestResult = props.kind === 'SERVICE_REQUEST_RESULT'
   const path = listPath(props, page)
-  const queryKey = `${path}:revision-${revision}:session-${sessionGeneration}`
+  const signatures = props.kind === 'WORK_ORDER' ? props.signatures : undefined
+  const queryKey = `${path}:${props.refreshKey}:revision-${revision}:session-${sessionGeneration}`
   const listLoading = listState.key !== queryKey
   const rows = listLoading ? [] : listState.rows
   const total = listLoading ? 0 : listState.total
@@ -326,79 +392,165 @@ export function AttachmentsPanel(props: Props) {
     setErrorGeneration(getSessionGeneration())
   }
 
+  const editor = (
+    <div className="m2-editor">
+      {canManage && (
+        <label>
+          Hiển thị
+          <select value={visibility} onChange={(event) => setVisibility(event.target.value as Visibility)}>
+            <option value="INTERNAL">Nội bộ</option>
+            <option value="CUSTOMER">Khách hàng</option>
+          </select>
+        </label>
+      )}
+      <label>
+        Chọn file
+        <input
+          type="file"
+          accept="image/jpeg,image/png,application/pdf"
+          disabled={busy || pendingFinalize?.generation === sessionGeneration}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            void upload(file)
+          }}
+        />
+      </label>
+      <p>JPEG, PNG hoặc PDF; tối đa 10 MB. Tệp được hiển thị sau khi hệ thống kiểm tra và lưu thành công.</p>
+      {pendingFinalize?.generation === sessionGeneration && (
+        <div role="status">
+          Tệp đã tải lên đang chờ xác nhận lưu vào hồ sơ.
+          <button disabled={busy} onClick={() => void retryFinalize()}>
+            Kiểm tra và lưu tệp lại
+          </button>
+          <button disabled={busy} onClick={() => void deletePendingUpload()}>
+            Hủy tệp đang chờ
+          </button>
+        </div>
+      )}
+    </div>
+  )
+  const otherFiles = rows.filter((row) => !signatures?.some((sig) => sig.id === row.id))
+  function renderFile(row: Attachment, url?: string) {
+    return (
+      <li key={row.id}>
+        <span>
+          <strong>{row.fileName}</strong> · {row.mimeType} · {row.sizeBytes} byte
+          {row.visibility ? ` · ${row.visibility === 'CUSTOMER' ? 'Khách hàng' : 'Nội bộ'}` : ''}
+        </span>
+        <span>
+          {url ? (
+            <a className="ws-text-link" href={url} download={row.fileName}>
+              Tải xuống
+            </a>
+          ) : (
+            <button disabled={busy} onClick={() => void download(row.id)}>
+              Tải xuống
+            </button>
+          )}
+          {props.kind !== 'SERVICE_REQUEST_RESULT' && canManage && (
+            <>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void changeAttachment(row.id, 'PATCH', {
+                    visibility: row.visibility === 'CUSTOMER' ? 'INTERNAL' : 'CUSTOMER',
+                  })
+                }
+              >
+                {row.visibility === 'CUSTOMER' ? 'Ẩn với khách' : 'Công bố cho khách'}
+              </button>
+            </>
+          )}
+          {props.kind !== 'SERVICE_REQUEST_RESULT' && (canManage || row.uploadedBy === profile?.id) && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(`Xóa tệp "${row.fileName}"?`)) void changeAttachment(row.id, 'DELETE')
+              }}
+            >
+              Xóa
+            </button>
+          )}
+        </span>
+      </li>
+    )
+  }
+
   return (
-    <section className="m1-card m1-section-card">
-      <div className="m1-section-header"><h2>Tệp đính kèm</h2></div>
-      <div className="m1-section-body">
-        {error && errorGeneration === sessionGeneration && <p className="m1-error" role="alert">{error}</p>}
-        {uploadPath && (
-          <div className="m2-editor">
-            {canManage && <label>Hiển thị
-              <select value={visibility} onChange={(event) => setVisibility(event.target.value as Visibility)}>
-                <option value="INTERNAL">Nội bộ</option>
-                <option value="CUSTOMER">Khách hàng</option>
-              </select>
-            </label>}
-            <label>Chọn file
-              <input
-                type="file"
-                accept="image/jpeg,image/png,application/pdf"
-                disabled={busy || pendingFinalize?.generation === sessionGeneration}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0]
-                  event.currentTarget.value = ''
-                  void upload(file)
-                }}
-              />
-            </label>
-            <p>JPEG, PNG hoặc PDF; tối đa 10 MB. Tệp được hiển thị sau khi hệ thống kiểm tra và lưu thành công.</p>
-            {pendingFinalize?.generation === sessionGeneration && (
-              <div role="status">
-                Tệp đã tải lên đang chờ xác nhận lưu vào hồ sơ.
-                <button disabled={busy} onClick={() => void retryFinalize()}>Kiểm tra và lưu tệp lại</button>
-                <button disabled={busy} onClick={() => void deletePendingUpload()}>Hủy tệp đang chờ</button>
-              </div>
-            )}
-          </div>
-        )}
-        {listLoading ? <p role="status">Đang tải tệp…</p> : listState.error ? <p role="alert" className="m1-error">{listState.error}</p> : rows.length === 0
-          ? <p>Chưa có tệp được công bố trong phạm vi này.</p>
-          : <ul className="m2-linked-list">
-              {rows.map((row) => (
-                <li key={row.id}>
-                  <span><strong>{row.fileName}</strong> · {row.mimeType} · {row.sizeBytes} byte
-                    {row.visibility ? ` · ${row.visibility === 'CUSTOMER' ? 'Khách hàng' : 'Nội bộ'}` : ''}
-                  </span>
-                  <span>
-                    <button disabled={busy} onClick={() => void download(row.id)}>Tải xuống</button>
-                    {props.kind !== 'SERVICE_REQUEST_RESULT' && canManage && (
-                      <>
-                        <button disabled={busy} onClick={() => void changeAttachment(row.id, 'PATCH', {
-                          visibility: row.visibility === 'CUSTOMER' ? 'INTERNAL' : 'CUSTOMER',
-                        })}>
-                          {row.visibility === 'CUSTOMER' ? 'Ẩn với khách' : 'Công bố cho khách'}
-                        </button>
-                      </>
-                    )}
-                    {props.kind !== 'SERVICE_REQUEST_RESULT' &&
-                      (canManage || row.uploadedBy === profile?.id) && (
-                        <button disabled={busy} onClick={() => {
-                          if (window.confirm(`Xóa tệp "${row.fileName}"?`))
-                            void changeAttachment(row.id, 'DELETE')
-                        }}>Xóa</button>
-                      )}
-                  </span>
-                </li>
-              ))}
-            </ul>}
-        {!listLoading && !listState.error && total > 20 && (
-          <div className="registration-pagination">
-            <button disabled={page <= 1 || busy} onClick={() => setPage((value) => value - 1)}>Trước</button>
-            <span>Trang {page} · {total} tệp</span>
-            <button disabled={page * 20 >= total || busy} onClick={() => setPage((value) => value + 1)}>Sau</button>
-          </div>
-        )}
-      </div>
-    </section>
+    <>
+      {signatures && signatures.length > 0 && (
+        <section className="sq-signatures" aria-label="Chữ ký tại hiện trường">
+          {signatures.map((signature) => (
+            <SignaturePreview
+              key={`${signature.label}:${signature.id}:${sessionGeneration}:${props.refreshKey}:${revision}`}
+              signature={signature}
+              file={(url) => {
+                const row = rows.find((item) => item.id === signature.id)
+                if (!row) return null
+                return (
+                  <details className="sq-signature-file">
+                    <summary>
+                      Tệp gốc
+                      {row.visibility ? (row.visibility === 'CUSTOMER' ? ' · Khách hàng' : ' · Nội bộ') : ''}
+                    </summary>
+                    <ul className="m2-linked-list">{renderFile(row, url)}</ul>
+                  </details>
+                )
+              }}
+            />
+          ))}
+        </section>
+      )}
+      <section className="m1-card m1-section-card">
+        <div className="m1-section-header">
+          <h2>{props.title ?? 'Tệp đính kèm'}</h2>
+        </div>
+        <div className="m1-section-body">
+          {error && errorGeneration === sessionGeneration && (
+            <p className="m1-error" role="alert">
+              {error}
+            </p>
+          )}
+          {uploadPath &&
+            (props.title ? (
+              <details className="sq-upload" open={Boolean(pendingFinalize)}>
+                <summary>Thêm tệp</summary>
+                {editor}
+              </details>
+            ) : (
+              editor
+            ))}
+          {listLoading ? (
+            <p role="status">Đang tải tệp…</p>
+          ) : listState.error ? (
+            <p role="alert" className="m1-error">
+              {listState.error}
+            </p>
+          ) : otherFiles.length === 0 ? (
+            <p>
+              {rows.length
+                ? 'Các tệp chữ ký nằm trong thẻ tương ứng ở trên.'
+                : 'Chưa có tệp được công bố trong phạm vi này.'}
+            </p>
+          ) : (
+            <ul className="m2-linked-list">{otherFiles.map((row) => renderFile(row))}</ul>
+          )}
+          {!listLoading && !listState.error && total > 20 && (
+            <div className="registration-pagination">
+              <button disabled={page <= 1 || busy} onClick={() => setPage((value) => value - 1)}>
+                Trước
+              </button>
+              <span>
+                Trang {page} · {total} tệp
+              </span>
+              <button disabled={page * 20 >= total || busy} onClick={() => setPage((value) => value + 1)}>
+                Sau
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    </>
   )
 }
