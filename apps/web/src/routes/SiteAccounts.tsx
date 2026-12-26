@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { UserPlus, UserCog } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { useDirectory, errorText } from './registration-data';
 import { AdminDialog, Field } from './administration-ui';
@@ -135,16 +136,28 @@ export function SiteAccounts({ site, detail = false }: { site: Site; detail?: bo
       close();
     } catch (err) { fail(errorText(err)); } finally { wait(false); }
   }
-  if (current.error || users.error) return <button className="site-action" onClick={close}>Tải lại quản lý</button>;
+  if (current.error || users.error) return <button type="button" className="ws-button ws-button--secondary" onClick={close}>Tải lại quản lý</button>;
   if (current.loading || users.loading) return <span role="status">Đang tải…</span>;
   const active = site.status === 'ACTIVE';
   return <>
-    {link ? account?.fullName || 'Đang đồng bộ' : 'Chưa phân công'}
+    {detail && <span className="portal-manager-avatar" aria-hidden="true">
+      {account?.fullName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || <UserCog size={20} />}
+    </span>}
+    <span className="portal-manager-identity">
+      {detail && <small>Quản lý cơ sở</small>}
+      <span className="portal-manager-name">{link ? account?.fullName || 'Đang đồng bộ' : 'Chưa phân công'}</span>
+      {detail && account && <span className="portal-manager-email">{account.email}</span>}
+    </span>
     {account?.status === 'INVITED' && <small>Chờ kích hoạt</small>}
-    {account?.status === 'SUSPENDED' && <small>Đã khóa</small>}{' '}
-    {active && link && detail && <button className="site-action" onClick={() => select('view')}>Xem / Thay đổi</button>}
-    {active && !link && detail && <button className="site-action" onClick={() => select('invite')}>Mời quản lý</button>}
-    {active && !link && detail && options.length > 0 && <button className="site-action" onClick={() => select('assign')}>Gán quản lý có sẵn</button>}
+    {account?.status === 'SUSPENDED' && <small>Đã khóa</small>}
+    {active && detail && <div className="portal-manager-actions">
+      {link ? <button type="button" className="ws-button ws-button--secondary" onClick={() => select('view')}>
+        <UserCog size={16} aria-hidden="true" /> Xem / Thay đổi
+      </button> : <>
+        {options.length > 0 && <button type="button" className="ws-button ws-button--secondary" onClick={() => select('assign')}>Gán quản lý có sẵn</button>}
+        <button type="button" className="ws-button ws-button--primary" onClick={() => select('invite')}><UserPlus size={16} aria-hidden="true" /> Mời quản lý</button>
+      </>}
+    </div>}
     {mode === 'invite' ? <ManagerInviteDialog sites={[site]} close={close} changed={close} />
       : mode && <AdminDialog title={'Quản lý · ' + site.name} close={close} busy={busy}>
         <form className="live-form admin-form" onSubmit={submit}>

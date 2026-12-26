@@ -19,10 +19,10 @@ type Queue = {
   label: string;
   icon: LucideIcon;
   path: string;
-  kind: 'issue' | 'request' | 'handover';
+  kind: 'issue' | 'request' | 'receipt';
 };
 type Entry = Issue | { id: string; requestNo: string; equipmentId: string; status: string; type: string; title: string; createdAt: string }
-  | { id: string; handoverNo: string; snapshot: { assetCode: string; name: string }; customerSiteName?: string };
+  | EquipmentRecord;
 
 function issue(label: string, icon: LucideIcon, status?: Issue['displayStatus']): Queue {
   return { label, icon, kind: 'issue', path: reports + '?' + (status ? 'displayStatus=' + status + '&' : '') };
@@ -38,7 +38,7 @@ const adminQueues: Queue[] = [
   issue('Báo lỗi cần xem', Inbox, 'PENDING'),
   { label: 'Cần trả lời bên dịch vụ', icon: FileText, kind: 'request', path: '/service-requests?status=AWAITING_INFO&' },
   { label: 'Dự toán chờ duyệt', icon: ClipboardCheck, kind: 'request', path: '/service-requests?status=AWAITING_CUSTOMER_APPROVAL&' },
-  { label: 'Phiếu chờ nhận', icon: PackageCheck, kind: 'handover', path: '/my/equipment-handovers?status=PENDING_CUSTOMER_CONFIRMATION&' },
+  { label: 'Thiết bị chờ nhận', icon: PackageCheck, kind: 'receipt', path: '/equipment?pendingReceipt=true&' },
 ];
 const managerQueues = [
   issue('Chờ xác minh', ClipboardCheck, 'SITE_PENDING'),
@@ -50,7 +50,7 @@ const userQueues = [
 ];
 const size = 5;
 function useQueue(queue: Queue | undefined, page: number, revision: number) {
-  return useDirectory<Page<Entry>>(queue?.kind === 'handover' ? 'assetM2' : 'requestsLive',
+  return useDirectory<Page<Entry>>(queue?.kind === 'receipt' ? 'assetM2' : 'requestsLive',
     queue ? queue.path + 'page=' + page + '&pageSize=' + size : null, revision);
 }
 
@@ -74,17 +74,18 @@ function RequestEquipment({ equipmentId, revision }: { equipmentId: string; revi
   </>;
 }
 
-function record(item: Entry, label: string) {
-  if ('handoverNo' in item) return {
-    to: '/portal/equipment-handovers/' + item.id, code: item.handoverNo,
-    title: item.snapshot.name || item.snapshot.assetCode,
-    detail: [item.snapshot.assetCode, item.customerSiteName].filter(Boolean).join(' · '), status: label,
+function record(item: Entry) {
+  if ('assetCode' in item) return {
+    to: '/portal/equipment?pendingReceipt=true&q=' + encodeURIComponent(item.assetCode), code: item.assetCode,
+    title: item.displayName || item.model?.name || item.assetCode,
+    detail: [item.serialNumber, item.siteDisplay?.name, item.locationDisplay?.name].filter(Boolean).join(' · '),
+    status: 'Chờ nhận',
   };
   const date = new Date(item.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   if ('reportCode' in item) return {
     to: '/portal/issues?id=' + item.id, code: item.reportCode, title: item.title,
     detail: [item.equipmentName, item.siteName, date].filter(Boolean).join(' · '),
-    status: states[item.displayStatus],
+    status: item.awaitingConfirmation ? states.AWAITING_CONFIRMATION : states[item.displayStatus],
   };
   return { to: '/portal/requests/' + item.id, code: item.requestNo, title: item.title, detail: [requestTypes[item.type] ?? item.type, date].join(' · '),
     status: <StatusBadge status={item.status}/> };
@@ -106,13 +107,14 @@ export default function CustomerDashboard({ role }: { role: string }) {
   ];
   const { value, loading, error } = results[index];
   const pages = Math.max(1, Math.ceil((value?.total ?? 0) / size));
-  const devices = admin ? '/portal/equipment' : manager ? '/portal/site-equipment' : '/portal/member/equipment';
+  const devices = admin ? '/portal/equipment' : manager ? '/portal/site-info#section=equipment' : '/portal/member/equipment';
   const links: [LucideIcon, string, string][] = [
-    [Boxes, admin ? 'Thiết bị và nhận máy' : 'Thiết bị tại cơ sở', devices],
-    [ClipboardList, admin ? 'Báo lỗi từ cơ sở' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi', '/portal/issues'],
+    [Boxes, admin ? 'Thiết bị và nhận máy' : manager ? 'Địa điểm & thiết bị' : 'Thiết bị tại cơ sở', devices],
+    [ClipboardList, admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi', '/portal/issues'],
   ];
-  if (admin) links.push([Wrench, 'Yêu cầu dịch vụ', '/portal/requests'], [PackageCheck, 'Phiếu bàn giao', '/portal/equipment-handovers']);
-  if (admin || manager) links.push([Users, 'Thành viên cơ sở', '/portal/members']);
+  if (admin) links.push([Wrench, 'Yêu cầu dịch vụ', '/portal/requests']);
+  if (admin) links.push([Users, 'Nhân sự', '/portal/users']);
+  if (manager) links.push([Users, 'Nhân sự', '/portal/site-info#section=users']);
   links.push([Bell, 'Thông báo', '/portal/notifications']);
   const refresh = () => { go(1); reload(n => n + 1); };
   const request = useSupportRequest(() => { choose(0); refresh(); });
@@ -147,7 +149,7 @@ export default function CustomerDashboard({ role }: { role: string }) {
           {page > 1 && <button onClick={() => go(1)}>Về trang đầu</button>}
         </div>}
         {value?.items.map(item => {
-          const row = record(item, queues[index].label);
+          const row = record(item);
           return <Link className="cd-row" key={item.id} to={row.to}>
             <div>
               <small>{row.code}{'requestNo' in item && ' · ' + row.detail}</small>
@@ -169,7 +171,7 @@ export default function CustomerDashboard({ role }: { role: string }) {
         <h2>Truy cập nhanh</h2>
         {links.map(([Icon, label, path]) => <Link key={path} to={path}><Icon size={17}/>{label}<ArrowRight size={15}/></Link>)}
         {!admin && !manager && <div className="cd-guide"><QrCode size={26}/><strong>Báo lỗi bằng mã QR</strong>
-          <p>Dùng camera điện thoại quét mã trên máy. Nếu chưa có quyền, hãy gửi yêu cầu tham gia cơ sở trên trang thiết bị.</p></div>}
+          <p>Dùng camera điện thoại quét mã trên máy. Nếu chưa có quyền, hãy liên hệ quản trị viên doanh nghiệp để được cấp quyền tại cơ sở.</p></div>}
       </aside>
     </div>
   </section>;

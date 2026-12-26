@@ -2,7 +2,7 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
-  OnApplicationShutdown,
+  BeforeApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RabbitMqEventBus } from '@pbl6/event-contracts';
@@ -21,7 +21,7 @@ import {
  */
 @Injectable()
 export class DirectoryConsumer
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
   private readonly logger = new Logger(DirectoryConsumer.name);
   private bus: RabbitMqEventBus | undefined;
@@ -60,7 +60,7 @@ export class DirectoryConsumer
     await this.bus.start();
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  async beforeApplicationShutdown(): Promise<void> {
     await this.bus?.close();
   }
 }

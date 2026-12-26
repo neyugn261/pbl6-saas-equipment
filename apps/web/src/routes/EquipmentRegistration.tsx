@@ -40,15 +40,8 @@ type Choice = {
   nextDueDate?: string
 }
 type DeliveryMethod = 'STORE' | 'CUSTOMER_SITE'
-type ConfirmationDetails = {
-  condition: string
-  notes?: string
-  expiresAt: string | null
-}
 type Registration = {
   deliveryMethod: DeliveryMethod | null
-  handoverDetails: ConfirmationDetails | null
-  handoverId: string | null
   maintenanceProvisioning: 'PENDING' | 'READY' | null
   importedCommitment?: { sellerHandoverStatus?: 'DELIVERED' | 'PENDING' } | null
   sellerWorkflow?: { phase: string; frozen: unknown } | null
@@ -59,7 +52,6 @@ type Registration = {
   status:
     | 'DRAFT'
     | 'PENDING_MAINTENANCE'
-    | 'PENDING_CUSTOMER_CONFIRMATION'
     | 'COMPLETED'
   version: number
   warranty: Choice
@@ -89,9 +81,6 @@ type Equipment = {
 }
 type FormState = {
   deliveryMethod: DeliveryMethod | ''
-  condition: string
-  notes: string
-  expiresAt: string
   customerId: string
   siteId: string
   locationId: string
@@ -113,7 +102,6 @@ const statusNames = {
   NOT_RECORDED: 'Chưa ghi nhận thiết lập',
   DRAFT: 'Hồ sơ chưa hoàn tất',
   PENDING_MAINTENANCE: 'Chờ xác nhận bảo trì',
-  PENDING_CUSTOMER_CONFIRMATION: 'Chờ khách hàng xác nhận',
   COMPLETED: 'Đã hoàn tất bàn giao',
 }
 function formEquipment(eq: Equipment) {
@@ -152,16 +140,6 @@ function draftEquipmentFields(form: Pick<FormState,
   }
 }
 
-function draftConfirmation(form: FormState): ConfirmationDetails | null {
-  if (form.deliveryMethod !== 'CUSTOMER_SITE') return null
-  const expiresAt = Date.parse(form.expiresAt)
-  return {
-    condition: form.condition.trim(),
-    notes: form.notes.trim(),
-    expiresAt: Number.isFinite(expiresAt) ? new Date(expiresAt).toISOString() : null,
-  }
-}
-
 function currentPolicyPreview(
   row: Registration,
   equipment: Equipment,
@@ -178,29 +156,6 @@ const today = () =>
     new Date(),
   )
 
-function isFutureDeadline(value: string) {
-  return new Date(value).getTime() > Date.now()
-}
-function localDeadline(iso: string) {
-  const d = new Date(iso)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16)
-}
-function formConfirmation(row: Registration) {
-  return {
-    deliveryMethod: row.deliveryMethod || ('' as const),
-    condition: row.handoverDetails?.condition || '',
-    notes: row.handoverDetails?.notes || '',
-    expiresAt: row.handoverDetails
-      ? row.handoverDetails.expiresAt ? localDeadline(row.handoverDetails.expiresAt) : ''
-      : localDeadline(new Date(Date.now() + 30 * 86400000).toISOString()),
-  }
-}
-function resultStep(row: Registration) {
-  return row.deliveryMethod === 'CUSTOMER_SITE' ? 5 : 4
-}
-
 export function EquipmentRegistrationPage() {
   const { id } = useParams(),
     navigate = useNavigate(),
@@ -208,13 +163,7 @@ export function EquipmentRegistrationPage() {
     { profile } = useSession()
   const query = new URLSearchParams(location.search)
   const [form, setForm] = useState<FormState>(() => ({
-    deliveryMethod:
-      query.get('handoverRequired') === 'true' ? 'CUSTOMER_SITE' : '',
-    condition: '',
-    notes: '',
-    expiresAt: localDeadline(
-      new Date(Date.now() + 30 * 86400000).toISOString(),
-    ),
+    deliveryMethod: '',
     customerId: query.get('customerId') || '',
     siteId: query.get('siteId') || '',
     locationId: '',
@@ -249,7 +198,6 @@ export function EquipmentRegistrationPage() {
   const canMaintain = profile?.roles.includes('SERVICE_MANAGER') === true
   const frozen =
     record?.status === 'PENDING_MAINTENANCE' ||
-    record?.status === 'PENDING_CUSTOMER_CONFIRMATION' ||
     record?.status === 'COMPLETED' ||
     uncertain ||
     needsReload
@@ -265,12 +213,6 @@ export function EquipmentRegistrationPage() {
       previousFields && previousFields[key as keyof typeof fields] !== value),
   )
   const deliveryChanged = Boolean(record && form.deliveryMethod && form.deliveryMethod !== record.deliveryMethod)
-  const confirmation = draftConfirmation(form)
-  const previousConfirmation = record?.handoverDetails
-  const confirmationChanged = confirmation?.condition !== previousConfirmation?.condition ||
-    (confirmation?.notes || '') !== (previousConfirmation?.notes || '') ||
-    (confirmation?.expiresAt ? Date.parse(confirmation.expiresAt) : null) !==
-      (previousConfirmation?.expiresAt ? Date.parse(previousConfirmation.expiresAt) : null)
   const sites = useDirectory<DirectoryRow[]>(
     'organization',
     form.customerId ? `/customers/${form.customerId}/sites` : null,
@@ -330,7 +272,7 @@ export function EquipmentRegistrationPage() {
               setForm((prev) => ({
                 ...prev,
                 ...formEquipment(eq),
-                ...formConfirmation(row),
+                deliveryMethod: row.deliveryMethod || '',
                 warranty: row.warranty,
                 maintenance: row.maintenance,
               }))
@@ -344,7 +286,7 @@ export function EquipmentRegistrationPage() {
                     : current.policyPreview
                       ? 2
                       : 0
-                  : resultStep(row),
+                  : 4,
               )
             }
           },
@@ -402,8 +344,7 @@ export function EquipmentRegistrationPage() {
 
   const pollingId =
     record &&
-    (record.status === 'PENDING_CUSTOMER_CONFIRMATION' ||
-      record.maintenanceProvisioning === 'PENDING')
+    record.maintenanceProvisioning === 'PENDING'
       ? record.id
       : null
   useEffect(() => {
@@ -438,14 +379,6 @@ export function EquipmentRegistrationPage() {
     if (part === 1) {
       if (!record && !form.deliveryMethod)
         return 'Chọn hình thức bàn giao tại cửa hàng hoặc tại cơ sở khách hàng.'
-      if (
-        final &&
-        form.deliveryMethod === 'CUSTOMER_SITE' &&
-        (!form.condition.trim() ||
-          !form.expiresAt ||
-          !isFutureDeadline(form.expiresAt))
-      )
-        return 'Nhập tình trạng bàn giao và hạn xác nhận trong tương lai.'
       if (!form.modelId) return 'Chọn model cho thiết bị.'
       if (
         !form.assetCode.trim() || !form.serialNumber.trim()
@@ -561,7 +494,6 @@ export function EquipmentRegistrationPage() {
               ...(form.deliveryMethod
                 ? { deliveryMethod: form.deliveryMethod }
                 : {}),
-              ...(confirmation ? { handoverDetails: confirmation } : {}),
               warranty: form.warranty,
               maintenance: form.maintenance,
             },
@@ -585,7 +517,7 @@ export function EquipmentRegistrationPage() {
       }
       if (getSessionGeneration() !== operationGeneration) return
       if (!complete && saved.status === 'DRAFT' &&
-        (Object.keys(equipmentChanges).length || deliveryChanged || (record && confirmationChanged))
+        (Object.keys(equipmentChanges).length || deliveryChanged)
       ) {
         saved = await api.assetM2<Registration>(`/equipment-registrations/${saved.id}`, {
           method: 'PATCH',
@@ -593,7 +525,6 @@ export function EquipmentRegistrationPage() {
             expectedVersion: saved.version,
             ...equipmentChanges,
             ...(deliveryChanged ? { deliveryMethod: form.deliveryMethod } : {}),
-            ...(record && confirmationChanged ? { handoverDetails: confirmation } : {}),
           },
         })
         if (getSessionGeneration() !== operationGeneration) return
@@ -610,7 +541,7 @@ export function EquipmentRegistrationPage() {
       if (getSessionGeneration() !== operationGeneration) return
       setRecord(saved)
       const destination = complete
-        ? resultStep(saved)
+        ? 4
         : targetStep === 4 && !saved.policyPreview
           ? 2
           : targetStep
@@ -683,13 +614,13 @@ export function EquipmentRegistrationPage() {
       setForm((prev) => ({
         ...prev,
         ...formEquipment(eq),
-        ...formConfirmation(row),
+        deliveryMethod: row.deliveryMethod || '',
         warranty: row.warranty,
         maintenance: row.maintenance,
       }))
       setNeedsReload(false)
       setError('')
-      setStep(row.status === 'DRAFT' ? Math.min(step, 4) : resultStep(row))
+      setStep(row.status === 'DRAFT' ? Math.min(step, 4) : 4)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -714,7 +645,7 @@ export function EquipmentRegistrationPage() {
     }
   }
   const dirty = !frozen && (record
-    ? Boolean(Object.keys(equipmentChanges).length || deliveryChanged || confirmationChanged)
+    ? Boolean(Object.keys(equipmentChanges).length || deliveryChanged)
     : Boolean(form.modelId || form.assetCode || form.serialNumber))
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -789,11 +720,11 @@ export function EquipmentRegistrationPage() {
     setForm((prev) => ({
       ...prev,
       ...formEquipment(eq),
-      ...formConfirmation(row),
+      deliveryMethod: row.deliveryMethod || '',
       warranty: row.warranty,
       maintenance: row.maintenance,
     }))
-    if (row.status !== 'DRAFT') setStep(resultStep(row))
+    if (row.status !== 'DRAFT') setStep(4)
     setRevision((v) => v + 1)
   }
   const quickPath =
@@ -822,11 +753,11 @@ export function EquipmentRegistrationPage() {
     setQuick(null)
     setRevision((v) => v + 1)
   }
-  if (record?.importedCommitment) return <Navigate to={`/app/equipment/${record.equipmentId}`} replace />
+  if (record?.importedCommitment || record?.deliveryMethod === 'CUSTOMER_SITE') return <Navigate to={`/app/equipment/${record.equipmentId}`} replace />
   return (
     <SetupPage
       title="Đăng ký thiết bị và chuẩn bị bàn giao"
-      description="Lưu hồ sơ nháp → kiểm tra thông tin và chính sách → hoàn tất tại cửa hàng hoặc gửi khách xác nhận tại cơ sở. Ngày bàn giao thực tế chỉ ghi khi đã diễn ra."
+      description="Kiểm tra thông tin và chính sách trước khi hoàn tất tại cửa hàng. Thiết bị tại cơ sở khách hàng được ghi nhận qua file Excel."
       back={{ to: '/app/equipment', label: 'Về danh sách thiết bị', disabled: busy }}
     >
       <LoadState loading={loading} error={error} />
@@ -882,15 +813,6 @@ export function EquipmentRegistrationPage() {
                   )}
                 </>
               )}
-              {record.status === 'DRAFT' && record.handoverId && (
-                <p>
-                  Khách chưa xác nhận hồ sơ này.{' '}
-                  <Link to={`/app/equipment-handovers/${record.handoverId}`}>
-                    Xem lý do / lần gửi trước
-                  </Link>
-                  . Sửa thông tin, xem lại chính sách rồi gửi phiên bản mới.
-                </p>
-              )}
               {record.status === 'COMPLETED' && (
                 <>
                   <p>
@@ -912,13 +834,6 @@ export function EquipmentRegistrationPage() {
                     </p>
                   )}
                   <div className="registration-actions">
-                    {!record.deliveryMethod && (
-                      <Link
-                        to={`/app/equipment-handovers/new?equipmentId=${record.equipmentId}`}
-                      >
-                        Tạo yêu cầu khách xác nhận bàn giao
-                      </Link>
-                    )}
                     <Link
                       className="m1-button"
                       to={`/app/equipment/${record.equipmentId}`}
@@ -1008,17 +923,6 @@ export function EquipmentRegistrationPage() {
               { index: 1, name: 'Thiết bị' },
               { index: 2, name: 'Chính sách Model' },
               { index: 4, name: 'Kiểm tra và gửi' },
-              ...(form.deliveryMethod === 'CUSTOMER_SITE'
-                ? [
-                    {
-                      index: 5,
-                      name:
-                        record?.status === 'COMPLETED'
-                          ? 'Khách đã xác nhận'
-                          : 'Chờ khách xác nhận',
-                    },
-                  ]
-                : []),
             ].map(({ index, name }, position) => (
               <button
                 type="button"
@@ -1289,8 +1193,6 @@ export function EquipmentRegistrationPage() {
                             ...(deliveryMethod === 'STORE' ? {
                               installationDate: '',
                               commissionedDate: '',
-                              condition: '',
-                              notes: '',
                             } : {}),
                           }))
                         }}
@@ -1301,9 +1203,6 @@ export function EquipmentRegistrationPage() {
                             : 'Chọn hình thức bàn giao'}
                         </option>
                         <option value="STORE">Bàn giao tại cửa hàng</option>
-                        <option value="CUSTOMER_SITE">
-                          Bàn giao tại cơ sở khách hàng
-                        </option>
                       </select>
                     </label>
                     {(
@@ -1337,45 +1236,6 @@ export function EquipmentRegistrationPage() {
                         </label>
                       ))}
                   </div>
-                  {form.deliveryMethod === 'CUSTOMER_SITE' && (
-                    <div className="registration-fields">
-                      <label>
-                        <span>
-                          Tình trạng khi bàn giao <span className="required-star">*</span>
-                        </span>
-                        <textarea
-                          maxLength={2000}
-                          value={form.condition}
-                          disabled={frozen || busy}
-                          onChange={(e) => field('condition', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Ghi chú cho khách hàng
-                        <textarea
-                          maxLength={4000}
-                          value={form.notes}
-                          disabled={frozen || busy}
-                          onChange={(e) => field('notes', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        <span>
-                          Hạn khách xác nhận <span className="required-star">*</span>
-                        </span>
-                        <input
-                          type="datetime-local"
-                          value={form.expiresAt}
-                          disabled={frozen || busy}
-                          onChange={(e) => field('expiresAt', e.target.value)}
-                        />
-                      </label>
-                      <p>
-                        Hạn xác nhận tối đa 90 ngày. Quá hạn hồ sơ không tự hoàn
-                        tất; nhân viên cần kiểm tra và gửi lại.
-                      </p>
-                    </div>
-                  )}
                 </>
               )}
               {step === 2 && record && (
@@ -1391,38 +1251,6 @@ export function EquipmentRegistrationPage() {
                   changed={refreshPolicies}
                   onBusyChange={setBusy}
                 />
-              )}
-              {step === 5 && record && (
-                <>
-                  <h2>
-                    {record.status === 'COMPLETED'
-                      ? 'Khách hàng đã xác nhận'
-                      : 'Chờ khách hàng xác nhận bàn giao'}
-                  </h2>
-                  <p>
-                    {record.status === 'COMPLETED'
-                      ? 'Hồ sơ bàn giao đã hoàn tất. Ngày bắt đầu chính sách là ngày bàn giao thực tế đã xác nhận.'
-                      : 'Nội dung đã gửi được khóa. Khách hàng cần kiểm tra ngày bàn giao, lắp đặt, vận hành và chính sách trong cổng khách hàng để xác nhận hoặc từ chối.'}
-                  </p>
-                  {record.handoverId && (
-                    <Link
-                      className="m1-button"
-                      to={`/app/equipment-handovers/${record.handoverId}`}
-                    >
-                      Xem yêu cầu xác nhận và lịch sử
-                    </Link>
-                  )}
-                  <button disabled={busy} onClick={() => void reloadStored()}>
-                    Cập nhật trạng thái
-                  </button>
-                  {record.status !== 'COMPLETED' && (
-                    <p>
-                      Chưa kích hoạt thiết bị hoặc tạo lịch bảo trì trước khi
-                      khách xác nhận. Thời điểm bấm xác nhận không thay đổi ngày
-                      bắt đầu bảo hành.
-                    </p>
-                  )}
-                </>
               )}
               {step === 4 && (
                 <div className="registration-review-container">
@@ -1464,21 +1292,7 @@ export function EquipmentRegistrationPage() {
                         ...(form.purchaseDate ? [{ label: 'Ngày mua', value: formatDate(form.purchaseDate) }] : []),
                         ...(form.installationDate ? [{ label: 'Ngày lắp đặt', value: formatDate(form.installationDate) }] : []),
                         ...(form.commissionedDate ? [{ label: 'Ngày đưa vào sử dụng', value: formatDate(form.commissionedDate) }] : []),
-                        ...(record?.handoverDetails ? [{
-                          label: 'Hạn khách xác nhận',
-                          value: formatDate(record.handoverDetails.expiresAt, true),
-                        }] : []),
                       ]} />
-                      {record?.handoverDetails && (
-                        <div className="registration-review-notes">
-                          <ServiceFacts items={[
-                            { label: 'Tình trạng khi bàn giao', value: record.handoverDetails.condition },
-                            ...(record.handoverDetails.notes ? [{
-                              label: 'Ghi chú cho khách hàng', value: record.handoverDetails.notes,
-                            }] : []),
-                          ]} />
-                        </div>
-                      )}
                     </ServiceCard>
                   </div>
                   <section className="registration-review-policies">
@@ -1555,9 +1369,7 @@ export function EquipmentRegistrationPage() {
                   disabled={busy || quick !== null || !record?.policyPreview}
                   onClick={() => void persist(true)}
                 >
-                  {form.deliveryMethod === 'CUSTOMER_SITE'
-                    ? 'Gửi khách xác nhận'
-                    : 'Hoàn tất ghi nhận'}
+                  Hoàn tất ghi nhận
                 </button>
               )}
             </footer>

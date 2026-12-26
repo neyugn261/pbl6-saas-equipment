@@ -1,5 +1,5 @@
 import type { Area, Row } from "./workspace-data";
-export type QueueKind = "request" | "order" | "handover" | "task";
+export type QueueKind = "request" | "order" | "task";
 export type DecisionQueue = {
   key: string;
   group: string;
@@ -95,18 +95,6 @@ export const decisionQueues: DecisionQueue[] = [
       "Theo dõi đúng phiên bản dự toán và thời hạn hiệu lực; Customer Admin là người phản hồi theo quyền.",
   },
   {
-    key: "handover",
-    group: "customer",
-    name: "Bàn giao chờ khách xác nhận",
-    area: "assetM2",
-    resource: "/equipment-handovers",
-    status: "PENDING_CUSTOMER_CONFIRMATION",
-    kind: "handover",
-    list: "/app/equipment",
-    guidance:
-      "Đối chiếu nội dung đã gửi, hạn xác nhận và các phản hồi của khách.",
-  },
-  {
     key: "dispatch",
     group: "team",
     name: "Chờ phân công / nhận việc",
@@ -179,7 +167,7 @@ export function queuePath(queue: DecisionQueue, sort: string, woType = "") {
 export function queueListPath(queue: DecisionQueue, sort: string, woType = "") {
   const [path, search] = queue.list.split("?");
   const params = new URLSearchParams(search);
-  params.set(queue.kind === "handover" ? "registrationStatus" : "status", queue.status);
+  params.set("status", queue.status);
   if (["request", "order"].includes(queue.kind)) params.set("sort", sort);
   if (queue.kind === "order" && woType) params.set("type", woType);
   return `${path}?${params}`;
@@ -189,7 +177,5 @@ export function queueRecordPath(queue: DecisionQueue, row: Row) {
     ? `/app/service-requests/${row.id}`
     : queue.kind === "order"
       ? `/app/work-orders/${row.id}`
-      : queue.kind === "handover"
-        ? `/app/equipment-handovers/${row.id}`
         : `/app/maintenance/${row.id}?kind=task`;
 }

@@ -21,6 +21,7 @@ async function setup(assignment, occupied = false) {
     },
   }
   const { ManagerInviteDialog } = tab.load('routes/SiteAccounts.tsx', {
+    'lucide-react': { UserPlus: 'icon', UserCog: 'icon' },
     react: host.react, 'react/jsx-runtime': host.jsx, './site-issues.css': {},
     './administration-ui': { AdminDialog: 'dialog', Field: 'input' },
     '../api/client': { ApiError: tab.client.ApiError, api },

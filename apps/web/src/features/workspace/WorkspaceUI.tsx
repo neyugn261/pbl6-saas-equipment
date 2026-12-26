@@ -34,7 +34,6 @@ export function Badge({ status, label }: { status: unknown; label?: string }) {
           "ON_HOLD",
           "PAUSED",
           "PENDING",
-          "PENDING_CUSTOMER_CONFIRMATION",
           "AWAITING_INFO",
           "AWAITING_CUSTOMER_APPROVAL",
           "ASSIGNED",

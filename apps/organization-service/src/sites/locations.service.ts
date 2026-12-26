@@ -1,13 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import type { DataScope } from '@pbl6/auth';
-import { conflict, notFound, unprocessable } from '../common/errors';
+import { notFound, unprocessable } from '../common/errors';
 import { assertCustomerVisible } from '../common/scope';
 import type { Location } from '../generated/prisma/client.js';
-import type { CreateLocationDto, UpdateLocationDto } from './dto/location.dto';
+import { LOCATION_TYPES, type CreateLocationDto, type UpdateLocationDto } from './dto/location.dto';
 import { createsCycle } from './location-cycle';
 import { type LocationResponse, toLocationResponse } from './site.response';
 import { type LocationTree, SitesRepository } from './sites.repository';
 import { SitesService } from './sites.service';
+
+function assertOrder(parent: string, child: string) {
+  const levels: readonly string[] = LOCATION_TYPES;
+  if (levels.indexOf(parent) < 0 || levels.indexOf(parent) >= levels.indexOf(child)) {
+    throw unprocessable('LOCATION_HIERARCHY', 'Thứ tự hợp lệ là Tòa nhà → Tầng → Khu vực → Phòng. Có thể bỏ qua cấp.');
+  }
+}
 
 @Injectable()
 export class LocationsService {
@@ -32,7 +39,7 @@ export class LocationsService {
     if (site.status !== 'ACTIVE' || (scope.customerSiteId && scope.customerSiteId !== siteId))
       throw notFound('SITE_NOT_FOUND', 'Site not found');
     const location = await this.repository.inLockedSite(site.id, async (tree) => {
-      if (input.parentId) await this.assertParent(tree, input.parentId);
+      if (input.parentId) await this.assertParent(tree, input.parentId, input.type);
       return tree.create({ ...input, tenantId: scope.tenantId, customerSiteId: site.id });
     });
     return toLocationResponse(location);
@@ -47,8 +54,11 @@ export class LocationsService {
     const location = await this.repository.inLockedSite(
       current.customerSiteId,
       async (tree) => {
+        const node = await tree.find(id);
+        if (!node) throw notFound('LOCATION_NOT_FOUND', 'Location not found');
+        const type = input.type ?? node.type;
+        const parentId = input.parentId === undefined ? node.parentId : input.parentId;
         if (input.parentId) {
-          await this.assertParent(tree, input.parentId);
           const cycle = await createsCycle(id, input.parentId, async (locationId) =>
             (await tree.find(locationId))?.parentId ?? null,
           );
@@ -59,23 +69,14 @@ export class LocationsService {
             );
           }
         }
+        if (parentId) await this.assertParent(tree, parentId, type, node.parentId);
+        if (type !== node.type) {
+          for (const child of await tree.childTypes(id)) assertOrder(type, child.type);
+        }
         return tree.update(id, input);
       },
     );
     return toLocationResponse(location);
-  }
-
-  async remove(scope: DataScope, id: string): Promise<void> {
-    const location = await this.load(scope, id);
-    await this.repository.inLockedSite(location.customerSiteId, async (tree) => {
-      if (await tree.hasLiveChildren(id)) {
-        throw conflict(
-          'LOCATION_HAS_CHILDREN',
-          'Delete or move the child locations first',
-        );
-      }
-      await tree.update(id, { deletedAt: new Date() });
-    });
   }
 
   private async load(scope: DataScope, id: string): Promise<Location> {
@@ -87,12 +88,17 @@ export class LocationsService {
     return location;
   }
 
-  private async assertParent(tree: LocationTree, parentId: string): Promise<void> {
-    if (!(await tree.find(parentId))) {
+  private async assertParent(tree: LocationTree, parentId: string, type: string, previous?: string | null): Promise<void> {
+    const parent = await tree.find(parentId);
+    if (!parent) {
       throw unprocessable(
         'PARENT_NOT_IN_SITE',
         'The parent location must be a location of the same site',
       );
     }
+    if (parentId !== previous && parent.status !== 'ACTIVE') {
+      throw unprocessable('PARENT_INACTIVE', 'Vị trí cấp trên đã ngừng hoạt động.');
+    }
+    assertOrder(parent.type, type);
   }
 }

@@ -76,7 +76,7 @@ function displayReference(row: DisplayName | undefined): EquipmentDisplayReferen
   };
 }
 
-type RegistrationContext = { handoverId?:string|null; sellerWorkflow?:unknown; policyPreview?:unknown; id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
+type RegistrationContext = { sellerWorkflow?:unknown; policyPreview?:unknown; id: string; status: string; deliveryMethod?: string | null; importedCommitment?: unknown };
 type SellerImportSummary = {
   deliveryMethod?: string | null;
   handoverStatus?: 'DELIVERED' | 'PENDING';
@@ -144,9 +144,9 @@ export function equipmentResponse(
   const maintenance = imported?.maintenance;
   return {
     pendingReceipt: imported?.sellerHandoverStatus === 'PENDING' && row.status === 'OUT_OF_SERVICE' &&
-      !row.handoverDate && !row.currentHandoverId && row.registration?.status === 'DRAFT' &&
-      !!row.registration.deliveryMethod && !row.registration.handoverId && !row.registration.sellerWorkflow && !row.registration.policyPreview,
-    ...(!customer ? { batchCode: imported?.batchCode ?? null } : {}),
+      !row.handoverDate && row.registration?.status === 'DRAFT' &&
+      !!row.registration.deliveryMethod && !row.registration.sellerWorkflow && !row.registration.policyPreview,
+    batchCode: imported?.batchCode ?? null,
     ...(maintenance ? { maintenanceChoice: {
       status: maintenance.status,
       packageCode: maintenance.snapshot?.packageCode,
@@ -241,7 +241,7 @@ export class EquipmentService {
   > {
     if (principal.customerSiteId && ((query.siteId && query.siteId !== principal.customerSiteId) ||
         (query.customerId && query.customerId !== principal.customerId))) throw new ForbiddenException();
-    if (principal.userType === 'CUSTOMER' && (query.batchCode || query.registrationStatus || query.deliveryMethod || query.sellerHandoverStatus))
+    if (principal.userType === 'CUSTOMER' && (query.registrationStatus || query.deliveryMethod || query.sellerHandoverStatus))
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'Registration progress filters are staff-only',

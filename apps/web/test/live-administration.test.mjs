@@ -23,7 +23,9 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     react: host.react, '../auth/session': tab.session, './registration-data': directory,
   }, formGlobals)
   const pages = tab.load('routes/LiveAdministration.tsx', {
+    './InvitePage': { __esModule: true, default: 'invite-page' },
     './SiteMembers': { SiteLocations: 'locations' },
+    './SiteIssues': { SiteEquipment: 'site-equipment' },
     '../features/platform/PlatformPicker': { __esModule: true, default: 'directory-picker' },
     '../features/platform/PlatformPages': { PlatformAuditPage: 'platform-audit', PlatformUsagePage: 'platform-usage', TenantSubscriptionOverview: 'tenant-subscription' },
     '../features/platform/platform-data': tab.load('features/platform/platform-data.ts'),
@@ -468,6 +470,21 @@ test('missing tenant renders error and no detail/form for a fallback tenant', as
   assert.equal(nodes(tree, (n) => n.type === 'form').length, 0)
 })
 
+test('customer company page reads only the signed-in company and offers no editing', async () => {
+  const calls = []
+  const { host, pages } = setup(url => {
+    calls.push(url)
+    return Response.json({ id: 'customer-a', name: 'An Phúc', code: 'AP', status: 'ACTIVE' })
+  }, { id: 'admin', customerId: 'customer-a', roles: ['CUSTOMER_ADMIN'], userType: 'CUSTOMER' })
+  host.render(pages.PortalCompanyPage)
+  await settle()
+  const tree = host.render(pages.PortalCompanyPage)
+  assert.ok(calls[0].endsWith('/customers/customer-a'))
+  assert.equal(nodes(tree, n => n.type === 'section')[0].props.title, 'An Phúc')
+  assert.equal(nodes(tree, n => n.type === 'facts')[0].props.items[0].value, 'AP')
+  assert.equal(nodes(tree, n => n.type === 'button').length, 0)
+})
+
 test('portal site reads use current customer; switching session hides old data immediately', async () => {
   const calls = [], profile = { id: 'customer', tenantId: 'tenant', customerId: 'customer-a', roles: ['CUSTOMER_USER'], userType: 'CUSTOMER',
     }
@@ -482,6 +499,24 @@ test('portal site reads use current customer; switching session hides old data i
   )
   assert.ok(calls[0].endsWith('/customers/customer-a/branch-directory'))
   assert.ok(calls[1].endsWith('/customers/customer-b/branch-directory'))
+})
+
+test('site detail keeps the manager in one place and moves site fields into the information tab', async () => {
+  const profile = { id: 'owner', customerId: 'c', roles: ['CUSTOMER_ADMIN'], userType: 'CUSTOMER' }
+  const site = { id: 'a', name: 'Đà Nẵng', code: 'AP-DN', address: '124 Hải Phòng', status: 'ACTIVE' }
+  const { host, pages } = setup(() => Response.json([site]), profile, { siteId: site.id })
+  host.render(pages.PortalBranchDetailPage)
+  await settle()
+  const tree = host.render(pages.PortalBranchDetailPage)
+  assert.equal(tree.props.description, undefined)
+  assert.equal(nodes(tree, n => n.type === 'site-accounts').length, 1)
+  const tabs = nodes(tree, n => n.type === 'sections')[0].props.items
+  assert.equal(tabs.find(t => t.key === 'users').content.type, pages.UsersPage)
+  const info = tabs.find(t => t.key === 'information').content
+  const fields = strings(info.type(info.props))
+  assert.match(fields, /AP-DN/)
+  assert.match(fields, /124 Hải Phòng/)
+  assert.match(fields, /Chỉnh sửa thông tin/)
 })
 
 test('customer without membership makes no customer-directory request', async () => {
@@ -647,4 +682,74 @@ test('tenant list embeds contract counts and details without per-tenant reads or
   assert.ok(nodes(tree,n=>n.type==='link'&&n.props.to==='/admin/tenants/tenant-a#section=contracts').length)
   assert.ok(strings(tree).includes('Chưa có hợp đồng'));assert.ok(strings(tree).includes('Chưa tải được thông tin hợp đồng'))
   assert.equal(nodes(tree,n=>n.type==='link'&&n.props.to==='/admin/contracts').length,0)
+})
+
+test('customer directory groups a multi-site employee under each assigned site', async () => {
+  const profile = { id: 'admin', customerId: 'c', roles: ['CUSTOMER_ADMIN'], userType: 'CUSTOMER' }
+  const { host, pages } = setup(() => Response.json({
+    sites: [{id: 'a', name: 'Hà Nội'}, {id: 'b', name: 'Đà Nẵng'}],
+    items: [{id: 'u', fullName: 'An', email: 'an@example.test', userType: 'CUSTOMER', status: 'ACTIVE',
+      roles: ['CUSTOMER_USER'], sites: [{ customerSiteId: 'a', id: '1' }, { customerSiteId: 'b', id: '2' }]}],
+  }), profile)
+  host.render(pages.UsersPage)
+  await settle()
+  const tree = host.render(pages.UsersPage)
+  assert.equal(nodes(tree, n => n.type === 'tr').length, 3)
+  assert.doesNotMatch(strings(tree), /Quyền theo cơ sở/)
+})
+
+test('manager sees read-only information before equipment and personnel for the assigned site', async () => {
+  const profile = { id: 'm', customerId: 'c', customerSiteId: 'a', roles: ['CUSTOMER_SITE_MANAGER'], userType: 'CUSTOMER' }
+  const { host, pages } = setup(() => Response.json({ id: 'a', name: 'Đà Nẵng', status: 'ACTIVE' }), profile)
+  host.render(pages.ManagedSitePage)
+  await settle()
+  const tree = host.render(pages.ManagedSitePage)
+  const tabs = nodes(tree, n => n.type === 'sections')[0].props.items
+  assert.deepEqual(Array.from(tabs, t => t.label), ['Thông tin cơ sở', 'Địa điểm & thiết bị', 'Nhân sự'])
+  const info = tabs[0].content
+  const view = info.type(info.props)
+  assert.match(strings(view), /Đà Nẵng/)
+  assert.equal(nodes(view, n => n.type === 'button').length, 0)
+  const panel = tabs[1].content
+  const child = hooks()
+  Object.assign(host.react, child.react)
+  const equipment = child.render(panel.type, panel.props)
+  const card = nodes(equipment, n => n.props.title === 'Địa điểm đặt thiết bị')[0]
+  assert.equal(card.props.actions.type, 'locations')
+  assert.equal(card.props.actions.props.siteId, 'a')
+  assert.equal(nodes(equipment, n => n.type === 'equipment-directory')[0].props.site.id, 'a')
+  assert.equal(nodes(equipment, n => n.type === 'site-location-contents')[0].props.siteId, 'a')
+  assert.equal(tabs[2].content.type, pages.UsersPage)
+  assert.equal(tabs[2].content.props.site.id, 'a')
+})
+
+test('manager QR report opens the equipment tab instead of the default profile', async () => {
+  const profile = { id: 'm', customerId: 'c', customerSiteId: 'a', roles: ['CUSTOMER_SITE_MANAGER'], userType: 'CUSTOMER' }
+  const { host, pages } = setup(() => Response.json({ id: 'a', name: 'Đà Nẵng', status: 'ACTIVE' }), profile, {}, '?equipment=eq&report=1')
+  host.render(pages.ManagedSitePage)
+  await settle()
+  const tree = host.render(pages.ManagedSitePage)
+  const sections = nodes(tree, n => n.type === 'sections')[0].props
+  assert.equal(sections.initialKey, 'equipment')
+  const panel = sections.items[1].content
+  const child = hooks()
+  Object.assign(host.react, child.react)
+  const detail = child.render(panel.type, panel.props)
+  assert.equal(detail.type, 'site-equipment')
+  assert.equal(detail.props.id, 'eq')
+})
+
+test('site manager only has site invitation and removal, without company account management', async () => {
+  const profile = { id: 'm', customerId: 'c', customerSiteId: 'a', roles: ['CUSTOMER_SITE_MANAGER'], userType: 'CUSTOMER' }
+  const { host, pages } = setup(() => Response.json({
+    sites: [{id: 'a', name: 'Hà Nội', status: 'ACTIVE'}],
+    items: [{id: 'u', fullName: 'An', email: 'an@example.test', userType: 'CUSTOMER', status: 'ACTIVE',
+      roles: ['CUSTOMER_USER'], sites: [{ customerSiteId: 'a', id: '1' }]}],
+  }), profile)
+  host.render(pages.UsersPage)
+  await settle()
+  const tree = host.render(pages.UsersPage)
+  assert.match(strings(tree), /Mời nhân viên/)
+  assert.match(strings(tree), /Gỡ khỏi cơ sở/)
+  assert.doesNotMatch(strings(tree), /Tất cả cơ sở|Quản lý An/)
 })

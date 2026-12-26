@@ -83,8 +83,8 @@ async function main() {
       if (!site.defaultServicingBranchId && !verifyOnly)
         site = await call(`${O}/sites/${site.id}`, admin, 'PATCH', { defaultServicingBranchId: branch.id });
       assert.equal(site.defaultServicingBranchId, branch.id, 'Demo site routing was changed; preserve and review it manually');
-      const location = await ensure(`${O}/sites/${site.id}/locations`, portal,
-        row => row.code === 'UX-PHONG', `${O}/sites/${site.id}/locations`, { code: 'UX-PHONG', name: 'DEMO UX · Phòng kỹ thuật', type: 'ROOM' });
+      const location = await ensure(`${O}/sites/${site.id}/locations`, manager,
+        row => row.code === 'UX-PHONG', `${O}/sites/${site.id}/import-locations`, { code: 'UX-PHONG', name: 'DEMO UX · Phòng kỹ thuật', type: 'ROOM' });
       const warehouse = await ensure(I + '/warehouses?pageSize=100', inventory,
         row => row.code === `UX-KHO-${code}`, I + '/warehouses', { code: `UX-KHO-${code}`, name: `DEMO UX · Kho ${code}`, branchId: branch.id });
       const parts = [];
@@ -126,7 +126,7 @@ async function main() {
         row => row.assetCode === `UX-${code}-DICH-VU`, A + '/equipment', {
           modelId: model.id, customerId: customer.id, customerSiteId: site.id, locationId: location.id,
           assetCode: `UX-${code}-DICH-VU`, serialNumber: `UX-${code}-SN-DICH-VU`,
-          displayName: `DEMO UX · Máy dịch vụ ${code}`, handoverRequired: false,
+          displayName: `DEMO UX · Máy dịch vụ ${code}`,
           description: `${marker} · Hồ sơ độc lập cho QR và khảo sát; không xác nhận thay khách các hồ sơ bàn giao lô.`,
         });
       const dossier = await call(`${A}/equipment/${equipment.id}/dossier`, manager);

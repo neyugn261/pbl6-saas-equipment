@@ -120,35 +120,12 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.workshop-shell .portal-branch-page > .registration-header {
-  margin-bottom: 0;
-}
 .workshop-shell .portal-branch-page .page-title-back {
   color: var(--shop-accent);
 }
 .workshop-shell .portal-branch-page .page-title-back:hover {
   color: var(--shop-hover);
 }
-.workshop-shell .portal-branch-page--detail .page-title-description {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 20px;
-  padding-inline-start: 44px;
-  color: var(--shop-muted);
-}
-.portal-branch-page--detail .page-title-description strong {
-  color: var(--shop-ink);
-  margin-inline-start: 4px;
-}
-.portal-branch-address {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.portal-branch-address svg { flex: none; margin-top: 2px; }
 .portal-branch-table td { overflow-wrap: anywhere; }
 .portal-branch-table td small { margin-top: 4px; }
 .portal-branch-table td strong { margin-bottom: 0; }
@@ -178,6 +155,132 @@
   background: color-mix(in srgb, var(--shop-accent) 10%, transparent);
 }
 .portal-branch-detail { grid-template-columns: minmax(0, 1fr); }
+.admin-dialog .site-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--shop-line, #cdd4cb);
+}
+.admin-dialog .site-dialog-actions .ws-button,
+.portal-manager-actions .ws-button,
+.branch-profile .ws-button {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+.portal-branch-manager,
+.branch-profile {
+  border: 1px solid var(--shop-line);
+  border-radius: 10px;
+  background: var(--shop-paper);
+  overflow-wrap: anywhere;
+}
+.portal-branch-manager,
+.portal-manager-actions,
+.branch-profile > header,
+.branch-profile > header > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.portal-branch-manager { padding: 16px 22px; }
+.portal-manager-avatar,
+.branch-profile__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--shop-accent) 10%, var(--shop-paper));
+  color: var(--shop-accent);
+}
+.portal-branch-manager .portal-manager-identity {
+  display: flex;
+  flex: 1 1 210px;
+  min-width: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.portal-manager-identity small,
+.portal-manager-email,
+.branch-profile dt {
+  color: var(--shop-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.portal-manager-identity small { flex-basis: 100%; }
+.portal-manager-name { font-weight: 600; }
+.portal-branch-manager .portal-manager-name { font-size: 16px; }
+.portal-manager-actions { margin-inline-start: auto; justify-content: flex-end; gap: 8px; }
+.branch-profile > header {
+  justify-content: space-between;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.branch-profile__icon { width: 36px; height: 36px; border-radius: 9px; }
+.branch-profile h2 { font-size: 18px; margin: 0; }
+.branch-profile dl {
+  margin: 0;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 2fr 1fr;
+}
+.branch-profile dl > div { min-width: 0; padding-inline: 24px; }
+.branch-profile dl > div:first-child { padding-left: 0; }
+.branch-profile dl > div:last-child { padding-right: 0; }
+.branch-profile dl > div + div { border-left: 1px solid var(--shop-line); }
+.branch-profile dd { font-size: 15px; font-weight: 600; margin: 6px 0 0; line-height: 1.55; }
+@media (max-width: 980px) {
+  .branch-profile dl { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .branch-profile dl > div { padding: 0; }
+  .branch-profile dl > div + div { border: 0; }
+}
+@media (max-width: 600px) {
+  .portal-branch-manager, .branch-profile > header, .branch-profile dl { padding: 16px; }
+  .branch-profile dl { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .portal-manager-actions { flex-basis: 100%; }
+  .portal-manager-actions .ws-button, .branch-profile > header .ws-button { flex: 1 1 auto; }
+}
+.portal-branch-detail .sd-card > header:has(.site-location-tools) {
+  flex-wrap: wrap;
+}
+.portal-branch-detail .site-location-tools {
+  margin: 0 0 0 auto;
+  width: min(220px, 100%);
+  min-width: 0;
+  align-self: flex-start;
+}
+.portal-branch-detail .site-location-tools__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.portal-branch-detail .site-location-tools__actions select {
+  width: auto;
+  min-width: min(220px, 100%);
+  max-width: 100%;
+  min-height: 40px;
+}
+.portal-branch-detail .management-tree {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.portal-branch-detail .management-tree__select {
+  gap: 10px;
+  min-height: 38px;
+}
+.portal-branch-detail .management-tree__select[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--shop-accent, #a94723) 9%, var(--shop-paper, #fcfcf9));
+}
 .portal-branch-detail .sd-card-body { overflow-wrap: anywhere; }
 .live-site-user-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 @media (max-width: 700px) {
@@ -735,4 +838,88 @@
 }
 @media (max-width: 380px) {
   .admin-queues { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Customer organization */
+.workshop-shell .portal-org > .registration-header,
+.workshop-shell .portal-issues > .ws-heading {
+  margin: 0 0 20px;
+  padding: 0;
+  row-gap: 6px;
+}
+.workshop-shell .portal-branch-page--detail > .registration-header {
+  margin-bottom: 0;
+  row-gap: 0;
+}
+.workshop-shell :is(.portal-org, .portal-issues) > .page-title-header h1 {
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.portal-org .registration-directory,
+.portal-access .registration-directory {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--shop-line);
+  border-radius: 10px;
+  background: var(--shop-paper);
+}
+.portal-switch {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.portal-org .registration-directory > .portal-switch { padding: 4px 16px 0; margin: 0; }
+.portal-org .portal-switch > :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  white-space: nowrap;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--shop-muted);
+  cursor: pointer;
+}
+.portal-org .portal-switch > :is([aria-current="page"],[aria-pressed="true"],:hover) {
+  color: var(--shop-accent);
+  border-bottom-color: currentColor;
+}
+.portal-switch span {
+  display: inline-block;
+  border-radius: 12px;
+  padding: 3px 9px;
+  font-size: 12px;
+  background: var(--shop-soft);
+}
+.workshop-shell .portal-people .registration-actions .personnel-invite {
+  background: var(--shop-accent);
+  color: #fff;
+  text-decoration: none;
+}
+.workshop-shell .portal-people .registration-actions .personnel-invite:hover { background: var(--shop-hover); }
+.portal-people .admin-stack + .registration-directory { margin-top: 16px; }
+:is(.portal-people, .portal-branch-users) .admin-user-table .admin-directory__actions {
+  width: auto;
+  text-align: right;
+}
+:is(.portal-people, .portal-branch-users) .admin-directory__actions button + button { margin-left: 8px; }
+.portal-people .admin-user-table { overflow-x: auto; }
+.portal-people .admin-user-table td { vertical-align: middle; }
+.portal-people .admin-user-table td:first-child { color: var(--shop-ink); }
+@media (max-width: 919px) {
+  .portal-org .portal-switch { gap: 0; padding-inline: 4px; }
+  .portal-org .portal-switch > :is(a,button) { padding-inline: 8px; font-size: 13px; }
+  .portal-people .management-toolbar label { min-width: 0; }
+  .portal-people .admin-user-table table { min-width: 800px; }
 }

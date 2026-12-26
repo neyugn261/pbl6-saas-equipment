@@ -70,11 +70,13 @@ export class Forward extends Content {
   @IsOptional() @IsIn(PRIORITIES) priority?: RequestPriority;
   @IsOptional() @IsString() @MaxLength(2000) reviewNote?: string;
 }
+// RESOLVED and CLOSED share an event state but have distinct inbox labels.
+const issueFilters = [...ISSUE_STATES, 'AWAITING_CONFIRMATION'] as const;
 class Filters extends PaginationQueryDto {
   @IsOptional() @IsUUID() siteId?: string;
   @IsOptional()
-  @IsIn(ISSUE_STATES)
-  displayStatus?: (typeof ISSUE_STATES)[number];
+  @IsIn(issueFilters)
+  displayStatus?: (typeof issueFilters)[number];
   @IsOptional() @IsString() @MaxLength(200) q?: string;
   @IsOptional() @IsDateString({ strict: true }) @MaxLength(10) from?: string;
   @IsOptional() @IsDateString({ strict: true }) @MaxLength(10) to?: string;
@@ -403,8 +405,10 @@ export class IssuesController {
       // SQL NULL denotes reports created directly by managers.
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : []),
-        { OR: [{ siteReview: null }, { siteReview: st === 'PENDING' ? 'ESCALATED' : 'CLOSED' }] },
+        { OR: [{ siteReview: null }, { siteReview: { in: st === 'PENDING' ? ['ESCALATED'] : ['ESCALATED', 'CLOSED'] } }] },
       ];
+    } else if (st === 'AWAITING_CONFIRMATION' || st === 'COMPLETED') {
+      where.request = { status: st === 'COMPLETED' ? 'CLOSED' : 'RESOLVED' };
     } else if (st) where.request = { status: { in: groups[st] } };
     if (f.from && f.to && f.from > f.to) throw new BadRequestException();
     where.createdAt = {

@@ -128,7 +128,7 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
     },
   };
   const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
-  const component = tab.load('routes/MinhAssetUx.tsx', { './administration-ui': { AdminDialog: 'bulk-dialog' },
+  const component = tab.load('routes/MinhAssetUx.tsx', { './location-order': tab.load('routes/location-order.ts'), './administration-ui': { AdminDialog: 'bulk-dialog' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'a', useParams: () => ({}) },
     '../api/client': { ...tab.client, api }, '../components/Badges': { StatusBadge: 'status-badge' }, '../api/config': tab.config, '../auth/session': tab.session,
     './registration-shared': { DirectoryPicker: 'picker', DirectoryPagination: 'page-controls', SetupPage: 'setup-page' },
@@ -322,6 +322,17 @@ test('reports missing maintenance permission before confirming any rows', async 
   assert.match(JSON.stringify(app.render()), /cần tài khoản Quản lý dịch vụ để ghi nhận quyết định bảo trì/);
   assert.equal(nodes(app.render(), node => node.type === 'button' && String(node.props.children).startsWith('Xác nhận')).length, 0);
   assert.equal(app.refs.customers.length, 0);
+});
+
+test('Excel refuses a floor under a room before importing any records', async () => {
+  const book = fixture();
+  Object.assign(book[equipmentSheet][0], {
+    locationCode: 'T1', locationName: 'Tầng 1', locationPath: 'ROOM|P|Phòng A>FLOOR|T1|Tầng 1',
+  });
+  const app = setup(book);
+  await app.inspect();
+  assert.match(JSON.stringify(app.render()), /Thứ tự Tòa nhà/);
+  assert.equal(app.refs.locations.length, 0);
 });
 
 test('Excel rejects inconsistent administrators and invalid location hierarchies before mutation', async () => {

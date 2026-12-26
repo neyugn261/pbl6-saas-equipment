@@ -76,11 +76,10 @@ const staff: WorkspaceRole[] = [
 const customer: WorkspaceRole[] = ["CUSTOMER_ADMIN"];
 const equipment: WorkspaceRole[] = [...staff, "INVENTORY_STAFF"];
 const links: NavigationItem[] = [
-  {path:'/portal/members',label:'Thành viên cơ sở',group:'Doanh nghiệp của bạn',icon:'Users',roles:['CUSTOMER_ADMIN','CUSTOMER_SITE_MANAGER']},
+  {path:'/portal/site-info',label:'Cơ sở của tôi',group:'Doanh nghiệp của bạn',icon:'MapPin',roles:['CUSTOMER_SITE_MANAGER']},
   {path:'/portal/member/equipment',label:'Thiết bị của cơ sở',group:'Cơ sở',icon:'MapPin',roles:['CUSTOMER_USER']},
   {path:'/portal/issues',label:'Báo lỗi của tôi',group:'Cơ sở',icon:'ClipboardList',roles:['CUSTOMER_USER']},
-  {path:'/portal/issues',label:'Báo lỗi từ cơ sở',group:'Doanh nghiệp của bạn',icon:'ClipboardList',roles:['CUSTOMER_ADMIN']},
-  ...[['site-equipment','Thiết bị'],['issues','Báo lỗi cơ sở'],['notifications','Thông báo'],['profile','Tài khoản']].map(([key,label]):NavigationItem=>({path:'/portal/'+key,label,group:'Cơ sở',icon:'MapPin',roles:['CUSTOMER_SITE_MANAGER']})),
+  {path:'/portal/issues',label:'Báo lỗi cơ sở',group:'Dịch vụ của bạn',icon:'ClipboardList',roles:['CUSTOMER_SITE_MANAGER']},
   { path: '/admin/registration-requests', label: 'Yêu cầu đăng ký', group: 'Quản lý kinh doanh', icon: 'ClipboardList', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/plans', label: 'Gói thuê bao', group: 'Quản lý kinh doanh', icon: 'Layers', roles: ['PLATFORM_ADMIN'] },
   { path: '/admin/upgrade-requests', label: 'Đề xuất nâng cấp', group: 'Quản lý kinh doanh', icon: 'ArrowUpRight', roles: ['PLATFORM_ADMIN'] },
@@ -201,62 +200,13 @@ const links: NavigationItem[] = [
     roles: ["TENANT_ADMIN"],
   },
   { path: '/app/subscription', label: 'Gói dịch vụ', group: 'Quản trị doanh nghiệp', icon: 'Layers', roles: ['TENANT_ADMIN'] },
-  {
-    path: "/portal/equipment",
-    label: "Thiết bị của chúng tôi",
-    group: "Dịch vụ của bạn",
-    icon: "Boxes",
-    roles: customer,
-  },
-  {
-    path: "/portal/requests",
-    label: "Yêu cầu hỗ trợ",
-    group: "Dịch vụ của bạn",
-    icon: "ClipboardList",
-    roles: customer,
-  },
-  {
-    path: "/portal/equipment-handovers",
-    label: "Bàn giao thiết bị",
-    group: "Dịch vụ của bạn",
-    icon: "ClipboardList",
-    roles: customer,
-  },
-  {
-    path: "/portal/maintenance",
-    label: "Lịch bảo trì",
-    group: "Dịch vụ của bạn",
-    icon: "History",
-    roles: ["CUSTOMER_ADMIN"],
-  },
-  {
-    path: "/portal/maintenance-history",
-    label: "Lịch sử bảo trì",
-    group: "Dịch vụ của bạn",
-    icon: "History",
-    roles: ["CUSTOMER_ADMIN"],
-  },
-  {
-    path: "/portal/equipment-history",
-    label: "Lịch sử thiết bị",
-    group: "Dịch vụ của bạn",
-    icon: "History",
-    roles: customer,
-  },
-  {
-    path: "/portal/locations",
-    label: "Quản lý cơ sở",
-    group: "Doanh nghiệp của bạn",
-    icon: "MapPin",
-    roles: customer,
-  },
-  {
-    path: "/portal/users",
-    label: "Người dùng doanh nghiệp",
-    group: "Doanh nghiệp của bạn",
-    icon: "Users",
-    roles: ["CUSTOMER_ADMIN"],
-  },
+  { path: '/portal/company', label: 'Thông tin doanh nghiệp', group: 'Quản lý doanh nghiệp', icon: 'Building2', roles: customer },
+  { path: '/portal/locations', label: 'Cơ sở', group: 'Quản lý doanh nghiệp', icon: 'MapPin', roles: customer },
+  { path: '/portal/users', label: 'Nhân sự', group: 'Quản lý doanh nghiệp', icon: 'Users', roles: customer },
+  { path: '/portal/equipment', label: 'Thiết bị', group: 'Quản lý doanh nghiệp', icon: 'Boxes', roles: customer },
+  { path: '/portal/issues', label: 'Báo lỗi nội bộ', group: 'Dịch vụ & bảo trì', icon: 'ClipboardList', roles: customer },
+  { path: '/portal/requests', label: 'Yêu cầu hỗ trợ', group: 'Dịch vụ & bảo trì', icon: 'ClipboardList', roles: customer },
+  { path: '/portal/maintenance', label: 'Lịch bảo trì', group: 'Dịch vụ & bảo trì', icon: 'History', roles: customer },
   {
     path: "/app/reports",
     label: "Báo cáo dịch vụ",
@@ -276,7 +226,7 @@ const links: NavigationItem[] = [
     label: "Thông báo",
     group: "Tiện ích",
     icon: "Bell",
-    roles: [...customer,"CUSTOMER_USER"],
+    roles: [...customer,"CUSTOMER_USER","CUSTOMER_SITE_MANAGER"],
   },
   {
     path: "/admin/notifications",
@@ -297,7 +247,7 @@ const links: NavigationItem[] = [
     label: "Tài khoản của tôi",
     group: "Tiện ích",
     icon: "UserCog",
-    roles: [...customer,"CUSTOMER_USER"],
+    roles: [...customer,"CUSTOMER_USER","CUSTOMER_SITE_MANAGER"],
   },
   {
     path: "/admin/profile",
@@ -314,6 +264,7 @@ export function navigationFor(roles: readonly string[]) {
     .map((item) => ({
       ...item,
       label:
+        roles.includes('CUSTOMER_ADMIN') && item.path === '/portal/profile' ? 'Hồ sơ cá nhân' :
         roles.includes('SERVICE_MANAGER') && item.path === '/app/equipment-history' ? 'Lịch sử sự kiện' :
         roles.includes("TECHNICIAN") &&
         !roles.some((role) =>

@@ -1,9 +1,11 @@
 export const emptyEquipmentFilters = {
   batchCode: "",
+  pendingReceipt: "",
   manufacturerId: "",
   categoryId: "",
   modelId: "",
   status: "",
+  operationalStatus: "",
   warranty: "",
   registrationStatus: "",
   deliveryMethod: "",
@@ -77,7 +79,6 @@ export const registrationLabels: Record<string, string> = {
   NOT_RECORDED: "Chưa ghi nhận",
   DRAFT: "Chưa hoàn tất",
   PENDING_MAINTENANCE: "Chờ bảo trì",
-  PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
   COMPLETED: "Đã hoàn tất",
 };
 export const deliveryMethodLabels: Record<string, string> = {

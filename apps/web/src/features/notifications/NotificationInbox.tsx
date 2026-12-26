@@ -73,7 +73,7 @@ function resourcePath(item: Notification, customer: boolean): string | null {
   if (item.link) return item.link.to
   if (!item.resourceId) return null
   if (item.resourceType === 'MODEL_CATALOGUE') return customer ? null : '/dashboard?tab=model-setup'
-  if (item.resourceType === 'EQUIPMENT_HANDOVER') return `${customer ? '/portal' : '/app'}/equipment-handovers/${item.resourceId}`
+  if (item.resourceType === 'EQUIPMENT_HANDOVER') return customer ? '/portal/equipment' : '/app/equipment'
   if (item.resourceType === 'CUSTOMER_SITES') return customer ? null : `/app/customers/${item.resourceId}#section=sites`
   if (item.resourceType === 'CUSTOMER_ACCOUNT') return customer ? null : `/app/organization/customers/${item.resourceId}/representative?source=import`
   if(item.resourceType==='ISSUE_REPORT')return '/portal/issues?id='+item.resourceId

@@ -28,8 +28,9 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
 
   const manager = () => api(app, bearer('SERVICE_MANAGER', tenantA));
   const customerUser = () => api(app, bearer('CUSTOMER_USER', tenantA, own));
+  const owner = () => api(app, bearer('CUSTOMER_ADMIN', tenantA, own));
   const location = (body: object, siteId = site) =>
-    manager().post(`/sites/${siteId}/locations`, body);
+    manager().post(`/sites/${siteId}/import-locations`, body);
 
   beforeEach(async () => {
     await resetDatabase(prisma);
@@ -37,11 +38,10 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
     tenantB = await createTenant(prisma, 'TENANT-B');
     own = (await manager().post('/customers', { code: 'C1', name: 'Alpha' }).expect(201)).body.id;
     other = (await manager().post('/customers', { code: 'C2', name: 'Beta' }).expect(201)).body.id;
-    site = (
-      await manager()
-        .post(`/customers/${own}/sites`, { code: 'S1', name: 'Main', address: '1 A St', latitude: 10.762622, longitude: 106.660172 })
-        .expect(201)
-    ).body.id;
+    site = (await prisma.customerSite.create({
+      data: { tenantId: tenantA, customerId: own, code: 'S1', name: 'Main', address: '1 A St',
+        latitude: 10.762622, longitude: 106.660172 },
+    })).id;
   });
 
   describe('sites', () => {
@@ -125,13 +125,15 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       const floor = await location({ name: 'Floor 1', type: 'FLOOR', parentId: building.body.id }).expect(201);
       const room = await location({ name: 'Room 101', type: 'ROOM', parentId: floor.body.id }).expect(201);
 
-      const cycle = await manager().patch(`/locations/${building.body.id}`, { parentId: room.body.id }).expect(422);
+      const cycle = await owner().patch(`/locations/${building.body.id}`, { parentId: room.body.id }).expect(422);
       expect(cycle.body.code).toBe('LOCATION_CYCLE');
-      await manager().patch(`/locations/${floor.body.id}`, { parentId: floor.body.id }).expect(422);
+      await owner().patch(`/locations/${floor.body.id}`, { parentId: floor.body.id }).expect(422);
 
       // Moving to the top of the site, then under another branch of the tree, is fine.
-      await manager().patch(`/locations/${room.body.id}`, { parentId: null }).expect(200);
-      await manager().patch(`/locations/${floor.body.id}`, { parentId: room.body.id }).expect(200);
+      await owner().patch(`/locations/${room.body.id}`, { parentId: null }).expect(200);
+      await owner().patch(`/locations/${floor.body.id}`, { parentId: room.body.id }).expect(422);
+      await owner().patch(`/locations/${room.body.id}`, { parentId: building.body.id }).expect(200);
+      await owner().patch(`/locations/${building.body.id}`, { type: 'ROOM' }).expect(422);
 
       const tree = await customerUser().get(`/sites/${site}/locations`).expect(200);
       expect(tree.body).toHaveLength(3);
@@ -139,7 +141,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
 
     it('requires the parent to be in the same site and a unique code per site', async () => {
       const otherSite = await manager()
-        .post(`/customers/${own}/sites`, { code: 'S2', name: 'Annex', address: 'x' })
+        .post(`/customers/${own}/import-sites`, { code: 'S2', name: 'Annex', address: 'x' })
         .expect(201);
       const foreignParent = await location({ name: 'Annex hall', type: 'AREA' }, otherSite.body.id).expect(201);
       const res = await location({ name: 'Room', type: 'ROOM', parentId: foreignParent.body.id }).expect(422);
@@ -150,13 +152,13 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       await location({ name: 'x', type: 'GARDEN' }).expect(400);
     });
 
-    it('refuses to delete a location that still has children', async () => {
-      const building = await location({ name: 'Block A', type: 'BUILDING' }).expect(201);
-      const floor = await location({ name: 'Floor 1', type: 'FLOOR', parentId: building.body.id }).expect(201);
-      const res = await manager().delete(`/locations/${building.body.id}`).expect(409);
-      expect(res.body.code).toBe('LOCATION_HAS_CHILDREN');
-      await manager().delete(`/locations/${floor.body.id}`).expect(204);
-      await manager().delete(`/locations/${building.body.id}`).expect(204);
+    it('only permits customer edits, not creation or deletion', async () => {
+      const body = { name: 'Hall', type: 'AREA' };
+      await owner().post(`/sites/${site}/locations`, body).expect(404);
+      await owner().post(`/sites/${site}/import-locations`, body).expect(403);
+      const room = await location(body).expect(201);
+      await owner().delete(`/locations/${room.body.id}`).expect(404);
+      await owner().patch(`/locations/${room.body.id}`, { name: 'Main hall' }).expect(200);
     });
   });
 

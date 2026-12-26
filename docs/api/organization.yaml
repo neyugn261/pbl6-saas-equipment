@@ -94,29 +94,84 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
         '503': {$ref: '#/components/responses/SiteUnavailable'}
-  /site-members/{site}/join:
+  /site-members/directory:
+    get:
+      summary: List personnel grouped by current site memberships
+      description: Customer Admin sees the customer directory. Site Manager sees only the assigned site and people there. Each employee can have several active site links.
+      x-permissions: ['site_member:manage']
+      responses:
+        '200':
+          description: Sites and accounts with active site links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites, items]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        status: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        fullName: {type: string}
+                        email: {type: string, format: email}
+                        status: {type: string}
+                        userType: {type: string}
+                        roles: {type: array, items: {type: string}}
+                        sites:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: {type: [string, 'null'], description: Site membership ID or null for managers}
+                              customerSiteId: {type: string, format: uuid}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/SiteUnavailable'}
+  /site-members/{site}/invite:
     post:
-      summary: Request membership without reactivating rejected or revoked access
+      summary: Invite a new CUSTOMER_USER at an active site
+      description: Customer Admin chooses a customer site. Site Manager can only invite at the currently assigned site. Use add for an existing active employee.
       parameters:
         - in: path
           name: site
           required: true
           schema: {type: string, format: uuid}
-      x-permissions: ['site_member:self']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, fullName]
+              properties:
+                email: {type: string, maxLength: 255, format: email}
+                fullName: {type: string, minLength: 1, maxLength: 150}
+              additionalProperties: false
+      x-permissions: ['site_member:manage']
       responses:
         '201':
-          description: New PENDING grant or unchanged existing state
+          description: Invitation created and linked to site
           content:
             application/json:
               schema:
                 type: object
-                required: [status]
                 properties:
-                  status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+                  activationToken: {type: string, description: Only exposed in configured development environments}
         '400': {$ref: '#/components/responses/InvalidSiteInput'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
+        '409': {description: Email or membership conflict}
         '503': {$ref: '#/components/responses/SiteUnavailable'}
   /site-members/{site}/add:
     post:
@@ -176,7 +231,7 @@ paths:
         '503': {$ref: '#/components/responses/SiteUnavailable'}
   /site-members/{site}/{id}/decision:
     post:
-      summary: Review or revoke site membership
+      summary: Revoke active site membership
       parameters:
         - in: path
           name: site
@@ -194,7 +249,7 @@ paths:
               type: object
               required: [status]
               properties:
-                status: {type: string, enum: [ACTIVE, REJECTED, REVOKED]}
+                status: {type: string, enum: [REVOKED]}
               additionalProperties: false
       description: Use the site membership row id from the site list.
       x-permissions: ['site_member:manage']
@@ -207,13 +262,13 @@ paths:
                 type: object
                 required: [status]
                 properties:
-                  status: {type: string, enum: [ACTIVE, REJECTED, REVOKED]}
+                  status: {type: string, enum: [REVOKED]}
         '400': {$ref: '#/components/responses/InvalidSiteInput'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
         '409':
-          description: No matching row in the expected state. Approve or reject PENDING rows and revoke ACTIVE rows.
+          description: No matching row in the expected state. Only ACTIVE rows can be revoked.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -967,6 +1022,7 @@ paths:
       - $ref: '#/components/parameters/SiteId'
     post:
       summary: Create a location from an equipment workbook
+      description: BUILDING → FLOOR → AREA → ROOM. Levels may be skipped.
       x-permissions: [customer:manage]
       x-user-types: [TENANT_STAFF]
       requestBody:
@@ -1058,28 +1114,6 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Location' } }
-    post:
-      tags: [Sites and locations]
-      summary: Create a location
-      description: The parent must be in the same site; a move that creates a cycle is refused (LOCATION_CYCLE).
-      x-permissions: [customer_location:manage]
-      x-user-types: [CUSTOMER]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LocationInput' }
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Location' }
-        '422':
-          description: LOCATION_CYCLE or PARENT_NOT_IN_SITE
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
   /locations/{locationId}:
     parameters:
       - name: locationId
@@ -1089,6 +1123,7 @@ paths:
     patch:
       tags: [Sites and locations]
       summary: Update or move a location
+      description: Parent and children must respect BUILDING → FLOOR → AREA → ROOM. Levels may be skipped.
       x-permissions: [customer_location:manage]
       x-user-types: [CUSTOMER]
       requestBody:
@@ -1103,19 +1138,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Location' }
         '422':
-          description: LOCATION_CYCLE or PARENT_NOT_IN_SITE
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-    delete:
-      tags: [Sites and locations]
-      summary: Soft-delete a location (refused while it has children)
-      x-permissions: [customer_location:manage]
-      x-user-types: [CUSTOMER]
-      responses:
-        '204': { description: Deleted }
-        '409':
-          description: LOCATION_HAS_CHILDREN
+          description: LOCATION_CYCLE, PARENT_NOT_IN_SITE, PARENT_INACTIVE or LOCATION_HIERARCHY
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1606,7 +1629,7 @@ components:
       required: [customerSiteId, status, site, hasManager]
       properties:
         customerSiteId: {type: string, format: uuid}
-        status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+        status: {type: string, enum: [ACTIVE, REVOKED]}
         site:
           type: object
           required: [name]
@@ -1630,7 +1653,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         fullName: {type: string}
-        status: {type: string, enum: [PENDING, ACTIVE, REJECTED, REVOKED]}
+        status: {type: string, enum: [ACTIVE, REVOKED]}
         updatedAt: {type: string, format: date-time}
     SiteManagerAssignment:
       type: object

@@ -26,7 +26,7 @@
 .cd-panel a:hover { background:var(--shop-soft); }
 .cd-panel svg { flex:none; color:var(--shop-muted); }
 .cd-panel a svg:last-child { margin-left:auto; }
-.cd-panel .cd-row { display:grid; grid-template-columns:minmax(0,1fr) 144px auto; }
+.cd-panel .cd-row { display:grid; grid-template-columns:minmax(0,1fr) 160px auto; }
 .cd-row > div { min-width:0; display:grid; gap:5px; }
 .cd-row small { color:var(--shop-muted); font-size:13px; }
 .cd-row > span { text-align:center; justify-content:center; white-space:normal; }

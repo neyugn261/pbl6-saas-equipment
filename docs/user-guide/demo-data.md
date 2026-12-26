@@ -1,6 +1,6 @@
 # Bộ dữ liệu demo hai chi nhánh
 
-> Tài khoản Customer User đã kích hoạt vẫn cần quyền ACTIVE tại cơ sở của máy và cơ sở phải có quản lý để gửi báo lỗi. Kiểm tra theo [kịch bản demo](end-to-end-demo.md).
+> Nhân viên cần quyền ACTIVE tại cơ sở của máy để báo lỗi bằng QR. An Phúc có sẵn quản lý tại HCM và Đà Nẵng. Nếu đã tạo cơ sở Cần Thơ, seed để trống vị trí quản lý cho phần demo mời mới và giữ nguyên phân công đã có. Cơ sở chưa có quản lý gửi báo lỗi thẳng đến Customer Admin.
 
 Để demo luồng **seed → file 1 thêm model → tạo gói → file 2 thêm thiết bị/khách hàng → Tenant Admin mời đại diện**, dùng [hướng dẫn demo catalogue](catalogue-demo-walkthrough.md). Hai file tải trên UI hiện dùng 4 model (3 mới, 1 trùng) và 6 thiết bị.
 
@@ -43,6 +43,8 @@ Minh Phát dùng mã doanh nghiệp `MP`. Đăng nhập bằng email của tài 
 | technician.dn02@demo.local | Technician | Đà Nẵng 02, còn trống lịch |
 | customer.admin@demo.local | Customer Admin | Bệnh viện An Phúc |
 | customer.user@demo.local | Customer User | An Phúc AP-HCM |
+| manager.hcm@demo.local | Customer Site Manager | An Phúc AP-HCM |
+| manager.dn@demo.local | Customer Site Manager | An Phúc AP-DN |
 | member.ap@demo.local | Customer User | An Phúc AP-DN |
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |

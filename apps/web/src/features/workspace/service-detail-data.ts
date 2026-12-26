@@ -283,6 +283,16 @@ export function customerRequestStep(status: string, type: string) {
       return "Yêu cầu đã được tiếp nhận. Bạn có thể theo dõi tiến độ tại đây.";
     case "PROCESSING":
       return "Công việc đang được thực hiện. Bạn có thể trao đổi thêm ở bên dưới.";
+    case "AWAITING_INFO":
+      return "Bổ sung thông tin trong mục Trao đổi để bộ phận dịch vụ tiếp tục xem xét.";
+    case "AWAITING_CUSTOMER_APPROVAL":
+      return "Kiểm tra nội dung và chi phí trước khi phản hồi dự toán.";
+    case "COST_REJECTED":
+      return "Bộ phận dịch vụ sẽ xem xét phản hồi của bạn về chi phí.";
+    case "RESOLVED":
+      return "Xem kết quả thực hiện và xác nhận nếu công việc đã hoàn tất.";
+    case "CLOSED":
+      return "Bạn có thể xem lại kết quả và lịch sử xử lý của yêu cầu.";
     case "CANCELLED":
     case "REJECTED":
       return "Xem chi tiết trong lịch sử xử lý.";

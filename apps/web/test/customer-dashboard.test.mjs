@@ -27,8 +27,7 @@ function desk(role, fail = false) {
       if (fail && path.includes('issue-reports')) return {error:'offline'}
       if(path.startsWith('/service-requests?sort=-createdAt&')) return {value:{total:2,
         items:['REPAIR','MAINTENANCE'].map(type=>({id:type,equipmentId:'eq-'+type,type,status:'NEW',createdAt:'2026-12-25',requestNo:type}))}}
-      assert.ok(!path.startsWith('/equipment?'), 'dashboard should not fetch equipment')
-      const row = path.includes('handovers') ? {id:'ho',handoverNo:'H',snapshot:{name:'Máy bơm'}}
+      const row = path.includes('pendingReceipt=true') ? {id:'eq',assetCode:'M 01',displayName:'Máy bơm'}
         : path.includes('issue-reports') ? {id:'i',reportCode:'I',displayStatus:'PENDING'}
         : {id:'sr',requestNo:'SR'}
       return {value:{items:[row],total:8}}
@@ -40,7 +39,7 @@ function desk(role, fail = false) {
   return {render,calls,links,pick,equipmentCalls,send:()=>created()}
 }
 
-test('admin opens the correct issue, request, handover and equipment list',()=>{
+test('admin opens the correct issue, request, pending receipt and equipment list',()=>{
   const {links,calls,pick,render} = desk('CUSTOMER_ADMIN')
   pick(1)
   const paths = links()
@@ -55,15 +54,15 @@ test('admin opens the correct issue, request, handover and equipment list',()=>{
   assert.ok(links().includes('/portal/requests/sr'))
   assert.match(calls.at(-3).path,/AWAITING_INFO&page=1/)
   pick(4)
-  assert.ok(links().includes('/portal/equipment-handovers/ho'))
+  assert.ok(links().includes('/portal/equipment?pendingReceipt=true&q=M%2001'))
 })
 
 test('manager starts with site verification and uses site equipment links',()=>{
   const {calls,links} = desk('CUSTOMER_SITE_MANAGER')
   const paths = links()
   assert.match(calls[0].path,/displayStatus=SITE_PENDING/)
-  assert.ok(paths.includes('/portal/site-equipment'))
-  assert.ok(paths.includes('/portal/members'))
+  assert.ok(paths.includes('/portal/site-info#section=equipment'))
+  assert.ok(paths.includes('/portal/site-info#section=users'))
   assert.ok(!paths.includes('/portal/requests/new'))
 })
 

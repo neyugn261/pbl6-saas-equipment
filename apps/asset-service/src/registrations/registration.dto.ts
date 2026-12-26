@@ -18,14 +18,12 @@ import {
 } from 'class-validator';
 import { PaginationQueryDto } from '@pbl6/service-kit';
 import { CreateEquipmentDto, EQUIPMENT_STATUSES } from '../equipment/dto/equipment.dto';
-import { HANDOVER_STATUSES } from '../handovers/handover.dto';
 import { CreateWarrantyDto } from '../warranties/warranty.dto';
 
 const present = (_: unknown, value: unknown) => value !== undefined;
 export const REGISTRATION_STATUSES = [
   'DRAFT',
   'PENDING_MAINTENANCE',
-  'PENDING_CUSTOMER_CONFIRMATION',
   'COMPLETED',
 ] as const;
 export type DeliveryMethod = 'STORE' | 'CUSTOMER_SITE';
@@ -78,7 +76,6 @@ export class RegistrationQuery extends PaginationQueryDto {
   @ValidateIf(present) @IsIn(REGISTRATION_STATUSES) status?: string;
   @ValidateIf(present) @IsIn(['STORE', 'CUSTOMER_SITE']) deliveryMethod?: DeliveryMethod;
   @ValidateIf(present) @IsIn(EQUIPMENT_STATUSES) equipmentStatus?: string;
-  @ValidateIf(present) @IsIn(HANDOVER_STATUSES) handoverStatus?: string;
   @ValidateIf(present) @IsUUID() equipmentId?: string;
   @ValidateIf(present) @IsUUID() createKey?: string;
 }

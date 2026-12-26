@@ -11,7 +11,6 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EventsService } from '../src/events/events.service';
 import { ORGANIZATION_CLIENT } from '../src/organization/organization-client';
-import { HandoverAuthorization } from '../src/handovers/handover-authorization';
 import {
   maintenanceCommitment,
   sellerTerms,
@@ -126,8 +125,6 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       .useValue({})
       .overrideProvider(BranchAccessClient)
       .useValue(fixtureBranchContext())
-      .overrideProvider(HandoverAuthorization)
-      .useValue({ check: async () => undefined })
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue({
         getCustomer: async (id: string, p: { tenantId: string }) =>
@@ -240,16 +237,6 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       .expect(201);
     return response.body;
   }
-  const submit = (id: string, expectedVersion = 1, extra = {}) =>
-    request(app.getHttpServer())
-      .post(`/seller-intake/${id}/submit`)
-      .set(header())
-      .send({
-        expectedVersion,
-        reason: 'Verified original seller document',
-        sellerName: 'Equipment vendor',
-        ...extra,
-      });
   it('previews a new hierarchy without writing, creates it once with two devices, and safely replays the upload', async () => {
     const code = randomUUID().slice(0, 8).toUpperCase();
     const modelCatalog = {
@@ -330,7 +317,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       if (eq.assetCode === pending.assetCode) {
         expect(eq).toMatchObject({ status: 'OUT_OF_SERVICE', handoverDate: null, warranties: [] });
       } else {
-        expect(eq).toMatchObject({ status: 'ACTIVE', handoverRequired: false, currentHandoverId: null,
+        expect(eq).toMatchObject({ status: 'ACTIVE',
           warranties: [{ policySnapshot: { schema: 'seller-warranty.v1', startDate: warranty.startDate } }],
           registration: { handoverId: null, sellerWorkflow: null, maintenancePlanId: null } });
       }
@@ -344,7 +331,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     const repeat = await upload();
     expect(repeat.body.registrations.map((row: { equipmentId: string }) => row.equipmentId)).toEqual(equipmentIds);
     expect(await db.warranty.count({ where: { equipmentId: { in: equipmentIds } } })).toBe(2);
-    expect(await db.equipmentHandover.count({ where: { equipmentId: { in: equipmentIds } } })).toBe(0);
+    expect(await db.$queryRaw`SELECT to_regclass('equipment_handovers')::text AS forms, to_regclass('equipment_handover_audit')::text AS audit`).toEqual([{ forms: null, audit: null }]);
   });
 
   it('upgrades a pristine prior import when the identical legacy file is uploaded again', async () => {
@@ -403,285 +390,9 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     expect(await db.equipmentModelHistory.count({ where: { tenantId, modelId: previous.id, eventType: 'MODEL_UPDATED' } })).toBe(1);
   });
 
-  it('completes verified warranty while maintenance is unknown, without a Model policy or Maintenance write', async () => {
-    const row = await fixture();
-    const saved = await submit(row.id).expect(201);
-    expect(saved.body.status).toBe('COMPLETED');
-    const warranties = await db.warranty.findMany({
-      where: { equipmentId: row.equipmentId },
-    });
-    expect(warranties).toHaveLength(1);
-    expect(warranties[0].startDate.toISOString().slice(0, 10)).toBe(
-      '2026-11-01',
-    );
-    expect(saved.body.sellerWorkflow.frozen.maintenance.planning).toBe(
-      'NEEDS_RECONCILIATION',
-    );
-    await submit(row.id).expect(409);
-    expect(
-      await db.warranty.count({ where: { equipmentId: row.equipmentId } }),
-    ).toBe(1);
-    expect(
-      await db.outboxEvent.count({
-        where: {
-          aggregateId: row.id,
-          eventType: 'SellerEquipmentHandoverCompleted',
-        },
-      }),
-    ).toBe(1);
-  });
-  it('accepts no-service, maintenance-only and both-service machines on the same Model and queues bounded dates for Maintenance', async () => {
-    for (const [w, m] of [
-      ['NO', 'NO'],
-      ['NO', 'YES'],
-      ['YES', 'YES'],
-      ['UNKNOWN', 'NO'],
-    ]) {
-      const row = await fixture('STORE', w, m);
-      const value = await submit(row.id).expect(201);
-      expect(value.body.status).toBe('COMPLETED');
-      expect(
-        await db.warranty.count({ where: { equipmentId: row.equipmentId } }),
-      ).toBe(w === 'YES' ? 1 : 0);
-      if (m === 'YES')
-        expect(value.body.sellerWorkflow.frozen.maintenance.fixedDates).toEqual(
-          ['2026-12-01', '2027-01-01'],
-        );
-    }
-    const queue = await request(app.getHttpServer())
-      .get('/seller-intake?state=UNKNOWN_WARRANTY')
-      .set(header())
-      .expect(200);
-    expect(queue.body.total).toBeGreaterThan(0);
-  });
-  it('verifies signed CUSTOMER_SITE evidence and keeps a verifier audit instead of requiring a Model template', async () => {
-    const customerAdmin = { name: 'Nguyễn An', email: 'admin@example.test' };
-    const row = await fixture('CUSTOMER_SITE', 'YES', 'UNKNOWN', '2026-11-01', { sellerHandoverStatus: 'DELIVERED', customerAdmin });
-    expect(row.importedCommitment).toMatchObject({ sellerHandoverStatus: 'DELIVERED', customerAdmin });
-    const atCustomer = await request(app.getHttpServer()).get('/equipment-registrations?deliveryMethod=CUSTOMER_SITE')
-      .set(header()).expect(200);
-    expect(atCustomer.body.items).toContainEqual(expect.objectContaining({ id: row.id, deliveryMethod: 'CUSTOMER_SITE', status: 'DRAFT' }));
-    const atStore = await request(app.getHttpServer()).get('/equipment-registrations?deliveryMethod=STORE')
-      .set(header()).expect(200);
-    expect(atStore.body.items).not.toContainEqual(expect.objectContaining({ id: row.id }));
-    const refused = await submit(row.id).expect(400);
-    expect(refused.body.message).toContain('biên bản ký sẵn');
-    expect(await db.equipmentHandover.count({ where: { equipmentId: row.equipmentId } })).toBe(0);
-    await db.equipment.update({
-      where: { id: row.equipmentId },
-      data: {
-        installationDate: new Date('2026-11-02T00:00:00Z'),
-        commissionedDate: new Date('2026-11-03T00:00:00Z'),
-      },
-    });
-    const saved = await submit(row.id, 1, { signedDocument: true }).expect(201);
-    expect(saved.body.status).toBe('COMPLETED');
-    const handover = await db.equipmentHandover.findUniqueOrThrow({ where: { id: saved.body.handoverId } });
-    expect(handover.snapshot).toMatchObject({
-      installationDate: '2026-11-02',
-      commissionedDate: '2026-11-03',
-    });
-    expect(
-      await db.equipmentHandoverAudit.count({
-        where: {
-          handoverId: saved.body.handoverId,
-          action: 'SIGNED_DOCUMENT_VERIFIED',
-          actorId,
-        },
-      }),
-    ).toBe(1);
-    expect(
-      (await db.equipment.findUniqueOrThrow({ where: { id: row.equipmentId } }))
-        .status,
-    ).toBe('ACTIVE');
-  });
-  it('keeps expected delivery inactive and allows reasoned reopening before actual delivery', async () => {
-    const row = await fixture('STORE', 'YES', 'UNKNOWN', null, { sellerHandoverStatus: 'PENDING' });
-    const saved = await submit(row.id, 1, {
-      plannedDeliveryDate: '2026-12-01',
-    }).expect(201);
-    expect(saved.body.sellerWorkflow.phase).toBe('EXPECTED');
-    expect(
-      await db.warranty.count({ where: { equipmentId: row.equipmentId } }),
-    ).toBe(0);
-    await request(app.getHttpServer())
-      .patch(`/equipment-registrations/${row.id}`)
-      .set(header())
-      .send({
-        expectedVersion: saved.body.version,
-        displayName: 'Changed',
-        serviceCommitmentReason: 'Correction',
-      })
-      .expect(409);
-    await request(app.getHttpServer())
-      .post(`/seller-intake/${row.id}/reopen`)
-      .set(header())
-      .send({
-        expectedVersion: saved.body.version,
-        reason: 'Actual date arrived',
-      })
-      .expect(201);
-  });
-  it('creates one account task for many Equipment and dispatches when the existing membership APIs become ready', async () => {
-    ready = false;
-    const rows = [
-      await fixture('CUSTOMER_SITE'),
-      await fixture('CUSTOMER_SITE'),
-    ];
-    const saved = [];
-    for (const row of rows) saved.push((await submit(row.id).expect(201)).body);
-    const q = await request(app.getHttpServer())
-      .get('/seller-intake?state=WAITING_RECIPIENT')
-      .set(header())
-      .expect(200);
-    expect(q.body.accountTasks).toHaveLength(1);
-    expect(q.body.accountTasks[0].count).toBe(2);
-    ready = true;
-    for (const row of saved) {
-      const dispatched = await request(app.getHttpServer())
-        .post(`/seller-intake/${row.id}/dispatch`)
-        .set(header())
-        .send({ expectedVersion: row.version })
-        .expect(201);
-      expect(dispatched.body.status).toBe('PENDING_CUSTOMER_CONFIRMATION');
-      const h = await db.equipmentHandover.findUniqueOrThrow({
-        where: { id: dispatched.body.handoverId },
-      });
-      expect(h.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 86400000);
-    }
-  });
-  it('distinguishes invitation, missing membership and readiness; upstream failures never send a waiting receipt', async () => {
-    ready = false;
-    contactEmail = 'recipient@test.local';
-    recipientStatus = 'INVITED';
-    let response = await request(app.getHttpServer())
-      .get(`/seller-intake/customers/${customerId}/readiness`)
-      .set(header())
-      .expect(200);
-    expect(response.body.state).toBe('INVITED_PENDING_ACTIVATION');
-    recipientStatus = 'ACTIVE';
-    response = await request(app.getHttpServer())
-      .get(`/seller-intake/customers/${customerId}/readiness`)
-      .set(header())
-      .expect(200);
-    expect(response.body.state).toBe('MISSING_MEMBERSHIP');
-    ready = true;
-    membershipStatus = 'INACTIVE';
-    contactEmail = null;
-    response = await request(app.getHttpServer())
-      .get(`/seller-intake/customers/${customerId}/readiness`)
-      .set(header())
-      .expect(200);
-    expect(response.body.state).toBe('MISSING_MEMBERSHIP');
-    recipientStatus = 'INVITED';
-    response = await request(app.getHttpServer())
-      .get(`/seller-intake/customers/${customerId}/readiness`)
-      .set(header())
-      .expect(200);
-    expect(response.body.state).toBe('INVITED_PENDING_ACTIVATION');
-    const row = await fixture('CUSTOMER_SITE');
-    const waiting = (await submit(row.id).expect(201)).body;
-    upstreamFailure = true;
-    await request(app.getHttpServer())
-      .post(`/seller-intake/${row.id}/dispatch`)
-      .set(header())
-      .send({ expectedVersion: waiting.version })
-      .expect(502);
-    expect(
-      await db.equipmentHandover.count({
-        where: { equipmentId: row.equipmentId },
-      }),
-    ).toBe(0);
-    upstreamFailure = false;
-    recipientStatus = 'ACTIVE';
-    membershipStatus = 'ACTIVE';
-    const sent = await request(app.getHttpServer())
-      .post(`/seller-intake/${row.id}/dispatch`)
-      .set(header())
-      .send({ expectedVersion: waiting.version })
-      .expect(201);
-    await request(app.getHttpServer())
-      .post(`/seller-intake/${row.id}/dispatch`)
-      .set(header())
-      .send({ expectedVersion: waiting.version })
-      .expect(409);
-    expect(
-      await db.equipmentHandover.count({
-        where: { equipmentId: row.equipmentId },
-      }),
-    ).toBe(1);
-    expect(sent.body.status).toBe('PENDING_CUSTOMER_CONFIRMATION');
-  });
-  it('checks viewed version, preserves rejected snapshots, resends and accepts late using original effective dates', async () => {
-    ready = true;
-    const row = await fixture('CUSTOMER_SITE');
-    const sent = (await submit(row.id).expect(201)).body;
-    const h = sent.handoverId;
-    await request(app.getHttpServer())
-      .post(`/my/equipment-handovers/${h}/accept`)
-      .set(header(customer))
-      .send({ expectedVersion: 99 })
-      .expect(409);
-    await request(app.getHttpServer())
-      .post(`/my/equipment-handovers/${h}/reject`)
-      .set(header(customer))
-      .send({ expectedVersion: 1, reason: 'Serial needs review' })
-      .expect(200);
-    const reopened = await db.equipmentRegistration.findUniqueOrThrow({
-      where: { id: row.id },
-    });
-    const again = (await submit(row.id, reopened.version).expect(201)).body;
-    expect(again.handoverId).not.toBe(h);
-    expect(
-      (await db.equipmentHandover.findUniqueOrThrow({ where: { id: h } }))
-        .supersededById,
-    ).toBe(again.handoverId);
-    await request(app.getHttpServer())
-      .post(`/my/equipment-handovers/${again.handoverId}/accept`)
-      .set(header(customer))
-      .send({ expectedVersion: 1 })
-      .expect(200);
-    expect(
-      (
-        await db.warranty.findFirstOrThrow({
-          where: { equipmentId: row.equipmentId },
-        })
-      ).startDate
-        .toISOString()
-        .slice(0, 10),
-    ).toBe('2026-11-01');
-  });
-  it('exports read-only customer-separated snapshots and rejects foreign tenant/customer IDs', async () => {
-    const before = await db.equipmentHandover.findMany({
-      where: { tenantId },
-      select: { id: true, version: true, status: true },
-    });
-    const receipt = await request(app.getHttpServer())
-      .get(`/seller-receipts?customerId=${customerId}&documentNo=SIGNED-42`)
-      .set(header(customer))
-      .expect(200);
-    expect(receipt.body.items.length).toBeGreaterThan(0);
-    expect(
-      receipt.body.items.every(
-        (r: { snapshot: { customerId: string } }) =>
-          r.snapshot.customerId === customerId,
-      ),
-    ).toBe(true);
-    await request(app.getHttpServer())
-      .get(`/seller-receipts?customerId=${customerId}`)
-      .set(header(outsider))
-      .expect(404);
-    const foreignReceipt = await request(app.getHttpServer())
-      .get(`/seller-receipts?customerId=${customerId}`)
-      .set(header(foreign))
-      .expect(200);
-    expect(foreignReceipt.body.items).toHaveLength(0);
-    expect(
-      await db.equipmentHandover.findMany({
-        where: { tenantId },
-        select: { id: true, version: true, status: true },
-      }),
-    ).toEqual(before);
+  it('does not expose form submission and acceptance endpoints', async () => {
+    await request(app.getHttpServer()).post(`/seller-intake/${randomUUID()}/submit`).set(header()).expect(404);
+    await request(app.getHttpServer()).post(`/my/equipment-handovers/${randomUUID()}/accept`).set(header()).expect(404);
   });
 });
 

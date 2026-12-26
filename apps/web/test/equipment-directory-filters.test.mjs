@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs';
 const renderedText = node => Array.isArray(node) ? node.map(renderedText).join('') : node && typeof node === 'object' ? renderedText(node.props?.children) : String(node ?? '');
 
-function setup(props) {
+function setup(props, portal = false, fail = false) {
   const tab = webTab(async () => { throw Error('Unexpected fetch'); }), h = hooks();
   let params = new URLSearchParams();
   const reads = [], exports = [], files = [];
@@ -12,14 +12,20 @@ function setup(props) {
     { id: 'm2', modelCode: 'FR-1', name: 'Tủ lạnh A', manufacturerId: 'a', manufacturer: 'Samsung', categoryId: 'fr', category: 'Tủ lạnh' },
     { id: 'm3', modelCode: 'FR-2', name: 'Tủ lạnh B', manufacturerId: 'b', manufacturer: 'Toshiba', categoryId: 'fr', category: 'Tủ lạnh' },
   ];
-  const item = { id: 'device', assetCode: 'D1', serialNumber: '000001', model: models[0], batchCode: 'LOT-1',
+  const item = { pendingReceipt: true, id: 'device', assetCode: 'D1', serialNumber: '000001', model: models[0], batchCode: 'LOT-1',
     maintenanceChoice: { status: 'YES', packageCode: 'BT-TV-1', packageRevision: '2', frequencyValue: '3', frequencyUnit: 'MONTH' } };
   const result = { items: [item], total: 21, summary: { active: 14, inService: 2, outOfService: 7, inWarranty: 12, withoutInstallationDate: 3 } };
   const { default: Directory } = tab.load('features/equipment/EquipmentDirectory.tsx', {
     react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
     'react-router-dom': { useSearchParams: () => [params, value => { params = value; }] },
-    '../../auth/session': { useSession: () => ({ profile: { userType: 'TENANT_STAFF', roles: ['SERVICE_MANAGER'] } }) },
-    '../../api/client': { api: { assetM2: async path => { exports.push(path); return { ...result, total: 1 }; } } },
+    '../../auth/session': { useSession: () => ({ profile: portal ? {userType:'CUSTOMER',customerId:'buyer',roles:['CUSTOMER_ADMIN']} : { userType: 'TENANT_STAFF', roles: ['SERVICE_MANAGER'] } }) },
+    '../../api/client': { api: { assetM2: async (path, options) => {
+      if (options?.method === 'POST') {
+        exports.push({path, method: options.method});
+        if (fail) throw Error('Thiết bị không còn chờ bàn giao');
+        return {};
+      }
+      exports.push(path); return { ...result, total: 1 }; } } },
     '../../routes/registration-data': { useDirectory: (area, path) => {
       if (path) reads.push(path);
       return { value: path?.startsWith('/equipment/filter-options') ? { models } : area === 'assetM2' ? path.includes('locationId=room-2') ? { ...result, total: 1, summary: { ...result.summary, active: 1 } } : result : [], loading: false };
@@ -27,7 +33,7 @@ function setup(props) {
     './EquipmentAdvancedFilters': { default: 'advanced' }, './EquipmentBatchUpdatePanel': { default: 'batch-panel' },
     './EquipmentGridRow': { default: 'row' }, './list-view': tab.load('features/equipment/list-view.ts'), './equipment-directory.css': {},
     './spreadsheet': { makeCsv: (columns, rows) => { files.push({ columns, rows }); return 'csv'; }, downloadBlob() {} },
-  }, { window: { requestAnimationFrame: () => 1, cancelAnimationFrame() {} } });
+  }, { Error, window: { requestAnimationFrame: () => 1, cancelAnimationFrame() {} } });
   const render = () => h.render(Directory, props);
   const field = (tree, label) => nodes(tree, node => node.props['aria-label'] === label)[0];
   const change = (tree, label, value) => field(tree, label).props.onChange({ target: { value } });
@@ -79,6 +85,14 @@ test('rows display imported lot and selected package, while missing legacy data 
   assert.equal(nodes(missing, n => n.props.to?.includes('equipment-registrations/new')).length, 0);
   const noPackage = Row({ ...base, item: { id: 'none', assetCode: 'NO', maintenanceChoice: { status: 'NO' } } });
   assert.match(JSON.stringify(noPackage), /Không chọn gói/);
+  const manager = { ...base, portal: true, siteManager: true, canManage: false };
+  const device = { id: 'd', assetCode: 'D', status: 'ACTIVE' };
+  const links = nodes(Row({ ...manager, item: device }), n => n.type === 'a').map(n => n.props.to);
+  assert.ok(links.includes('/portal/site-info?equipment=d&move=1'));
+  assert.ok(links.includes('/portal/site-info?equipment=d&report=1'));
+  assert.ok(links.every(path => path.startsWith('/portal/site-info?equipment=d')));
+  const retired = Row({ ...manager, item: { ...device, status: 'RETIRED' } });
+  assert.doesNotMatch(renderedText(retired), /Đổi vị trí|Báo lỗi/);
 });
 
 test('customer tree selection updates the embedded equipment filters and pagination without changing route filters', () => {
@@ -112,4 +126,31 @@ test('customer equipment summaries show filtered totals and update when a tree l
   const query = new URL(f.reads.filter(path => path.startsWith('/equipment?')).at(-1), 'http://local').searchParams;
   assert.equal(query.get('customerId'), 'customer-1');
   assert.equal(query.get('locationId'), 'room-2');
+});
+
+test('receipt dialog previews a single machine, allows closing and submits only once', async () => {
+  const f = setup({}, true);
+  const open = () => nodes(f.render(), n => n.props.receipt)[0].props.receipt.props.onClick();
+  const dialog = () => nodes(f.render(), n => n.type === 'dialog')[0];
+  open();
+  const preview = dialog();
+  assert.match(renderedText(preview), /LOT-1/);
+  assert.match(renderedText(preview), /000001/);
+  preview.props.onClose();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(f.exports, []);
+  open();
+  const confirm = nodes(dialog(), n => n.props.children === 'Xác nhận đã nhận')[0];
+  await Promise.all([confirm.props.onClick(), confirm.props.onClick()]);
+  assert.deepEqual(f.exports, [{ path:'/equipment/device/confirm-receipt', method:'POST' }]);
+  assert.equal(dialog(), undefined);
+  assert.match(renderedText(f.render()), /Đã nhận thiết bị D1/);
+});
+
+test('failed confirmation leaves the dialog open and shows the API error', async () => {
+  const f = setup({}, true, true);
+  nodes(f.render(), n => n.props.receipt)[0].props.receipt.props.onClick();
+  await nodes(f.render(), n => n.props.children === 'Xác nhận đã nhận')[0].props.onClick();
+  const dialog = nodes(f.render(), n => n.type === 'dialog')[0];
+  assert.match(renderedText(nodes(dialog, n => n.props.role === 'alert')[0]), /không còn chờ bàn giao/);
 });

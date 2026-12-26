@@ -1,5 +1,6 @@
 const { repairDemoSnapshots, refreshCases } = require("./onsite-cutover.cjs");
 const { seedBatchCommitments } = require('./batch-commitments.cjs');
+const { seedInternalIssues } = require('./internal-issues.cjs');
 const { seedApplianceCatalogue } = require('./appliance-packages.cjs');
 const { seedPlatformSubscriptions } = require('./platform-subscriptions.cjs');
 const { seedPublicOnboarding } = require('./public-onboarding.cjs');
@@ -511,6 +512,17 @@ async function seed(options = {}) {
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
     await seedAdministrationCases(r, admin, token("factory.admin@demo.local"), manager("DN"));
+    const hospitalToken = token("customer.admin@demo.local");
+    const [hospitalAssets, siteManagers] = await Promise.all([
+      api("GET", A + "/equipment?pageSize=100", hospitalToken),
+      api("GET", "/api/identity/site-managers", hospitalToken),
+    ]);
+    await seedInternalIssues(r.dbs["service-request"], {
+      equipment: hospitalAssets.items, managers: siteManagers, cases: r.state.cases,
+      admin: sessions.get("customer.admin@demo.local").user,
+      member: sessions.get("customer.user@demo.local").user,
+      strict: options.strict,
+    });
     await seedPlatformSubscriptions(r, token("platform.admin@pbl6.local"));
     await seedPublicOnboarding(r, token("platform.admin@pbl6.local"));
     await r.idle();
