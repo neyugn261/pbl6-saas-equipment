@@ -71,12 +71,15 @@ paths:
               properties:
                 customerSiteId: {type: string, format: uuid}
                 provisionKey: {type: string, format: uuid}
+                expectedUserId: {type: string, format: uuid, description: Current manager to replace. Requires revision.}
+                revision: {type: integer, minimum: 1, description: Current assignment version. Requires expectedUserId.}
                 email: {type: string, maxLength: 255, format: email}
                 fullName: {type: string, maxLength: 150, minLength: 1, pattern: \S}
                 phone: {type: string, maxLength: 30}
               additionalProperties: false
       description: Retry with the same key, site and email to read the current assignment without replacing a manager.
-        The activation link is delivered by email.
+        The activation link is delivered by email. For replacement supply both expectedUserId and revision.
+        Organization checks both again before atomically replacing the manager. Access changes on assignment, before activation.
       x-permissions: ['site_manager:manage']
       responses:
         '201':
@@ -89,7 +92,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/SiteResourceNotFound'}
         '409':
-          description: Email or provision key conflict, inactive site or existing site manager
+          description: Email or provision key conflict, inactive site or mismatched manager or revision
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ApiError'}

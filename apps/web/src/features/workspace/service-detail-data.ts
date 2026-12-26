@@ -135,6 +135,7 @@ export const serviceLabels: Record<string, string> = {
   TECHNICIAN: "Kỹ thuật viên",
   TENANT_ADMIN: "Quản trị doanh nghiệp",
   CUSTOMER_ADMIN: "Quản trị khách hàng",
+  CUSTOMER_SITE_MANAGER: "Quản lý cơ sở",
   CUSTOMER_USER: "Khách hàng",
 };
 

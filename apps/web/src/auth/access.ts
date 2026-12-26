@@ -48,6 +48,7 @@ export const menu: { path: string; label: string; roles: Role[] }[] = [
 
 export const creators: Role[] = [
   'CUSTOMER_ADMIN',
+  'CUSTOMER_SITE_MANAGER',
 ]
 export const has = (roles: readonly string[], allowed: readonly string[]) =>
   roles.some((role) => allowed.includes(role))

@@ -414,6 +414,12 @@ export const Events = {
     aggregateType: 'Customer',
     fields: { customerId: is.uuid, assetCode: is.string(100) },
   }),
+  EquipmentReceiptConfirmed: define<{
+    equipmentId: string; customerId: string; customerSiteId: string; assetCode: string; confirmedBy: string;
+  }>({
+    type: 'EquipmentReceiptConfirmed', version: 1, aggregateType: 'Equipment', producer: 'asset-service',
+    fields: { equipmentId: is.uuid, customerId: is.uuid, customerSiteId: is.uuid, assetCode: is.string(100), confirmedBy: is.uuid },
+  }),
   EquipmentMoved: define<EquipmentMovedV1>({
     type: 'EquipmentMoved',
     version: 1,

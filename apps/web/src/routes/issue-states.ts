@@ -1,7 +1,7 @@
 export const states = {
   SITE_PENDING:'Chờ quản lý cơ sở xác minh',
   SITE_REJECTED:'Cơ sở từ chối',
-  PENDING: 'Chờ quản trị khách hàng xử lý',
+  PENDING: 'Chờ xử lý nội bộ',
   FORWARDED: 'Đã chuyển nhà cung cấp',
   PROCESSING: 'Nhà cung cấp đang xử lý',
   AWAITING_CONFIRMATION: 'Chờ khách xác nhận',

@@ -1,6 +1,6 @@
 import OnsiteSummary from './features/workspace/service-request/OnsiteSummary';
 import { TenantSubscriptionPage, PlatformUpgradeRequestsPage } from './features/platform/SubscriptionUpgrade';
-import {IssueInbox} from './routes/SiteIssues';
+import {IssueInbox, SiteEquipment} from './routes/SiteIssues';
 import QuickDispatch from './features/workspace/QuickDispatch';
 import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
@@ -338,10 +338,12 @@ function InventoryTransactionsRoute() {
 function Layout({ children }: { children: ReactNode }) {
   const { profile } = useSession();
   const location = useLocation();
+  const pagePath = location.pathname === '/portal/issues'
+    ? location.state?.issueBackground?.pathname ?? location.pathname : location.pathname;
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (profile?.userType === "PLATFORM_STAFF") document.title = "Servio Admin";
-  }, [location.pathname, profile?.userType]);
+  }, [pagePath, profile?.userType]);
   return profile ? (
     <ServiceManagerShell>
       <WorkspaceRouteBoundary>
@@ -1445,6 +1447,10 @@ function SiteHome() {
 function LegacySitePage() {
   const { profile } = useSession();
   const { pathname, search } = useLocation();
+  if (pathname === '/portal/site-equipment' && profile?.roles.includes('CUSTOMER_ADMIN')) {
+    const id = new URLSearchParams(search).get('equipment');
+    return id ? <SiteEquipment key={id} id={id} /> : <Navigate replace to="/portal/equipment"/>;
+  }
   if (pathname === '/portal/members' && profile?.roles.includes('CUSTOMER_ADMIN')) return <UsersPage />;
   return <Navigate replace to={'/portal/site-info' + search + (pathname === '/portal/members' ? '#section=users' : '#section=equipment')} />;
 }
@@ -1764,18 +1770,18 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {path:'/portal/members',element:<LegacySitePage/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
     {path:'/portal/site-info',element:<ManagedSitePage/>,roles:['CUSTOMER_SITE_MANAGER']},
     {path:'/portal/site',element:<SiteHome/>,roles:['CUSTOMER_SITE_MANAGER']},
-    {path:'/portal/site-equipment',element:<LegacySitePage/>,roles:['CUSTOMER_SITE_MANAGER']},
-    {path:'/portal/issues',element:<IssueInbox/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER']},
+    {path:'/portal/site-equipment',element:<LegacySitePage/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
+    { path: "/portal/issues", element: <IssueInbox />, roles: ['CUSTOMER_ADMIN', 'CUSTOMER_SITE_MANAGER', 'CUSTOMER_USER'] },
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
       path: "/portal/equipment",
       element: <EquipmentPage />,
-      roles: customerRoles,
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/equipment/:id",
       element: <DossierPage />,
-      roles: customerRoles,
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/equipment/:id/timeline",
@@ -1820,32 +1826,32 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/requests",
       element: <RequestsPage />,
-      roles: customerRoles,
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/requests/new",
       element: <NewRequestPage />,
-      roles: customerRoles,
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/requests/:id",
       element: <RequestDetailPage />,
-      roles: customerRoles,
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/maintenance",
       element: <PortalMaintenanceRoute />,
-      roles: ["CUSTOMER_ADMIN"],
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/maintenance-history",
       element: <PortalMaintenanceRoute legacy />,
-      roles: ["CUSTOMER_ADMIN"],
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/maintenance/:id",
       element: <MaintenanceRecordPage />,
-      roles: ["CUSTOMER_ADMIN"],
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     { path: "/portal/company", element: <PortalCompanyPage />, roles: ["CUSTOMER_ADMIN"] },
     {
@@ -1883,6 +1889,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     },
   ];
 function Authenticated() {
+  const navigate = useNavigate();
   const { profile } = useSession();
   const location = useLocation();
   if (!profile) {
@@ -1890,11 +1897,14 @@ function Authenticated() {
       "?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={target} replace />;
   }
+  const showIssues = profile.userType === 'CUSTOMER' && location.pathname === '/portal/issues' &&
+    (location.state?.issueBackground || new URLSearchParams(location.search).get('id'));
+  const background = showIssues ? location.state?.issueBackground : undefined;
   return (
     profile.roles.includes('CUSTOMER_USER') && !['/portal/member','/portal/member/equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? <Navigate replace to="/portal/member"/> :
-    profile.roles.includes('CUSTOMER_SITE_MANAGER') && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) && !['/portal/members','/portal/site-info','/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
+    profile.roles.includes('CUSTOMER_SITE_MANAGER') && !/^\/portal\/(requests|maintenance|maintenance-history|equipment)(\/|$)/.test(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) && !['/portal/members','/portal/site-info','/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
     <Layout key={getSessionGeneration()}>
-      <Routes>
+      <Routes location={showIssues ? background ?? home(profile.roles) : location}>
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/admin/403" element={<Message code="403" title="Không có quyền truy cập" />} />
         <Route path="/demo" element={<DemoPage />} />
@@ -1998,6 +2008,12 @@ function Authenticated() {
           element={<Message code="404" title="Không tìm thấy trang" />}
         />
       </Routes>
+      {showIssues && <Gate roles={['CUSTOMER_ADMIN', 'CUSTOMER_SITE_MANAGER', 'CUSTOMER_USER']}>
+        <IssueInbox key={location.key} closeDialog={() => {
+          if (background) navigate(-1);
+          else navigate(home(profile.roles), { replace: true });
+        }} />
+      </Gate>}
     </Layout>
   );
 }

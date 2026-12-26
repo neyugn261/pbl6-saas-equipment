@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hooks, nodes, webTab } from './helpers/web-tab.mjs'
 
-function desk(role, fail = false) {
+function desk(role, fail = false, siteId) {
   const equipmentCalls=[]
   let created
   const h = hooks(), calls = []
   const {default: Dashboard} = webTab().load('features/workspace/CustomerDashboard.tsx', {
-    react:h.react, 'react/jsx-runtime':h.jsx, 'react-router-dom':{Link:'a'},
+    react:h.react, 'react/jsx-runtime':h.jsx, 'react-router-dom':{Link:'a',useLocation:()=>({pathname:'/portal'})},
     'lucide-react':{}, '../../components/PageTitle':{PageTitle:'title'},
     '../../routes/issue-states':webTab().load('routes/issue-states.ts'),
     '../../routes/SiteIssues':{reports:'/service-requests/issue-reports'},
@@ -25,15 +25,15 @@ function desk(role, fail = false) {
       if (!path) return {}
       calls.push({area,path,revision})
       if (fail && path.includes('issue-reports')) return {error:'offline'}
-      if(path.startsWith('/service-requests?sort=-createdAt&')) return {value:{total:2,
-        items:['REPAIR','MAINTENANCE'].map(type=>({id:type,equipmentId:'eq-'+type,type,status:'NEW',createdAt:'2026-12-25',requestNo:type}))}}
+      if(path.includes('status=AWAITING_INFO')) return {value:{total:2,
+        items:['REPAIR','MAINTENANCE'].map(type=>({id:type,equipmentId:'eq-'+type,type,status:'AWAITING_INFO',createdAt:'2026-12-25',requestNo:type}))}}
       const row = path.includes('pendingReceipt=true') ? {id:'eq',assetCode:'M 01',displayName:'Máy bơm'}
         : path.includes('issue-reports') ? {id:'i',reportCode:'I',displayStatus:'PENDING'}
         : {id:'sr',requestNo:'SR'}
       return {value:{items:[row],total:8}}
     }},
   })
-  const render = () => h.render(Dashboard,{role})
+  const render = () => h.render(Dashboard,{role,siteId})
   const links = () => nodes(render(),n=>n.type==='a').map(n=>n.props.to)
   const pick = i => nodes(render(),n=>n.props['aria-controls']==='cd-list')[i].props.onClick()
   return {render,calls,links,pick,equipmentCalls,send:()=>created()}
@@ -41,26 +41,50 @@ function desk(role, fail = false) {
 
 test('admin opens the correct issue, request, pending receipt and equipment list',()=>{
   const {links,calls,pick,render} = desk('CUSTOMER_ADMIN')
-  pick(1)
   const paths = links()
   assert.equal(nodes(render(),n=>n.props['aria-haspopup']==='dialog').length,1)
   assert.ok(!paths.includes('/portal/requests/new'))
-  assert.match(calls[1].path,/displayStatus=PENDING&/)
+  assert.equal(nodes(render(),n=>n.props['aria-controls']==='cd-list').length,4)
+  assert.equal(nodes(render(),n=>n.type==='badge' && n.props.status==='PENDING')[0].props.label,'Chờ xử lý nội bộ')
+  assert.match(calls[0].path,/displayStatus=ACTION_REQUIRED&/)
   for(const path of ['/portal/issues?id=i','/portal/equipment']) assert.ok(paths.includes(path))
   nodes(render(),n=>n.props.children==='Sau')[0].props.onClick()
   render()
-  assert.ok(calls.some(c=>c.path.includes('PENDING&page=2')))
-  pick(2)
-  assert.ok(links().includes('/portal/requests/sr'))
+  assert.ok(calls.some(c=>c.path.includes('ACTION_REQUIRED&page=2')))
+  pick(1)
+  assert.ok(links().includes('/portal/requests/REPAIR'))
   assert.match(calls.at(-3).path,/AWAITING_INFO&page=1/)
-  pick(4)
+  pick(2)
+  assert.ok(links().includes('/portal/requests?status=AWAITING_CUSTOMER_APPROVAL'))
+  pick(3)
   assert.ok(links().includes('/portal/equipment?pendingReceipt=true&q=M%2001'))
 })
 
-test('manager starts with site verification and uses site equipment links',()=>{
+test('admin site desk scopes all queues and uses the selected site for actions',()=>{
+  const {calls,links,render,pick} = desk('CUSTOMER_ADMIN',false,'site-a')
+  const paths = links()
+  assert.match(calls[0].path,/displayStatus=ACTION_REQUIRED/)
+  assert.equal(calls.length,3)
+  assert.ok(calls.every(c=>c.path.includes('siteId=site-a&')))
+  assert.ok(paths.includes('/portal/issues?displayStatus=ACTION_REQUIRED&siteId=site-a'))
+  const all = nodes(render(), n => n.props['aria-label']?.startsWith('Xem tất cả'))[0]
+  assert.equal(all.props.state, undefined)
+  const detail = nodes(render(), n => n.props.to === '/portal/issues?id=i')[0]
+  assert.equal(detail.props.state.issueBackground.pathname, '/portal')
+  pick(2)
+  assert.ok(links().includes('/portal/equipment?pendingReceipt=true&siteId=site-a'))
+  assert.ok(paths.includes('/portal/maintenance?siteId=site-a'))
+  for(const path of ['/portal/locations/site-a#section=equipment','/portal/locations/site-a#section=users','/portal/requests?siteId=site-a','/portal/issues?id=i'])
+    assert.ok(paths.includes(path))
+  assert.ok(!paths.some(path=>path.startsWith('/portal/site-info')))
+  assert.equal(nodes(render(),n=>n.props['aria-haspopup']==='dialog').length,1)
+})
+
+test('manager starts with all pending reports and uses site equipment links',()=>{
   const {calls,links} = desk('CUSTOMER_SITE_MANAGER')
   const paths = links()
-  assert.match(calls[0].path,/displayStatus=SITE_PENDING/)
+  assert.match(calls[0].path,/displayStatus=ACTION_REQUIRED/)
+  assert.equal(calls.length,3)
   assert.ok(paths.includes('/portal/site-info#section=equipment'))
   assert.ok(paths.includes('/portal/site-info#section=users'))
   assert.ok(!paths.includes('/portal/requests/new'))
@@ -77,8 +101,7 @@ test('member reads only reports and uses the member device list',()=>{
 })
 
 test('failed report load offers retry without showing a false zero',()=>{
-  const {calls,render,pick} = desk('CUSTOMER_ADMIN',true)
-  pick(1)
+  const {calls,render} = desk('CUSTOMER_ADMIN',true)
   const tree=render()
   assert.equal(nodes(tree,n=>n.props.role==='alert').length,1)
   assert.equal(nodes(tree,n=>n.type==='strong' && n.props.children===0).length,0)
@@ -87,15 +110,14 @@ test('failed report load offers retry without showing a false zero',()=>{
   assert.equal(calls.at(-1).revision,1)
 })
 
-test('admin sees both new request types on initial load and after sending from another queue',()=>{
-  const {render,calls,links,pick,send}=desk('CUSTOMER_ADMIN')
-  for(const type of ['REPAIR','MAINTENANCE']) assert.ok(links().includes('/portal/requests/'+type))
-  assert.equal(nodes(render(),n=>n.type==='badge' && n.props.status==='NEW').length,2)
-  pick(1)
+test('sending a request refreshes the current queue without switching to a removed queue',()=>{
+  const {render,calls,links,pick,send}=desk('CUSTOMER_SITE_MANAGER')
+  pick(2)
   nodes(render(),n=>n.props.children==='Sau')[0].props.onClick()
   send()
-  assert.ok(links().includes('/portal/requests/MAINTENANCE'))
-  assert.ok(calls.some(c=>c.revision===1 && c.path==='/service-requests?sort=-createdAt&page=1&pageSize=5'))
+  assert.ok(links().includes('/portal/equipment?pendingReceipt=true'))
+  assert.ok(calls.some(c=>c.revision===1 && c.path==='/equipment?pendingReceipt=true&page=1&pageSize=5'))
+  assert.ok(!calls.some(c=>c.path.includes('sort=-createdAt') || c.area==='maintenance'))
 })
 
 test('customer guidance distinguishes maintenance from repair and follows status',()=>{
@@ -110,7 +132,8 @@ test('customer guidance distinguishes maintenance from repair and follows status
 
 test('requests show equipment identity and current installation, keeping the link on lookup failure',()=>{
   for(const fail of [false,true]){
-    const {render,equipmentCalls,links}=desk('CUSTOMER_ADMIN',fail)
+    const {render,equipmentCalls,links,pick}=desk('CUSTOMER_ADMIN',fail)
+    pick(1)
     const rows=nodes(render(),n=>n.props.equipmentId)
     assert.equal(rows.length,2)
     const texts=rows.map(n=>nodes(n.type(n.props),el=>el.type==='small').map(el=>el.props.children).flat().join(''))

@@ -11,19 +11,19 @@ Tạo hai cơ sở A và B cùng doanh nghiệp, mỗi nơi có máy và QR riê
 | Ca | Thao tác | Kết quả cần thấy |
 |---|---|---|
 | 01 | Nhập DELIVERED có ngày giao và PENDING trống ngày. Thử đảo điều kiện ngày. | Hai dòng hợp lệ lần lượt hoạt động và chờ bàn giao. Hai dòng sai bị báo lỗi. |
-| 02 | Customer Admin kiểm tra serial, địa điểm rồi xác nhận máy PENDING hai lần đồng thời. | Chỉ một lần kích hoạt, một lịch sử CUSTOMER_RECEIPT_CONFIRMED. Ngày giao theo giờ Việt Nam, lưu đúng tài khoản. HANDOVER dùng ngày này, PURCHASE và FIXED giữ mốc riêng. |
-| 03 | Thử xác nhận bằng User, Site Manager, Admin khác doanh nghiệp hoặc tenant. Thử máy ngừng hoạt động không có hồ sơ hợp lệ. | Không thay đổi máy, hồ sơ hay bảo hành. Phiếu bàn giao riêng vẫn xử lý ở màn hình riêng. |
-| 04 | Admin mời Site Manager A từ trang cơ sở. Người nhận kích hoạt qua email. | Chỉ quản lý được A. Không thể tự cấp quyền quản lý B. |
+| 02 | Site Manager A xác nhận máy PENDING của A hai lần đồng thời. | Một lần kích hoạt, một lịch sử CUSTOMER_RECEIPT_CONFIRMED, một thông báo cho mỗi Admin đang hoạt động đúng doanh nghiệp. Ngày giao theo giờ Việt Nam. |
+| 03 | Thử nhận bằng User, quản lý B, Admin khác doanh nghiệp hoặc tenant. | Không thay đổi thiết bị, đăng ký hay bảo hành. |
+| 04 | Admin mời Site Manager A từ trang cơ sở. Người nhận kích hoạt qua email. | Chỉ quản lý được A. Không thể tự cấp quyền quản lý B. Không có nút thu hồi phân công riêng. DELETE trả 404. Khi thay quản lý, cả hai tài khoản giữ vai trò, chỉ người mới có phân công tại A. |
 | 05 | User chưa có quyền mở QR A rồi đăng nhập. | Hướng dẫn liên hệ quản trị viên. Không tạo quyền, không hiển thị chi tiết máy. Không tải ảnh hoặc gửi báo lỗi được. |
 | 06 | Admin cấp quyền tại A cho nhân viên đã kích hoạt. Thử cấp bằng email khác doanh nghiệp. | Chỉ thành viên đúng doanh nghiệp được cấp ACTIVE. QR B chưa cho xem máy. |
 | 07 | Dùng QR A, thử thay equipmentId bằng máy B, gửi thiếu token, chọn ảnh sai loại hoặc quá 5 MiB. | Các lần sai bị từ chối. Lần hợp lệ cho phép tối đa ba ảnh JPEG/PNG. |
 | 08 | Gửi hợp lệ, kiểm tra thông báo và danh sách. | SITE_PENDING đến quản lý A. Không báo cho quản lý B. Thành viên khác không đọc được nội dung hoặc ảnh. Chưa sinh SR. |
 | 09 | Gửi trùng cùng máy khi còn mở. Thử gửi thành công trên ba máy rồi gửi máy thứ tư trong một phút. | Chặn trùng và giới hạn tần suất. |
-| 10 | Quản lý A ghi lý do và thử từng quyết định trên ba báo lỗi. | REJECTED hiện SITE_REJECTED, CLOSED đóng nội bộ, ESCALATED chuyển cho Admin. Không quyết định nào tự tạo SR. |
-| 11 | Admin thử chuyển trước khi quản lý duyệt. Sau chuyển cấp, gửi hai lệnh chuyển tiếp đồng thời. | Chặn lần đầu. Sau chuyển cấp chỉ một SR, báo lỗi FORWARDED. |
-| 12 | User và Site Manager mở trang tạo SR và gọi thẳng API tạo SR. | Cả hai không tạo được SR. Admin đúng doanh nghiệp có thể tạo. |
+| 10 | Quản lý A hoặc Admin xác minh báo lỗi tại A. | REJECTED hiện SITE_REJECTED, CLOSED đóng nội bộ, ESCALATED bị từ chối. |
+| 11 | Admin và quản lý A cùng gửi báo lỗi SITE_PENDING cho nhà cung cấp. | Cùng mã SR, báo lỗi FORWARDED. |
+| 12 | Thử tạo SR, xem bảo trì, trả lời yêu cầu và duyệt dự toán bằng ba vai trò. | User không có quyền. Site Manager chỉ làm tại cơ sở phụ trách. Chỉ Admin duyệt dự toán. |
 | 13 | Cấp thêm B cho User rồi thu hồi A khi phiên còn mở. Thử xin lại A. | B còn quyền. A không cho đọc báo lỗi, ảnh hoặc gửi mới. Xin lại không tự mở quyền. |
-| 14 | Thử gửi khi cơ sở chưa có quản lý. Sau đó phân công quản lý mới. | Chặn gửi khi thiếu quản lý. Quản lý kế nhiệm xem được việc còn mở đúng cơ sở. |
+| 14 | Gửi khi chưa có quản lý rồi phân công quản lý mới. | Báo lỗi đến Admin. Quản lý kế nhiệm xem việc còn mở đúng cơ sở. |
 | 15 | Thử biểu mẫu liên hệ công khai nếu được bật. | Không tạo báo lỗi nội bộ hay SR. |
 
 ## Kiểm thử tự động
@@ -44,7 +44,7 @@ pnpm.cmd --filter web test
 |---|---|---|
 | 02–03 | Hai lệnh nhận cùng máy trả về một 200 và một 409 `RECEIPT_UNAVAILABLE`. Kiểm tra một lịch sử, một bảo hành HANDOVER, người nhận, ngày Việt Nam và quyền khác doanh nghiệp hoặc tenant. | Kiểm tra file đầu vào, PURCHASE, FIXED và hiển thị sau khi tải lại. |
 | 05, 08, 13 | Kiểm tra User không thể tự cấp quyền, Admin cấp quyền theo email, lọc SITE_PENDING, thu hồi B trong phiên đang mở, giữ A, kiểm tra QR và danh sách rồi cấp lại B. Tên A và B đảo so với ca thủ công. | Kiểm tra camera, ảnh sau thu hồi và người không được nhận thông báo. |
-| 11–12 | Chặn chuyển tiếp khi còn chờ cơ sở. Sau chuyển cấp, hai lệnh chuyển tiếp đồng thời phải trả cùng mã SR, chỉ có một SR trong DB. Kiểm tra thêm việc chuyển tiếp lặp cho báo lỗi do quản lý tạo. Chặn thành viên và quản lý cơ sở tạo SR trực tiếp. | Kiểm tra trạng thái trên giao diện từng vai trò sau khi tải lại. |
+| 11–12 | Admin và Site Manager gửi đồng thời từ SITE_PENDING, chỉ một SR được tạo. Kiểm tra thành viên và quản lý khác cơ sở bị chặn. | Kiểm tra trạng thái sau khi tải lại. |
 
 Chạy riêng các bước dùng camera, hộp thư, thông báo và [demo đầu cuối](../user-guide/end-to-end-demo.md). Ghi từng ca chưa chạy hoặc bị chặn, kể cả khi các bài kiểm thử web đã đạt.
 
@@ -67,8 +67,8 @@ Chạy riêng các bước dùng camera, hộp thư, thông báo và [demo đầ
 | 07 | Đã đối chiếu quy tắc DTO và tải ảnh. | Kiểm tra các lần tải và gửi qua Gateway với MinIO. |
 | 08 | Mô phỏng đạt lọc SITE_PENDING và khoảng ngày Việt Nam. | Kiểm tra RabbitMQ, người nhận và quyền xem ảnh. |
 | 09 | Đã đối chiếu giới hạn và mã 409 trong controller. | Xác minh báo trùng và giới hạn một phút trên DB. |
-| 10 | Mô phỏng đạt hiển thị SITE_REJECTED và PENDING sau chuyển cấp. | Chạy đủ ba quyết định và kiểm tra dữ liệu, sự kiện. |
-| 11 | Mô phỏng chặn chuyển tiếp sớm và trả lại mã SR đã liên kết. | Xác minh hai lệnh đồng thời chỉ tạo một SR. |
+| 10 | Kiểm tra SITE_REJECTED và CLOSED_INTERNAL. | Đối chiếu dữ liệu và sự kiện. |
+| 11 | Cho gửi trực tiếp từ SITE_PENDING. | Hai lệnh đồng thời chỉ tạo một SR. |
 | 12 | Đã đối chiếu quyền tạo SR với catalog. | Gọi API bằng đủ ba vai trò. |
 | 13 | Mô phỏng QR ẩn thông tin và danh sách bỏ máy tại cơ sở REVOKED. | Thu hồi khi phiên còn mở, kiểm tra cơ sở còn lại và truy cập ảnh. |
 | 14 | Đã đối chiếu điều kiện có quản lý và phạm vi báo lỗi đang mở. | Thay quản lý thật, kiểm tra thông báo và việc tồn. |

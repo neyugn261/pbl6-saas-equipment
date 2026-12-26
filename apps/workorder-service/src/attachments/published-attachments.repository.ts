@@ -41,6 +41,8 @@ export class PublishedAttachmentsRepository {
     ];
     const branchId = staffBranchId(p);
     if (branchId) conditions.push(Prisma.sql`w.branch_id = ${branchId}::uuid`);
+    if (scope.customerSiteId)
+      conditions.push(Prisma.sql`w.customer_site_id = ${scope.customerSiteId}::uuid`);
     if (scope.customerId !== null)
       conditions.push(Prisma.sql`w.customer_id = ${scope.customerId}::uuid`);
     if (p.userType === 'TENANT_STAFF' && isTechnicianOnly(p))

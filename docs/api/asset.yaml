@@ -115,20 +115,20 @@ paths:
         '503': {$ref: '#/components/responses/SiteUnavailable'}
   /equipment/{id}/confirm-receipt:
     post:
-      summary: CUSTOMER_ADMIN confirms pendingReceipt using server time and the Vietnam calendar date
+      summary: CUSTOMER_ADMIN or the assigned CUSTOMER_SITE_MANAGER confirms pendingReceipt using server time and the Vietnam calendar date
       parameters:
         - in: path
           name: id
           required: true
           schema: {type: string, format: uuid}
-      description: No request body. The server identifies the Customer Admin from the session, locks the equipment
+      description: No request body. The server identifies the actor and site scope from the session, locks the equipment
         and rechecks the pending Excel registration. HANDOVER uses the receipt date. PURCHASE and FIXED retain their
         anchors.
       x-permissions: ['equipment_handover:respond']
       x-user-types: [CUSTOMER]
       responses:
         '200':
-          description: Receipt recorded once with CUSTOMER_RECEIPT_CONFIRMED history
+          description: Receipt recorded once with CUSTOMER_RECEIPT_CONFIRMED history. A Site Manager receipt emits EquipmentReceiptConfirmed.v1 for the customer admins.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ConfirmedReceipt'}
@@ -1120,7 +1120,7 @@ components:
       type: object
       required: [id, modelId, customerId, customerSiteId, locationId, assetCode, serialNumber, purchaseDate, installationDate, handoverDate, status, createdAt, updatedAt, displayName, description, commissionedDate, technicalSpecifications, operationalStatus, operationalStatusUpdatedAt, operationalStatusUpdatedBy]
       properties:
-        pendingReceipt: { type: boolean, readOnly: true, description: Eligible pending Excel receipt. Only CUSTOMER_ADMIN may confirm. }
+        pendingReceipt: { type: boolean, readOnly: true, description: Eligible pending Excel receipt. Customer Admin or the assigned Site Manager may confirm. }
         batchCode: { type: [string, 'null'], description: Imported business lot code visible to scoped customers and staff. Null for equipment without a recorded lot. Never inferred from the model. }
         maintenanceChoice:
           type: object

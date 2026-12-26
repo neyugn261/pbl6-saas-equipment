@@ -1,4 +1,3 @@
-import {PendingCount} from '../../routes/SiteIssues';
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -186,7 +185,7 @@ export default function ServiceManagerShell({
       {!dashboard && <nav className="workshop-local-nav" aria-label={(platform ? platformGroupNames : groupNames)[activeGroup] ?? activeGroup}>
         {localLinks.map((item) => (
           <NavLink key={item.path} to={item.path}>
-            {item.label}{item.path==='/portal/issues' && role!=='CUSTOMER_USER' && <PendingCount/>}
+            {item.label}
           </NavLink>
         ))}
       </nav>}

@@ -8,9 +8,11 @@ import {
 import { IsOptional, IsUUID } from 'class-validator';
 import { JourneyQuery, JourneyService } from './journey.service';
 class SummaryQuery {
+  @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
 }
 @Controller()
+@SiteManagerAccess('maintenance:read')
 @RequirePermissions('maintenance:read')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class JourneyController {
@@ -25,7 +27,7 @@ export class JourneyController {
     @CurrentUser() p: Principal,
     @Query() q: SummaryQuery,
   ) {
-    return this.journeys.summary(p, q.equipmentId);
+    return this.journeys.summary(p, q.equipmentId, q.siteId);
   }
   @Get('maintenance-history') history(
     @CurrentUser() p: Principal,

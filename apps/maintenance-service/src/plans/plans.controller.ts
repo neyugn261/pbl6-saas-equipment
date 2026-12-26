@@ -11,7 +11,7 @@ import {
 import {
   AllowUserTypes,
   CurrentUser,
-  RequirePermissions,
+  SiteManagerAccess, RequirePermissions,
   type Principal,
 } from '@pbl6/auth';
 import {
@@ -26,6 +26,7 @@ import { PlansService } from './plans.service';
 @Controller('maintenance-plans')
 export class PlansController {
   constructor(private readonly service: PlansService) {}
+  @SiteManagerAccess('maintenance:read')
   @Get()
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
@@ -38,6 +39,7 @@ export class PlansController {
   create(@CurrentUser() p: Principal, @Body() input: CreatePlanDto) {
     return this.service.create(p, input);
   }
+  @SiteManagerAccess('maintenance:read')
   @Get(':id')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
@@ -58,12 +60,14 @@ export class PlansController {
 @Controller('maintenance-tasks')
 export class TasksController {
   constructor(private readonly service: PlansService) {}
+  @SiteManagerAccess('maintenance:read')
   @Get()
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
   list(@CurrentUser() p: Principal, @Query() q: ListTasksDto) {
     return this.service.tasks(p, q);
   }
+  @SiteManagerAccess('maintenance:read')
   @Get(':id')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')

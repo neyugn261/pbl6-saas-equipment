@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CalendarDays, CircleCheck, Clock, Eye, Inbox, Pause, Wrench } from "lucide-react";
+import { RefreshCw, CalendarDays, CircleCheck, Clock, Inbox, Pause, Wrench } from "lucide-react";
 import type { Page } from "../../types/domain";
 import { PageTitle } from "../../components/PageTitle";
 import { DirectoryPagination } from "../../routes/registration-shared";
 import { ServiceCard } from "./ServiceDetailUI";
 import { Badge, DataState } from "./WorkspaceUI";
-import { DeskNavigation } from "./DeskNavigation";
+import { DeskNavigation, DeskRow } from "./DeskNavigation";
 import { formatDate, useWorkspaceData, value, type Row } from "./workspace-data";
 
 type Scope = 'dispatcher' | 'technician';
@@ -54,14 +54,16 @@ export default function OperationsDesk({desk, admin}: {desk:Scope;admin:boolean}
   }
   return <div className="ws-page service-desk">
     <header className="page-title-header">
-      <PageTitle title={technician ? (admin?'Công việc kỹ thuật viên':'Công việc của tôi') : 'Điều phối công việc'}/>
+      <div><PageTitle title="Bàn làm việc"/>
+        <p>{technician ? (admin ? 'Kỹ thuật viên · Theo dõi lệnh theo người phụ trách' : 'Kỹ thuật viên · Lệnh được giao cho tôi') : 'Điều phối viên · Theo dõi phân công và tiến độ'}</p>
+      </div>
       <div className="desk-actions">
         {admin && <select aria-label={technician?'Kỹ thuật viên':'Chi nhánh'} value={selected}
           onChange={e=>setParams({desk,status:active,[filter]:e.target.value})}>
           <option value="">{technician?'Tất cả kỹ thuật viên':'Tất cả chi nhánh'}</option>
           {choices.data?.items.map(row=><option key={String(row.id)} value={String(row.id)}>{value(row.fullName??row.name)} · {value(row.employeeCode??row.code)}</option>)}
         </select>}
-        <button className="ws-button ws-button--secondary" onClick={()=>refresh(v=>v+1)}>Làm mới</button>
+        <button className="ws-button ws-button--secondary" onClick={()=>refresh(v=>v+1)}><RefreshCw size={16}/>Làm mới</button>
         {!technician && <Link className="ws-button" to="/app/technicians"><Clock size={16}/>Đội ngũ kỹ thuật</Link>}
       </div>
     </header>
@@ -74,20 +76,13 @@ export default function OperationsDesk({desk, admin}: {desk:Scope;admin:boolean}
         <input type="search" aria-label="Tìm lệnh" placeholder="Tìm mã hoặc tên lệnh…" value={search} maxLength={100}
           onChange={e=>{setSearch(e.target.value);if(page!==1)changePage(1)}}/></div>}>
         <DataState {...results} retry={()=>refresh(v=>v+1)}>
-          <div className="service-desk-table"><table>
-            <thead><tr><th>Lệnh công việc</th><th>Lịch dự kiến</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-            <tbody>{results.data?.items.map(row=>{
-              const to='/app/work-orders/'+row.id;
-              return <tr key={String(row.id)}>
-                <td><Link className="ws-text-link" to={to}>{value(row.workOrderNo)}</Link><strong>{value(row.title)}</strong></td>
-                <td>{row.scheduledStart?formatDate(row.scheduledStart,true):'Chưa có lịch'}</td>
-                <td><Badge status={row.status}/></td>
-                <td><Link className="desk-eye" title="Xem chi tiết" aria-label={'Xem lệnh '+row.workOrderNo} to={to}><Eye size={16}/></Link></td>
-              </tr>
-            })}
-            {!results.data?.items.length && <tr><td colSpan={4} className="service-desk-empty">Không có lệnh phù hợp.</td></tr>}
-            </tbody>
-          </table></div>
+          {results.data?.items.map(row => (
+            <DeskRow key={String(row.id)} action={{to:'/app/work-orders/'+row.id}}
+              code={value(row.workOrderNo)} title={value(row.title)}
+              detail={row.scheduledStart ? formatDate(row.scheduledStart,true) : 'Chưa có lịch'}
+              status={<Badge status={row.status}/>}/>
+          ))}
+          {!results.data?.items.length && <p className="desk-empty">Không có lệnh phù hợp.</p>}
           {results.data && <DirectoryPagination page={page} total={results.data.total} label="lệnh" onChange={changePage}/>}
         </DataState>
       </ServiceCard>

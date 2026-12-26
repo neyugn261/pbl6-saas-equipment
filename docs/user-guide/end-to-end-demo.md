@@ -9,7 +9,7 @@ Dùng [tài khoản thử nghiệm](demo-data.md) và [hướng dẫn chạy d�
 1. **Service Manager** nhập [danh mục và file 02](model-service-catalogue.md) với hai máy khác serial. Dòng DELIVERED có ngày giao, dòng PENDING để trống ngày giao. Kiểm tra kết quả từng dòng.
 2. **Customer Admin** mở Thiết bị. Máy đã giao hợp lệ đang hoạt động. Đối chiếu máy chờ giao rồi xác nhận đã nhận. Tải lại, kiểm tra ngày bàn giao và bảo hành. Không có nút nhận lần hai.
 3. **Customer Admin** kiểm tra quản lý cơ sở A, in tem đã cấp. **Customer Admin** mời nhân viên và chọn cơ sở A. **Customer User** kích hoạt tài khoản, đăng nhập, quét tem A, gửi mô tả và một ảnh. Ghi mã báo lỗi.
-4. **Site Manager A** mở thông báo, kiểm tra máy, ghi chú rồi chuyển quản trị. **Customer Admin** mở báo lỗi, chọn chuyển nhà cung cấp, chọn sửa chữa và gửi. Ghi mã Service Request. Kiểm tra chỉ tạo một yêu cầu.
+4. **Site Manager A** mở báo lỗi, chọn **Chuyển nhà cung cấp**, chọn sửa chữa và gửi. **Customer Admin** mở bàn **Quản lý cơ sở**, chọn A và kiểm tra chỉ có một yêu cầu.
 5. **Service Manager** tiếp nhận, kiểm tra bảo hành, tạo lệnh REPAIR từ REVIEWING và phân công kỹ thuật viên đúng chi nhánh. Theo dõi yêu cầu chuyển sang PROCESSING sau đồng bộ.
 6. **Kỹ thuật viên** nhận lệnh, bắt đầu và ghi chẩn đoán, bằng chứng. Nếu phát sinh phí, đại diện tại chỗ xem và ký phương án trước khi cấp vật tư. **Kho** cấp theo phiếu khớp phương án và phiên bản nếu cần.
 7. **Kỹ thuật viên** hoàn tất checklist, báo cáo và nghiệm thu. **Customer Admin** xem kết quả và tệp đã công bố, phản hồi theo thao tác được phép. **Customer User** theo dõi kết quả qua mã báo lỗi của mình.

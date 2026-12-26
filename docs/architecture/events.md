@@ -214,3 +214,7 @@ Inventory Service ghi outbox cùng giao dịch chuyển trạng thái RestockReq
 ## ADR 0034 — điều phối tại hiện trường
 
 WorkOrderCreated.v1 bổ sung trường tùy chọn `onsite: true`. Cập nhật các consumer dùng bộ kiểm tra payload chặt trước khi bật producer. SR chỉ áp dụng từ REVIEWING khi cả yêu cầu và sự kiện cùng đánh dấu onsite. Dùng lại WorkOrderAssigned.v1 để thông báo phân công, WorkOrderCompleted.v2 và WorkOrderCancelled cho kết quả. Yêu cầu sửa chữa và bảo hành dùng báo giá trên WO. Phiếu tại hiện trường được tạo bằng REST với khóa UUID ổn định và xác thực phân công, không có consumer thứ hai cùng tạo phiếu.
+
+## EquipmentReceiptConfirmed.v1
+
+Asset Service ghi sự kiện khi Site Manager nhận máy Excel PENDING thành công. Aggregate là Equipment. Payload gồm equipmentId, customerId, customerSiteId, assetCode và confirmedBy. Notification Service dùng eventId để chống lặp, chỉ gửi thông báo trong ứng dụng tới Customer Admin ACTIVE có liên kết ACTIVE đúng tenant và doanh nghiệp. Khi chưa có dữ liệu người nhận, consumer thử lại.

@@ -1,4 +1,4 @@
-import { Eye, FilePenLine } from "lucide-react";
+import { Eye, FilePenLine, MapPin, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/Badges";
@@ -9,6 +9,7 @@ export default function EquipmentGridRow({
   item,
   portal,
   siteManager = false,
+  onSiteAction,
   canManage,
   columns,
   selected,
@@ -19,6 +20,7 @@ export default function EquipmentGridRow({
   item: EquipmentRecord;
   portal: boolean;
   siteManager?: boolean;
+  onSiteAction?: (action: "move" | "report") => void;
   canManage: boolean;
   columns: string[];
   selected: boolean;
@@ -220,22 +222,26 @@ export default function EquipmentGridRow({
           </td>
         ))}
       <td data-label="Thao tác" className="equipment-grid__actions">
-        <Link
-          className="row-icon-action"
-          to={detailPath}
-          title="Xem chi tiết"
-          aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
-        >
-          <Eye size={17} aria-hidden="true" />
-        </Link>
-        {siteManager && item.status !== "RETIRED" && (
-          <span className="equipment-site-actions">
-            <Link className="ws-button ws-button--secondary" to={detailPath + "&move=1"}
-              aria-label={`Đổi vị trí ${item.assetCode}`}>Đổi vị trí</Link>
-            <Link className="ws-button ws-button--primary" to={detailPath + "&report=1"}
-              aria-label={`Báo lỗi ${item.assetCode}`}>Báo lỗi</Link>
-          </span>
-        )}
+        <span className={portal && onSiteAction ? "equipment-site-actions" : undefined}>
+          <Link
+            className="row-icon-action"
+            to={detailPath}
+            title="Xem chi tiết"
+            aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
+          >
+            <Eye size={17} aria-hidden="true" />
+          </Link>
+          {portal && onSiteAction && item.status !== "RETIRED" && <>
+            <button type="button" className="row-icon-action" title="Đổi vị trí" aria-haspopup="dialog"
+              aria-label={`Đổi vị trí ${item.assetCode}`} onClick={() => onSiteAction("move")}>
+              <MapPin size={17} aria-hidden="true"/>
+            </button>
+            <button type="button" className="row-icon-action" title="Báo lỗi" aria-haspopup="dialog"
+              aria-label={`Báo lỗi ${item.assetCode}`} onClick={() => onSiteAction("report")}>
+              <TriangleAlert size={17} aria-hidden="true"/>
+            </button>
+          </>}
+        </span>
         {canManage &&
           !portal &&
           !item.sellerImport &&

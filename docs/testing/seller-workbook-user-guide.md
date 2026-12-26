@@ -22,9 +22,9 @@ Lời mời và dữ liệu giao thiết bị là hai đầu việc độc lập
 
 ## Khách hàng kiểm tra kết quả
 
-Customer Admin mở **Thiết bị** và đối chiếu [quy tắc bàn giao](../user-guide/equipment-delivery-methods.md). Máy PENDING đủ điều kiện có nút **Xác nhận đã nhận thiết bị**. Ngày bấm xác nhận là ngày giao thực tế. Máy DELIVERED đã kích hoạt không cần xác nhận lại.
+Customer Admin hoặc Site Manager mở danh sách thiết bị và đối chiếu [quy tắc bàn giao](../user-guide/equipment-delivery-methods.md). Máy PENDING đủ điều kiện có nút **Xác nhận đã nhận thiết bị**. Ngày bấm xác nhận là ngày giao thực tế. Máy DELIVERED đã kích hoạt không cần xác nhận lại.
 
-Customer User cần quyền thành viên tại cơ sở để [báo lỗi qua QR](../user-guide/customer.md). Chỉ Customer Admin được xác nhận nhận máy và chuyển báo lỗi thành yêu cầu dịch vụ.
+Customer User cần quyền thành viên tại cơ sở để [báo lỗi qua QR](../user-guide/customer.md). Customer Admin và Site Manager đúng cơ sở được nhận máy và chuyển báo lỗi thành yêu cầu dịch vụ.
 
 ## Phiếu gửi khách từ các hồ sơ bàn giao cũ
 

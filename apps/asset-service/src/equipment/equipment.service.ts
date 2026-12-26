@@ -344,8 +344,9 @@ export class EquipmentService {
 
   async move(p: Principal, id: string, locationId: string) {
     const scope = dataScope(p);
-    if (!scope.customerId || !scope.customerSiteId) throw new ForbiddenException();
-    assertInScope(scope, await this.repository.findScoped(scope, id), 'EQUIPMENT_NOT_FOUND');
+    if (!scope.customerId) throw new ForbiddenException();
+    const equipment = assertInScope(scope, await this.repository.findScoped(scope, id), 'EQUIPMENT_NOT_FOUND');
+    scope.customerSiteId ??= equipment.customerSiteId;
     const site = await this.organization.getSite(scope.customerId, scope.customerSiteId, locationId, p);
     if (!site || site.customerId !== scope.customerId || site.siteId !== scope.customerSiteId ||
         site.siteStatus !== 'ACTIVE' || site.locationId !== locationId)
@@ -525,7 +526,7 @@ export class EquipmentService {
       await this.repository.findDetail(scope, id),
       'EQUIPMENT_NOT_FOUND',
     );
-    const site = principal.customerSiteId ? null : await this.organization.getSite(
+    const site = await this.organization.getSite(
       row.customerId,
       row.customerSiteId,
       undefined,

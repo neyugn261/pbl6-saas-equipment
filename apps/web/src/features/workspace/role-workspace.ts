@@ -205,8 +205,8 @@ const links: NavigationItem[] = [
   { path: '/portal/users', label: 'Nhân sự', group: 'Quản lý doanh nghiệp', icon: 'Users', roles: customer },
   { path: '/portal/equipment', label: 'Thiết bị', group: 'Quản lý doanh nghiệp', icon: 'Boxes', roles: customer },
   { path: '/portal/issues', label: 'Báo lỗi nội bộ', group: 'Dịch vụ & bảo trì', icon: 'ClipboardList', roles: customer },
-  { path: '/portal/requests', label: 'Yêu cầu hỗ trợ', group: 'Dịch vụ & bảo trì', icon: 'ClipboardList', roles: customer },
-  { path: '/portal/maintenance', label: 'Lịch bảo trì', group: 'Dịch vụ & bảo trì', icon: 'History', roles: customer },
+  { path: '/portal/requests', label: 'Yêu cầu hỗ trợ', group: 'Dịch vụ & bảo trì', icon: 'ClipboardList', roles: [...customer, 'CUSTOMER_SITE_MANAGER'] },
+  { path: '/portal/maintenance', label: 'Lịch bảo trì', group: 'Dịch vụ & bảo trì', icon: 'History', roles: [...customer, 'CUSTOMER_SITE_MANAGER'] },
   {
     path: "/app/reports",
     label: "Báo cáo dịch vụ",

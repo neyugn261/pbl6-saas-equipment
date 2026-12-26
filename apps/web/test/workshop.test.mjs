@@ -155,7 +155,6 @@ test("Workshop shell preserves role navigation and highlights a child record's g
   const { default: Shell } = tab.load(
     "features/workspace/ServiceManagerShell.tsx",
     {
-      '../../routes/SiteIssues':{PendingCount:'count'},
         "../platform/platform-shell.css": {},
       react: h.react,
       "react/jsx-runtime": h.jsx,
@@ -208,7 +207,6 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const { default: Shell } = tab.load(
       "features/workspace/ServiceManagerShell.tsx",
       {
-      '../../routes/SiteIssues':{PendingCount:'count'},
         "../platform/platform-shell.css": {},
         react: h.react,
         "react/jsx-runtime": h.jsx,
@@ -258,6 +256,11 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const links = nodes(tree, (n) => n.type === "a" || n.type === "NavLink")
       .map((n) => n.props.to)
       .filter(Boolean);
+    if (role === "CUSTOMER_ADMIN") {
+      const serviceLink = nodes(tree, n => n.type === "a" && n.props.to === "/portal/issues")[0];
+      assert.ok(serviceLink);
+      assert.equal(serviceLink.props.state?.issueBackground, undefined);
+    }
     const prefix = customer ? "/portal/" : platform ? "/admin/" : "/app/";
     assert.ok(
       links.every((path) => path === "/dashboard" || (role === "CUSTOMER_ADMIN" && path === "/portal") || path.startsWith(prefix)),

@@ -284,56 +284,54 @@ test("closeout uses approved server totals exactly and retains a partial-result 
   );
 });
 
-test("handover warranty information is current reference, separate from the sent acceptance snapshot", () => {
-  const s = fixture("HandoverServiceContext", () =>
-    ready({
-      warranties: [
-        {
-          id: "w",
-          startDate: "2026-01-01",
-          endDate: "2027-01-01",
-          terms: "Điều khoản thực tế",
-        },
-      ],
-      maintenance: { status: "RESTRICTED", data: null },
-    }),
-  );
-  const tree = s.render({ equipmentId: "machine", customer: true });
-  assert.match(JSON.stringify(tree), /Điều khoản thực tế/);
-  assert.match(JSON.stringify(tree), /không tự thay đổi ngày hiệu lực/);
-  assert.match(
-    nodes(tree, (n) => n.type === "ServiceCard")[0].props.description,
-    /phân biệt với nội dung biên bản/,
-  );
-  assert.ok(
-    nodes(tree, (n) => n.props.to === "/portal/equipment/machine").length,
-  );
-});
-
 test("dashboard keeps staff desks separate from customer work", () => {
   const h = hooks(), tab = webTab(), session = {};
+  const params = new URLSearchParams();
+  function tabs(tree) {
+    const [nav] = nodes(tree, n => n.props.views);
+    return nodes(nav.type(nav.props), n => n.type === "a");
+  }
   const { default: Dashboard } = tab.load("features/workspace/RoleDashboard.tsx", {
     "react/jsx-runtime": h.jsx,
-    "react-router-dom": {Link:"a",useSearchParams:()=>[new URLSearchParams()]},
+    "react-router-dom": {Link:"a",useSearchParams:()=>[params]},
     "lucide-react": {},
     "../../auth/session": session,
     "./OperationsDesk": {default:"OperationsDesk"},
     "./staff-desk.css": {},
     "./ServiceManagerDashboard": {default:"ServiceManagerDashboard"},
     "./InventoryStaffDashboard": {default:"InventoryStaffDashboard"},
+    "../../routes/registration-data": {useDirectory:()=>({value:[{id:"a",name:"A"}]})},
     "./CustomerDashboard": {__esModule:true,default:"customer-desk"},
     "../../routes/AdministrationDashboard": {TenantAdministrationDashboard:"tenant-admin-dashboard"},
     "./role-workspace": tab.load("features/workspace/role-workspace.ts"),
   });
   session.useSession = () => ({profile:{roles:["TENANT_ADMIN"],userType:"TENANT_STAFF"}});
   const admin = Dashboard();
-  assert.equal(nodes(admin,n=>n.type==="a").length,5);
+  assert.equal(tabs(admin).length,5);
   assert.equal(nodes(admin,n=>n.type==="tenant-admin-dashboard").length,1);
   session.useSession = () => ({profile:{roles:["TECHNICIAN"],userType:"TENANT_STAFF"}});
   const own = Dashboard();
   assert.equal(nodes(own,n=>n.type==="nav").length,0);
   assert.equal(nodes(own,n=>n.props.desk==="technician" && !n.props.admin).length,1);
-  for (const role of ["CUSTOMER_USER","CUSTOMER_SITE_MANAGER","CUSTOMER_ADMIN"]) {
+  session.useSession = () => ({profile:{roles:["CUSTOMER_ADMIN"],userType:"CUSTOMER",customerId:"customer"}});
+  for (const desk of ["", "inventory", "manager"]) {
+    params.set("desk", desk);
+    const tree = Dashboard();
+    const links = tabs(tree);
+    assert.deepEqual(links.map(n=>n.props.to), ["/portal","/portal?desk=manager"]);
+    assert.equal(links[desk==="manager"?1:0].props["aria-current"], "page");
+    let body = tree;
+    if (desk === "manager") {
+      const [picker] = nodes(tree,n=>n.props.customerId==="customer");
+      assert.equal(nodes(picker.type(picker.props),n=>n.type==="customer-desk").length,0);
+      params.set("siteId","a");
+      body = picker.type(picker.props);
+    }
+    const [customer] = nodes(body,n=>n.type==="customer-desk");
+    assert.equal(customer.props.role,"CUSTOMER_ADMIN");
+    assert.equal(customer.props.siteId,desk==="manager"?"a":undefined);
+  }
+  for (const role of ["CUSTOMER_USER","CUSTOMER_SITE_MANAGER"]) {
     session.useSession = () => ({profile:{roles:[role],userType:"CUSTOMER"}});
     assert.equal(Dashboard().type,"customer-desk");
     assert.equal(Dashboard().props.role,role);

@@ -1,12 +1,12 @@
 import { SubscriptionUpgradeNotice, PlatformUpgradeQueue } from '../features/platform/SubscriptionUpgrade';
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, type LucideIcon } from 'lucide-react'
+import { ArrowRight, RefreshCw, Building2, CalendarClock, ClipboardList, Mail, Plus, UserRoundPlus, Users, Warehouse, type LucideIcon } from 'lucide-react'
 import { api, getViewKey } from '../api/client'
 import { getSessionGeneration } from '../auth/session'
 import { PageTitle } from "../components/PageTitle"
 import { StatusBadge } from "../components/Badges"
-import { DeskNavigation } from "../features/workspace/DeskNavigation"
+import { DeskNavigation, DeskRow } from "../features/workspace/DeskNavigation"
 import { closedCaseStatuses } from "../features/workspace/service-detail-data"
 import { Allocation, type CaseRow, StaffBranchAssignment } from '../features/workspace/BranchManagement'
 import { ServiceCard } from '../features/workspace/ServiceDetailUI'
@@ -176,22 +176,22 @@ export function TenantAdministrationDashboard() {
       key:'allocation', code:row.requestNo || row.workOrderNo || '', name:row.title,
       note:area === 'requestsLive' ? 'Yêu cầu dịch vụ' : 'Lệnh công việc',
       status:'Chưa phân bổ', id:area+row.id,
-      action:<button className="ws-text-link" onClick={()=>allocate({area,row})}>Phân bổ</button>
+      action:{onClick:()=>allocate({area,row})}, actionLabel:'Phân bổ'
     }))
   const tasks = [
     ...cases('requestsLive',requests.value), ...cases('workorders',orders.value),
     ...(pending.value ?? []).map(row=>({
       key:'restock', id:row.code, code:row.code, name:row.warehouse.name, note:'Bổ sung phụ tùng', status:'Chờ duyệt',
-      action:<Link className="ws-text-link" to={'/app/inventory/warehouses/'+row.warehouseId+'?tab=restock&code='+encodeURIComponent(row.code)}>Xem phiếu</Link>
+      action:{to:'/app/inventory/warehouses/'+row.warehouseId+'?tab=restock&code='+encodeURIComponent(row.code)}, actionLabel:'Xem phiếu'
     })),
     ...(customers.value ?? []).map(row=>({
       key:'customers', id:row.customer.id, code:row.customer.code, name:row.customer.name, note:row.count+' hồ sơ thiết bị',
       status:row.representatives.some(member => member.status === 'INVITED') ? 'Chờ kích hoạt' : 'Cần mời đại diện',
-      action:<Link className="ws-text-link" to={'/app/organization/customers/'+row.customer.id+'/representative'}>Đại diện</Link>
+      action:{to:'/app/organization/customers/'+row.customer.id+'/representative'}, actionLabel:'Đại diện'
     })),
     ...(staff.value ?? []).map(row=>({
       key:'staff',id:row.id,code:row.email,name:row.fullName,note:'Nhân viên',status:'Chưa gán',
-      action:<button className="ws-text-link" aria-expanded={editing?.id===row.id} onClick={()=>edit(editing?.id===row.id?null:row)}>Gán chi nhánh</button>
+      action:{expanded:editing?.id===row.id,onClick:()=>edit(editing?.id===row.id?null:row)}, actionLabel:'Gán chi nhánh'
     }))
   ]
   const groups = [
@@ -209,9 +209,9 @@ export function TenantAdministrationDashboard() {
   const sources=[requests,orders,pending,customers,staff]
   return <div className="ws-page service-desk">
     <header className="page-title-header">
-      <PageTitle title="Bàn làm việc" />
+      <div><PageTitle title="Bàn làm việc" /><p>Quản trị doanh nghiệp · Toàn bộ chi nhánh</p></div>
       <div className="desk-actions">
-        <button className="ws-button ws-button--secondary" onClick={reload}>Làm mới</button>
+        <button className="ws-button ws-button--secondary" onClick={reload}><RefreshCw size={16}/>Làm mới</button>
         <Link className="ws-button" to="/app/organization/users?add=staff"><Plus size={16}/>Thêm nhân viên</Link>
       </div>
     </header>
@@ -229,14 +229,12 @@ export function TenantAdministrationDashboard() {
         {editing && <div className="desk-assignment"><strong>{editing.fullName}</strong>
           <StaffBranchAssignment key={editing.id} userId={editing.id} technician={editing.roles.includes('TECHNICIAN')} onSaved={reload}/>
           <button className="ws-text-link" onClick={()=>edit(null)}>Đóng</button></div>}
-        <div className="service-desk-table"><table>
-          <thead><tr><th>Công việc</th><th>Thông tin</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-          <tbody>{results.slice((current-1)*6,current*6).map(t=><tr key={t.key+t.id}>
-            <td><strong>{t.name}</strong><small>{t.code}</small></td><td>{t.note}</td>
-            <td><StatusBadge status={t.key==='restock'?'PENDING':'NEW'} label={t.status}/></td><td>{t.action}</td>
-          </tr>)}
-          {!results.length && <tr><td colSpan={4} className="service-desk-empty">{sources.some(s=>s.loading)?'Đang tải…':sources.some(s=>s.error)?'Chưa tải đủ dữ liệu.':'Không có công việc phù hợp.'}</td></tr>}
-          </tbody></table></div>
+        {results.slice((current-1)*6,current*6).map(t =>
+          <DeskRow key={t.key+t.id} code={t.code} title={t.name} detail={t.note}
+            action={t.action} actionLabel={t.actionLabel}
+            status={<StatusBadge status={t.key==='restock'?'SUBMITTED':t.key==='customers'?'INVITED':'NEW'} label={t.status}/>}/>
+        )}
+        {!results.length && <p className="desk-empty">{sources.some(s=>s.loading)?'Đang tải…':sources.some(s=>s.error)?'Chưa tải đủ dữ liệu.':'Không có công việc phù hợp.'}</p>}
         <div className="desk-footer"><span>{results.length} công việc · Trang {current}/{Math.max(1,Math.ceil(results.length/6))}</span>
           <button className="ws-button ws-button--secondary" disabled={current===1} onClick={()=>{edit(null);turn(current-1)}}>Trước</button>
           <button className="ws-button ws-button--secondary" disabled={current*6>=results.length} onClick={()=>{edit(null);turn(current+1)}}>Sau</button></div>

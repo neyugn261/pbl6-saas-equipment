@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hooks, nodes, settle, webTab } from './helpers/web-tab.mjs';
 const renderedText = node => Array.isArray(node) ? node.map(renderedText).join('') : node && typeof node === 'object' ? renderedText(node.props?.children) : String(node ?? '');
 
-function setup(props, portal = false, fail = false) {
+function setup(props, portal = false, fail = false, role = 'CUSTOMER_ADMIN') {
   const tab = webTab(async () => { throw Error('Unexpected fetch'); }), h = hooks();
   let params = new URLSearchParams();
   const reads = [], exports = [], files = [];
@@ -18,7 +18,7 @@ function setup(props, portal = false, fail = false) {
   const { default: Directory } = tab.load('features/equipment/EquipmentDirectory.tsx', {
     react: h.react, 'react/jsx-runtime': h.jsx, 'lucide-react': {},
     'react-router-dom': { useSearchParams: () => [params, value => { params = value; }] },
-    '../../auth/session': { useSession: () => ({ profile: portal ? {userType:'CUSTOMER',customerId:'buyer',roles:['CUSTOMER_ADMIN']} : { userType: 'TENANT_STAFF', roles: ['SERVICE_MANAGER'] } }) },
+    '../../auth/session': { useSession: () => ({ profile: portal ? {userType:'CUSTOMER',customerId:'buyer',roles:[role]} : { userType: 'TENANT_STAFF', roles: ['SERVICE_MANAGER'] } }) },
     '../../api/client': { api: { assetM2: async (path, options) => {
       if (options?.method === 'POST') {
         exports.push({path, method: options.method});
@@ -31,7 +31,7 @@ function setup(props, portal = false, fail = false) {
       return { value: path?.startsWith('/equipment/filter-options') ? { models } : area === 'assetM2' ? path.includes('locationId=room-2') ? { ...result, total: 1, summary: { ...result.summary, active: 1 } } : result : [], loading: false };
     } },
     './EquipmentAdvancedFilters': { default: 'advanced' }, './EquipmentBatchUpdatePanel': { default: 'batch-panel' },
-    './EquipmentGridRow': { default: 'row' }, './list-view': tab.load('features/equipment/list-view.ts'), './equipment-directory.css': {},
+    '../../routes/SiteIssues': {SiteEquipment:'site-equipment'}, './EquipmentGridRow': { default: 'row' }, './list-view': tab.load('features/equipment/list-view.ts'), './equipment-directory.css': {},
     './spreadsheet': { makeCsv: (columns, rows) => { files.push({ columns, rows }); return 'csv'; }, downloadBlob() {} },
   }, { Error, window: { requestAnimationFrame: () => 1, cancelAnimationFrame() {} } });
   const render = () => h.render(Directory, props);
@@ -87,12 +87,16 @@ test('rows display imported lot and selected package, while missing legacy data 
   assert.match(JSON.stringify(noPackage), /Không chọn gói/);
   const manager = { ...base, portal: true, siteManager: true, canManage: false };
   const device = { id: 'd', assetCode: 'D', status: 'ACTIVE' };
-  const links = nodes(Row({ ...manager, item: device }), n => n.type === 'a').map(n => n.props.to);
-  assert.ok(links.includes('/portal/site-info?equipment=d&move=1'));
-  assert.ok(links.includes('/portal/site-info?equipment=d&report=1'));
-  assert.ok(links.every(path => path.startsWith('/portal/site-info?equipment=d')));
-  const retired = Row({ ...manager, item: { ...device, status: 'RETIRED' } });
-  assert.doesNotMatch(renderedText(retired), /Đổi vị trí|Báo lỗi/);
+  const actions = [];
+  const buttons = item => nodes(Row({ ...manager, item, onSiteAction: action => actions.push(action) }),
+    n => n.type === 'button' && /Đổi vị trí|Báo lỗi/.test(n.props['aria-label']));
+  const group = nodes(Row({ ...manager, item: device, onSiteAction() {} }),
+    n => n.props.className === 'equipment-site-actions')[0];
+  assert.deepEqual(nodes(group, n => n.props.className === 'row-icon-action').map(n => n.props.title),
+    ['Xem chi tiết', 'Đổi vị trí', 'Báo lỗi']);
+  buttons(device).forEach(button => button.props.onClick());
+  assert.deepEqual(actions, ['move', 'report']);
+  assert.equal(buttons({ ...device, status: 'RETIRED' }).length, 0);
 });
 
 test('customer tree selection updates the embedded equipment filters and pagination without changing route filters', () => {
@@ -128,8 +132,14 @@ test('customer equipment summaries show filtered totals and update when a tree l
   assert.equal(query.get('locationId'), 'room-2');
 });
 
-test('receipt dialog previews a single machine, allows closing and submits only once', async () => {
-  const f = setup({}, true);
+test('members cannot open the receipt dialog', () => {
+  const f = setup({}, true, false, 'CUSTOMER_USER');
+  assert.equal(nodes(f.render(), n => n.props.receipt || n.type === 'dialog').length, 0);
+});
+
+for (const role of ['CUSTOMER_ADMIN', 'CUSTOMER_SITE_MANAGER'])
+test(role + ' previews a single machine, allows closing and submits receipt only once', async () => {
+  const f = setup({}, true, false, role);
   const open = () => nodes(f.render(), n => n.props.receipt)[0].props.receipt.props.onClick();
   const dialog = () => nodes(f.render(), n => n.type === 'dialog')[0];
   open();

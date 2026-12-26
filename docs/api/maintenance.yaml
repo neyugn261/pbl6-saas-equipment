@@ -21,10 +21,11 @@ paths:
       summary: List plans in the caller's tenant/customer scope
       x-permissions: [maintenance:read]
       x-user-types: [TENANT_STAFF, CUSTOMER]
-      description: CUSTOMER access is limited to CUSTOMER_ADMIN by the current RBAC catalog; rows of another customer are never returned.
+      description: Customer Admin sees plans of their own customer. Site Manager sees only plans and tasks at the assigned site.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - name: equipmentId
           in: query
           schema: { type: string, format: uuid }
@@ -124,6 +125,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - name: equipmentId
           in: query
           schema: { type: string, format: uuid }

@@ -118,7 +118,7 @@ export default function NewRequestPage() {
   );
   if (issueId && !issue.value)
     return <p role="status">{issue.error || "Đang tải báo lỗi…"}</p>;
-  if (issue.value && issue.value.displayStatus !== "PENDING")
+  if (issue.value && !["PENDING", "SITE_PENDING"].includes(issue.value.displayStatus))
     return (
       <Link to={"/portal/issues?id=" + issueId}>
         Báo lỗi đã được xử lý. Xem kết quả
@@ -136,6 +136,7 @@ export function RequestForm({
   const { profile } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
+  const siteId = profile?.customerSiteId || new URLSearchParams(location.search).get("siteId");
   const requestedEquipmentId =
     issue?.equipmentId ??
     (popup
@@ -144,7 +145,7 @@ export function RequestForm({
   const [requestDraft, setRequestDraft, draftStatus] = useFormDraft(
     issue
       ? "issue:" + issue.id
-      : `request:new:${requestedEquipmentId ?? "choose"}`,
+      : `request:new:${requestedEquipmentId ?? siteId ?? "choose"}`,
     {
       equipmentId: requestedEquipmentId ?? "",
       type: "REPAIR",
@@ -191,7 +192,7 @@ export function RequestForm({
     profile?.userType === "CUSTOMER" ? profile.customerId : null;
   const sites = useDirectory<{ id: string; name: string }[]>(
     "organization",
-    loadFilters && customerId
+    loadFilters && customerId && !siteId
       ? `/customers/${customerId}/branch-directory`
       : null,
     readRevision,
@@ -221,6 +222,7 @@ export function RequestForm({
   for (const [key, value] of Object.entries(filters)) {
     if (value) query.set(key, value);
   }
+  if (siteId) query.set("siteId", siteId);
   const data = useDirectory<Page<EquipmentRecord>>(
     "assetM2",
     picking ? `/equipment?${query}` : null,
@@ -238,7 +240,7 @@ export function RequestForm({
     setEquipmentPage(1);
   }
   const fields: FilterField[] = [];
-  if (customerId) {
+  if (customerId && !siteId) {
     fields.push(
       {
         key: "siteId",

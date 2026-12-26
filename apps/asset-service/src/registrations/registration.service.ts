@@ -1,3 +1,5 @@
+import { enqueueEvent, Events } from '@pbl6/event-contracts';
+import { getCorrelationId } from '@pbl6/service-kit';
 import { importedWarranty, sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
 import { validWarrantyPolicy, warrantyEnd, type WarrantyPolicyBody } from '@pbl6/event-contracts';
 import { ModelSetupService } from '../model-policies/model-setup.service';
@@ -468,7 +470,7 @@ export class RegistrationService {
     return this.view(row, p);
   }
   async confirmReceipt(p: Principal, equipmentId: string) {
-    if (!p.permissions.has('equipment_handover:respond') || !p.roles.includes('CUSTOMER_ADMIN') || !dataScope(p).customerId) throw new NotFoundException();
+    if (!p.permissions.has('equipment_handover:respond') || (!p.roles.includes('CUSTOMER_ADMIN') && !p.roles.includes('CUSTOMER_SITE_MANAGER')) || !dataScope(p).customerId) throw new NotFoundException();
     return this.db.$transaction(async tx => {
       const eq = await this.lockEquipment(p,equipmentId,tx);
       const row = await tx.equipmentRegistration.findUnique({
@@ -512,6 +514,13 @@ export class RegistrationService {
       }});
       await tx.equipment.update({where:{id:equipmentId},data:{status:'ACTIVE',handoverDate:dbDate(actualDate)}});
       await this.audit(tx,eq,p,'CUSTOMER_RECEIPT_CONFIRMED',row.id,{handoverDate:actualDate,confirmedAt:now.toISOString(),warrantyId});
+      if (p.roles.includes('CUSTOMER_SITE_MANAGER')) {
+        await enqueueEvent(tx, Events.EquipmentReceiptConfirmed, {
+          tenantId: eq.tenantId, aggregateId: equipmentId, correlationId: getCorrelationId(),
+          payload: { equipmentId, customerId: eq.customerId, customerSiteId: eq.customerSiteId,
+            assetCode: eq.assetCode, confirmedBy: p.userId },
+        });
+      }
       return {equipmentId,status:'ACTIVE',handoverDate:actualDate};
     });
   }
@@ -567,7 +576,7 @@ export class RegistrationService {
     const scope = dataScope(p);
     await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     const eq = await tx.equipment.findFirst({
-      where: { ...scopeWhere(scope), id },
+      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? { customerSiteId: scope.customerSiteId } : {}), id },
     });
     if (!eq)
       throw new NotFoundException({

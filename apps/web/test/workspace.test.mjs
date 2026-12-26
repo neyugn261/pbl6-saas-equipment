@@ -327,7 +327,7 @@ test('request filter reset clears search, status, priority and sorting, and retu
 });
 
 
-test('only customer admins can open the support dialog, preserving list filters and page', () => {
+test('customer admins and site managers can open the support dialog, preserving list filters and page', () => {
   for (const role of ['SERVICE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER','CUSTOMER_SITE_MANAGER']) {
     const search = 'page=2&q=pump&status=NEW';
     const fixture = operationsFixture({ roles:[role], userType:role === 'SERVICE_MANAGER' ? 'TENANT_STAFF' : 'CUSTOMER' },search,{items:[],total:0});
@@ -336,9 +336,10 @@ test('only customer admins can open the support dialog, preserving list filters 
     const heading = nodes(tree, node => node.type === 'PageHeading')[0];
     const actions = nodes(heading.props.actions, node => node.props['aria-haspopup'] === 'dialog');
     const empty = nodes(tree, node => node.type === 'EmptyState')[0];
-    assert.equal(actions.length, role === 'CUSTOMER_ADMIN' ? 1 : 0);
-    assert.equal(Boolean(empty.props.action),role === 'CUSTOMER_ADMIN');
-    if(role !== 'CUSTOMER_ADMIN') continue;
+    const allowed = ['CUSTOMER_ADMIN','CUSTOMER_SITE_MANAGER'].includes(role);
+    assert.equal(actions.length, allowed ? 1 : 0);
+    assert.equal(Boolean(empty.props.action),allowed);
+    if(!allowed) continue;
     assert.equal(actions[0].type,'button');
     const popup = () => nodes(render(),n=>n.type==='request-form')[0]?.props.popup;
     actions[0].props.onClick();

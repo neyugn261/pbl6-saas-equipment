@@ -1,4 +1,4 @@
-import { BranchScoped } from '@pbl6/auth';
+import { BranchScoped, SiteManagerAccess } from '@pbl6/auth';
 import {
   Controller,
   Get,
@@ -19,6 +19,7 @@ import { ServiceRequestAttachmentsService } from './service-request-attachments.
 @BranchScoped()
 @Controller('service-requests/:requestId/result/attachments')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
+@SiteManagerAccess('service_request:read')
 @RequirePermissions('service_request:read')
 export class ServiceRequestAttachmentsController {
   constructor(private readonly attachments: ServiceRequestAttachmentsService) {}

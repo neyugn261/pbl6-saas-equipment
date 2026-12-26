@@ -781,7 +781,10 @@ function PortalMaintenanceTabs({ active }: { active: "plans" | "tasks" | "histor
         .map(([key, label]) => (
           <button key={key} type="button" aria-pressed={active === key}
             onClick={() => {
-              if (key !== active) setParams(equipmentId ? { tab: key, equipmentId } : { tab: key });
+              if (key !== active) {
+                const siteId = params.get("siteId");
+                setParams({ tab: key, ...(equipmentId ? { equipmentId } : {}), ...(siteId ? { siteId } : {}) });
+              }
             }}>
             {label}
           </button>
@@ -808,7 +811,7 @@ export function WorkspaceMaintenancePage() {
     page: String(query.page),
     pageSize: "20",
   });
-  for (const key of ["status", "equipmentId"])
+  for (const key of ["status", "equipmentId", "siteId"])
     if (query.params.get(key)) params.set(key, query.params.get(key)!);
   const state = useWorkspaceData<Page<Row>>(
     "maintenance",
@@ -819,7 +822,7 @@ export function WorkspaceMaintenancePage() {
   );
   const summary = useWorkspaceData<Row>(
     "maintenance",
-    "/maintenance-summary",
+    params.has("siteId") ? "/maintenance-summary?siteId=" + encodeURIComponent(params.get("siteId")!) : "/maintenance-summary",
     query.revision,
   );
   const canCreate = profile?.roles.includes("SERVICE_MANAGER");
@@ -1135,7 +1138,7 @@ export function WorkspaceMaintenanceHistoryPage({
     pageSize: "20",
   });
   if (selectedEquipment) params.set("equipmentId", selectedEquipment);
-  for (const key of ["planId", "taskId", "eventType"])
+  for (const key of ["planId", "taskId", "eventType", "siteId"])
     if (query.params.get(key)) params.set(key, query.params.get(key)!);
   const from = query.params.get("from") || "",
     to = query.params.get("to") || "";
@@ -1415,6 +1418,7 @@ export function WorkspaceRequestsPage() {
     "priority",
     "customerId",
     "equipmentId",
+    "siteId",
     "sort",
   ])
     if (query.params.get(key)) params.set(key, query.params.get(key)!);
@@ -1423,7 +1427,7 @@ export function WorkspaceRequestsPage() {
     `/service-requests?${params}`,
     query.revision,
   );
-  const canCreate = customer && profile.roles.includes("CUSTOMER_ADMIN");
+  const canCreate = customer && (profile.roles.includes("CUSTOMER_ADMIN") || profile.roles.includes("CUSTOMER_SITE_MANAGER"));
   const request = useSupportRequest(query.refresh);
   const createAction = canCreate && (
     <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => request.open()}>

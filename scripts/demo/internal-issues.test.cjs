@@ -37,10 +37,14 @@ test("An Phúc inbox uses existing requests and preserves decisions on reseed", 
   assert.equal(all.length, 8);
   assert.equal(all.filter(r => r.serviceRequestId).length, 3);
   assert.equal(all.filter(r => r.siteReview === "WAITING").length, 1);
-  assert.equal(all.filter(r => r.status === "PENDING" && !r.siteReview).length, 1);
-  assert.ok(all.some(r => r.siteReview === "ESCALATED" && r.status === "CLOSED_INTERNAL" && r.reviewNote));
+  assert.equal(all.filter(r => r.status === "PENDING" && !r.siteReview).length, 2);
+  assert.ok(all.some(r => r.siteReview === null && r.status === "CLOSED_INTERNAL" && r.reviewNote));
   assert.ok(all.some(r => r.siteReview === "REJECTED" && r.reviewedBy === "401"));
-  const pending = all.find(r => r.status === "PENDING" && r.siteReview === "ESCALATED");
+  assert.ok(all.every(r => !("siteNote" in r) && r.siteReview !== "ESCALATED"));
+  const pending = rows.get(catalog.id(8307));
+  assert.equal(pending.status, "PENDING");
+  assert.equal(pending.siteReview, null);
+  assert.equal(pending.reportedBy, "member");
   pending.status = "CLOSED_INTERNAL";
   await seedInternalIssues(db, input);
   assert.equal(lastValue, 18n);

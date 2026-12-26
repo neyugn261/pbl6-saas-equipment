@@ -466,8 +466,8 @@ và health chưa có được hiển thị riêng; JWT cho API nghiệp vụ v�
 
 ## Nhận thiết bị và báo lỗi qua QR
 
-- Máy Excel đã giao hợp lệ được ghi nhận theo ngày giao. Với máy chờ giao đủ điều kiện, Customer Admin chọn **Xác nhận đã nhận thiết bị** trong danh sách. Ngày xác nhận là ngày bàn giao. [Hướng dẫn nhập và nhận máy](docs/user-guide/equipment-delivery-methods.md).
-- Customer User có quyền tại cơ sở quét tem và báo lỗi cho Customer Site Manager. Quản lý có thể xử lý nội bộ hoặc chuyển Customer Admin. Chỉ Customer Admin tạo Service Request.
+- Máy Excel đã giao hợp lệ được ghi nhận theo ngày giao. Với máy chờ giao đủ điều kiện, Customer Admin hoặc Site Manager đúng cơ sở chọn **Xác nhận đã nhận thiết bị** trong danh sách. Ngày xác nhận là ngày bàn giao. [Hướng dẫn nhập và nhận máy](docs/user-guide/equipment-delivery-methods.md).
+- Cả ba vai trò khách hàng có thể báo lỗi. Site Manager tại cơ sở được giao và Customer Admin được xử lý nội bộ, gửi thẳng cho nhà cung cấp hoặc tạo yêu cầu trực tiếp. Cả hai xem lịch bảo trì. Chỉ Customer Admin duyệt dự toán. Xem [hai bàn làm việc](docs/user-guide/customer.md#bàn-làm-việc).
 - Với sửa chữa và bảo hành, Service Manager tiếp nhận, kiểm tra thời hạn rồi phân công kỹ thuật viên. Chẩn đoán và xác nhận chi phí diễn ra tại hiện trường.
 
 Khi nâng cấp, chạy migration của Identity, Organization và Service Request trước khi khởi động bản mới. Build lại các package dùng chung. Xem [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md) và [kiểm thử tích hợp](docs/testing/site-issues.md). Tài khoản demo Customer User cần được cấp quyền cơ sở trước khi báo lỗi.
@@ -488,11 +488,6 @@ ngừng sinh kỳ sau hạn và giữ công việc đã tạo. Plan cũ giữ l�
 Xem [ADR 0020](docs/decisions/0020-maintenance-terms.md).
 
 
-### Hồ sơ bàn giao riêng theo ADR 0021
+### Nhận máy tại cơ sở
 
-Với hồ sơ tạo bằng trình hướng dẫn riêng, chọn bàn giao tại cửa hàng (nhân viên hoàn tất, 4 bước) hoặc tại cơ sở
-khách (bước 5 chờ Customer Admin xác nhận). Bảo hành và lịch bảo trì tính từ ngày bàn
-giao thực tế; chưa tạo lịch trước khi khách xác nhận. Xem [hướng dẫn](docs/user-guide/equipment-delivery-methods.md)
-và [ADR 0021](docs/decisions/0021-registration-delivery-methods.md). Chạy `pnpm db:migrate`
-trước khi khởi động phiên bản mới và triển khai cả Asset/Maintenance cùng event contracts.
-Kiểm thử: `pnpm test:model-policies`; UAT trình duyệt: thêm `HANDOVER_METHODS_BROWSER=true`.
+Theo [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md), khách hàng nhận máy trong danh sách thiết bị. Phiếu bàn giao riêng của ADR 0021 đã ngừng sử dụng. Khi Site Manager nhận máy, hệ thống thông báo cho Customer Admin. Triển khai migration Identity cấp quyền và cập nhật Notification trước khi bật phiên bản Asset mới. Chạy `pnpm test:site-issues` trên các database test riêng.
