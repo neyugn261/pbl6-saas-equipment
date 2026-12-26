@@ -1,0 +1,2271 @@
+{
+  "Phạm vi": [
+    [
+      "Nền tảng",
+      "Servio • BK • Điện lạnh Bảo Khương • STANDARD đang hiệu lực. Giữ bảng giá BASIC, STANDARD, PREMIUM.",
+      "1 Platform Admin ngoài tenant. 29 tài khoản BK gồm 9 nội bộ và 20 khách. Không thêm Dispatcher."
+    ],
+    [
+      "Tổ chức",
+      "Chi nhánh DN và HCM. Kho BK-DN và BK-HCM. Mỗi kho có đúng một người phụ trách.",
+      "Gán chi nhánh mặc định cho từng site. Quản lý thấy đúng công việc chi nhánh, KTV chỉ thao tác lệnh được giao."
+    ],
+    [
+      "Thời gian",
+      "D là ngày tạo lần đầu theo Asia/Ho_Chi_Minh. D−n là lùi n ngày. Lưu mốc D để chạy lại không dịch lịch.",
+      "Ngày mua đề xuất trước ngày giao 2 ngày. Hàng chờ giao để trống ngày giao. Tính hạn qua service."
+    ],
+    [
+      "Nguồn",
+      "Mã máy và loại lấy từ trang bán lẻ. Tên người, khách, serial, giá, tồn và cam kết dịch vụ là dữ liệu thiết kế.",
+      "Không gửi thư ra ngoài. Dùng Mailpit và mật khẩu từ SEED_DEMO_PASSWORD. Dùng email như người dùng yêu cầu."
+    ],
+    [
+      "Bảo hành",
+      "Mỗi model có một phiên bản 1. Cam kết toàn máy của BK. Quyền riêng máy nén, động cơ và khuyến mãi cần đối chiếu từng serial.",
+      "Khách doanh nghiệp dùng máy giặt sấy tại nhà ở nhân viên. Kiểm tra mục đích sử dụng trước khi chuyển hãng."
+    ],
+    [
+      "Linh kiện",
+      "SKU BK là mã quản lý kho. Các cặp model – phụ tùng là giả định mô phỏng. manufacturerCode để null tới khi có bảng phụ tùng OEM.",
+      "Kiểm tra mã service, serial, kích thước và đầu nối trước khi dùng thực tế. Map modelCode sang UUID của tenant."
+    ],
+    [
+      "Khởi tạo",
+      "Tenant BK trong database local hiện tại. Lệnh pnpm demo:bk có kiểm tra dấu hoàn thành.",
+      "Không chạy demo:reset để nạp BK vì lệnh reset xóa dữ liệu các tenant."
+    ]
+  ],
+  "Tài khoản": [
+    [
+      "Đặng Ngọc Anh",
+      "platform.admin@servio.vn",
+      "PLATFORM_ADMIN",
+      "Servio",
+      "Quản lý tenant và gói"
+    ],
+    [
+      "Nguyễn Bảo Khương",
+      "tenat.admin@bk.vn",
+      "TENANT_ADMIN",
+      "BK",
+      "Quản lý hai chi nhánh"
+    ],
+    [
+      "Trần Minh Quân",
+      "service.dn@bk.vn",
+      "SERVICE_MANAGER",
+      "DN",
+      "Tiếp nhận và phân công"
+    ],
+    [
+      "Phạm Thảo Vy",
+      "service.hcm@bk.vn",
+      "SERVICE_MANAGER",
+      "HCM",
+      "Tiếp nhận và phân công"
+    ],
+    [
+      "Võ Thu Hà",
+      "inventory.db@bk.vn",
+      "INVENTORY_STAFF",
+      "DN",
+      "Kho BK-DN"
+    ],
+    [
+      "Lê Quốc Dũng",
+      "inventory.hcm@bk.vn",
+      "INVENTORY_STAFF",
+      "HCM",
+      "Kho BK-HCM"
+    ],
+    [
+      "Ngô Văn Hải",
+      "hai.dn@bk.vn",
+      "TECHNICIAN",
+      "DN",
+      "Điều hòa, tủ lạnh"
+    ],
+    [
+      "Lê Minh Tú",
+      "tu.dn@bk.vn",
+      "TECHNICIAN",
+      "DN",
+      "Giặt sấy, điện điều khiển"
+    ],
+    [
+      "Trần Đức Khoa",
+      "khoa.hcm@bk.vn",
+      "TECHNICIAN",
+      "HCM",
+      "Điều hòa, tủ lạnh"
+    ],
+    [
+      "Phan Quốc Nam",
+      "nam.hcm@bk.vn",
+      "TECHNICIAN",
+      "HCM",
+      "Giặt sấy, điện điều khiển"
+    ],
+    [
+      "Bùi Thảo Nguyên",
+      "admin@av.example",
+      "CUSTOMER_ADMIN",
+      "AV",
+      "Công ty Thiết kế An Vân"
+    ],
+    [
+      "Trần Hà My",
+      "quanly1@av.example",
+      "CUSTOMER_SITE_MANAGER",
+      "AV1",
+      "ACTIVE tại AV1"
+    ],
+    [
+      "Đặng Hữu An",
+      "thanhvien1@av.example",
+      "CUSTOMER_USER",
+      "AV1",
+      "ACTIVE tại AV1"
+    ],
+    [
+      "Lê Minh Hậu",
+      "quanly2@av.example",
+      "CUSTOMER_SITE_MANAGER",
+      "AV2",
+      "ACTIVE tại AV2"
+    ],
+    [
+      "Mai Linh Đan",
+      "thanhvien2@av.example",
+      "CUSTOMER_USER",
+      "AV2",
+      "ACTIVE tại AV2"
+    ],
+    [
+      "Lê Kim Oanh",
+      "admin@mp.example",
+      "CUSTOMER_ADMIN",
+      "MP",
+      "Công ty Công nghệ Minh Phong"
+    ],
+    [
+      "Võ Kim Chi",
+      "quanly1@mp.example",
+      "CUSTOMER_SITE_MANAGER",
+      "MP1",
+      "ACTIVE tại MP1"
+    ],
+    [
+      "Trần Mạnh Hùng",
+      "thanhvien1@mp.example",
+      "CUSTOMER_USER",
+      "MP1",
+      "ACTIVE tại MP1"
+    ],
+    [
+      "Phạm Ngọc Tú",
+      "quanly2@mp.example",
+      "CUSTOMER_SITE_MANAGER",
+      "MP2",
+      "ACTIVE tại MP2"
+    ],
+    [
+      "Lê Thị Mai",
+      "thanhvien2@mp.example",
+      "CUSTOMER_USER",
+      "MP2",
+      "ACTIVE tại MP2"
+    ],
+    [
+      "Phan Thanh Hằng",
+      "admin@gl.example",
+      "CUSTOMER_ADMIN",
+      "GL",
+      "Công ty Tư vấn Gia Lộc"
+    ],
+    [
+      "Ngô Tấn Đạt",
+      "quanly1@gl.example",
+      "CUSTOMER_SITE_MANAGER",
+      "GL1",
+      "ACTIVE tại GL1"
+    ],
+    [
+      "Bùi Văn Hòa",
+      "thanhvien1@gl.example",
+      "CUSTOMER_USER",
+      "GL1",
+      "ACTIVE tại GL1"
+    ],
+    [
+      "Đỗ Khánh Ly",
+      "quanly2@gl.example",
+      "CUSTOMER_SITE_MANAGER",
+      "GL2",
+      "ACTIVE tại GL2"
+    ],
+    [
+      "Tạ Đức Sơn",
+      "thanhvien2@gl.example",
+      "CUSTOMER_USER",
+      "GL2",
+      "ACTIVE tại GL2"
+    ],
+    [
+      "Đỗ Nhật Linh",
+      "admin@hl.example",
+      "CUSTOMER_ADMIN",
+      "HL",
+      "Công ty Truyền thông Hạ Lam"
+    ],
+    [
+      "Phan Thị Vân",
+      "quanly1@hl.example",
+      "CUSTOMER_SITE_MANAGER",
+      "HL1",
+      "ACTIVE tại HL1"
+    ],
+    [
+      "Hồ Bảo Châu",
+      "thanhvien1@hl.example",
+      "CUSTOMER_USER",
+      "HL1",
+      "ACTIVE tại HL1"
+    ],
+    [
+      "Lý Minh Phúc",
+      "quanly2@hl.example",
+      "CUSTOMER_SITE_MANAGER",
+      "HL2",
+      "ACTIVE tại HL2"
+    ],
+    [
+      "Vũ Hải Yến",
+      "thanhvien2@hl.example",
+      "CUSTOMER_USER",
+      "HL2",
+      "ACTIVE tại HL2"
+    ]
+  ],
+  "Cơ sở": [
+    [
+      "AV1",
+      "AV",
+      "Công ty Thiết kế An Vân",
+      "DN",
+      "Văn phòng Hải Châu",
+      "Tầng 2 / Phòng họp, Phòng làm việc, Pantry",
+      "Đà Nẵng"
+    ],
+    [
+      "AV2",
+      "AV",
+      "Công ty Thiết kế An Vân",
+      "DN",
+      "Nhà ở nhân viên Sơn Trà",
+      "Khu sinh hoạt / Phòng khách, Bếp, Phòng giặt",
+      "Đà Nẵng"
+    ],
+    [
+      "MP1",
+      "MP",
+      "Công ty Công nghệ Minh Phong",
+      "DN",
+      "Văn phòng Thanh Khê",
+      "Tầng 2 / Phòng họp, Phòng làm việc, Pantry",
+      "Đà Nẵng"
+    ],
+    [
+      "MP2",
+      "MP",
+      "Công ty Công nghệ Minh Phong",
+      "DN",
+      "Nhà ở nhân viên Ngũ Hành Sơn",
+      "Khu sinh hoạt / Phòng khách, Bếp, Phòng giặt",
+      "Đà Nẵng"
+    ],
+    [
+      "GL1",
+      "GL",
+      "Công ty Tư vấn Gia Lộc",
+      "HCM",
+      "Văn phòng Thủ Đức",
+      "Tầng 2 / Phòng họp, Phòng làm việc, Pantry",
+      "TP.HCM"
+    ],
+    [
+      "GL2",
+      "GL",
+      "Công ty Tư vấn Gia Lộc",
+      "HCM",
+      "Nhà ở nhân viên Bình Thạnh",
+      "Khu sinh hoạt / Phòng khách, Bếp, Phòng giặt",
+      "TP.HCM"
+    ],
+    [
+      "HL1",
+      "HL",
+      "Công ty Truyền thông Hạ Lam",
+      "HCM",
+      "Văn phòng Tân Bình",
+      "Tầng 2 / Phòng họp, Phòng làm việc, Pantry",
+      "TP.HCM"
+    ],
+    [
+      "HL2",
+      "HL",
+      "Công ty Truyền thông Hạ Lam",
+      "HCM",
+      "Nhà ở nhân viên Phú Nhuận",
+      "Khu sinh hoạt / Phòng khách, Bếp, Phòng giặt",
+      "TP.HCM"
+    ]
+  ],
+  "Model và BH": [
+    [
+      "FTKB35ZVMV",
+      "Daikin",
+      "Điều hòa",
+      "Điều hòa Inverter 1,5 HP",
+      "BH-DH-FTKB35ZVMV",
+      1,
+      "HANDOVER",
+      12,
+      "Dàn nóng, dàn lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.nguyenkim.com/dieu-hoa-daikin-ftkb35zvmv-12000btu-1-chieu-inverter-FTKB35ZVMV"
+    ],
+    [
+      "FTKB50ZVMV",
+      "Daikin",
+      "Điều hòa",
+      "Điều hòa Inverter 2 HP",
+      "BH-DH-FTKB50ZVMV",
+      1,
+      "HANDOVER",
+      12,
+      "Dàn nóng, dàn lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/may-lanh/daikin-inverter-2-hp-ftkb50zvmv"
+    ],
+    [
+      "CU-CS-PU9AKH-8",
+      "Panasonic",
+      "Điều hòa",
+      "Điều hòa Inverter 1 HP",
+      "BH-DH-PU9AKH-8",
+      1,
+      "HANDOVER",
+      12,
+      "Dàn nóng, dàn lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/dieu-hoa/panasonic-inverter-1-hp-cu-cs-pu9akh-8"
+    ],
+    [
+      "CU-CS-PU12AKH-8",
+      "Panasonic",
+      "Điều hòa",
+      "Điều hòa Inverter 1,5 HP",
+      "BH-DH-PU12AKH-8",
+      1,
+      "HANDOVER",
+      12,
+      "Dàn nóng, dàn lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/may-lanh/panasonic-inverter-1-5-hp-cu-cs-pu12akh-8"
+    ],
+    [
+      "RT31CG5424B1SV",
+      "Samsung",
+      "Tủ lạnh",
+      "Tủ lạnh Inverter 305 lít",
+      "BH-TL-RT31CG5424B1SV",
+      1,
+      "PURCHASE",
+      24,
+      "Hệ thống làm lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/tu-lanh/tu-lanh-samsung-inverter-305-lit-rt31cg5424b1sv"
+    ],
+    [
+      "RT35CG5544B1SV",
+      "Samsung",
+      "Tủ lạnh",
+      "Tủ lạnh Inverter 345 lít",
+      "BH-TL-RT35CG5544B1SV",
+      1,
+      "PURCHASE",
+      24,
+      "Hệ thống làm lạnh và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/tu-lanh/samsung-inverter-345l-rt35cg5544b1sv"
+    ],
+    [
+      "FV1410S4P",
+      "LG",
+      "Máy giặt",
+      "Máy giặt AI DD 10 kg",
+      "BH-MG-FV1410S4P",
+      1,
+      "PURCHASE",
+      24,
+      "Cụm giặt, cấp xả và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/may-giat/lg-inverter-10-kg-fv1410s4p"
+    ],
+    [
+      "FV1412S3PA",
+      "LG",
+      "Máy giặt",
+      "Máy giặt AI DD 12 kg",
+      "BH-MG-FV1412S3PA",
+      1,
+      "PURCHASE",
+      24,
+      "Cụm giặt, cấp xả và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://dienmaycholon.com/may-giat/may-giat-lg-inverter-12-kg-fv1412s3pa"
+    ],
+    [
+      "DVHP09W",
+      "LG",
+      "Máy sấy",
+      "Máy sấy bơm nhiệt 9 kg trắng",
+      "BH-MS-DVHP09W",
+      1,
+      "PURCHASE",
+      24,
+      "Hệ sấy, cảm biến và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/may-say-quan-ao/lg-9kg-dvhp09w"
+    ],
+    [
+      "DVHP09B",
+      "LG",
+      "Máy sấy",
+      "Máy sấy bơm nhiệt 9 kg đen",
+      "BH-MS-DVHP09B",
+      1,
+      "PURCHASE",
+      24,
+      "Hệ sấy, cảm biến và điều khiển",
+      "Lỗi sản xuất, linh kiện lỗi trong sử dụng đúng hướng dẫn",
+      "Hao mòn, vệ sinh định kỳ, va đập, sử dụng sai, tự sửa gây hỏng",
+      "https://www.dienmayxanh.com/may-say-quan-ao/lg-9-kg-dvhp09b"
+    ]
+  ],
+  "Gói bảo trì": [
+    [
+      "FTKB35ZVMV",
+      "BT-DH-FTKB35ZVMV",
+      1,
+      12,
+      3,
+      4,
+      840000,
+      "1, 3",
+      "2, 4",
+      "Điều hòa"
+    ],
+    [
+      "FTKB50ZVMV",
+      "BT-DH-FTKB50ZVMV",
+      1,
+      12,
+      3,
+      4,
+      980000,
+      "1, 3",
+      "2, 4",
+      "Điều hòa"
+    ],
+    [
+      "CU-CS-PU9AKH-8",
+      "BT-DH-PU9AKH-8",
+      1,
+      12,
+      3,
+      4,
+      720000,
+      "1, 3",
+      "2, 4",
+      "Điều hòa"
+    ],
+    [
+      "CU-CS-PU12AKH-8",
+      "BT-DH-PU12AKH-8",
+      1,
+      12,
+      3,
+      4,
+      840000,
+      "1, 3",
+      "2, 4",
+      "Điều hòa"
+    ],
+    [
+      "RT31CG5424B1SV",
+      "BT-TL-RT31CG5424B1SV",
+      1,
+      12,
+      6,
+      2,
+      480000,
+      "1",
+      "2",
+      "Tủ lạnh"
+    ],
+    [
+      "RT35CG5544B1SV",
+      "BT-TL-RT35CG5544B1SV",
+      1,
+      12,
+      6,
+      2,
+      540000,
+      "1",
+      "2",
+      "Tủ lạnh"
+    ],
+    [
+      "FV1410S4P",
+      "BT-MG-FV1410S4P",
+      1,
+      12,
+      6,
+      2,
+      580000,
+      "1",
+      "2",
+      "Máy giặt"
+    ],
+    [
+      "FV1412S3PA",
+      "BT-MG-FV1412S3PA",
+      1,
+      12,
+      6,
+      2,
+      640000,
+      "1",
+      "2",
+      "Máy giặt"
+    ],
+    [
+      "DVHP09W",
+      "BT-MS-DVHP09W",
+      1,
+      12,
+      6,
+      2,
+      680000,
+      "1",
+      "2",
+      "Máy sấy"
+    ],
+    [
+      "DVHP09B",
+      "BT-MS-DVHP09B",
+      1,
+      12,
+      6,
+      2,
+      680000,
+      "1",
+      "2",
+      "Máy sấy"
+    ]
+  ],
+  "Checklist": [
+    [
+      "Điều hòa",
+      1,
+      "Cả hai",
+      "Vệ sinh lưới lọc",
+      "CLEAN",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Điều hòa",
+      2,
+      "Cả hai",
+      "Kiểm tra đường nước ngưng",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Điều hòa",
+      3,
+      "Cả hai",
+      "Đo nhiệt độ gió vào và ra",
+      "MEASURE",
+      "Ghi số đo và đơn vị",
+      "Có",
+      "Không"
+    ],
+    [
+      "Điều hòa",
+      4,
+      "Chuyên sâu",
+      "Kiểm tra độ rung quạt",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Điều hòa",
+      5,
+      "Chuyên sâu",
+      "Kiểm tra dàn trao đổi nhiệt",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Điều hòa",
+      6,
+      "Chuyên sâu",
+      "Thử các chế độ điều khiển",
+      "TEST",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      1,
+      "Cả hai",
+      "Vệ sinh gioăng cửa",
+      "CLEAN",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      2,
+      "Cả hai",
+      "Kiểm tra độ kín hai ngăn",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      3,
+      "Cả hai",
+      "Đo nhiệt độ ngăn mát và đông",
+      "MEASURE",
+      "Ghi số đo và đơn vị",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      4,
+      "Chuyên sâu",
+      "Kiểm tra đường thoát nước",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      5,
+      "Chuyên sâu",
+      "Kiểm tra quạt tuần hoàn",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Tủ lạnh",
+      6,
+      "Chuyên sâu",
+      "Thử cảnh báo mở cửa nếu có",
+      "TEST",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Có"
+    ],
+    [
+      "Máy giặt",
+      1,
+      "Cả hai",
+      "Vệ sinh khay giặt",
+      "CLEAN",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy giặt",
+      2,
+      "Cả hai",
+      "Kiểm tra ống cấp và xả",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy giặt",
+      3,
+      "Cả hai",
+      "Thử chu trình xả",
+      "TEST",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy giặt",
+      4,
+      "Chuyên sâu",
+      "Kiểm tra gioăng cửa",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy giặt",
+      5,
+      "Chuyên sâu",
+      "Kiểm tra cân bằng và độ rung",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy giặt",
+      6,
+      "Chuyên sâu",
+      "Thử chu trình vắt",
+      "TEST",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      1,
+      "Cả hai",
+      "Vệ sinh bộ lọc xơ vải",
+      "CLEAN",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      2,
+      "Cả hai",
+      "Kiểm tra khay nước ngưng",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      3,
+      "Cả hai",
+      "Thử chế độ sấy",
+      "TEST",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      4,
+      "Chuyên sâu",
+      "Kiểm tra gioăng cửa",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      5,
+      "Chuyên sâu",
+      "Kiểm tra cảm biến độ ẩm",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ],
+    [
+      "Máy sấy",
+      6,
+      "Chuyên sâu",
+      "Kiểm tra luồng gió và tiếng ồn",
+      "INSPECT",
+      "Ghi kết quả và bất thường nếu có",
+      "Có",
+      "Không"
+    ]
+  ],
+  "Thiết bị": [
+    [
+      "BK-DN-0001",
+      "BK26DN000001",
+      "AV1",
+      "FTKB35ZVMV",
+      "Phòng họp",
+      "LO-AV1",
+      "DELIVERED",
+      "D−96",
+      "D−94",
+      "BT-DH-FTKB35ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0002",
+      "BK26DN000002",
+      "AV1",
+      "FTKB50ZVMV",
+      "Phòng họp",
+      "LO-AV1",
+      "DELIVERED",
+      "D−37",
+      "D−35",
+      "BT-DH-FTKB50ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0003",
+      "BK26DN000003",
+      "AV1",
+      "CU-CS-PU9AKH-8",
+      "Phòng làm việc",
+      "LO-AV1",
+      "DELIVERED",
+      "Giao − 2 ngày",
+      "D − 9 tháng",
+      "BT-DH-PU9AKH-8",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0004",
+      "BK26DN000004",
+      "AV1",
+      "CU-CS-PU12AKH-8",
+      "Phòng làm việc",
+      "LO-AV1",
+      "PENDING",
+      "D−5",
+      "",
+      "",
+      "Cấp QR sau nhận"
+    ],
+    [
+      "BK-DN-0005",
+      "BK26DN000005",
+      "AV1",
+      "RT31CG5424B1SV",
+      "Pantry",
+      "LO-AV1",
+      "DELIVERED",
+      "D−47",
+      "D−45",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0006",
+      "BK26DN000006",
+      "AV2",
+      "RT35CG5544B1SV",
+      "Bếp",
+      "LO-AV2",
+      "DELIVERED",
+      "D−184",
+      "D−182",
+      "BT-TL-RT35CG5544B1SV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0007",
+      "BK26DN000007",
+      "AV2",
+      "FV1410S4P",
+      "Phòng giặt",
+      "LO-AV2",
+      "DELIVERED",
+      "D−762",
+      "D−760",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0008",
+      "BK26DN000008",
+      "AV2",
+      "FV1412S3PA",
+      "Phòng giặt",
+      "LO-AV2",
+      "DELIVERED",
+      "D−44",
+      "D−42",
+      "BT-MG-FV1412S3PA",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0009",
+      "BK26DN000009",
+      "AV2",
+      "DVHP09W",
+      "Phòng giặt",
+      "LO-AV2",
+      "DELIVERED",
+      "D−181",
+      "D−179",
+      "BT-MS-DVHP09W",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0010",
+      "BK26DN000010",
+      "AV2",
+      "DVHP09B",
+      "Phòng giặt",
+      "LO-AV2",
+      "PENDING",
+      "D−5",
+      "",
+      "",
+      "Cấp QR sau nhận"
+    ],
+    [
+      "BK-DN-0011",
+      "BK26DN000011",
+      "MP1",
+      "FTKB35ZVMV",
+      "Phòng họp",
+      "LO-MP1",
+      "DELIVERED",
+      "D−96",
+      "D−94",
+      "BT-DH-FTKB35ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0012",
+      "BK26DN000012",
+      "MP1",
+      "FTKB50ZVMV",
+      "Phòng họp",
+      "LO-MP1",
+      "DELIVERED",
+      "D−37",
+      "D−35",
+      "BT-DH-FTKB50ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0013",
+      "BK26DN000013",
+      "MP1",
+      "CU-CS-PU9AKH-8",
+      "Phòng làm việc",
+      "LO-MP1",
+      "DELIVERED",
+      "D−852",
+      "D−850",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0014",
+      "BK26DN000014",
+      "MP1",
+      "CU-CS-PU12AKH-8",
+      "Phòng làm việc",
+      "LO-MP1",
+      "DELIVERED",
+      "D−412",
+      "D−410",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0015",
+      "BK26DN000015",
+      "MP1",
+      "RT31CG5424B1SV",
+      "Pantry",
+      "LO-MP1",
+      "DELIVERED",
+      "D−47",
+      "D−45",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0016",
+      "BK26DN000016",
+      "MP2",
+      "RT35CG5544B1SV",
+      "Bếp",
+      "LO-MP2",
+      "DELIVERED",
+      "Giao − 2 ngày",
+      "D − 12 tháng + 5 ngày",
+      "BT-TL-RT35CG5544B1SV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0017",
+      "BK26DN000017",
+      "MP2",
+      "FV1410S4P",
+      "Phòng giặt",
+      "LO-MP2",
+      "DELIVERED",
+      "D−762",
+      "D−760",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0018",
+      "BK26DN000018",
+      "MP2",
+      "FV1412S3PA",
+      "Phòng giặt",
+      "LO-MP2",
+      "DELIVERED",
+      "D−44",
+      "D−42",
+      "BT-MG-FV1412S3PA",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0019",
+      "BK26DN000019",
+      "MP2",
+      "DVHP09W",
+      "Phòng giặt",
+      "LO-MP2",
+      "DELIVERED",
+      "D−181",
+      "D−179",
+      "BT-MS-DVHP09W",
+      "QR hoạt động"
+    ],
+    [
+      "BK-DN-0020",
+      "BK26DN000020",
+      "MP2",
+      "DVHP09B",
+      "Phòng giặt",
+      "LO-MP2",
+      "DELIVERED",
+      "D−31",
+      "D−29",
+      "BT-MS-DVHP09B",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0021",
+      "BK26HCM000021",
+      "GL1",
+      "FTKB35ZVMV",
+      "Phòng họp",
+      "LO-GL1",
+      "DELIVERED",
+      "D−108",
+      "D−106",
+      "BT-DH-FTKB35ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0022",
+      "BK26HCM000022",
+      "GL1",
+      "FTKB50ZVMV",
+      "Phòng họp",
+      "LO-GL1",
+      "DELIVERED",
+      "D−37",
+      "D−35",
+      "BT-DH-FTKB50ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0023",
+      "BK26HCM000023",
+      "GL1",
+      "CU-CS-PU9AKH-8",
+      "Phòng làm việc",
+      "LO-GL1",
+      "PENDING",
+      "D−5",
+      "",
+      "",
+      "Cấp QR sau nhận"
+    ],
+    [
+      "BK-HCM-0024",
+      "BK26HCM000024",
+      "GL1",
+      "CU-CS-PU12AKH-8",
+      "Phòng làm việc",
+      "LO-GL1",
+      "DELIVERED",
+      "D−424",
+      "D−422",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0025",
+      "BK26HCM000025",
+      "GL1",
+      "RT31CG5424B1SV",
+      "Pantry",
+      "LO-GL1",
+      "DELIVERED",
+      "D−47",
+      "D−45",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0026",
+      "BK26HCM000026",
+      "GL2",
+      "RT35CG5544B1SV",
+      "Bếp",
+      "LO-GL2",
+      "DELIVERED",
+      "D−196",
+      "D−194",
+      "BT-TL-RT35CG5544B1SV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0027",
+      "BK26HCM000027",
+      "GL2",
+      "FV1410S4P",
+      "Phòng giặt",
+      "LO-GL2",
+      "DELIVERED",
+      "D−774",
+      "D−772",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0028",
+      "BK26HCM000028",
+      "GL2",
+      "FV1412S3PA",
+      "Phòng giặt",
+      "LO-GL2",
+      "DELIVERED",
+      "D−852",
+      "D−850",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0029",
+      "BK26HCM000029",
+      "GL2",
+      "DVHP09W",
+      "Phòng giặt",
+      "LO-GL2",
+      "DELIVERED",
+      "D−193",
+      "D−191",
+      "BT-MS-DVHP09W",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0030",
+      "BK26HCM000030",
+      "GL2",
+      "DVHP09B",
+      "Phòng giặt",
+      "LO-GL2",
+      "DELIVERED",
+      "D−43",
+      "D−41",
+      "BT-MS-DVHP09B",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0031",
+      "BK26HCM000031",
+      "HL1",
+      "FTKB35ZVMV",
+      "Phòng họp",
+      "LO-HL1",
+      "DELIVERED",
+      "D−108",
+      "D−106",
+      "BT-DH-FTKB35ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0032",
+      "BK26HCM000032",
+      "HL1",
+      "FTKB50ZVMV",
+      "Phòng họp",
+      "LO-HL1",
+      "DELIVERED",
+      "D−37",
+      "D−35",
+      "BT-DH-FTKB50ZVMV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0033",
+      "BK26HCM000033",
+      "HL1",
+      "CU-CS-PU9AKH-8",
+      "Phòng làm việc",
+      "LO-HL1",
+      "DELIVERED",
+      "D−288",
+      "D−286",
+      "BT-DH-PU9AKH-8",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0034",
+      "BK26HCM000034",
+      "HL1",
+      "CU-CS-PU12AKH-8",
+      "Phòng làm việc",
+      "LO-HL1",
+      "DELIVERED",
+      "D−424",
+      "D−422",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0035",
+      "BK26HCM000035",
+      "HL1",
+      "RT31CG5424B1SV",
+      "Pantry",
+      "LO-HL1",
+      "PENDING",
+      "D−5",
+      "",
+      "",
+      "Cấp QR sau nhận"
+    ],
+    [
+      "BK-HCM-0036",
+      "BK26HCM000036",
+      "HL2",
+      "RT35CG5544B1SV",
+      "Bếp",
+      "LO-HL2",
+      "DELIVERED",
+      "D−196",
+      "D−194",
+      "BT-TL-RT35CG5544B1SV",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0037",
+      "BK26HCM000037",
+      "HL2",
+      "FV1410S4P",
+      "Phòng giặt",
+      "LO-HL2",
+      "DELIVERED",
+      "D−774",
+      "D−772",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0038",
+      "BK26HCM000038",
+      "HL2",
+      "FV1412S3PA",
+      "Phòng giặt",
+      "LO-HL2",
+      "DELIVERED",
+      "D−852",
+      "D−850",
+      "",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0039",
+      "BK26HCM000039",
+      "HL2",
+      "DVHP09W",
+      "Phòng giặt",
+      "LO-HL2",
+      "DELIVERED",
+      "Giao − 2 ngày",
+      "D − 6 tháng + 3 ngày",
+      "BT-MS-DVHP09W",
+      "QR hoạt động"
+    ],
+    [
+      "BK-HCM-0040",
+      "BK26HCM000040",
+      "HL2",
+      "DVHP09B",
+      "Phòng giặt",
+      "LO-HL2",
+      "DELIVERED",
+      "D−47",
+      "D−45",
+      "",
+      "QR hoạt động"
+    ]
+  ],
+  "Kho linh kiện": [
+    [
+      "BK-DH-FTKB35ZVMV-1",
+      "Lưới lọc bụi FTKB35ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB35ZVMV",
+      "Bộ lọc dàn lạnh đúng khung • FTKB35ZVMV",
+      "bộ",
+      "NONE",
+      61750,
+      95000,
+      8,
+      6,
+      2,
+      "A / 1 / 1",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-FTKB35ZVMV-2",
+      "Cảm biến nhiệt phòng FTKB35ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB35ZVMV",
+      "Dây và đầu nối theo dàn lạnh • FTKB35ZVMV",
+      "cái",
+      "LOT",
+      104000,
+      160000,
+      5,
+      4,
+      2,
+      "A / 2 / 1",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-FTKB35ZVMV-3",
+      "Mô tơ đảo gió FTKB35ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB35ZVMV",
+      "Trục và giắc theo cụm cánh đảo • FTKB35ZVMV",
+      "cái",
+      "LOT",
+      188500,
+      290000,
+      3,
+      3,
+      2,
+      "A / 3 / 1",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-FTKB50ZVMV-1",
+      "Lưới lọc bụi FTKB50ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB50ZVMV",
+      "Bộ lọc dàn lạnh đúng khung • FTKB50ZVMV",
+      "bộ",
+      "NONE",
+      68250,
+      105000,
+      8,
+      6,
+      2,
+      "A / 1 / 2",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-FTKB50ZVMV-2",
+      "Cảm biến nhiệt phòng FTKB50ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB50ZVMV",
+      "Dây và đầu nối theo dàn lạnh • FTKB50ZVMV",
+      "cái",
+      "LOT",
+      110500,
+      170000,
+      5,
+      4,
+      2,
+      "A / 2 / 2",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-FTKB50ZVMV-3",
+      "Mô tơ đảo gió FTKB50ZVMV",
+      "Điều hòa",
+      "Daikin",
+      "FTKB50ZVMV",
+      "Trục và giắc theo cụm cánh đảo • FTKB50ZVMV",
+      "cái",
+      "LOT",
+      195000,
+      300000,
+      3,
+      0,
+      2,
+      "A / 3 / 2",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU9AKH-8-1",
+      "Lưới lọc bụi CU-CS-PU9AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU9AKH-8",
+      "Bộ lọc dàn lạnh đúng khung • CU-CS-PU9AKH-8",
+      "bộ",
+      "NONE",
+      74750,
+      115000,
+      8,
+      6,
+      2,
+      "A / 1 / 3",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU9AKH-8-2",
+      "Cảm biến nhiệt phòng CU-CS-PU9AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU9AKH-8",
+      "Dây và đầu nối theo dàn lạnh • CU-CS-PU9AKH-8",
+      "cái",
+      "LOT",
+      117000,
+      180000,
+      5,
+      4,
+      2,
+      "A / 2 / 3",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU9AKH-8-3",
+      "Mô tơ đảo gió CU-CS-PU9AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU9AKH-8",
+      "Trục và giắc theo cụm cánh đảo • CU-CS-PU9AKH-8",
+      "cái",
+      "LOT",
+      201500,
+      310000,
+      3,
+      3,
+      2,
+      "A / 3 / 3",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU12AKH-8-1",
+      "Lưới lọc bụi CU-CS-PU12AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU12AKH-8",
+      "Bộ lọc dàn lạnh đúng khung • CU-CS-PU12AKH-8",
+      "bộ",
+      "NONE",
+      81250,
+      125000,
+      8,
+      6,
+      2,
+      "A / 1 / 4",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU12AKH-8-2",
+      "Cảm biến nhiệt phòng CU-CS-PU12AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU12AKH-8",
+      "Dây và đầu nối theo dàn lạnh • CU-CS-PU12AKH-8",
+      "cái",
+      "LOT",
+      123500,
+      190000,
+      5,
+      4,
+      2,
+      "A / 2 / 4",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-DH-PU12AKH-8-3",
+      "Mô tơ đảo gió CU-CS-PU12AKH-8",
+      "Điều hòa",
+      "Panasonic",
+      "CU-CS-PU12AKH-8",
+      "Trục và giắc theo cụm cánh đảo • CU-CS-PU12AKH-8",
+      "cái",
+      "LOT",
+      208000,
+      320000,
+      3,
+      3,
+      2,
+      "A / 3 / 4",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT31CG5424B1SV-1",
+      "Gioăng cửa ngăn mát RT31CG5424B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT31CG5424B1SV",
+      "Theo biên dạng cửa ngăn mát • RT31CG5424B1SV",
+      "bộ",
+      "NONE",
+      273000,
+      420000,
+      8,
+      6,
+      2,
+      "B / 1 / 5",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT31CG5424B1SV-2",
+      "Cảm biến nhiệt ngăn mát RT31CG5424B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT31CG5424B1SV",
+      "Cảm biến và dây theo ngăn mát • RT31CG5424B1SV",
+      "cái",
+      "LOT",
+      139750,
+      215000,
+      5,
+      4,
+      2,
+      "B / 2 / 5",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT31CG5424B1SV-3",
+      "Quạt dàn lạnh RT31CG5424B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT31CG5424B1SV",
+      "Cụm quạt tuần hoàn theo tủ • RT31CG5424B1SV",
+      "cái",
+      "LOT",
+      377000,
+      580000,
+      3,
+      3,
+      2,
+      "B / 3 / 5",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT35CG5544B1SV-1",
+      "Gioăng cửa ngăn mát RT35CG5544B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT35CG5544B1SV",
+      "Theo biên dạng cửa ngăn mát • RT35CG5544B1SV",
+      "bộ",
+      "NONE",
+      279500,
+      430000,
+      8,
+      6,
+      2,
+      "B / 1 / 6",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT35CG5544B1SV-2",
+      "Cảm biến nhiệt ngăn mát RT35CG5544B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT35CG5544B1SV",
+      "Cảm biến và dây theo ngăn mát • RT35CG5544B1SV",
+      "cái",
+      "LOT",
+      146250,
+      225000,
+      5,
+      4,
+      2,
+      "B / 2 / 6",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-TL-RT35CG5544B1SV-3",
+      "Quạt dàn lạnh RT35CG5544B1SV",
+      "Tủ lạnh",
+      "Samsung",
+      "RT35CG5544B1SV",
+      "Cụm quạt tuần hoàn theo tủ • RT35CG5544B1SV",
+      "cái",
+      "LOT",
+      383500,
+      590000,
+      3,
+      3,
+      2,
+      "B / 3 / 6",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1410S4P-1",
+      "Gioăng cửa máy giặt FV1410S4P",
+      "Máy giặt",
+      "LG",
+      "FV1410S4P",
+      "Gioăng lồng ngang theo cỡ cửa • FV1410S4P",
+      "bộ",
+      "NONE",
+      357500,
+      550000,
+      8,
+      6,
+      2,
+      "C / 1 / 7",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1410S4P-2",
+      "Bơm xả FV1410S4P",
+      "Máy giặt",
+      "LG",
+      "FV1410S4P",
+      "Cụm xả theo mã máy giặt • FV1410S4P",
+      "cái",
+      "LOT",
+      292500,
+      450000,
+      5,
+      4,
+      2,
+      "C / 2 / 7",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1410S4P-3",
+      "Van cấp nước FV1410S4P",
+      "Máy giặt",
+      "LG",
+      "FV1410S4P",
+      "Cụm van theo đường cấp của máy • FV1410S4P",
+      "cái",
+      "LOT",
+      240500,
+      370000,
+      3,
+      3,
+      2,
+      "C / 3 / 7",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1412S3PA-1",
+      "Gioăng cửa máy giặt FV1412S3PA",
+      "Máy giặt",
+      "LG",
+      "FV1412S3PA",
+      "Gioăng lồng ngang theo cỡ cửa • FV1412S3PA",
+      "bộ",
+      "NONE",
+      364000,
+      560000,
+      8,
+      6,
+      2,
+      "C / 1 / 8",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1412S3PA-2",
+      "Bơm xả FV1412S3PA",
+      "Máy giặt",
+      "LG",
+      "FV1412S3PA",
+      "Cụm xả theo mã máy giặt • FV1412S3PA",
+      "cái",
+      "LOT",
+      299000,
+      460000,
+      5,
+      4,
+      2,
+      "C / 2 / 8",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MG-FV1412S3PA-3",
+      "Van cấp nước FV1412S3PA",
+      "Máy giặt",
+      "LG",
+      "FV1412S3PA",
+      "Cụm van theo đường cấp của máy • FV1412S3PA",
+      "cái",
+      "LOT",
+      247000,
+      380000,
+      3,
+      3,
+      2,
+      "C / 3 / 8",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09W-1",
+      "Lọc xơ vải DVHP09W",
+      "Máy sấy",
+      "LG",
+      "DVHP09W",
+      "Cụm lọc cửa máy sấy • DVHP09W",
+      "bộ",
+      "NONE",
+      260000,
+      400000,
+      8,
+      6,
+      2,
+      "D / 1 / 9",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09W-2",
+      "Bơm nước ngưng DVHP09W",
+      "Máy sấy",
+      "LG",
+      "DVHP09W",
+      "Cụm bơm thu hồi nước ngưng • DVHP09W",
+      "cái",
+      "LOT",
+      364000,
+      560000,
+      5,
+      4,
+      2,
+      "D / 2 / 9",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09W-3",
+      "Cảm biến ẩm DVHP09W",
+      "Máy sấy",
+      "LG",
+      "DVHP09W",
+      "Cụm cảm biến trong lồng sấy • DVHP09W",
+      "cái",
+      "LOT",
+      279500,
+      430000,
+      3,
+      3,
+      2,
+      "D / 3 / 9",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09B-1",
+      "Lọc xơ vải DVHP09B",
+      "Máy sấy",
+      "LG",
+      "DVHP09B",
+      "Cụm lọc cửa máy sấy • DVHP09B",
+      "bộ",
+      "NONE",
+      266500,
+      410000,
+      8,
+      6,
+      2,
+      "D / 1 / 10",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09B-2",
+      "Bơm nước ngưng DVHP09B",
+      "Máy sấy",
+      "LG",
+      "DVHP09B",
+      "Cụm bơm thu hồi nước ngưng • DVHP09B",
+      "cái",
+      "LOT",
+      370500,
+      570000,
+      5,
+      4,
+      2,
+      "D / 2 / 10",
+      "Cần tra mã OEM theo serial"
+    ],
+    [
+      "BK-MS-DVHP09B-3",
+      "Cảm biến ẩm DVHP09B",
+      "Máy sấy",
+      "LG",
+      "DVHP09B",
+      "Cụm cảm biến trong lồng sấy • DVHP09B",
+      "cái",
+      "LOT",
+      286000,
+      440000,
+      3,
+      3,
+      2,
+      "D / 3 / 10",
+      "Cần tra mã OEM theo serial"
+    ]
+  ],
+  "Kịch bản": [
+    [
+      "BK-DN-0004",
+      "Nhận máy đồng thời",
+      "Customer Admin AV",
+      "Hai lần xác nhận cùng serial, một lịch sử và một bảo hành HANDOVER."
+    ],
+    [
+      "BK-DN-0010",
+      "Nhận máy LG",
+      "Customer Admin AV",
+      "Bảo hành tính từ ngày mua D−5, lịch sử nhận theo ngày bấm."
+    ],
+    [
+      "BK-DN-0001",
+      "Máy lạnh chảy nước",
+      "Thành viên AV1",
+      "SITE_PENDING, thông báo đúng quản lý. Chờ xác minh tại cơ sở."
+    ],
+    [
+      "BK-DN-0006",
+      "Ngăn mát không đủ lạnh",
+      "Quản lý AV2",
+      "Đã chuyển cấp, Customer Admin có thể chuyển tiếp đúng một SR."
+    ],
+    [
+      "BK-DN-0008",
+      "Cửa máy giặt chưa đóng hết",
+      "Quản lý AV2",
+      "Đóng nội bộ, lưu lý do và thông báo."
+    ],
+    [
+      "BK-HCM-0021",
+      "Làm lạnh chậm khi cửa mở",
+      "Quản lý GL1",
+      "Từ chối tại cơ sở, hiển thị SITE_REJECTED."
+    ],
+    [
+      "BK-HCM-0024",
+      "Điều hòa tự ngắt",
+      "Customer Admin GL",
+      "REPAIR mới, quản lý HCM tiếp nhận."
+    ],
+    [
+      "BK-DN-0011",
+      "Máy lạnh báo lỗi cảm biến",
+      "Quân → Hải",
+      "REVIEWING, còn hạn, chờ tạo WO sửa chữa và phân công."
+    ],
+    [
+      "BK-DN-0013",
+      "Không đảo gió",
+      "Hải",
+      "Ngoài hạn. WO đang làm, báo giá chờ ký. Mô tơ SKU số 3 của PU9, 310.000 + 100.000 = 410.000 ₫."
+    ],
+    [
+      "BK-HCM-0022",
+      "Kẹt cánh đảo sau va đập",
+      "Khoa",
+      "Còn hạn, nguyên nhân loại trừ. Đã ký, chờ kho HCM thiếu mô tơ FTKB50. Đề nghị hỗ trợ từ DN."
+    ],
+    [
+      "BK-HCM-0032",
+      "Máy lạnh không nhận tín hiệu",
+      "Khoa",
+      "Chờ tiếp nhận WO. Kiểm tra lịch ngày, thao tác nhận và di chuyển."
+    ],
+    [
+      "BK-DN-0018",
+      "Máy giặt không xả",
+      "Tú",
+      "Lỗi bơm được duyệt bảo hành, khách trả 0 ₫. Đã cấp đúng bơm FV1412S3PA. Chờ checklist và nghiệm thu."
+    ],
+    [
+      "BK-HCM-0027",
+      "Máy giặt rò nước",
+      "Nam",
+      "Đã từ chối chi phí thay gioăng ngoài hạn. Lưu lý do, chưa xuất kho."
+    ],
+    [
+      "BK-HCM-0029",
+      "Máy sấy lâu khô",
+      "Nam",
+      "WO tạm dừng chờ đại diện khách. Có lý do và tài liệu PDF nội bộ."
+    ],
+    [
+      "BK-HCM-0036",
+      "Tủ lạnh không kín cửa",
+      "Khoa",
+      "SR đã giải quyết, báo cáo có tệp công khai và nội bộ, chờ khách đóng."
+    ],
+    [
+      "BK-DN-0007",
+      "Máy giặt không cấp nước",
+      "Tú",
+      "Hồ sơ đóng. Van cấp đã xác nhận sử dụng, có chữ ký và lịch sử kho."
+    ],
+    [
+      "BK-HCM-0025",
+      "Vệ sinh tủ lạnh ngoài lịch",
+      "Customer Admin GL",
+      "MAINTENANCE theo yêu cầu, giữ nguyên kế hoạch định kỳ."
+    ],
+    [
+      "BK-DN-0003",
+      "Bảo trì kỳ 3",
+      "Hải",
+      "Dùng ngày giao lùi đúng 9 tháng lịch để có kỳ hôm nay. Lưu hai kỳ đã hoàn thành."
+    ],
+    [
+      "BK-HCM-0031",
+      "Bảo trì kỳ 1",
+      "Quản lý HCM",
+      "Kỳ quá hạn, chờ sắp lịch."
+    ],
+    [
+      "BK-HCM-0039",
+      "Bảo trì máy sấy",
+      "Nam",
+      "Kỳ sắp tới trên lịch tuần. Giao cách đây 6 tháng lịch trừ 3 ngày."
+    ],
+    [
+      "BK-DN-0016",
+      "Bảo trì chuyên sâu",
+      "Quản lý DN",
+      "Giao cách đây 12 tháng lịch trừ 5 ngày, lưu kỳ 1 hoàn tất. Kỳ 2 có đủ 6 bước."
+    ],
+    [
+      "BK-DN-0012",
+      "Chuyển phòng trong site",
+      "Quản lý MP1",
+      "Đã chuyển từ phòng họp sang phòng làm việc. Giữ serial và quyền lợi."
+    ],
+    [
+      "BK-HCM-0034",
+      "Liên hệ từ QR công khai",
+      "Khách vãng lai",
+      "Bật tính năng trong môi trường demo, không sinh Issue hoặc SR."
+    ]
+  ],
+  "Hồ sơ bổ sung": [
+    [
+      "Platform",
+      "Một đơn đăng ký dịch vụ chờ duyệt và một đơn từ chối có lý do.",
+      "Đơn đăng ký không tạo thêm tenant. BK đang dùng Standard với kỳ hạn 12 tháng."
+    ],
+    [
+      "Nhận máy",
+      "Customer Admin nhận 4 máy chờ trực tiếp từ danh sách.",
+      "Chỉ kích hoạt sau khi đăng ký hoàn tất. Không tạo phiếu riêng."
+    ],
+    [
+      "Kho",
+      "Có nhập theo lô, điều chỉnh kiểm kê, cấp vật tư, xác nhận dùng và yêu cầu hỗ trợ liên chi nhánh. Cấp một phần và trả dư dành cho thao tác thử.",
+      "Tính tồn đầu ngược từ số dư đích. Tạo lô trước xuất. Không ghi trực tiếp số dư sau nghiệp vụ."
+    ],
+    [
+      "Báo cáo",
+      "Tạo thêm 12 ca sửa chữa đã đóng trong 90 ngày, 6 ca mỗi chi nhánh, phân bố theo tháng.",
+      "Chọn serial đã giao trước ngày lập, tránh lệnh mở trùng. Có ca 0 ₫, ca tính phí và ca khách phản hồi."
+    ],
+    [
+      "Ngoại lệ",
+      "Chuẩn bị một ca cần bổ sung thông tin và một ca hủy trước phân công. Dự toán SR và khảo sát chỉ tạo theo điều kiện API hiện hành.",
+      "Chỉ gửi REPAIR hoặc MAINTENANCE từ Customer Admin. Không tạo song song dự toán SR cho ca onsite."
+    ],
+    [
+      "Thông báo",
+      "Bootstrap người nhận trước khi phát event. Giữ thông báo đã đọc và chưa đọc, kiểm tra đường dẫn từng vai trò.",
+      "Tệp ảnh mẫu và PDF lưu trên object storage, phân biệt chữ ký báo giá với chữ ký nghiệm thu."
+    ],
+    [
+      "Nhập liệu",
+      "Seed gọi API danh mục và nhập lô. Thử file 01 và 02 sai ngày, sai phiên bản riêng ngoài dữ liệu nền.",
+      "Chạy lại file hợp lệ không tăng số máy hoặc tạo lịch trùng. Dữ liệu lỗi nằm trong file kiểm thử riêng."
+    ]
+  ],
+  "Báo lỗi": [
+    [
+      "BL-0001",
+      "BK-DN-0001",
+      "AV1",
+      "WAITING",
+      "Máy lạnh chảy nước"
+    ],
+    [
+      "BL-0002",
+      "BK-DN-0014",
+      "MP1",
+      "WAITING",
+      "Gió lạnh yếu vào buổi trưa"
+    ],
+    [
+      "BL-0003",
+      "BK-HCM-0026",
+      "GL2",
+      "WAITING",
+      "Tủ lạnh phát tiếng rung"
+    ],
+    [
+      "BL-0004",
+      "BK-HCM-0037",
+      "HL2",
+      "WAITING",
+      "Máy giặt giật khi vắt"
+    ],
+    [
+      "BL-0005",
+      "BK-HCM-0021",
+      "GL1",
+      "REJECTED",
+      "Làm lạnh chậm khi cửa mở"
+    ],
+    [
+      "BL-0006",
+      "BK-DN-0009",
+      "AV2",
+      "REJECTED",
+      "Máy sấy tự dừng khi hết giờ"
+    ],
+    [
+      "BL-0007",
+      "BK-DN-0008",
+      "AV2",
+      "CLOSED",
+      "Cửa máy giặt chưa đóng hết"
+    ],
+    [
+      "BL-0008",
+      "BK-HCM-0030",
+      "GL2",
+      "CLOSED",
+      "Lưới lọc xơ vải bị bám bụi"
+    ],
+    [
+      "BL-0009",
+      "BK-DN-0006",
+      "AV2",
+      "ESCALATED",
+      "Ngăn mát không đủ lạnh"
+    ],
+    [
+      "BL-0010",
+      "BK-DN-0017",
+      "MP2",
+      "ESCALATED",
+      "Lồng giặt có tiếng cọ"
+    ],
+    [
+      "BL-0011",
+      "BK-HCM-0033",
+      "HL1",
+      "ESCALATED",
+      "Dàn lạnh báo lỗi"
+    ],
+    [
+      "BL-0012",
+      "BK-DN-0015",
+      "MP1",
+      "INTERNAL",
+      "Cửa tủ lạnh bị vướng hộp đựng"
+    ],
+    [
+      "BL-0013",
+      "BK-HCM-0040",
+      "HL2",
+      "INTERNAL",
+      "Khay nước ngưng đã đầy"
+    ],
+    [
+      "BL-0014",
+      "BK-HCM-0024",
+      "GL1",
+      "NEW",
+      "Điều hòa tự ngắt"
+    ],
+    [
+      "BL-0015",
+      "BK-HCM-0025",
+      "GL1",
+      "NEW",
+      "Vệ sinh tủ lạnh ngoài lịch"
+    ],
+    [
+      "BL-0016",
+      "BK-DN-0011",
+      "MP1",
+      "REVIEWING",
+      "Máy lạnh báo lỗi cảm biến"
+    ],
+    [
+      "BL-0017",
+      "BK-DN-0013",
+      "MP1",
+      "PROCESSING",
+      "Không đảo gió"
+    ],
+    [
+      "BL-0018",
+      "BK-HCM-0022",
+      "GL1",
+      "PROCESSING",
+      "Kẹt cánh đảo sau va đập"
+    ],
+    [
+      "BL-0019",
+      "BK-HCM-0036",
+      "HL2",
+      "RESOLVED",
+      "Tủ lạnh không kín cửa"
+    ],
+    [
+      "BL-0020",
+      "BK-DN-0002",
+      "AV1",
+      "RESOLVED",
+      "Điều khiển không phản hồi"
+    ],
+    [
+      "BL-0021",
+      "BK-DN-0007",
+      "AV2",
+      "CLOSED_SR",
+      "Máy giặt không cấp nước"
+    ],
+    [
+      "BL-0022",
+      "BK-HCM-0038",
+      "HL2",
+      "CLOSED_SR",
+      "Máy giặt thoát nước chậm"
+    ],
+    [
+      "BL-0023",
+      "BK-DN-0019",
+      "MP2",
+      "REJECTED_SR",
+      "Yêu cầu thay vỏ máy sấy bị trầy"
+    ],
+    [
+      "BL-0024",
+      "BK-HCM-0034",
+      "HL1",
+      "CANCELLED",
+      "Hẹn kiểm tra tiếng ồn dàn nóng"
+    ]
+  ],
+  "Đối chiếu": [
+    [
+      "Tổ chức",
+      "1 tenant BK • 2 chi nhánh • 4 khách hàng • 8 cơ sở",
+      "30 tài khoản gồm 1 quản trị nền tảng ngoài tenant."
+    ],
+    [
+      "Thiết bị",
+      "40 máy • 36 QR • 36 bảo hành • 4 máy chờ nhận",
+      "4 hồ sơ DRAFT chưa phát QR. Máy 0012 đã chuyển phòng."
+    ],
+    [
+      "Bảo trì",
+      "10 gói • 22 thiết bị • 44 kế hoạch • 14 công việc đến hạn",
+      "6 kỳ hoàn tất, 8 kỳ đã sinh lệnh. Kỳ tương lai nằm trên kế hoạch."
+    ],
+    [
+      "Kho",
+      "30 SKU • 60 dòng tồn • Đà Nẵng 160 • TP.HCM 127",
+      "59 nhập, 2 xuất, 2 điều chỉnh. Một yêu cầu hỗ trợ chờ kho nguồn."
+    ],
+    [
+      "Báo lỗi",
+      "24 báo lỗi • 6 mỗi khách • 11 liên kết yêu cầu",
+      "2 chờ xác nhận, 2 hoàn tất, 1 yêu cầu bị từ chối và 1 bị hủy."
+    ],
+    [
+      "Dịch vụ",
+      "28 yêu cầu • 36 lệnh • 22 báo cáo",
+      "12 ca lịch sử đã đóng và 2 ca chờ xác nhận theo luồng cũ. Máy 0005 chờ bổ sung thông tin."
+    ],
+    [
+      "Hồ sơ khác",
+      "1 liên hệ QR công khai • 2 đăng ký nền tảng",
+      "Điện máy Hải Châu chờ duyệt, Kỹ thuật Nam Phương đã từ chối."
+    ]
+  ],
+  "Nguồn hãng": [
+    [
+      "Daikin",
+      "Chính sách chung ưu tiên ngày lắp đặt. Đối chiếu ưu đãi riêng theo dòng máy và thời điểm.",
+      "https://www.daikin.com.vn/dich-vu/dich-vu-dan-dung/chinh-sach-bao-hanh"
+    ],
+    [
+      "Panasonic",
+      "Đối chiếu ngày mua, kích hoạt, thời hạn theo nhóm và điều kiện riêng của máy nén.",
+      "https://www.panasonic.com/vn/support/product-warranty-period.html"
+    ],
+    [
+      "Samsung",
+      "Tham khảo bảo hành tủ lạnh, xác minh ngày kích hoạt và điều kiện sử dụng.",
+      "https://www.samsung.com/vn/home-appliances/faq-refrigerator/"
+    ],
+    [
+      "LG",
+      "Đối chiếu nhóm giặt sấy gia dụng, mục đích thương mại và địa điểm sử dụng.",
+      "https://www.lg.com/vn/tro-giup/bao-hanh/"
+    ]
+  ]
+}
