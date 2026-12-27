@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../ui/theme.dart';
+import '../../config/server_settings.dart';
 import '../preferences/app_preferences.dart';
 import '../workspace/live_workspace.dart';
 import '../workspace/workspace_store.dart';
@@ -16,12 +17,16 @@ class TechnicianApp extends StatefulWidget {
     super.key,
     required this.session,
     this.disposeSession = false,
+    this.serverOrigin,
+    this.saveServer,
     this.workspaceStore,
     this.uploads,
     this.preferences,
   });
   final SessionController session;
   final bool disposeSession;
+  final String? serverOrigin;
+  final SaveServer? saveServer;
   final WorkspaceStore Function(SessionUser user)? workspaceStore;
   final UploadRuntime? uploads;
   final AppPreferences? preferences;
@@ -84,7 +89,11 @@ class _TechnicianAppState extends State<TechnicianApp>
               ),
             ),
           ),
-          SessionPhase.signedOut => _LoginPage(session: widget.session),
+          SessionPhase.signedOut => _LoginPage(
+            session: widget.session,
+            origin: widget.serverOrigin,
+            save: widget.saveServer,
+          ),
           SessionPhase.authenticated => _workspace(),
           SessionPhase.unavailable => _RecoveryPage(session: widget.session),
         },
@@ -124,7 +133,9 @@ class _TechnicianAppState extends State<TechnicianApp>
 }
 
 class _LoginPage extends StatefulWidget {
-  const _LoginPage({required this.session});
+  const _LoginPage({required this.session, this.origin, this.save});
+  final SaveServer? save;
+  final String? origin;
   final SessionController session;
   @override
   State<_LoginPage> createState() => _LoginPageState();
@@ -154,6 +165,35 @@ class _LoginPageState extends State<_LoginPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
+    appBar: widget.save == null
+        ? null
+        : AppBar(
+            backgroundColor: Colors.transparent,
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: IconButton.filledTonal(
+                  tooltip: 'Cấu hình máy chủ',
+                  icon: const Icon(Icons.settings_rounded),
+                  onPressed: widget.session.busy
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ServerSettings(
+                                current: widget.origin,
+                                save: widget.save!,
+                              ),
+                            ),
+                          );
+                        },
+                ),
+              ),
+            ],
+          ),
     body: DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -228,6 +268,13 @@ class _LoginPageState extends State<_LoginPage> {
                             'Đăng nhập bằng tài khoản kỹ thuật viên để xem công việc được giao.',
                           ),
                           const SizedBox(height: 24),
+                          if (widget.origin != null) ...[
+                            Text(
+                              Uri.parse(widget.origin!).authority,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           if (widget.session.message != null) ...[
                             _Notice(widget.session.message!),
                             const SizedBox(height: 16),

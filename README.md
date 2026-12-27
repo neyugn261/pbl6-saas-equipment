@@ -289,6 +289,42 @@ Xem [hướng dẫn mobile](apps/mobile/README.md) nếu dùng điện thoại t
 
 Dừng hạ tầng: `pnpm infra:down` (dữ liệu vẫn giữ trong Docker volume). Xem log: `pnpm infra:logs`.
 
+### Chia sẻ demo từ máy Linux bằng Quick Tunnel
+
+Dùng môi trường local đã có dữ liệu thử nghiệm, Docker Compose, Nginx với `/etc/nginx/mime.types`, `cloudflared`, Node và pnpm. Kiểm tra các biến cổng, kết nối database và MinIO theo `.env.example`. Dừng backend hoặc Nginx demo đang dùng cổng 3000–3008 và 8088 trước khi chạy.
+
+**Chú ý** — Link Quick Tunnel công khai web và API cho người có URL. Chỉ sử dụng dữ liệu demo và mật khẩu riêng, giới hạn người nhận link. Các cổng hạ tầng vẫn theo cấu hình Docker Compose local. Không chuyển tiếp cổng database, Redis, RabbitMQ hoặc MinIO ra Internet.
+
+```bash
+pnpm demo:public
+```
+
+Lệnh khởi động Docker, kiểm tra migration trên 8 database và chạy Nginx riêng tại `127.0.0.1:8088`. Script lấy URL từ Cloudflare rồi truyền cho các dịch vụ để cấu hình CORS, QR thiết bị và liên kết tệp. File `.env` và dữ liệu seed được giữ nguyên. Nếu thiếu migration, kiểm tra database trước khi chạy `pnpm db:migrate`.
+
+**Khi thấy SERVER ONLINE và 9/9 dịch vụ**, mở URL HTTPS hoặc dùng [ứng dụng kỹ thuật viên](apps/mobile/README.md#kết-nối-máy-chủ-bằng-qr) quét QR trong terminal. Nếu terminal quá hẹp, mở ảnh `.local/quick-tunnel/server.png` của phiên hiện tại. Nhấn Ctrl+C để dừng tunnel, Nginx riêng và các dịch vụ của phiên. Docker vẫn chạy. Khi URL thay đổi, quét QR máy chủ mới và tải lại nhãn QR thiết bị có địa chỉ cũ.
+
+#### Chế độ chạy
+
+| Lệnh | Khi nào dùng |
+|---|---|
+| `pnpm demo:public` | Chạy thông thường. Ưu tiên kết nối HTTP/2 đến Cloudflare để tránh lỗi QUIC trên mạng hạn chế UDP. |
+| `pnpm demo:public --protocol=auto` | Để [cloudflared chọn giao thức](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/cloudflared-parameters/run-parameters/#protocol), thử QUIC và chuyển sang HTTP/2 nếu không kết nối được qua UDP. |
+| `pnpm demo:public --force-build` | Build lại cả backend và web, kể cả khi đã có cache. |
+| `pnpm demo:public --skip-build` | Dùng bản build có sẵn, kể cả khi nguồn đã đổi. Chỉ dùng khi chắc chắn bản build đúng. |
+| `pnpm demo:public --local` | Chạy thử trên máy qua HTTP, không tạo tunnel hoặc QR public. Có thể kết hợp với một tùy chọn build. |
+
+Lần đầu script build cả backend và web. Các lần sau, script so sánh nội dung mã nguồn, cấu hình build, phiên bản Node, lockfile và kết quả trong `dist` riêng cho từng phần. Ví dụ, thay đổi giao diện web chỉ kích hoạt build web. Đổi URL tunnel không buộc build lại. Dấu kiểm tra nằm trong `.local/quick-tunnel/{backend,web}.json` và chỉ được ghi sau khi build thành công.
+
+#### Xem log
+
+Terminal hiển thị tiến độ, URL, QR và cách dừng. Mỗi phiên có một file riêng trong `.local/quick-tunnel/logs/` gồm thời gian, tên tiến trình, đầu ra build, Nginx, Cloudflare và các dịch vụ. Nếu có lỗi, terminal in lý do ngắn và đường dẫn tới log. Mở terminal thứ hai ở thư mục gốc để theo dõi phiên mới nhất.
+
+```bash
+tail -f "$(ls -t .local/quick-tunnel/logs/*.log | head -1)"
+```
+
+Log nằm ngoài Git. Kiểm tra và che thông tin riêng tư trước khi chia sẻ. Chạy `node --test scripts/demo/public.test.cjs` để kiểm tra giao thức, proxy, xử lý log và cache build.
+
 ## 7. Kiểm tra (lint, test, build)
 
 ```bash
