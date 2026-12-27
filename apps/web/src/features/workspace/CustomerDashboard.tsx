@@ -11,7 +11,7 @@ import { PageTitle } from '../../components/PageTitle';
 import { useDirectory } from '../../routes/registration-data';
 import { states } from '../../routes/issue-states';
 import { reports, type Issue } from '../../routes/SiteIssues';
-import { useWorkspaceData } from './workspace-data';
+import { requestStatuses, requestStatusLabels, useWorkspaceData } from './workspace-data';
 import type { EquipmentRecord, Page } from '../../types/domain';
 import './customer-dashboard.css';
 
@@ -43,14 +43,18 @@ const pending: Queue = {
   label: 'Báo lỗi cần xử lý', hint: 'Gồm báo lỗi chờ xác minh và báo lỗi chờ xử lý nội bộ.',
   icon: Inbox, kind: 'issue', path: reports + '?displayStatus=ACTION_REQUIRED&',
 };
-const replies: Queue = { label: 'Cần bổ sung thông tin', hint: 'Nhà cung cấp đang chờ bạn bổ sung thông tin.', icon: FileText, kind: 'request', path: '/service-requests?status=AWAITING_INFO&' };
+const replies: Queue = { label: 'Cần bổ sung thông tin', hint: 'Xem các mục nhà cung cấp đã hỏi và cập nhật nếu cần.', icon: FileText, kind: 'request', path: '/service-requests?status=AWAITING_INFO&' };
 const receipts: Queue = { label: 'Thiết bị chờ nhận', hint: 'Máy chưa xác nhận bàn giao. Kiểm tra số sê-ri và vị trí trước khi nhận.', icon: PackageCheck, kind: 'receipt', path: '/equipment?pendingReceipt=true&' };
+const sent: Queue = {
+  label: 'Yêu cầu đã gửi', hint: 'Theo dõi tiến độ và phản hồi của nhà cung cấp.',
+  icon: ClipboardList, kind: 'request', path: '/service-requests?',
+};
 const adminQueues: Queue[] = [
   pending, replies,
   { label: 'Dự toán chờ duyệt', hint: 'Dự toán nhà cung cấp đã gửi để quản trị khách hàng xem và phản hồi.', icon: ClipboardCheck, kind: 'request', path: '/service-requests?status=AWAITING_CUSTOMER_APPROVAL&' },
-  receipts,
+  receipts, sent,
 ];
-const managerQueues: Queue[] = [pending, replies, receipts];
+const managerQueues: Queue[] = [pending, replies, receipts, sent];
 const userQueues = [
   issue('Báo lỗi của tôi', ClipboardList),
   issue('Chờ xác minh', Clock3, 'SITE_PENDING'), processing, completed,
@@ -113,10 +117,17 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
   const admin = role === 'CUSTOMER_ADMIN' && !overview;
   const manager = role === 'CUSTOMER_SITE_MANAGER' || overview;
   const query = overview ? '?siteId=' + encodeURIComponent(siteId) : '';
-  const queues = overview ? managerQueues.map(q => ({ ...q, path: q.path + query.slice(1) + '&' }))
-    : admin ? adminQueues : manager ? managerQueues : userQueues;
+  const groups = admin ? adminQueues : manager ? managerQueues : userQueues;
+  const sentIndex = groups.indexOf(sent);
+  const queues = overview ? groups.map(q => ({ ...q, path: q.path + query.slice(1) + '&' })) : groups;
   const [index, choose] = useState(0);
   const [page, go] = useState(1);
+  const [requestStatus, setRequestStatus] = useState('');
+  const active = queues[index];
+  const filtered = index === sentIndex && requestStatus
+    ? { ...active, path: active.path + 'status=' + encodeURIComponent(requestStatus) + '&' }
+    : undefined;
+  const queuePage = filtered ? 1 : page;
   const [revision, reload] = useState(0);
   useEffect(() => {
     const update = () => reload(n => n + 1);
@@ -124,12 +135,15 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
     return () => window.removeEventListener('issues-changed', update);
   }, []);
   const results = [
-    useQueue(queues[0], index === 0 ? page : 1, revision),
-    useQueue(queues[1], index === 1 ? page : 1, revision),
-    useQueue(queues[2], index === 2 ? page : 1, revision),
-    useQueue(queues[3], index === 3 ? page : 1, revision),
+    useQueue(queues[0], index === 0 ? queuePage : 1, revision),
+    useQueue(queues[1], index === 1 ? queuePage : 1, revision),
+    useQueue(queues[2], index === 2 ? queuePage : 1, revision),
+    useQueue(queues[3], index === 3 ? queuePage : 1, revision),
+    useQueue(queues[4], index === 4 ? queuePage : 1, revision),
   ];
-  const { value, loading, error } = results[index];
+  // Keep the card total independent of the status selected in the list.
+  const filteredResult = useQueue(filtered, page, revision);
+  const { value, loading, error } = filtered ? filteredResult : results[index];
   const pages = Math.max(1, Math.ceil((value?.total ?? 0) / size));
   const site = overview ? '/portal/locations/' + siteId : '/portal/site-info';
   const devices = admin ? '/portal/equipment' : manager ? site + '#section=equipment' : '/portal/member/equipment';
@@ -138,13 +152,16 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
     [ClipboardList, admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi', '/portal/issues' + query],
   ];
   if (admin || manager) links.push(
-    [Wrench, 'Yêu cầu dịch vụ', '/portal/requests' + query],
     [ClipboardCheck, 'Lịch bảo trì', '/portal/maintenance' + query],
     [Users, 'Nhân sự', admin ? '/portal/users' : site + '#section=users'],
   );
   links.push([Bell, 'Thông báo', '/portal/notifications']);
   const refresh = () => { go(1); reload(n => n + 1); };
-  const request = useSupportRequest(refresh);
+  const request = useSupportRequest(() => {
+    setRequestStatus('');
+    if (sentIndex >= 0) choose(sentIndex);
+    refresh();
+  });
   return <section className="customer-desk">
     <header>
       <div>
@@ -159,7 +176,7 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
       </div>
     </header>
     {(admin || manager) && request.content}
-    <div className={manager ? "cd-queues cd-queues--site" : "cd-queues"} role="group" aria-label="Chọn nhóm công việc">
+    <div className={admin ? "cd-queues cd-queues--admin" : "cd-queues"} role="group" aria-label="Chọn nhóm công việc">
       {queues.map(({ label, icon: Icon }, i) =>
         <button type="button" key={label} title={queues[i].hint} aria-pressed={index === i} aria-controls="cd-list"
           onClick={() => { choose(i); go(1); }}>
@@ -170,13 +187,20 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
     <div className="cd-body">
       <section id="cd-list" aria-busy={loading} className="cd-panel">
         <header className="cd-list-header">
-          <div><h2>{queues[index].label}</h2><p>{queues[index].hint}</p></div>
-          <Link to={listPath(queues[index])} aria-label={'Xem tất cả · ' + queues[index].label}>Xem tất cả <ArrowRight size={15}/></Link>
+          <div><h2>{active.label}</h2><p>{active.hint}</p></div>
+          {index === sentIndex && (
+            <select className="cd-request-status" aria-label="Trạng thái yêu cầu" value={requestStatus}
+              onChange={event => { setRequestStatus(event.target.value); go(1); }}>
+              <option value="">Tất cả trạng thái</option>
+              {requestStatuses.map(status => <option key={status} value={status}>{requestStatusLabels[status]}</option>)}
+            </select>
+          )}
+          <Link to={listPath(filtered ?? active)} aria-label={'Xem tất cả · ' + active.label}>Xem tất cả <ArrowRight size={15}/></Link>
         </header>
         {loading && <p role="status">Đang tải danh sách…</p>}
         {error && <p role="alert">Không tải được danh sách. <button onClick={refresh}>Thử lại</button></p>}
         {value && !value.items.length && <div className="cd-empty"><Inbox size={32}/>
-          <p>{page > 1 ? 'Trang này không còn dữ liệu.' : 'Chưa có hồ sơ trong nhóm này.'}</p>
+          <p>{page > 1 ? 'Trang này không còn dữ liệu.' : filtered ? 'Không có yêu cầu nào ở trạng thái này.' : 'Chưa có hồ sơ trong nhóm này.'}</p>
           {page > 1 && <button onClick={() => go(1)}>Về trang đầu</button>}
         </div>}
         {value?.items.map(item => {

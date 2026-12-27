@@ -168,7 +168,7 @@ export function requestResponsibility(status: unknown) {
         "Xem phản hồi chi phí và thống nhất phương án tiếp theo",
       ];
     case "AWAITING_INFO":
-      return ["Khách hàng", "Bổ sung thông tin theo nội dung trao đổi"];
+      return ["Khách hàng", "Xem các mục cần bổ sung"];
     case "AWAITING_CUSTOMER_APPROVAL":
       return ["Quản trị khách hàng", "Xem và phản hồi đúng phiên bản dự toán"];
     case "PROCESSING":
@@ -285,7 +285,7 @@ export function customerRequestStep(status: string, type: string) {
     case "PROCESSING":
       return "Công việc đang được thực hiện. Bạn có thể trao đổi thêm ở bên dưới.";
     case "AWAITING_INFO":
-      return "Bổ sung thông tin trong mục Trao đổi để bộ phận dịch vụ tiếp tục xem xét.";
+      return "Bổ sung những thông tin bạn có theo từng mục bên dưới.";
     case "AWAITING_CUSTOMER_APPROVAL":
       return "Kiểm tra nội dung và chi phí trước khi phản hồi dự toán.";
     case "COST_REJECTED":

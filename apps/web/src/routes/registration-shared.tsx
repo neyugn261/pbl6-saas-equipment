@@ -451,6 +451,10 @@ export function DirectoryPicker({
       ? state.value
       : null
   const shapeError = state.value && !data ? 'Danh sách tải về không đúng định dạng. Vui lòng thử lại.' : ''
+  function searchDirectory() {
+    setQ(draft.trim())
+    setPage(1)
+  }
   // The selected ID stays visible even when a different page is being searched.
   return (
     <fieldset className="registration-picker">
@@ -460,14 +464,17 @@ export function DirectoryPicker({
           aria-label={`Tìm ${label}`}
           placeholder="Tìm theo tên hoặc mã…"
           value={draft}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              searchDirectory()
+            }
+          }}
           onChange={(e) => setDraft(e.target.value)}
         />
         <button
           type="button"
-          onClick={() => {
-            setQ(draft)
-            setPage(1)
-          }}
+          onClick={searchDirectory}
           disabled={!path}
         >
           Tìm
@@ -506,7 +513,7 @@ export function DirectoryPicker({
           </option>
         ))}
       </select>
-      {data && (
+      {data && (data.total > 20 || page > 1) && (
         <div className="registration-pagination">
           <span>
             Trang {page} · {data.total} kết quả

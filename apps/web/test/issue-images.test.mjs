@@ -2,6 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hooks, nodes, webTab } from './helpers/web-tab.mjs'
 
+test('only direct submissions need a request link in the success message', () => {
+  const host = hooks()
+  const { useSupportRequest } = webTab().load('routes/use-support-request.tsx', {
+    react: { ...host.react, Suspense: 'suspense' }, 'react/jsx-runtime': host.jsx,
+    'react-router-dom': { Link: 'a' }, './LazyRequestForm': { RequestForm: 'form' },
+  })
+  const render = () => host.render(() => useSupportRequest())
+  for (const issue of [{ id: 'issue' }, null]) {
+    render().open(issue)
+    nodes(render().content, n => n.type === 'form')[0].props.popup.created('r1')
+    const message = render().content
+    assert.equal(message.props.role, 'status')
+    assert.equal(nodes(message, n => n.props.to === '/portal/requests/r1').length, issue ? 0 : 1)
+  }
+})
+
 test('issue images preview selected files and release URLs on replacement and close', () => {
   const host = hooks(), released = []
   const { IssueImages } = webTab().load('routes/SiteIssues.tsx', {

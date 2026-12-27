@@ -39,7 +39,7 @@ stateDiagram-v2
   [*] --> NEW: create
   NEW --> REVIEWING: review + initial warranty check
   REVIEWING --> AWAITING_INFO: request info
-  AWAITING_INFO --> REVIEWING: info provided
+  AWAITING_INFO --> REVIEWING: confirm-info
   REVIEWING --> ACCEPTED: accept (IN_WARRANTY)
   REVIEWING --> AWAITING_CUSTOMER_APPROVAL: send estimate
   AWAITING_CUSTOMER_APPROVAL --> ACCEPTED: customer approves
@@ -57,10 +57,8 @@ stateDiagram-v2
   AWAITING_INFO --> REJECTED: reject
   NEW --> CANCELLED: cancel
   AWAITING_INFO --> CANCELLED: cancel
-  REVIEWING --> CANCELLED: cancel
   AWAITING_CUSTOMER_APPROVAL --> CANCELLED: cancel
   COST_REJECTED --> CANCELLED: cancel
-  ACCEPTED --> CANCELLED: staff cancel
   CLOSED --> [*]
   REJECTED --> [*]
   CANCELLED --> [*]
@@ -70,8 +68,10 @@ stateDiagram-v2
 |---|---|---|---|---|
 | — | create | `service_request:create`; CUSTOMER_ADMIN for its own customer or CUSTOMER_SITE_MANAGER for assigned site equipment | NEW | Equipment validated through Asset (`tenant_id`, `customer_id`, not `RETIRED`). `request_no` = `SR-<year>-<0001>` from `document_sequences`. Event `ServiceRequestCreated`. |
 | NEW | review | `service_request:review` | REVIEWING | Calls Asset warranty-status and atomically stores `review_started_at`, warranty snapshot, and checker. Creating the request does not write warranty checker fields. |
-| REVIEWING | request info | `service_request:review` | AWAITING_INFO | Reason required, stored as a `CUSTOMER` comment. |
-| AWAITING_INFO | info provided | requester side (own customer) by adding a `CUSTOMER` comment, or `service_request:review` | REVIEWING | — |
+| REVIEWING | request-info | `service_request:review` | AWAITING_INFO | Freeform questions in [info_request](../erd/service-request-information.md). |
+| AWAITING_INFO | request-info | `service_request:review` | AWAITING_INFO | Append questions, keeping previous replies. |
+| AWAITING_INFO | info-response | Customer Admin or Site Manager in scope | AWAITING_INFO | Partial replies and chat do not advance the workflow. |
+| AWAITING_INFO | confirm-info | `service_request:review` | REVIEWING | Reviewer decides sufficiency even with unanswered items. Normal dispatch prerequisites still apply. |
 | REVIEWING | warranty check | `service_request:review` | (unchanged) | Calls Asset `warranty-status` again and refreshes the snapshot; `warranty_check_result`, `warranty_id`, `warranty_end_date`, `warranty_checked_by` and `warranty_checked_at` are updated together. |
 | REVIEWING | accept | `service_request:review` | ACCEPTED | Requires a warranty snapshot made by staff. Only `IN_WARRANTY` can be accepted without an approved estimate. |
 | REVIEWING | send estimate | `cost_estimate:manage` | AWAITING_CUSTOMER_APPROVAL | Snapshot required and not `IN_WARRANTY`; the DRAFT revision becomes SENT. A free repair out of warranty is an estimate with `total_amount = 0` and goes through the same approval. |
@@ -84,13 +84,11 @@ stateDiagram-v2
 | PROCESSING | WorkOrderCompleted.v2 with `RESOLVED` or `PARTIALLY_RESOLVED` (event) | system | RESOLVED | Stores `resolution_result`, customer-safe `resolution_summary`, `resolved_work_order_no`, and completion time; `resolved_at` is set. |
 | PROCESSING | WorkOrderCompleted with `UNRESOLVED` (event) | system | ACCEPTED | Stores the latest outcome summary and completion time; a new Work Order can be created. |
 | PROCESSING | WorkOrderCancelled.v2 (`cancelServiceRequest=false`) | system | ACCEPTED | The Work Order was cancelled without cancelling the Service Request. |
-| PROCESSING | WorkOrderCancelled.v2 (`cancelServiceRequest=true`) | system | CANCELLED | Records the cancellation reason. |
+| PROCESSING | WorkOrderCancelled.v2 (`cancelServiceRequest=true`) | system | CANCELLED | Legacy or system events only. Staff cannot emit this intent via the cancellation API. |
 | RESOLVED | confirm | requester side (own customer, `service_request:create`) or `service_request:review` on behalf of the customer | CLOSED | `confirmed_by/at`, `closed_at`. Never closed automatically: a RESOLVED request waits for the confirmation. |
 | RESOLVED | reopen | requester side (own customer) or `service_request:review` | ACCEPTED | Reason required. |
 | NEW, REVIEWING, AWAITING_INFO | reject | `service_request:review` | REJECTED | Reason required, visible to the customer. |
 | NEW, AWAITING_INFO, AWAITING_CUSTOMER_APPROVAL, COST_REJECTED | cancel | requester side (own customer) | CANCELLED | Reason optional. |
-| NEW, REVIEWING, AWAITING_INFO, AWAITING_CUSTOMER_APPROVAL, COST_REJECTED, ACCEPTED | cancel | `service_request:review` | CANCELLED | No synchronous call to Work Order. From ACCEPTED, Work Order reacts to the event (D4, see Work Order cancel). PROCESSING answers 409: cancel the Work Order instead. |
-| PROCESSING | cancel | `service_request:review` | no change | 409 `WORK_ORDER_CANCELLATION_REQUIRED`; cancel the active Work Order first. |
 
 Every status change publishes `ServiceRequestStatusChanged` (from, to,
 changedBy, reason). Events about a request that is already terminal are
@@ -170,7 +168,7 @@ stateDiagram-v2
 | IN_PROGRESS | hold | assigned technician or `work_order:manage` | ON_HOLD | Reason required (`work_logs`). |
 | ON_HOLD | resume | assigned technician or `work_order:manage` | IN_PROGRESS | — |
 | IN_PROGRESS | complete | assigned technician (`service_report:submit`) | COMPLETED | Service report submitted in the same transaction; assignment → COMPLETED; `completed_at`. Event `WorkOrderCompleted` (with report `result`). |
-| any non-terminal | cancel | `work_order:manage` | CANCELLED | Reason required; active assignment → REMOVED; `cancelled_at`. The caller chooses `cancelServiceRequest` (default false) for a WO of a Service Request. Event `WorkOrderCancelled`. A cancelled WO releases its Maintenance Task (ADR 0002). |
+| any non-terminal | cancel | `work_order:manage` | CANCELLED | Reason required; active assignment → REMOVED; `cancelled_at`. Staff must preserve the request. Setting `cancelServiceRequest=true` on a linked order returns 403. Event `WorkOrderCancelled`. A cancelled WO releases its Maintenance Task (ADR 0002). |
 | CREATED, ASSIGNED, ACCEPTED | cancel on `ServiceRequestStatusChanged` → CANCELLED (event) | system (`changed_by` NULL) | CANCELLED | Idempotent (inbox), whichever of `WorkOrderCreated` / the cancel arrives first. Event `WorkOrderCancelled` with `cancelServiceRequest` true. A WO already TRAVELLING, IN_PROGRESS or ON_HOLD is not cancelled; the Service Manager is told (D4). |
 
 Verification of the work (SRS "Verify / Close") is the Service Request step

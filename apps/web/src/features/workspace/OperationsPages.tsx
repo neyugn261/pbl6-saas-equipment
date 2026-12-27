@@ -36,6 +36,8 @@ import {
 import {
   asRow,
   formatDate,
+  requestStatuses,
+  requestStatusLabels,
   statusNames,
   useWorkspaceData,
   value,
@@ -1434,19 +1436,6 @@ export function WorkspaceRequestsPage() {
       <Plus size={16} /> Tạo yêu cầu
     </button>
   );
-  const options = [
-    "NEW",
-    "REVIEWING",
-    "AWAITING_INFO",
-    "AWAITING_CUSTOMER_APPROVAL",
-    "ACCEPTED",
-    "PROCESSING",
-    "RESOLVED",
-    "CLOSED",
-    "REJECTED",
-    "COST_REJECTED",
-    "CANCELLED",
-  ];
   return (
     <div className="ws-page">
       <PageHeading
@@ -1528,9 +1517,9 @@ export function WorkspaceRequestsPage() {
           <label>
             Trạng thái yêu cầu
             <StatusSelect
-              labels={{ ACCEPTED: "Đã tiếp nhận" }}
+              labels={requestStatusLabels}
               current={query.params.get("status") || ""}
-              options={options}
+              options={requestStatuses}
               onChange={(status) => query.change({ status })}
             />
           </label>

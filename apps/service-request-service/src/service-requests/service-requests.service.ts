@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {reflectStatus} from '../service-requests/issue-events';
 import { branchDataScope, branchWhere, assertBranchAccess } from '@pbl6/auth';
 import { coveredIncident, estimateAllowed } from './warranty-coverage';
@@ -45,6 +46,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   type AddCommentDto,
+  type InfoResponseAnswerDto,
   type CommentVisibility,
   type CreateServiceRequestDto,
   type CostEstimateInputDto,
@@ -65,11 +67,6 @@ const CUSTOMER_CANCEL_STATUSES: RequestStatus[] = [
   'AWAITING_CUSTOMER_APPROVAL',
   'COST_REJECTED',
 ];
-const STAFF_CANCEL_STATUSES: RequestStatus[] = [
-  ...CUSTOMER_CANCEL_STATUSES,
-  'REVIEWING',
-  'ACCEPTED',
-];
 const REJECT_STATUSES: RequestStatus[] = ['NEW', 'REVIEWING', 'AWAITING_INFO'];
 const PRIORITY_ORDER: RequestPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 const MONEY_LIMIT = new Prisma.Decimal('999999999999.99');
@@ -79,6 +76,38 @@ const ESTIMATE_EXPIRATION_REASON =
 type EstimateWithItems = Prisma.CostEstimateGetPayload<{
   include: { items: true };
 }>;
+
+type InfoRequest = {
+  revision: string;
+  items: { id: string; prompt: string; answer: string | null; photoIds: string[] }[];
+  completedAt: string | null;
+  responded: boolean;
+};
+
+function parseInfoRequest(value: Prisma.JsonValue): InfoRequest | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      typeof value.revision !== 'string' || !Array.isArray(value.items)) return null;
+  const items = value.items.flatMap(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        typeof item.id !== 'string' || typeof item.prompt !== 'string') return [];
+    const photoIds = Array.isArray(item.photoIds)
+      ? item.photoIds.filter((id): id is string => typeof id === 'string' && isUUID(id))
+      : [];
+    return [{ id: item.id, prompt: item.prompt, answer: typeof item.answer === 'string' ? item.answer : null, photoIds }];
+  });
+  return items.length ? {
+    revision: value.revision, items, responded: value.responded === true,
+    completedAt: typeof value.completedAt === 'string' ? value.completedAt : null,
+  } : null;
+}
+
+function currentInfo(request: ServiceRequest, revision: string) {
+  const info = parseInfoRequest(request.infoRequest);
+  if (!info || info.completedAt || info.revision !== revision) {
+    throw new ConflictException({ code: 'INFO_REQUEST_CHANGED', message: 'Thông tin đã thay đổi. Vui lòng tải lại yêu cầu.' });
+  }
+  return info;
+}
 
 function hasPermission(
   principal: Principal,
@@ -185,6 +214,10 @@ function allowedActions(
   if (canCreate && ['NEW', 'AWAITING_INFO'].includes(status)) {
     actions.push('edit');
   }
+  if (status === 'AWAITING_INFO') {
+    if (isCustomer && canComment && request.infoRequest) actions.push('submit-info');
+    if (canReview) actions.push('request-info', 'confirm-info');
+  }
   if (canReview && status === 'NEW') actions.push('review');
   if (canReview && status === 'REVIEWING') {
     actions.push('request-info', 'warranty-check');
@@ -226,13 +259,10 @@ function allowedActions(
     actions.push('approve-estimate', 'reject-estimate');
   }
 
-  if (
-    (isCustomer && CUSTOMER_CANCEL_STATUSES.includes(status)) ||
-    (!isCustomer && canReview && STAFF_CANCEL_STATUSES.includes(status))
-  ) {
+  if (isCustomer && CUSTOMER_CANCEL_STATUSES.includes(status)) {
     actions.push('cancel');
   }
-  if (principal.roles.includes('CUSTOMER_SITE_MANAGER')) return canComment ? ['add-comment'] : [];
+  if (principal.roles.includes('CUSTOMER_SITE_MANAGER')) return canComment ? ['add-comment', ...actions.filter(action => action === 'submit-info')] : [];
   if (canComment) actions.push('add-comment');
   if (status === 'RESOLVED' && (isCustomer ? canCreate : canReview)) {
     actions.push('confirm', 'reopen');
@@ -689,6 +719,7 @@ export class ServiceRequestsService {
     const followUps = await this.followUps(principal, [request]);
     return {
       ...publicRequest(request),
+      infoRequest: parseInfoRequest(request.infoRequest),
       followUp: followUps.get(request.id) ?? null,
       nextAction: nextAction(request, actions, liveEstimate?.status ?? null),
       confirmation: request.status === 'CLOSED' && request.confirmedAt ? {
@@ -1642,14 +1673,127 @@ export class ServiceRequestsService {
   }
 
   async requestInfo(principal: Principal, requestId: string, reason: string) {
+    const prompts = reason.split(/\r?\n/).map(line => line.trim().replace(/^\d+[.)]\s+/, '').trim()).filter(Boolean);
+    if (!prompts.length || prompts.length > 50) {
+      throw new BadRequestException({ code: 'INVALID_INFO_REQUEST', message: 'Vui lòng nhập từ 1 đến 50 mục bổ sung.' });
+    }
+    const items = prompts.map(prompt => ({ id: randomUUID(), prompt, answer: null, photoIds: [] }));
+    const source = await this.findRequest(principal, requestId);
+    const append = (request: ServiceRequest) => {
+      const previous = parseInfoRequest(request.infoRequest)?.items ?? [];
+      if (previous.length + items.length > 50) throw new BadRequestException('Tối đa 50 mục bổ sung cho một yêu cầu.');
+      return [...previous, ...items];
+    };
+    if (source.status === 'AWAITING_INFO') {
+      const device = await this.assets.getEquipment(source.equipmentId, principal.accessToken);
+      const site = device?.id === source.equipmentId && device.customerId === source.customerId ? device.customerSiteId : null;
+      return this.prisma.$transaction(async tx => {
+        const current = await this.lockRequest(tx, branchDataScope(principal), requestId);
+        if (current.status !== 'AWAITING_INFO') throw invalidTransition(current.status, 'request-info');
+        return this.updateInfo(tx, principal, current, append(current), site);
+      });
+    }
     return this.transition(
-      principal,
-      requestId,
-      'request-info',
-      ['REVIEWING'],
-      'AWAITING_INFO',
-      {},
-      reason,
+      principal, requestId, 'request-info', ['REVIEWING'], 'AWAITING_INFO',
+      current => ({ infoRequest: { revision: randomUUID(), items: append(current), completedAt: null, responded: false } }),
+      'Nhà cung cấp yêu cầu bổ sung thông tin.',
+    );
+  }
+
+  async getInfoPhoto(principal: Principal, requestId: string, photoId: string) {
+    const request = await this.findRequest(principal, requestId);
+    const info = parseInfoRequest(request.infoRequest);
+    if (!info?.items.some(item => item.photoIds.includes(photoId))) throw new NotFoundException();
+    const file = await this.prisma.requestAttachment.findFirst({
+      where: {
+        tenantId: request.tenantId, requestId, id: photoId, visibility: 'CUSTOMER',
+        mimeType: { in: ['image/png', 'image/jpeg'] },
+      },
+      select: { storageKey: true, mimeType: true },
+    });
+    if (!file) throw new NotFoundException();
+    return file;
+  }
+
+  private async attachInfoPhotos(
+    tx: Tx, request: ServiceRequest, customerSiteId: string, uploadedBy: string, ids: string[],
+  ) {
+    // Transfer ownership of the staged objects atomically. Expired or already claimed photos cannot be reused.
+    const where = {
+      id: { in: ids }, tenantId: request.tenantId, customerId: request.customerId,
+      customerSiteId, reportedBy: uploadedBy, reportId: null, expiresAt: { gt: new Date() },
+      mime: { in: ['image/jpeg', 'image/png'] }, size: { gt: 0, lte: 5242880 },
+    };
+    const photos = await tx.issuePhoto.findMany({ where, select: { id: true, mime: true, size: true } });
+    if (photos.length !== ids.length || (await tx.issuePhoto.deleteMany({ where })).count !== ids.length) {
+      throw new BadRequestException('Ảnh đã hết hạn hoặc không thuộc hồ sơ này.');
+    }
+    await tx.requestAttachment.createMany({
+      data: photos.map(photo => ({
+        id: photo.id, storageKey: photo.id, tenantId: request.tenantId, requestId: request.id,
+        fileName: photo.id + (photo.mime === 'image/png' ? '.png' : '.jpg'),
+        mimeType: photo.mime, sizeBytes: photo.size, visibility: 'CUSTOMER', uploadedBy,
+      })),
+    });
+  }
+
+  async submitInfoResponse(principal: Principal, requestId: string, revision: string, answers: InfoResponseAnswerDto[]) {
+    if (principal.userType !== 'CUSTOMER') throw new ForbiddenException();
+    const photoIds = answers.flatMap(a => a.photoIds ?? []);
+    let site = principal.customerSiteId;
+    if (site || photoIds.length) {
+      const request = await this.findRequest(principal, requestId);
+      if (!site) {
+        const device = await this.assets.getEquipment(request.equipmentId, principal.accessToken);
+        if (!device || device.id !== request.equipmentId || device.customerId !== request.customerId ||
+            !device.customerSiteId) throw new NotFoundException();
+        site = device.customerSiteId;
+      }
+    }
+    return this.prisma.$transaction(async tx => {
+      const current = await this.lockRequest(tx, branchDataScope(principal), requestId);
+      if (current.status !== 'AWAITING_INFO') throw invalidTransition(current.status, 'submit-info');
+      const info = currentInfo(current, revision);
+      const supplied = new Map(answers.map(item => [item.itemId, item]));
+      if (!supplied.size || supplied.size !== answers.length ||
+          answers.some(a => (!a.answer?.trim() && !a.photoIds?.length) || !info.items.some(item => item.id === a.itemId))) {
+        throw new BadRequestException({ code: 'INVALID_INFO_RESPONSE', message: 'Kiểm tra lại các mục đã trả lời.' });
+      }
+      const items = info.items.map(item => {
+        const reply = supplied.get(item.id);
+        if (!reply) return item;
+        const photos = [...item.photoIds, ...(reply.photoIds ?? [])];
+        if (photos.length > 3) throw new BadRequestException('Mỗi mục nhận tối đa 3 ảnh.');
+        return { ...item, answer: reply.answer?.trim() || item.answer, photoIds: photos };
+      });
+      if (photoIds.length && site) {
+        await this.attachInfoPhotos(tx, current, site, principal.userId, photoIds);
+      } else if (items.every((item, i) => item.answer === info.items[i].answer)) {
+        throw new BadRequestException('Chưa có thông tin mới.');
+      }
+      return this.updateInfo(tx, principal, current, items, null);
+    });
+  }
+
+  private async updateInfo(tx: Tx, principal: Principal, request: ServiceRequest, items: InfoRequest['items'], customerSiteId: string | null) {
+    const infoRequest = { revision: randomUUID(), items, completedAt: null, responded: principal.userType === 'CUSTOMER' };
+    const updated = await tx.serviceRequest.update({ where: { id: request.id }, data: { infoRequest } });
+    await enqueueEvent(tx, Events.ServiceRequestInfoUpdated, {
+      tenantId: request.tenantId, aggregateId: request.id, correlationId: getCorrelationId(),
+      payload: {
+        serviceRequestId: request.id, requestNo: request.requestNo, customerId: request.customerId,
+        customerSiteId, branchId: request.branchId, authorUserId: principal.userId,
+        authorType: principal.userType === 'CUSTOMER' ? 'CUSTOMER' : 'TENANT_STAFF',
+      },
+    });
+    return { ...publicRequest(updated), infoRequest };
+  }
+
+  async confirmInfo(principal: Principal, requestId: string, revision: string) {
+    return this.transition(
+      principal, requestId, 'confirm-info', ['AWAITING_INFO'], 'REVIEWING',
+      current => ({ infoRequest: { ...currentInfo(current, revision), completedAt: new Date().toISOString() } }),
+      'Nhà cung cấp xác nhận đã đủ thông tin.',
     );
   }
 
@@ -1878,22 +2022,17 @@ export class ServiceRequestsService {
   }
 
   async cancel(principal: Principal, requestId: string, reason?: string) {
-    const isCustomer = principal.userType === 'CUSTOMER';
-    const canReview = hasPermission(principal, 'service_request:review');
-    if (!isCustomer && !canReview) {
+    if (principal.userType !== 'CUSTOMER') {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'Missing permission',
+        message: 'Only customers can cancel a service request',
       });
     }
-    const statuses = isCustomer
-      ? CUSTOMER_CANCEL_STATUSES
-      : STAFF_CANCEL_STATUSES;
     return this.transition(
       principal,
       requestId,
       'cancel',
-      statuses,
+      CUSTOMER_CANCEL_STATUSES,
       'CANCELLED',
       {},
       reason,
@@ -1988,6 +2127,14 @@ export class ServiceRequestsService {
       });
     }
     const scope = branchDataScope(principal);
+    // Resolve the current site outside the write transaction. Never send internal notes.
+    let customerSiteId: string | null = null;
+    if (!isCustomer && visibility === 'CUSTOMER') {
+      const source = await this.findRequest(principal, requestId);
+      const device = await this.assets.getEquipment(source.equipmentId, principal.accessToken);
+      if (device && device.id === source.equipmentId && device.customerId === source.customerId)
+        customerSiteId = device.customerSiteId;
+    }
     return this.prisma.$transaction(async (tx) => {
       const request = await this.lockRequest(tx, scope, requestId);
       const comment = await tx.requestComment.create({
@@ -2006,32 +2153,22 @@ export class ServiceRequestsService {
           createdAt: true,
         },
       });
-      if (
-        request.status === 'AWAITING_INFO' &&
-        visibility === 'CUSTOMER' &&
-        (isCustomer || hasPermission(principal, 'service_request:review'))
-      ) {
-        const updated = await tx.serviceRequest.update({
-          where: { id: request.id },
-          data: { status: 'REVIEWING' },
-        });
-        await tx.requestStatusHistory.create({
-          data: {
-            tenantId: scope.tenantId,
-            requestId: request.id,
-            oldStatus: 'AWAITING_INFO',
-            newStatus: 'REVIEWING',
-            changedBy: principal.userId,
+      if (visibility === 'CUSTOMER') {
+        await enqueueEvent(tx, Events.ServiceRequestCommentAdded, {
+          tenantId: request.tenantId,
+          aggregateId: request.id,
+          correlationId: getCorrelationId(),
+          payload: {
+            serviceRequestId: request.id,
+            requestNo: request.requestNo,
+            commentId: comment.id,
+            customerId: request.customerId,
+            customerSiteId,
+            branchId: request.branchId,
+            authorUserId: principal.userId,
+            authorType: isCustomer ? 'CUSTOMER' : 'TENANT_STAFF',
           },
         });
-        await this.enqueueStatusChanged(
-          tx,
-          updated,
-          'AWAITING_INFO',
-          'REVIEWING',
-          principal.userId,
-          null,
-        );
       }
       return comment;
     });
@@ -2043,7 +2180,7 @@ export class ServiceRequestsService {
     action: string,
     fromStatuses: readonly RequestStatus[],
     toStatus: RequestStatus,
-    extraData: Prisma.ServiceRequestUpdateInput = {},
+    extraData: Prisma.ServiceRequestUpdateInput | ((current: ServiceRequest) => Prisma.ServiceRequestUpdateInput) = {},
     reason: string | null = null,
     validate?: (request: ServiceRequest) => void,
   ) {
@@ -2079,9 +2216,9 @@ export class ServiceRequestsService {
 
       const updated = await tx.serviceRequest.update({
         where: { id: current.id },
-        data: { ...extraData, status: toStatus },
+        data: { ...(typeof extraData === 'function' ? extraData(current) : extraData), status: toStatus },
       });
-      if (reason && ['request-info', 'reject', 'reopen'].includes(action)) {
+      if (reason && ['reject', 'reopen'].includes(action)) {
         await tx.requestComment.create({
           data: {
             tenantId: scope.tenantId,

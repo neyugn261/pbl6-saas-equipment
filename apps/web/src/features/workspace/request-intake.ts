@@ -14,7 +14,7 @@ export function requestIntake(request: IntakeRequest) {
   };
   if (request.status === "AWAITING_INFO") return {
     stage: 0, title: "Chờ khách hàng bổ sung thông tin",
-    detail: "Theo dõi trao đổi trong hồ sơ để tiếp tục xem xét khi đã đủ căn cứ.",
+    detail: "Xem các mục bổ sung và xác nhận khi đã đủ thông tin.",
   };
   if (!request.warrantyCheck && allows("warranty-check")) return {
     stage: 1, target: "request-warranty-check", title: "Kiểm tra thời hạn bảo hành",

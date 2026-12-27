@@ -81,6 +81,8 @@ the work was split; the team accepted the proposals of the review for them.
 - A PROCESSING request cannot be cancelled directly (409). The Work Order is
   cancelled through its own workflow; the result flows back by event (D4a).
 
+**Cập nhật D4/D4a về quyền hủy.** Chỉ khách hàng được hủy yêu cầu trong phạm vi và trạng thái cho phép. Tenant có thể từ chối tiếp nhận hoặc hủy riêng lệnh công việc. API hủy lệnh không cho phép Tenant gửi `cancelServiceRequest=true`. Giữ khả năng đọc sự kiện cũ và sự kiện đồng bộ hệ thống.
+
 **D4a.** `WorkOrderCancelled` v2 adds `cancelServiceRequest` (boolean). When
 true the request moves PROCESSING → CANCELLED; when false it returns to
 ACCEPTED as before. A Work Order cancelled because its request was cancelled

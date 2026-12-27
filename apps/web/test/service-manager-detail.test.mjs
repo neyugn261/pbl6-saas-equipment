@@ -84,6 +84,8 @@ function setup(order, mutation = async () => ({})) {
 }
 const prevent = { preventDefault() {} };
 const editable = {
+  scheduledStart: "2027-01-01T01:00:00.000Z",
+  scheduledEnd: "2027-01-01T02:00:00.000Z",
   status: "CREATED",
   allowedActions: ["assign", "update", "cancel"],
   serviceRequestId: "request",
@@ -105,7 +107,7 @@ test("Service Manager actions submit one intent on a double click and retain ser
   assert.equal(s.calls.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(s.calls[0])), {
     path: "/work-orders/order/assign",
-    options: { method: "POST", body: { technicianId: "technician" } },
+    options: { method: "POST", body: { technicianId: "technician", scheduledStart: editable.scheduledStart, scheduledEnd: editable.scheduledEnd } },
   });
   release({});
   await Promise.all([first, second]);

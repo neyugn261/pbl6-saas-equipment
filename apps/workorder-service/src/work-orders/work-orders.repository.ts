@@ -59,6 +59,27 @@ export function assertSchedule(start?: Date | null, end?: Date | null) {
       'scheduledEnd must be later than scheduledStart',
     );
 }
+// Caller holds the tenant's technician row lock until the write commits.
+export async function checkTechnicianSchedule(
+  tx: WorkOrderTx, tenantId: string, technicianId: string,
+  start: Date | null, end: Date | null, excludeId?: string,
+) {
+  if (!start || !end || !(end > start))
+    throw invalid('INVALID_SCHEDULE', 'Cần giờ bắt đầu và giờ kết thúc muộn hơn giờ bắt đầu.');
+  const overlap = await tx.workOrder.findFirst({
+    where: {
+      tenantId,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+      status: { notIn: ['COMPLETED', 'CANCELLED'] },
+      assignments: { some: { tenantId, technicianId, ...currentAssignments } },
+      scheduledStart: { lt: end },
+      scheduledEnd: { gt: start },
+    },
+    select: { id: true },
+  });
+  if (overlap)
+    throw conflict('TECHNICIAN_SCHEDULE_CONFLICT', 'Kỹ thuật viên đã có lịch trong khoảng này. Vui lòng chọn giờ khác.');
+}
 export function workOrderView(row: WorkOrderRow, p: Principal) {
   const assignment = row.assignments[0];
   const visit = row.onsite as { step?: string } | null;
@@ -395,6 +416,8 @@ export class WorkOrdersRepository {
             'Technician is OFF_DUTY or INACTIVE',
           );
 
+        await checkTechnicianSchedule(tx, tenantId, technician.id,
+          new Date(input.scheduledStart), new Date(input.scheduledEnd));
         const now = new Date();
         const row = await tx.workOrder.create({
           data: {
@@ -433,7 +456,7 @@ export class WorkOrdersRepository {
               oldStatus: null,
               newStatus: 'CREATED',
               changedBy: p.userId,
-              createdAt: now,
+              changedAt: now,
             },
             {
               tenantId,
@@ -441,7 +464,7 @@ export class WorkOrdersRepository {
               oldStatus: 'CREATED',
               newStatus: 'ASSIGNED',
               changedBy: p.userId,
-              createdAt: now,
+              changedAt: new Date(now.getTime() + 1),
             },
           ],
         });
@@ -465,17 +488,16 @@ export class WorkOrdersRepository {
             eventType: 'CREATE',
           },
         });
-        if (input.dispatchNotes?.trim()) {
-          await tx.workLog.create({
-            data: {
-              tenantId,
-              workOrderId: row.id,
-              actorUserId: p.userId,
-              eventType: 'NOTE',
-              note: input.dispatchNotes.trim(),
-            },
-          });
-        }
+        await tx.workLog.create({
+          data: {
+            tenantId,
+            workOrderId: row.id,
+            actorUserId: p.userId,
+            eventType: 'ASSIGN',
+            note: input.dispatchNotes?.trim() || null,
+            createdAt: now,
+          },
+        });
 
         await recomputeTechnician(tx, tenantId, technician.id);
 
@@ -549,6 +571,15 @@ export class WorkOrdersRepository {
             ? null
             : new Date(input.scheduledEnd);
       assertSchedule(start, end);
+      if (input.scheduledStart !== undefined || input.scheduledEnd !== undefined) {
+        const assigned = await tx.workOrderAssignment.findFirst({
+          where: { tenantId, workOrderId: id, ...currentAssignments },
+        });
+        if (assigned) {
+          await lockTechnicians(tx, tenantId, [assigned.technicianId]);
+          await checkTechnicianSchedule(tx, tenantId, assigned.technicianId, start, end, id);
+        }
+      }
       return workOrderView(
         await tx.workOrder.update({
           where: { id },

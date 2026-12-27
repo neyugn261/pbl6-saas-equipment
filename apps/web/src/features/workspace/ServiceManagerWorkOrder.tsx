@@ -219,12 +219,12 @@ export function ManagerOrderActions({
   const allowed = Array.isArray(order.allowedActions)
     ? (order.allowedActions as string[])
     : [];
+  const canSchedule = allowed.includes("update");
   const [panel, setPanel] = useState("assign");
   const [technicianId, setTechnicianId] = useState("");
   const [start, setStart] = useState(localInput(order.scheduledStart));
   const [end, setEnd] = useState(localInput(order.scheduledEnd));
   const [reason, setReason] = useState("");
-  const [cancelRequest, setCancelRequest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [uncertain, setUncertain] = useState(false);
@@ -265,10 +265,10 @@ export function ManagerOrderActions({
       return;
     }
     if (
-      current === "update" &&
+      (current === "update" || current === "assign") &&
       (!start || !end || new Date(end) <= new Date(start))
     ) {
-      setFeedback("Nhập đủ khung giờ, giờ kết thúc phải sau giờ bắt đầu.");
+      setFeedback(canSchedule ? "Nhập đủ khung giờ, giờ kết thúc phải sau giờ bắt đầu." : "Cần quản lý xếp lịch trước khi phân công.");
       return;
     }
     if (current === "cancel" && !reason.trim()) {
@@ -285,7 +285,7 @@ export function ManagerOrderActions({
           method: current === "update" ? "PATCH" : "POST",
           body:
             current === "assign"
-              ? { technicianId }
+              ? { technicianId, ...(canSchedule ? { scheduledStart: new Date(start + "+07:00").toISOString(), scheduledEnd: new Date(end + "+07:00").toISOString() } : {}) }
               : current === "update"
                 ? {
                     scheduledStart: new Date(start + "+07:00").toISOString(),
@@ -293,7 +293,7 @@ export function ManagerOrderActions({
                   }
                 : {
                     reason: reason.trim(),
-                    cancelServiceRequest: cancelRequest,
+                    cancelServiceRequest: false,
                   },
         },
       );
@@ -427,6 +427,9 @@ export function ManagerOrderActions({
                 Nhập giờ Việt Nam (UTC+7). Khung giờ này chưa phải lịch hẹn được
                 khách hàng xác nhận.
               </p>
+            </>
+          )}
+          {(current === "update" || (current === "assign" && technicianId && canSchedule)) && (
               <div className="m2-editor">
                 <label>
                   Bắt đầu dự kiến
@@ -447,7 +450,6 @@ export function ManagerOrderActions({
                   />
                 </label>
               </div>
-            </>
           )}
           {current === "cancel" && (
             <>
@@ -466,21 +468,7 @@ export function ManagerOrderActions({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </label>
-              {Boolean(order.serviceRequestId) && (
-                <label className="sd-check">
-                  <input
-                    type="checkbox"
-                    checked={cancelRequest}
-                    onChange={(e) => setCancelRequest(e.target.checked)}
-                  />
-                  Đồng thời hủy yêu cầu dịch vụ liên quan
-                </label>
-              )}
-              <p>
-                {cancelRequest
-                  ? "Khách hàng sẽ không tiếp tục được xử lý trên yêu cầu này. Chỉ chọn khi đã thống nhất dừng toàn bộ yêu cầu."
-                  : "Yêu cầu dịch vụ được giữ lại; kiểm tra trạng thái của yêu cầu sau khi hủy lệnh."}
-              </p>
+              {order.serviceRequestId && <p>Hủy lệnh vẫn giữ yêu cầu dịch vụ để điều phối lại.</p>}
             </>
           )}
           <button

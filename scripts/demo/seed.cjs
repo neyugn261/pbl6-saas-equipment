@@ -1,4 +1,5 @@
 const { repairDemoSnapshots, refreshCases } = require("./onsite-cutover.cjs");
+const { seedTechnicianCalendar, visits, interval } = require('./technician-calendar.cjs');
 const { seedBatchCommitments } = require('./batch-commitments.cjs');
 const { seedInternalIssues } = require('./internal-issues.cjs');
 const { seedApplianceCatalogue } = require('./appliance-packages.cjs');
@@ -298,7 +299,7 @@ async function seed(options = {}) {
           "POST",
           `${W}/work-orders/${order.id}/assign`,
           actor,
-          { technicianId: tech.id },
+          { technicianId: tech.id, ...interval(r.state.date, fixture.target === "CLOSED" ? 10 : 14) },
         );
       if (order.status === "ASSIGNED")
         order = await api(
@@ -502,6 +503,7 @@ async function seed(options = {}) {
         );
         await api("POST", `${W}/work-orders/${orderId}/assign`, manager("DN"), {
           technicianId: tech.id,
+          ...interval(tasks.items[0].scheduledDate, 8),
         });
       }
       r.state.markers.scheduler = true;
@@ -523,6 +525,7 @@ async function seed(options = {}) {
       member: sessions.get("customer.user@demo.local").user,
       strict: options.strict,
     });
+    await seedTechnicianCalendar(r, admin, manager, token);
     await seedPlatformSubscriptions(r, token("platform.admin@pbl6.local"));
     await seedPublicOnboarding(r, token("platform.admin@pbl6.local"));
     await r.idle();
@@ -614,8 +617,8 @@ async function verify(r, sessions, strict = false) {
     branches: 2,
     customers: 3,
     equipment: 12,
-    requests: 7,
-    workOrders: 6,
+    requests: 7 + visits.length,
+    workOrders: 6 + visits.length,
     technicians: 4,
     parts: 3,
     warehouses: 2,
@@ -666,6 +669,17 @@ async function verify(r, sessions, strict = false) {
   }
   if (strict) {
     await verifyAdministrationCases(r, get("platform.admin@pbl6.local"), admin);
+    for (const visit of visits) {
+      const tech = catalog.technicians.find(t => t.employeeCode === visit.code);
+      const entry = r.state.calendar.visits[visit.code];
+      const order = orders.items.find(o => o.id === entry.workOrderId);
+      assert.equal(order?.currentTechnicianId, tech.id, visit.code);
+      assert.equal(order.branchId, tech.branchId);
+      assert.equal(order.serviceRequestId, entry.requestId);
+      assert.equal(order.status, 'ASSIGNED');
+      assert.ok(Date.parse(order.scheduledEnd) > Date.parse(order.scheduledStart));
+      assert.equal(requests.items.find(s => s.id === entry.requestId)?.status, 'PROCESSING');
+    }
     const balances = [
       ["12.00", "20.00", "0.00"],
       ["8.00", "2.00", "6.00"],

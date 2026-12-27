@@ -42,7 +42,7 @@ khi API, payload, quyền và điều kiện chuyển trạng thái được gi�
 | Điểm nối | Hành vi đang có cần giữ | SM mới thể hiện |
 | --- | --- | --- |
 | Khách gửi SR | Tạo `NEW` theo thiết bị và customer scope. | Mở trang xử lý, đọc máy/bảo hành, chờ SM bấm bắt đầu. |
-| SM cần thông tin | `request-info` → `AWAITING_INFO`; bình luận CUSTOMER của khách đưa SR về `REVIEWING`. | Nêu rõ câu hỏi và chờ; khi đọc lại thì trở về bước chốt phương án. |
+| SM cần thông tin | `request-info` → `AWAITING_INFO`. Khách trả lời tùy mục. | SM xem câu trả lời, hỏi thêm hoặc `confirm-info` để về `REVIEWING`. |
 | Báo giá | Gửi → `AWAITING_CUSTOMER_APPROVAL`; Customer Admin duyệt → `ACCEPTED`, từ chối → `COST_REJECTED`. Customer User chỉ đọc. | Chờ đúng revision; duyệt xong chuyển sang điều phối. |
 | Phân công | Tạo/assign WO theo API hiện có, cùng chi nhánh. | Một vùng điều phối, giữ nguyên WO mà mobile đang đọc. |
 | KTV nhận/từ chối | Nhận → WO `ACCEPTED`; từ chối → WO `CREATED`. | Theo dõi hoặc phân công lại, giữ lý do. |
@@ -133,7 +133,7 @@ Tạo panel thẩm định dành riêng cho SM, tái sử dụng nội dung/cont
 | Ngoài hạn/đã xác nhận không kèm bảo hành | Ngày/căn cứ, hướng sửa chữa có báo giá. | Hướng dẫn bảo hành còn hạn. |
 | `NO_WARRANTY`, hồ sơ chưa đủ rõ | “Chưa ghi nhận bảo hành”; đối chiếu hồ sơ/bổ sung. Chỉ dùng “Không kèm bảo hành” khi nguồn dữ liệu xác nhận. | Kết luận thu phí hoặc miễn phí do tự suy đoán. |
 | Chưa rõ nguyên nhân | Chọn **Chưa đủ căn cứ** rồi mở bổ sung hoặc khảo sát, có form tương ứng. | Các form không liên quan. |
-| `AWAITING_INFO` | Câu hỏi đã gửi, trao đổi và bên đang cần phản hồi. | Lặp lại form thẩm định, báo giá và phân công. |
+| `AWAITING_INFO` | Từng câu hỏi và phản hồi, nút hỏi thêm và xác nhận đủ. | Lặp lại form thẩm định, báo giá và phân công. |
 | Khảo sát đang chạy/đã hoàn tất | Tiến độ WO `INSPECTION`; xong thì xem báo cáo để chốt phương án. | Xác nhận hoàn tất SR chỉ vì khảo sát xong. |
 | Tra cứu lỗi | “Chưa kiểm tra được bảo hành”, **Thử lại**. | Badge không có bảo hành giả. |
 
@@ -171,15 +171,14 @@ hạn và gửi lại cho khách duyệt; không mở lại bản EXPIRED để 
 Tạo `ManagerDispatchStep.tsx`; tái sử dụng cơ chế gửi/đối soát của
 `QuickDispatch`, API `/work-orders` và assign.
 
-**Điều chỉnh khi triển khai:** `/work-orders/quick-dispatch` hiện trả 500 vì
-ghi `createdAt` vào lịch sử chỉ có trường `changedAt`. UI gọi tạo lệnh rồi
-phân công bằng hai API hiện có; nếu phân công thất bại thì giữ lệnh đã tạo,
-tiếp tục phân công trên lệnh đó. Không sửa backend trong nhánh giao diện này.
-
 - Đủ phương án, chưa có WO: một form với loại công việc, địa chỉ, người được
   giao, khoảng lịch, ghi chú. Máy/khách lấy từ SR, không nhập lại ID.
-- Mặc định **Tạo lệnh & phân công**. “Phân công sau” là lựa chọn trong form,
-  tạo WO `CREATED`; sau đó cùng vùng này hiện **Phân công kỹ thuật viên**.
+- Phải chọn kỹ thuật viên trước khi **Tạo lệnh & phân công**, kể cả khi khảo sát.
+  Lịch tháng đánh dấu ngày có việc, thu gọn theo tuần và xem ca theo ngày (UTC+7).
+  Chọn giờ bắt đầu và thời lượng hoặc chỉnh giờ kết thúc. Khi tạo mới, dùng
+  `POST /work-orders/quick-dispatch` để tạo và giao trong một giao dịch.
+  Phân công và đổi lịch phải có đủ hai mốc giờ và không trùng với ca khác
+  đang giao cho cùng kỹ thuật viên. Cho phép hai ca nối tiếp nhau.
 - Đã có WO: dùng WO đó; không hiện nút tạo thêm dù SR chưa kịp đổi trạng thái.
 - Khảo sát dùng `type: INSPECTION`; sửa chữa chỉ tạo khi SR đủ điều kiện.
 - KTV cùng chi nhánh; dùng quy tắc giờ Việt Nam hiện có. Không coi AVAILABLE
@@ -228,7 +227,7 @@ Nghiệm thu tích hợp tối thiểu:
 2. Ngoài hạn/còn hạn bị loại trừ: SM gửi dự toán → portal hiện đúng revision,
    quyền Customer Admin và số tiền → duyệt → SM điều phối → hoàn tất như cũ.
 3. Khách từ chối chi phí; SM lập bản mới và gửi lại, portal giữ lịch sử.
-4. Yêu cầu bổ sung → khách bình luận qua portal cũ → SM tiếp tục xem xét.
+4. Yêu cầu bổ sung → khách trả lời một phần → SM xác nhận đủ → tiếp tục xử lý.
 5. Khảo sát qua mobile cũ → SM xem báo cáo rồi chốt phương án, không đóng SR.
 6. KTV từ chối/tạm dừng; WO có sẵn; hủy WO để phân công lại; kết quả một phần,
    chưa xử lý được; khách mở lại.

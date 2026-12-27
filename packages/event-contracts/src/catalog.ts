@@ -157,6 +157,27 @@ export interface ServiceRequestCreatedV1 {
   priority: (typeof PRIORITIES)[number];
 }
 
+export interface ServiceRequestCommentAddedV1 {
+  serviceRequestId: string;
+  requestNo: string;
+  commentId: string;
+  customerId: string;
+  customerSiteId: string | null;
+  branchId: string | null;
+  authorUserId: string;
+  authorType: 'TENANT_STAFF' | 'CUSTOMER';
+}
+
+export interface ServiceRequestInfoUpdatedV1 {
+  serviceRequestId: string;
+  requestNo: string;
+  customerId: string;
+  customerSiteId: string | null;
+  branchId: string | null;
+  authorUserId: string;
+  authorType: 'TENANT_STAFF' | 'CUSTOMER';
+}
+
 export interface ServiceRequestStatusChangedV1 {
   branchId?: string | null;
   serviceRequestId: string;
@@ -603,6 +624,37 @@ export const Events = {
       requesterId: is.uuid,
       type: is.oneOf(SERVICE_REQUEST_TYPES),
       priority: is.oneOf(PRIORITIES),
+    },
+  }),
+  ServiceRequestCommentAdded: define<ServiceRequestCommentAddedV1>({
+    type: 'ServiceRequestCommentAdded',
+    version: 1,
+    aggregateType: 'ServiceRequest',
+    producer: 'service-request-service',
+    fields: {
+      serviceRequestId: is.uuid,
+      requestNo: is.string(50),
+      commentId: is.uuid,
+      customerId: is.uuid,
+      customerSiteId: is.nullable(is.uuid),
+      branchId: is.nullable(is.uuid),
+      authorUserId: is.uuid,
+      authorType: is.oneOf(['TENANT_STAFF', 'CUSTOMER'] as const),
+    },
+  }),
+  ServiceRequestInfoUpdated: define<ServiceRequestInfoUpdatedV1>({
+    type: 'ServiceRequestInfoUpdated',
+    version: 1,
+    aggregateType: 'ServiceRequest',
+    producer: 'service-request-service',
+    fields: {
+      serviceRequestId: is.uuid,
+      requestNo: is.string(50),
+      customerId: is.uuid,
+      customerSiteId: is.nullable(is.uuid),
+      branchId: is.nullable(is.uuid),
+      authorUserId: is.uuid,
+      authorType: is.oneOf(['TENANT_STAFF', 'CUSTOMER'] as const),
     },
   }),
   ServiceRequestStatusChanged: define<ServiceRequestStatusChangedV1>({

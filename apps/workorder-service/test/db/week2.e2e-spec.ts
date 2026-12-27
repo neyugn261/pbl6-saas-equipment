@@ -139,13 +139,15 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
     sources.set(row.id, row);
     return row;
   }
+  let nextHour = 0;
   async function create() {
+    const start = Date.UTC(2030, 0, 1, nextHour++);
     const s = source();
     return (
       await request(app.getHttpServer())
         .post('/work-orders')
         .auth(manager, { type: 'bearer' })
-        .send({ serviceRequestId: s.id })
+        .send({ serviceRequestId: s.id, scheduledStart: new Date(start).toISOString(), scheduledEnd: new Date(start + 3600000).toISOString() })
         .expect(201)
     ).body;
   }
@@ -208,7 +210,7 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
     const wo=(await start().expect(201)).body;
     await start().expect(409);
     await action(wo.id,'assign',dispatcher,{technicianId:techId}).expect(403);
-    await action(wo.id,'assign',manager,{technicianId:techId}).expect(200);
+    await action(wo.id,'assign',manager,{technicianId:techId,scheduledStart:'2030-05-01T08:00:00Z',scheduledEnd:'2030-05-01T09:00:00Z'}).expect(200);
     await action(wo.id,'accept').expect(200);
     await action(wo.id,'start').expect(200);
     const diagnosis={action:'diagnose',version:0,diagnosis:'Hỏng motor',plan:'Sửa tại chỗ',cause:'MISUSE',decision:'CHARGE'};
@@ -241,11 +243,13 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
     await action(wo.id,'complete',technician,{...report,signOff}).expect(422);
     signOff.signatureAttachmentId=await attachment('signature-2.png');
     await action(wo.id,'complete',technician,{...report,signOff}).expect(200);
-    const customerToken=signTestAccessToken({role:'CUSTOMER_USER',customerId:customer,tenantId:tenant});
+    const memberToken=signTestAccessToken({role:'CUSTOMER_USER',customerId:customer,tenantId:tenant});
+    await request(app.getHttpServer()).get('/onsite-requests/'+sr.id).auth(memberToken,{type:'bearer'}).expect(403);
+    const customerToken=signTestAccessToken({role:'CUSTOMER_ADMIN',customerId:customer,tenantId:tenant});
     const summary=await request(app.getHttpServer()).get('/onsite-requests/'+sr.id).auth(customerToken,{type:'bearer'}).expect(200);
     expect(summary.body.items[0]).toMatchObject({status:'COMPLETED',total:100000});
     expect(JSON.stringify(summary.body)).not.toContain(signed.phone);
-    const other=signTestAccessToken({role:'CUSTOMER_USER',customerId:randomUUID(),tenantId:tenant});
+    const other=signTestAccessToken({role:'CUSTOMER_ADMIN',customerId:randomUUID(),tenantId:tenant});
     await request(app.getHttpServer()).get('/onsite-requests/'+sr.id).auth(other,{type:'bearer'}).expect(200,{items:[]});
   });
   it('runs assign/accept/travel/start/hold/resume/log/complete and emits only a safe v2 summary', async () => {
@@ -659,6 +663,33 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
       (await db.technician.findUniqueOrThrow({ where: { id: techId } })).status,
     ).toBe('AVAILABLE');
   });
+  it('rolls back quick dispatch on collision and keeps schedules under management authority', async () => {
+    const slot = { technicianId: techId, scheduledStart: '2030-03-01T08:00:00Z', scheduledEnd: '2030-03-01T09:00:00Z' };
+    const dispatch = (serviceRequestId: string) => request(app.getHttpServer())
+      .post('/work-orders/quick-dispatch').auth(manager, { type: 'bearer' }).send({ serviceRequestId, ...slot, dispatchNotes: 'Check room 3' });
+    const first = await dispatch(source().id).expect(201);
+    expect(first.body.status).toBe('ASSIGNED');
+    const next = source().id;
+    await dispatch(next).expect(409);
+    await request(app.getHttpServer()).get('/work-orders?serviceRequestId=' + next)
+      .auth(manager, { type: 'bearer' }).expect(200).expect(res => expect(res.body.total).toBe(0));
+    const unscheduled = await request(app.getHttpServer()).post('/work-orders')
+      .auth(manager, { type: 'bearer' }).send({ serviceRequestId: next }).expect(201);
+    await action(unscheduled.body.id, 'assign', dispatcher, slot).expect(403);
+    await action(unscheduled.body.id, 'assign', manager, { technicianId: techId }).expect(422);
+  });
+
+  it('serializes competing schedules and permits adjacent visits', async () => {
+    const first = await create(), second = await create();
+    const slot = { technicianId: techId, scheduledStart: '2030-02-01T08:00:00Z', scheduledEnd: '2030-02-01T09:00:00Z' };
+    const results = await Promise.all([first, second].map(row => action(row.id, 'assign', manager, slot)));
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const other = results[0].status === 409 ? first : second;
+    await action(other.id, 'assign', manager, { ...slot, scheduledStart: slot.scheduledEnd, scheduledEnd: '2030-02-01T10:00:00Z' }).expect(200);
+    await request(app.getHttpServer()).patch('/work-orders/' + other.id).auth(manager, { type: 'bearer' })
+      .send({ scheduledStart: '2030-02-01T08:59:00Z' }).expect(409);
+  });
+
   it('keeps only one live assignment when two dispatchers assign concurrently', async () => {
     const wo = await create();
     const responses = await Promise.all([
@@ -766,7 +797,8 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
     await action(wo.id, 'cancel', manager, {
       reason: 'Stop work',
       cancelServiceRequest: true,
-    }).expect(200);
+    }).expect(403);
+    await action(wo.id, 'cancel', manager, { reason: 'Stop work' }).expect(200);
     expect(
       (await db.workOrder.findUniqueOrThrow({ where: { id: wo.id } })).status,
     ).toBe('CANCELLED');
@@ -781,7 +813,7 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
           where: { eventType: 'WorkOrderCancelled' },
         })
       ).payload,
-    ).toMatchObject({ data: { cancelServiceRequest: true } });
+    ).toMatchObject({ data: { cancelServiceRequest: false } });
     await action(wo.id, 'cancel', manager, { reason: 'again' }).expect(409);
   });
   it('defaults cancellation to preserving the SR and rejects cancelServiceRequest on Maintenance', async () => {

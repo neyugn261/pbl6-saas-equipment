@@ -60,8 +60,7 @@ export default function TechnicianSchedule({
         )}
       </DataState>
       <p>
-        Hiển thị tối đa 5 lệnh đang được giao; cần kiểm tra toàn bộ trước khi
-        xác nhận lịch. Hệ thống chưa tự chặn lịch trùng.
+        Hiển thị tối đa 5 lệnh đang được giao. Hệ thống kiểm tra trùng lịch khi lưu.
       </p>
       <Link
         to={`/app/work-orders?technicianId=${encodeURIComponent(technicianId)}&status=ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD&sort=scheduledStart`}

@@ -131,7 +131,7 @@ Chỉ mở hai lựa chọn khi người quản lý chọn “Chưa đủ căn c
 
 | Lựa chọn | Form cần nhập | Sau khi xác nhận |
 | --- | --- | --- |
-| Bổ sung từ khách | Câu hỏi cụ thể, ví dụ ảnh màn hình lỗi hoặc thời điểm phát sinh | AWAITING_INFO; nội dung câu hỏi nằm đầu trao đổi. Khách gửi bình luận CUSTOMER thì backend trở về REVIEWING; quản lý xem câu trả lời trước khi quyết định. |
+| Bổ sung từ khách | Câu hỏi tự nhập, mỗi mục một nội dung | AWAITING_INFO. Khách trả lời những mục đã biết. Quản lý quyết định hỏi thêm hay xác nhận đủ để trở về REVIEWING. |
 | Khảo sát tại máy | Mục tiêu khảo sát, địa điểm, người được giao và lịch dự kiến | Tạo WO INSPECTION; trang yêu cầu hiện tiến độ khảo sát và người thực hiện. Chưa tạo lệnh sửa chữa. |
 
 Khảo sát là vòng việc trong Phương án. Khi hoàn tất/hủy khảo sát, SR trở về
@@ -181,9 +181,12 @@ Nút **Xếp lịch & phân công** mở một vùng nội dung trong chặng Đ
 - Khoảng bắt đầu/kết thúc có múi giờ Việt Nam, ghi chú điều phối tùy chọn.
 - Nút chính **Tạo lệnh & phân công**. Bấm xong giữ trang yêu cầu, hiện mã WO,
   người được giao và trạng thái chờ nhận; có link mở chi tiết lệnh.
-- Nếu chưa thể giao người: lựa chọn phụ “Tạo lệnh, phân công sau” tạo CREATED,
-  rồi ngay trên chặng này hiện nút **Phân công kỹ thuật viên**. Hai cách dùng
-  chung một form, không là hai nút tạo lệnh ngang nhau ngoài trang.
+- Phải chọn kỹ thuật viên trước khi **Tạo lệnh & phân công**, kể cả khi khảo sát.
+  Lịch tháng đánh dấu ngày có việc, thu gọn theo tuần và xem ca theo ngày (UTC+7).
+  Chọn giờ bắt đầu và thời lượng hoặc chỉnh giờ kết thúc. Khi tạo mới, dùng
+  `POST /work-orders/quick-dispatch` để tạo và giao trong một giao dịch.
+  Phân công và đổi lịch phải có đủ hai mốc giờ và không trùng với ca khác
+  đang giao cho cùng kỹ thuật viên. Cho phép hai ca nối tiếp nhau.
 - Nếu đã có WO chưa kết thúc, thay form bằng WO đó. Không tiếp tục hiện nút tạo
   lệnh dù SR còn ACCEPTED do event đang đồng bộ. Query lỗi thì chưa đủ căn cứ
   kết luận không có WO.

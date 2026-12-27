@@ -752,6 +752,7 @@ export function UsersPage({ site, inviting = false, personnelRevision = 0, manag
           query={q}
           onQuery={value => { setQ(value); setPage(1) }}
           placeholder="Tìm theo họ tên hoặc email…"
+          actions={site ? actions : undefined}
           onReset={() => { setQ(''); setStatus(''); setRole(''); setPage(1); if (customer && !site && !manager) filterSite('') }}
         >
           {customer && !manager && !site && <label>Cơ sở
@@ -834,7 +835,6 @@ export function UsersPage({ site, inviting = false, personnelRevision = 0, manag
       </section>
   </>
   return site ? <div className="portal-branch-users">
-    <div className="live-site-user-actions">{actions}</div>
     {table}
   </div> : <SetupPage title={customer ? 'Nhân sự' : 'Người dùng'} wide actions={actions}
     className={customer ? 'portal-org portal-people' : undefined}
@@ -914,25 +914,44 @@ export function PortalCompanyPage() {
     taxCode: string | null; address: string | null; email: string | null; phone: string | null
   }>('organization', id ? `/customers/${id}` : null, revision)
   const company = data.value
+  const admin = profile?.roles.includes('CUSTOMER_ADMIN') ? profile : null
+  const companyEmail = company?.email?.trim()
+  const showEmail = companyEmail && companyEmail.toLowerCase() !== admin?.email?.trim().toLowerCase()
   return <SetupPage title="Thông tin doanh nghiệp" className="portal-org portal-company" wide>
     <State {...data} retry={() => refresh(n => n + 1)} />
     {!id && <p role="alert">Tài khoản chưa được gắn với doanh nghiệp.</p>}
-    {company && company.id === id && <section className="branch-profile" aria-label="Thông tin doanh nghiệp">
-      <header>
-        <div>
-          <span className="branch-profile__icon"><Building2 size={21} aria-hidden="true" /></span>
-          <h2>{company.name}</h2>
-        </div>
-        <StatusBadge status={company.status} />
-      </header>
-      <dl>
-        <div><dt>Mã doanh nghiệp</dt><dd>{company.code}</dd></div>
-        <div><dt>Mã số thuế</dt><dd>{company.taxCode || 'Chưa cập nhật'}</dd></div>
-        <div><dt>Điện thoại</dt><dd>{company.phone || 'Chưa cập nhật'}</dd></div>
-        <div><dt>Email</dt><dd>{company.email || 'Chưa cập nhật'}</dd></div>
-        <div><dt>Địa chỉ</dt><dd>{company.address || 'Chưa cập nhật'}</dd></div>
-      </dl>
-    </section>}
+    {company && company.id === id && <>
+      {admin && <section className="portal-branch-manager" aria-label="Quản trị viên doanh nghiệp">
+        <span className="portal-manager-avatar" aria-hidden="true">
+          {admin.fullName?.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase()}
+        </span>
+        <span className="portal-manager-identity">
+          <small>Quản trị viên doanh nghiệp</small>
+          <span className="portal-manager-name">{admin.fullName}</span>
+          <span className="portal-manager-email">{admin.email}</span>
+        </span>
+        <Link className="ws-button ws-button--secondary" to="/portal/profile">Xem hồ sơ <ArrowRight size={16} aria-hidden="true" /></Link>
+      </section>}
+      <section className="branch-profile" aria-label="Thông tin doanh nghiệp">
+        <header>
+          <div>
+            <span className="branch-profile__icon"><Building2 size={21} aria-hidden="true" /></span>
+            <h2>{company.name}</h2>
+          </div>
+          <StatusBadge status={company.status} />
+        </header>
+        <dl>
+          <div><dt>Mã doanh nghiệp</dt><dd>{company.code}</dd></div>
+          <div><dt>Mã số thuế</dt><dd>{company.taxCode || 'Chưa cập nhật'}</dd></div>
+          <div><dt>Địa chỉ</dt><dd>{company.address || 'Chưa cập nhật'}</dd></div>
+          <div><dt>Cơ sở</dt><dd><Link to="/portal/locations">Xem danh sách <ArrowRight size={15} aria-hidden="true" /></Link></dd></div>
+        </dl>
+        {(company.phone || showEmail) && <dl className="company-contact">
+          {company.phone && <div><dt>Điện thoại doanh nghiệp</dt><dd>{company.phone}</dd></div>}
+          {showEmail && <div><dt>Email doanh nghiệp</dt><dd>{companyEmail}</dd></div>}
+        </dl>}
+      </section>
+    </>}
   </SetupPage>
 }
 
@@ -982,14 +1001,16 @@ export function PortalLocationsPage() {
           <State {...data} retry={() => refresh(revision + 1)} />
           {data.value && (
             <section className="m1-card registration-directory" aria-label="Danh sách cơ sở">
-              <div className="portal-switch" role="group" aria-label="Trạng thái cơ sở">
-                {[['', 'Tất cả'], ['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Ngừng hoạt động']].map(([key, label]) =>
-                  <button key={key} type="button" aria-pressed={key === status} onClick={() => { filter(key); go(1) }}>
-                    {label} <span>{data.value?.filter(site => !key || site.status === key).length}</span>
-                  </button>)}
-              </div>
               <TableToolbar query={query} placeholder="Tìm theo tên, mã cơ sở hoặc địa chỉ…"
-                onQuery={value => { search(value); go(1) }} onReset={() => { search(''); filter(''); go(1) }} />
+                onQuery={value => { search(value); go(1) }} onReset={() => { search(''); filter(''); go(1) }}>
+                <label>Trạng thái
+                  <select value={status} onChange={event => { filter(event.target.value); go(1) }}>
+                    <option value="">Tất cả</option>
+                    <option value="ACTIVE">Hoạt động</option>
+                    <option value="INACTIVE">Ngừng hoạt động</option>
+                  </select>
+                </label>
+              </TableToolbar>
               {rows.length ? (
                 <div className="ws-table-wrap">
                   <table className="ws-table portal-branch-table">

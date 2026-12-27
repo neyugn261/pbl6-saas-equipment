@@ -88,6 +88,16 @@ test('customer site picker renders the real array contract, searches locally and
   nodes(tree, n => n.type === 'button' && n.props.children === 'Tìm')[0].props.onClick();
   tree = h.render(DirectoryPicker, props);
   assert.deepEqual(nodes(tree, n => n.type === 'option').map(n => n.props.value), ['', 'site-dn']);
+  assert.equal(nodes(tree, n => n.props.className === 'registration-pagination').length, 0);
+  nodes(tree, n => n.type === 'input')[0].props.onChange({ target: { value: 'HCM' } });
+  tree = h.render(DirectoryPicker, props);
+  let prevented = false;
+  nodes(tree, n => n.type === 'input')[0].props.onKeyDown({
+    key: 'Enter', nativeEvent: { isComposing: false }, preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  tree = h.render(DirectoryPicker, props);
+  assert.deepEqual(nodes(tree, n => n.type === 'option').map(n => n.props.value), ['', 'site-hcm']);
   assert.ok(paths.every(path => path === '/customers/customer/sites'));
   response = { unexpected: true };
   tree = h.render(DirectoryPicker, props);

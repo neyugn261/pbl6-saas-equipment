@@ -115,6 +115,71 @@
 .workshop-shell .customer-overview .sd-card > header { padding: 14px 20px; }
 .workshop-shell .customer-overview .sd-card > header :is(h2,h3) { font-size: 16px; }
 .customer-overview .sd-card-body { font-size: 14px; }
+.workshop-shell .customer-overview :is(.request-description, .customer-info-request) > header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.customer-overview :is(.request-description, .customer-info-request) h2 { margin: 0; font-weight: 600; line-height: 1.45; }
+.workshop-shell .customer-overview :is(.request-description, .customer-info-request) > .sd-card-body { padding: 16px 20px; }
+.workshop-shell .customer-overview .request-description .request-overview-description { font-size: 15px; line-height: 1.7; }
+.customer-info-request .info-confirmed {
+  border-radius: 6px; padding: 4px 9px; background: #e5f3eb; color: #176846; font-weight: 600; font-size: 12px;
+}
+.customer-info-request .info-hint { margin: 0 0 16px; font-size: 13px; line-height: 1.55; color: var(--shop-muted); }
+.customer-info-request > .sd-card-body > ol { margin: 0; padding: 0; list-style: none; counter-reset: question; }
+.customer-info-request > .sd-card-body > ol > li { min-width: 0; position: relative; padding-inline-start: 36px; counter-increment: question; overflow-wrap: anywhere; }
+.customer-info-request > .sd-card-body > ol > li + li { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--shop-line); }
+.customer-info-request > .sd-card-body > ol > li::before {
+  content: counter(question); position: absolute; left: 0; display: grid; place-items: center;
+  background: #fbeee5; color: var(--shop-accent); border-radius: 8px; font-size: 13px; font-weight: 600; width: 25px; height: 25px;
+}
+.customer-info-request > .sd-card-body > ol > li strong { display: block; font-size: 14px; line-height: 25px; }
+.customer-info-request > .sd-card-body > ol > li p, .customer-info-request > .sd-card-body > ol > li small { display: block; margin: 5px 0 0; line-height: 1.6; white-space: pre-wrap; }
+.customer-info-request > .sd-card-body > ol > li small { color: var(--shop-muted); font-size: 12px; }
+.customer-info-request > .sd-card-body > ol > li > label { display: grid; gap: 9px; }
+.workshop-shell .customer-info-request textarea {
+  width: 100%; box-sizing: border-box; min-height: 68px; padding: 10px 12px; border: 1px solid var(--shop-line);
+  border-radius: 8px; background: var(--shop-paper); color: var(--shop-ink); font: inherit; line-height: 1.55; resize: vertical; scroll-margin-block: 150px;
+}
+.customer-info-request :is(textarea, input, button):focus-visible, .customer-info-request .info-pick:focus-within {
+  outline: 2px solid var(--shop-accent); outline-offset: 2px;
+}
+.customer-info-request .info-photos, .customer-info-request .info-upload, .customer-info-request footer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px;
+}
+.customer-info-request .info-upload small { margin: 0; }
+.customer-info-request footer { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--shop-line); }
+.customer-info-request button:disabled { opacity: .55; cursor: not-allowed; }
+.customer-info-request .info-pick, .customer-info-request .info-add, .customer-info-request .info-delete {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 6px 11px; background: var(--shop-paper); border: 1px solid var(--shop-line);
+  border-radius: 8px; color: var(--shop-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.customer-info-request :is(.info-pick, .info-add, .info-delete):hover { background: var(--shop-soft); border-color: var(--shop-accent); }
+.customer-info-request .info-pick input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.customer-info-request .info-pick:has(input:disabled) { opacity: .6; cursor: wait; }
+.customer-info-request .info-photo { position: relative; }
+.customer-info-request .info-thumb {
+  display: block; width: 104px; height: 78px; border: 1px solid var(--shop-line);
+  padding: 0; background: var(--shop-soft); border-radius: 9px; overflow: hidden; cursor: zoom-in;
+}
+.customer-info-request .info-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.customer-info-request :is(.info-remove, .info-preview button) {
+  position: absolute; top: -7px; right: -7px; width: 25px; height: 25px; padding: 0; display: grid; place-items: center;
+  border: 1px solid var(--shop-line); border-radius: 50%; background: var(--shop-paper); color: var(--shop-ink); cursor: pointer;
+}
+.workshop-shell .customer-info-request dialog.info-preview {
+  position: fixed; margin: auto; width: fit-content; max-width: 94vw; max-height: 90dvh; border-radius: 14px;
+  padding: 44px 16px 16px; border: 1px solid var(--shop-line); background: var(--shop-paper); box-shadow: 0 12px 50px #19282030;
+}
+.workshop-shell .customer-info-request dialog.info-preview::backdrop { background: rgb(238 240 236 / 75%); }
+.customer-info-request .info-preview button { right: 8px; top: 7px; width: 30px; height: 30px; }
+.customer-info-request .info-preview img { display: block; max-width: min(82vw, 1050px); max-height: 75dvh; object-fit: contain; }
+.customer-info-request .info-error { color: #a43826; font-size: 13px; }
+@media (max-width: 560px) {
+  .workshop-shell .customer-overview :is(.request-description, .customer-info-request) > .sd-card-body { padding: 14px; }
+  .customer-info-request footer .ws-button, .customer-info-request .sm-request-actions .ws-button { width: 100%; }
+  .customer-info-request .info-thumb { width: 70px; height: 65px; }
+}
 .workshop-shell .customer-overview .request-overview-description {
   margin: 0;
   white-space: pre-wrap;
@@ -134,7 +199,58 @@
   border-color: #efdbce;
   border-radius: 12px 4px 12px 12px;
 }
-.workshop-shell .customer-overview .request-comment-composer textarea { min-height: 76px; }
+.workshop-shell .customer-overview .request-comment-meta { gap: 4px 12px; }
+.workshop-shell .customer-overview .request-comment-scope {
+  color: var(--shop-muted);
+  background: transparent;
+  font-size: 12px;
+  padding: 0;
+}
+.workshop-shell .customer-overview .request-comment[data-own="true"] .request-comment-scope { color: var(--shop-accent); }
+.workshop-shell .customer-overview .request-comment .request-comment-content { margin-top: 5px; }
+.workshop-shell .customer-overview .request-overview-main .m1-comment.request-comment-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.customer-overview .request-overview-main .request-comment-composer > :is(label, textarea) { grid-column: 1 / -1; }
+.workshop-shell .customer-overview .request-overview-main .request-comment-composer textarea {
+  box-sizing: border-box;
+  min-height: 88px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.workshop-shell .customer-overview .request-overview-main .request-comment-help {
+  grid-column: 1;
+  grid-row: 3;
+  margin: 0;
+  color: var(--shop-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.customer-overview .request-overview-main .request-comment-toolbar { grid-column: 2; grid-row: 3; }
+.workshop-shell .customer-overview .request-overview-main .request-comment-toolbar .ws-button {
+  min-height: 40px;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 13px;
+}
+.workshop-shell .customer-overview .request-overview-main .request-comment-toolbar .ws-button:disabled {
+  background: var(--shop-soft);
+  border-color: var(--shop-line);
+  color: var(--shop-muted);
+  opacity: 1;
+}
+@media (max-width: 560px) {
+  .workshop-shell .customer-overview .request-overview-main .m1-comment.request-comment-composer { grid-template-columns: minmax(0, 1fr); }
+  .customer-overview .request-overview-main .request-comment-toolbar { grid-column: 1; grid-row: 4; }
+  .customer-overview .request-overview-main .request-comment-toolbar .ws-button { width: 100%; }
+}
 .customer-overview #request-comment-content { scroll-margin-block: 150px; }
 @media (max-width: 860px) {
   .workshop-shell .customer-overview { grid-template-columns: minmax(0,1fr); }

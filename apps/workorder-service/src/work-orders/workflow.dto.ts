@@ -8,6 +8,8 @@ import {
 } from 'class-validator';
 import {
   IsBoolean,
+  IsISO8601,
+  Matches,
   IsIn,
   IsString,
   IsUUID,
@@ -15,7 +17,14 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { DATE_TIME_ZONE } from './dto';
 export class AssignWorkOrderDto {
+  @ValidateIf(o => o.scheduledStart !== undefined || o.scheduledEnd !== undefined)
+  @IsISO8601({ strict: true }) @Matches(DATE_TIME_ZONE)
+  scheduledStart?: string;
+  @ValidateIf(o => o.scheduledStart !== undefined || o.scheduledEnd !== undefined)
+  @IsISO8601({ strict: true }) @Matches(DATE_TIME_ZONE)
+  scheduledEnd?: string;
   @IsUUID() technicianId: string;
   @ValidateIf((_o, value) => value !== undefined)
   @IsString()

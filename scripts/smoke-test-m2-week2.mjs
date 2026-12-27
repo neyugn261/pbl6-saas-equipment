@@ -136,7 +136,7 @@ async function main() {
     });
   async function execute(result, customerAction) {
     const { sr, wo } = await create();
-    await act(wo, "assign", manager, { technicianId: profile.id });
+    await act(wo, "assign", manager, { technicianId: profile.id, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString() });
     const jobs = await call("GET", "/api/workorders/work-orders?mine=true", {
       token: technician,
     });
@@ -207,33 +207,33 @@ async function main() {
   await execute("RESOLVED", "confirm");
   await execute("PARTIALLY_RESOLVED", "reopen");
   await execute("UNRESOLVED");
-  for (const cancelServiceRequest of [false, true]) {
+  for (const startBeforeCancel of [false, true]) {
     const { sr, wo } = await create();
-    await act(wo, "assign", manager, { technicianId: profile.id });
+    await act(wo, "assign", manager, { technicianId: profile.id, scheduledStart: new Date().toISOString(), scheduledEnd: new Date(Date.now() + 3600000).toISOString() });
     await act(wo, "accept", technician);
-    if (cancelServiceRequest) await act(wo, "start", technician);
+    if (startBeforeCancel) await act(wo, "start", technician);
     await call("POST", `/api/service-requests/${sr.id}/cancel`, {
       token: manager,
       body: {},
-      status: 409,
+      status: 403,
     });
     await act(wo, "cancel", manager, {
       reason: "Smoke cancellation",
-      cancelServiceRequest,
+      cancelServiceRequest: false,
     });
     await waitFor(
       `/api/service-requests/${sr.id}`,
       customer,
-      cancelServiceRequest ? "CANCELLED" : "ACCEPTED",
+      "ACCEPTED",
     );
     evidence.push({
       serviceRequestId: sr.id,
       workOrderId: wo.id,
       workOrderNo: wo.workOrderNo,
-      cancelServiceRequest,
+      cancelServiceRequest: false,
     });
     console.log(
-      "PASS WorkOrderCancelled.v2 cancelServiceRequest=" + cancelServiceRequest,
+      "PASS WorkOrderCancelled.v2 preserves request, started=" + startBeforeCancel,
     );
   }
   console.log(JSON.stringify({ technicianId: profile.id, cases: evidence }));

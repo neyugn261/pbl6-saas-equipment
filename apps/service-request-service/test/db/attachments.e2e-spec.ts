@@ -49,7 +49,7 @@ describe('C4 authorization (service_request_test_db, fake Work Order)', () => {
     });
     requestId = row.id;
     token = signTestAccessToken({
-      role: 'CUSTOMER_USER',
+      role: 'CUSTOMER_ADMIN',
       tenantId,
       customerId,
     });
@@ -125,7 +125,7 @@ describe('C4 authorization (service_request_test_db, fake Work Order)', () => {
   it.each(['other-customer', 'other-tenant', 'missing-request'])(
     'gives the same 404 for %s without querying Work Order',
     async (scenario) => {
-      const claims = { role: 'CUSTOMER_USER' as const, tenantId, customerId };
+      const claims = { role: 'CUSTOMER_ADMIN' as const, tenantId, customerId };
       if (scenario === 'other-customer') claims.customerId = randomUUID();
       if (scenario === 'other-tenant') claims.tenantId = randomUUID();
       const original = requestId;
@@ -145,6 +145,13 @@ describe('C4 authorization (service_request_test_db, fake Work Order)', () => {
       expect(upstream).not.toHaveBeenCalled();
     },
   );
+  it('denies ordinary customer users access to both published file endpoints', async () => {
+    const member = signTestAccessToken({ role: 'CUSTOMER_USER', tenantId, customerId });
+    for (const url of urls()) {
+      await request(app.getHttpServer()).get(url).set('authorization', 'Bearer ' + member).expect(403);
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
   it('authorizes staff and forwards exact token and supplied correlation ID', async () => {
     const staff = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId });
     for (const url of urls()) {
@@ -182,7 +189,7 @@ describe('C4 authorization (service_request_test_db, fake Work Order)', () => {
     'uses refreshed membership context %s, not prior access',
     async (membership) => {
       const changed = signTestAccessToken({
-        role: 'CUSTOMER_USER',
+        role: 'CUSTOMER_ADMIN',
         tenantId,
         customerId: membership === null ? null : randomUUID(),
       });

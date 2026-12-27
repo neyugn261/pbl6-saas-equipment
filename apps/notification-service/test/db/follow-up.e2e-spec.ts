@@ -104,4 +104,52 @@ describe('follow-up notification regression (PostgreSQL)', () => {
     expect(notices.map((n) => n.userId).sort()).toEqual([adminId, customerUser].sort());
     expect(notices.find((n) => n.userId === adminId)?.content).toContain('phân bổ chi nhánh');
   });
+  it('routes public replies once to the opposite side within customer and site scope', async () => {
+    const admin = randomUUID(), site = randomUUID(), manager = randomUUID(), branchId = randomUUID();
+    const projection = new RecipientProjectionService(db as PrismaService, service);
+    for (const [userId, company, customerSiteId, status] of [
+      [admin, customerId, null, 'ACTIVE'],
+      [manager, customerId, site, 'ACTIVE'],
+      [randomUUID(), customerId, randomUUID(), 'ACTIVE'],
+      [randomUUID(), customerId, site, 'INACTIVE'],
+      [randomUUID(), randomUUID(), null, 'ACTIVE'],
+    ] as const) {
+      const definition = customerSiteId ? Events.NotificationRecipientSnapshotV2 : Events.NotificationRecipientSnapshot;
+      await projection.applySnapshot(envelope(definition, userId, {
+        userId, userType: 'CUSTOMER', roles: [customerSiteId ? 'CUSTOMER_SITE_MANAGER' : 'CUSTOMER_ADMIN'],
+        accountStatus: 'ACTIVE', revision: '1', bootstrapRunId: null,
+        customerMembership: {
+          membershipId: randomUUID(), customerId: company, status, sourceChangedAt: '2026-11-12T00:00:00Z',
+          ...(customerSiteId ? { customerSiteId, membershipKind: 'SITE_MANAGER' } : {}),
+        },
+      }));
+    }
+    const request = { serviceRequestId: requestId, requestNo: 'SR-FOLLOW-UP', customerId, branchId };
+    const message = envelope(Events.ServiceRequestCommentAdded, requestId, {
+      ...request, commentId: randomUUID(), customerSiteId: site, authorType: 'TENANT_STAFF', authorUserId: managerId,
+    });
+    await service.handle(message);
+    await service.handle(message);
+    const notices = await db.notification.findMany({ where: { sourceEventId: message.eventId } });
+    expect(notices.map(n => n.userId).sort()).toEqual([admin, manager].sort());
+    for (const notice of notices) expect(notice).toMatchObject({
+      tenantId, customerId, customerSiteId: site, readAt: null,
+      payload: { resourceType: 'SERVICE_REQUEST', resourceId: requestId },
+    });
+    const reply = envelope(Events.ServiceRequestCommentAdded, requestId, {
+      ...request, commentId: randomUUID(), customerSiteId: null, authorType: 'CUSTOMER', authorUserId: admin,
+    });
+    await service.handle(reply);
+    const staff = await db.notification.findMany({ where: { sourceEventId: reply.eventId } });
+    expect(staff).toHaveLength(1);
+    expect(staff[0]).toMatchObject({ userId: managerId, branchId, customerId: null });
+    const info = envelope(Events.ServiceRequestInfoUpdated, requestId, {
+      ...request, customerSiteId: null, authorType: 'CUSTOMER', authorUserId: admin,
+    });
+    await service.handle(info);
+    await service.handle(info);
+    const sent = await db.notification.findMany({ where: { sourceEventId: info.eventId } });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ userId: managerId, branchId, title: expect.stringContaining('Thông tin bổ sung') });
+  });
 });

@@ -238,7 +238,7 @@ test("schedule preserves technician/status filters and never presents an empty p
     nodes(tree, (n) => n.type === "EmptyState")[0].props.description,
     /Chưa đủ để khẳng định/,
   );
-  assert.match(JSON.stringify(tree), /chưa tự chặn lịch trùng/);
+  assert.match(JSON.stringify(tree), /kiểm tra trùng lịch khi lưu/);
 });
 
 test("closeout uses approved server totals exactly and retains a partial-result warning for customers", () => {
