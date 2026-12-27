@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "../equipment/maintenance-label";
 import { serviceLabels } from "./service-detail-data";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -339,7 +340,7 @@ export function BusinessValues({ data, field }: { data: unknown; field?: string 
     }
   }
   if (field && ["name", "planName", "description", "note", "reason", "customerNote", "displayName"].includes(field)) {
-    return <span>{text}</span>;
+    return <span>{field === "planName" || field === "name" ? maintenanceLabel(text) : text}</span>;
   }
   return <span>{serviceLabels[text] ?? text}</span>;
 }

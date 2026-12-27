@@ -1,5 +1,9 @@
 # Tài liệu PBL6
 
+[Checklist chỉnh UI theo phản hồi ngày 26/12](reports/2026-12-26-tenant-admin-ui-adjustments.md) ghi rõ thay đổi mới, kết quả thiết kế và các bước chưa chạy theo yêu cầu chỉ sửa code.
+
+[Tenant Admin cập nhật ngày 26/12/2026](reports/2026-12-26-tenant-admin-handoff.md) gồm trang demo, phạm vi thay đổi, kết quả kiểm tra và những giới hạn còn lại.
+
 [Bàn giao ngày 25/12/2026](HANDOFF-2026-12-25.md) ghi rõ phạm vi đã rà và các bước kiểm tra còn lại.
 
 ## Bắt đầu theo công việc

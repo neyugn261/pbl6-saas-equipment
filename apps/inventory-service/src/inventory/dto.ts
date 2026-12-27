@@ -30,14 +30,23 @@ export class PartDetails {
   @ValidateIf(supplied) @IsString() @MaxLength(150) manufacturer?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) manufacturerCode?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(4000) specifications?: string;
-  @ValidateIf(supplied) @IsArray() @ArrayMaxSize(100) @IsUUID(undefined, { each: true }) compatibleModels?: string[];
+  @ValidateIf(supplied)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID(undefined, { each: true })
+  compatibleModels?: string[];
 }
 export class PartInput extends PartDetails {
-  @ValidateIf(supplied) @IsIn(['NONE','LOT','SERIAL']) trackingMode?: string;
+  @ValidateIf(supplied) @IsIn(['NONE', 'LOT', 'SERIAL']) trackingMode?: string;
   @ValidateIf(supplied) @IsBoolean() trackExpiry?: boolean;
   @ValidateIf(nullable) @Matches(MONEY) costPrice?: string | null;
   @ValidateIf(nullable) @Matches(MONEY) standardPrice?: string | null;
-  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
+  @ValidateIf(supplied)
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  sku?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(200) name: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(30) unit: string;
   @ValidateIf(supplied) @IsBoolean() allowFractional?: boolean;
@@ -78,7 +87,10 @@ export class WarehousePatch {
 }
 const csv = ({ value }: { value: unknown }) =>
   typeof value === 'string'
-    ? value.split(',').map((item) => item.trim()).filter(Boolean)
+    ? value
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
     : value;
 export class PartQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsIn(['name']) sort?: 'name';
@@ -99,6 +111,7 @@ export class WarehouseQuery extends PaginationQueryDto {
   @ValidateIf(supplied) @IsUUID() branchId?: string;
 }
 export class StockQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsUUID() branchId?: string;
   @ValidateIf(supplied) @IsUUID() manufacturerId?: string;
   @ValidateIf(supplied) @IsUUID() categoryId?: string;
   @ValidateIf(supplied) @IsString() @MaxLength(100) groupName?: string;
@@ -159,12 +172,26 @@ export class ThresholdInput {
   @Matches(QUANTITY) minQuantity: string;
 }
 export class TraceInput {
-  @ValidateIf(supplied) @IsString() @MinLength(1) @MaxLength(100) lotNumber?: string;
-  @ValidateIf(supplied) @IsString() @MinLength(1) @MaxLength(100) serialNumber?: string;
-  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?: string;
+  @ValidateIf(supplied)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  lotNumber?: string;
+  @ValidateIf(supplied)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  serialNumber?: string;
+  @ValidateIf(supplied)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  expiresOn?: string;
 }
 class ReceiptReference extends TraceInput {
-  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) receivedOn?: string;
+  @ValidateIf(supplied)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  receivedOn?: string;
   @ValidateIf(supplied)
   @Transform(trim)
   @IsString()
@@ -186,31 +213,56 @@ export class StockMutation extends ReceiptReference {
 export class ReceiptLine extends PartDetails {
   @ValidateIf(supplied) @Matches(MONEY) standardPrice?: string;
   @ValidateIf(supplied) @Matches(MONEY) costPrice?: string;
-  @ValidateIf(supplied) @IsArray() @ArrayMaxSize(100)
-  @IsString({ each: true }) @MaxLength(151, { each: true })
+  @ValidateIf(supplied)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(151, { each: true })
   compatibleModelCodes?: string[];
-  @ValidateIf(supplied) @IsIn(['NONE','LOT','SERIAL']) trackingMode?:string;
-  @ValidateIf(supplied) @IsBoolean() trackExpiry?:boolean;
-  @ValidateIf(supplied) @IsString() @MaxLength(100) lotNumber?:string;
-  @ValidateIf(supplied) @IsString() @MaxLength(100) serialNumber?:string;
-  @ValidateIf(supplied) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({strict:true}) expiresOn?:string;
+  @ValidateIf(supplied) @IsIn(['NONE', 'LOT', 'SERIAL']) trackingMode?: string;
+  @ValidateIf(supplied) @IsBoolean() trackExpiry?: boolean;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) lotNumber?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) serialNumber?: string;
+  @ValidateIf(supplied)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  expiresOn?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) shelf?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) level?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(50) bin?: string;
-  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) sku?: string;
+  @ValidateIf(supplied)
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  sku?: string;
   @Matches(QUANTITY) quantity: string;
-  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(200)
+  @ValidateIf(supplied)
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
   name?: string;
-  @ValidateIf(supplied) @Transform(trim) @IsString() @MinLength(1) @MaxLength(30)
+  @ValidateIf(supplied)
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(30)
   unit?: string;
   @ValidateIf(supplied) @IsBoolean() allowFractional?: boolean;
-  @ValidateIf(supplied) @Transform(trim) @IsString() @MaxLength(4000)
+  @ValidateIf(supplied)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(4000)
   description?: string;
 }
 export class WarehouseReceiptInput extends ReceiptReference {
   @ValidateIf(supplied) @IsUUID() restockId?: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100)
-  @ValidateNested({ each: true }) @Type(() => ReceiptLine)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptLine)
   lines: ReceiptLine[];
 }
 export class AdjustInput extends StockMutation {

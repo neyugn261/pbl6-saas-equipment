@@ -18,7 +18,14 @@ export interface SiteRef {
 }
 
 export interface OrganizationClient {
-  getCustomer(customerId: string, principal: Principal): Promise<CustomerRef | null>;
+  getBranch?(
+    id: string,
+    principal: Principal,
+  ): Promise<{ id: string; status: string; name: string; code: string } | null>;
+  getCustomer(
+    customerId: string,
+    principal: Principal,
+  ): Promise<CustomerRef | null>;
   getSite(
     customerId: string,
     siteId: string,

@@ -1,4 +1,9 @@
 import { IssuesController } from './issues.controller';
+import {
+  ServiceQualityController,
+  ServiceBusinessController,
+} from './service-quality.controller';
+import { ServiceQualityService } from './service-quality.service';
 import { IssuePhotos } from './issue-photos';
 import { Module } from '@nestjs/common';
 import { AssetModule } from '../asset/asset.module';
@@ -19,14 +24,19 @@ import { RequestBranchController } from './request-branch.controller';
 
 @Module({
   imports: [AssetModule, InventoryModule],
-  controllers: [IssuesController,
+  controllers: [
+    ServiceQualityController,
+    ServiceBusinessController,
+    IssuesController,
     RequestBranchController,
     ServiceRequestsController,
     CostEstimatesController,
     InternalServiceRequestsController,
     ServiceRequestAttachmentsController,
   ],
-  providers: [IssuePhotos,
+  providers: [
+    ServiceQualityService,
+    IssuePhotos,
     ServiceRequestsService,
     ServiceRequestAttachmentsService,
     {

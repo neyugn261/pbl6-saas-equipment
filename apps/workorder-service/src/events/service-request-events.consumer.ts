@@ -3,6 +3,7 @@ import {
   Events,
   isEvent,
   processOnce,
+  parseEnvelope,
   type EventEnvelope,
 } from '@pbl6/event-contracts';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,6 +24,64 @@ export class ServiceRequestEventsConsumer {
     private readonly workflow: WorkOrderWorkflowRepository,
   ) {}
   async handle(envelope: EventEnvelope) {
+    if (isEvent(envelope, Events.ServiceRequestBranchAssigned)) {
+      parseEnvelope(JSON.stringify(envelope));
+      const tenantId = envelope.tenantId,
+        payload = envelope.payload;
+      if (
+        !tenantId ||
+        envelope.producer !== 'service-request-service' ||
+        !sameUuid(envelope.aggregateId, payload.serviceRequestId) ||
+        !payload.branchId
+      )
+        throw new Error('Invalid initial branch allocation');
+      await processOnce(
+        this.db,
+        {
+          eventId: envelope.eventId,
+          eventType: envelope.eventType,
+          consumer: 'workorder-service.initial-request-branch',
+        },
+        async (tx) => {
+          await lockServiceRequest(tx, tenantId, payload.serviceRequestId);
+          const candidates = await tx.workOrder.findMany({
+            where: {
+              tenantId,
+              serviceRequestId: payload.serviceRequestId,
+              customerId: payload.customerId,
+              equipmentId: payload.equipmentId,
+              branchId: null,
+              status: 'CREATED',
+              assignments: { none: {} },
+            },
+          });
+          for (const order of candidates) {
+            await tx.$queryRaw`SELECT id FROM work_orders WHERE tenant_id=${tenantId}::uuid AND id=${order.id}::uuid FOR UPDATE`;
+            const updated = await tx.workOrder.updateMany({
+              where: {
+                id: order.id,
+                tenantId,
+                branchId: null,
+                status: 'CREATED',
+                assignments: { none: {} },
+              },
+              data: { branchId: payload.branchId },
+            });
+            if (updated.count)
+              await tx.workOrderStatusHistory.create({
+                data: {
+                  tenantId,
+                  workOrderId: order.id,
+                  oldStatus: 'CREATED',
+                  newStatus: 'CREATED',
+                  reason: `Initial request allocation: ${payload.branchId}`,
+                },
+              });
+          }
+        },
+      );
+      return;
+    }
     if (
       !isEvent(envelope, Events.ServiceRequestStatusChanged) ||
       envelope.payload.toStatus !== 'CANCELLED'

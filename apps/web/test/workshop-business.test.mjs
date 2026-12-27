@@ -327,8 +327,12 @@ test("dashboard keeps staff desks separate from customer work", () => {
   });
   session.useSession = () => ({profile:{roles:["TENANT_ADMIN"],userType:"TENANT_STAFF"}});
   const admin = Dashboard();
-  assert.equal(nodes(admin,n=>n.type==="a").length,5);
+  assert.equal(nodes(admin,n=>n.type==="a").length,0);
   assert.equal(nodes(admin,n=>n.type==="tenant-admin-dashboard").length,1);
+  session.useSession = () => ({profile:{roles:["TENANT_ADMIN","SERVICE_MANAGER"],userType:"TENANT_STAFF"}});
+  const multiple = Dashboard();
+  assert.equal(nodes(multiple,n=>n.type==="a").length,2);
+  assert.equal(nodes(multiple,n=>n.type==="a" && n.props.to.includes('technician')).length,0);
   session.useSession = () => ({profile:{roles:["TECHNICIAN"],userType:"TENANT_STAFF"}});
   const own = Dashboard();
   assert.equal(nodes(own,n=>n.type==="nav").length,0);

@@ -1845,21 +1845,22 @@ body:has(.workshop-shell) {
 .technician-order-table col:nth-child(3) { width: 17%; }
 .technician-order-table col:nth-child(4) { width: 25%; }
 .technician-order-table col:nth-child(5) { width: 15%; }
-.ws-request-table col:nth-child(1) { width: 24%; }
-.ws-request-table col:nth-child(2) { width: 21%; }
-.ws-request-table col:nth-child(3) { width: 8%; }
-.ws-request-table col:nth-child(4) { width: 12%; }
+.ws-request-table col:nth-child(1) { width: 22%; }
+.ws-request-table col:nth-child(2) { width: 19%; }
+.ws-request-table col:nth-child(3) { width: 9%; }
+.ws-request-table col:nth-child(4) { width: 15%; }
 .ws-request-table col:nth-child(5) { width: 18%; }
 .ws-request-table col:nth-child(6) { width: 11%; }
 .ws-request-table col:nth-child(7) { width: 6%; }
 .ws-request-table :is(th, td):last-child { text-align: center; }
-.ws-workorder-table col:nth-child(1) { width: 19%; }
+.ws-workorder-table col:nth-child(1) { width: 17%; }
 .ws-workorder-table col:nth-child(2) { width: 20%; }
-.ws-workorder-table col:nth-child(3) { width: 7%; }
+.ws-workorder-table col:nth-child(3) { width: 11%; }
+.workshop-shell .ws-workorder-table td[data-label="Ưu tiên"] { white-space: nowrap; overflow-wrap: normal; }
 .ws-workorder-table col:nth-child(4) { width: 12%; }
-.ws-workorder-table col:nth-child(5) { width: 15%; }
+.ws-workorder-table col:nth-child(5) { width: 14%; }
 .ws-workorder-table col:nth-child(6) { width: 16%; }
-.ws-workorder-table col:nth-child(7) { width: 11%; }
+.ws-workorder-table col:nth-child(7) { width: 10%; }
 .workshop-shell :is(.ws-request-table, .ws-workorder-table, .ws-technician-table, .technician-order-table) :is(th, td) { padding: 14px 12px; vertical-align: top; overflow-wrap: anywhere; }
 .workshop-shell .ws-technician-name { display: inline-block; margin-bottom: 6px; color: var(--shop-ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
 .workshop-shell .ws-technician-name:hover { color: var(--shop-accent); text-decoration: underline; }
@@ -1874,7 +1875,44 @@ body:has(.workshop-shell) {
 .ws-order-customer { margin: 0 0 10px; color: var(--shop-ink); font-size: 12px; font-weight: 600; line-height: 1.6; }
 .ws-request-table .ws-request-owner { margin: 0 0 6px; font-size: 12px; font-weight: 600; line-height: 1.6; }
 .ws-request-next-action { margin: 0; color: var(--shop-muted); font-size: 12px; line-height: 1.7; }
-.ws-request-table .ws-request-result { margin-top: 7px; color: #874a1b; }
+.ws-request-table .ws-request-result { display: block; margin-top: 7px; color: #874a1b; }
+@media (min-width: 701px) {
+  .workshop-shell .ws-request-table {
+    --request-first-line: 26px;
+  }
+  .workshop-shell .ws-request-table td > :is(.ws-request-number, .ws-request-customer, .ws-request-owner, time),
+  .workshop-shell .ws-request-table td:last-child > .ws-text-link {
+    display: flex;
+    align-items: center;
+    min-height: var(--request-first-line);
+    line-height: 1.4;
+    margin-block: 0 6px;
+  }
+  .workshop-shell .ws-request-table td:last-child > .ws-text-link {
+    justify-content: center;
+  }
+  .workshop-shell .ws-request-table td > :is(.ws-badge, .priority-badge) {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: fit-content;
+    height: var(--request-first-line);
+    padding: 0 8px;
+    margin: 0;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .workshop-shell .ws-request-table td:last-child > .row-icon-action {
+    display: grid;
+    margin: calc((var(--request-first-line) - 34px) / 2) auto 0;
+    height: 34px;
+  }
+  .workshop-shell .ws-request-table td > .ws-badge > span {
+    flex: 0 0 5px;
+    margin: 0;
+  }
+}
 .ws-request-table time { display: block; margin-bottom: 6px; color: var(--shop-ink); font-size: 12px; line-height: 1.6; }
 .registration-directory .model-row-actions .model-row-action,
 .workshop-shell :is(.registration-directory, .customer-dossier, .equipment-grid, .ws-request-table, .dossier-records) .row-icon-action {

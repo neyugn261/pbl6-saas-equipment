@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication, Logger, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FIXTURE_BRANCH, signTestAccessToken } from '@pbl6/testing';
+import { BranchAccessClient, type Principal } from '@pbl6/auth';
 import { configureApp, UpstreamError, UpstreamUnavailableError } from '@pbl6/service-kit';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -59,6 +60,10 @@ describe('equipment HTTP contract (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(BranchAccessClient).useValue({
+        context: async (p: Principal) => ({ tenantId: p.tenantId, userId: p.userId,
+          branch: { id: FIXTURE_BRANCH, code: 'TEST', name: 'Test branch' } }),
+      })
       .overrideProvider(CatalogueService).useValue({
         assertRegistered: async () => undefined,
         createEquipment: async (p: {tenantId:string;userId:string;roles:string[]}, input:object) =>

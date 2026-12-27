@@ -39,6 +39,7 @@ import {
 } from '@nestjs/common';
 import {
   AllowUserTypes,
+  BranchScoped,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -61,11 +62,12 @@ export class CustomerReceiptController {
   @Post(':id/confirm-receipt')
   @HttpCode(200)
   receive(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.confirmReceipt(p,id);
+    return this.service.confirmReceipt(p, id);
   }
 }
 
 @Controller('equipment-registrations')
+@BranchScoped()
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
 export class RegistrationController {

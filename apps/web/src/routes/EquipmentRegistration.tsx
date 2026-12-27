@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { HandoverPolicyPanel, ModelPolicySummary, type ModelPolicySnapshot } from './ModelPolicyPanels'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -1502,7 +1503,7 @@ export function EquipmentRegistrationPage() {
                           {
                             label: 'Bảo trì',
                             value: form.maintenance.mode === 'CREATE'
-                              ? `${form.maintenance.name} · mỗi ${form.maintenance.frequencyValue} ${{ DAY: 'ngày', WEEK: 'tuần', MONTH: 'tháng', YEAR: 'năm' }[form.maintenance.frequencyUnit || 'MONTH']} · kỳ đầu ${form.maintenance.nextDueDate}`
+                              ? `${maintenanceLabel(form.maintenance.name ?? "")} · mỗi ${form.maintenance.frequencyValue} ${{ DAY: 'ngày', WEEK: 'tuần', MONTH: 'tháng', YEAR: 'năm' }[form.maintenance.frequencyUnit || 'MONTH']} · kỳ đầu ${form.maintenance.nextDueDate}`
                               : form.maintenance.mode === 'KEEP'
                                 ? 'Giữ kế hoạch và trạng thái đã chọn'
                                 : form.maintenance.mode === 'NONE'

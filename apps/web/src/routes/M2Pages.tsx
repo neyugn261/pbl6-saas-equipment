@@ -1,11 +1,15 @@
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import {
   serviceLabels,
   equipmentLifecycleLabel,
   workOrderActionError,
 } from "../features/workspace/service-detail-data";
 import EquipmentPartsHistory from "../features/workspace/EquipmentPartsHistory";
+import HistoryTable from '../features/workspace/HistoryTable';
 import { WorkOrderLocation } from "../features/workspace/WorkOrderReadiness";
 import TechnicianOrderContext from "../features/workspace/TechnicianOrderContext";
+import TechnicianSkillsButton from "../features/workspace/TechnicianSkillsButton";
+import MaintenanceAdjustmentButton from '../features/workspace/MaintenanceAdjustmentButton';
 import { EquipmentPlanningContextCard } from "../features/workspace/MaintenancePlanningPanel";
 import { useFormDraft } from "../features/workspace/use-form-draft";
 import { vietnamInstant } from "../features/workspace/ui-values";
@@ -20,7 +24,13 @@ import {
   RefreshButton,
 } from "../features/workspace/ServiceDetailUI";
 import { PriorityBadge, StatusBadge } from "../components/Badges";
-import { EmptyState, EntityPicker, RelatedName, Pagination, PageHeading } from "../features/workspace/WorkspaceUI";
+import {
+  EmptyState,
+  EntityPicker,
+  RelatedName,
+  Pagination,
+  PageHeading,
+} from "../features/workspace/WorkspaceUI";
 import {
   MaintenancePolicyDetails,
   WorkOrderChecklist,
@@ -33,10 +43,11 @@ import { getSessionGeneration, useSession } from "../auth/session";
 import type { Page } from "../types/domain";
 import { AttachmentsPanel } from "../features/attachments/AttachmentsPanel";
 import { displayName, technicianName } from "../display-names";
-import { Eye } from "lucide-react";
+import { Eye, SlidersHorizontal } from "lucide-react";
 import { AdminDialog } from "./administration-ui";
 import "./equipment-registration.css";
 import DossierQr from "./DossierQr";
+import EquipmentResponsibility from "../features/equipment/EquipmentResponsibility";
 
 type Row = Record<string, unknown>;
 type Availability =
@@ -45,7 +56,9 @@ type Section<T> = { status: Availability; data: T | null; fetchedAt?: string };
 const replacementConsumerReady =
   import.meta.env.VITE_M2_REPLACEMENT_ENABLED !== "false";
 type Dossier = {
-  equipment: Row & { sellerImport?: import('../types/domain').SellerImportSummary };
+  equipment: Row & {
+    sellerImport?: import("../types/domain").SellerImportSummary;
+  };
   warranties: Row[];
   calendarCoverage: Row | null;
   profileCompleteness: {
@@ -104,6 +117,7 @@ const historyEventLabel: Record<string, string> = {
   MODEL_POLICIES_APPLIED: "Áp dụng chính sách model",
   SERVICE_SETUP_COMPLETED: "Hoàn tất thiết lập dịch vụ",
   SELLER_DELIVERY_IMPORTED: "Ghi nhận đã giao từ file bên bán",
+  RESPONSIBILITY_CHANGED: "Cập nhật chi nhánh phụ trách",
   QR_CREATED: "Tạo mã QR",
   QR_REPRINTED: "Cấp lại mã QR",
   QR_REVOKED: "Thu hồi mã QR",
@@ -236,9 +250,18 @@ function Source<T>({
   section: Section<T>;
   children: (data: T) => React.ReactNode;
 }) {
-  if (!section) return <p className="equipment-source-message" role="status">Chưa tải được mục này.</p>;
+  if (!section)
+    return (
+      <p className="equipment-source-message" role="status">
+        Chưa tải được mục này.
+      </p>
+    );
   if (section.status !== "AVAILABLE")
-    return <p className="equipment-source-message" role="status">{message[section.status]}</p>;
+    return (
+      <p className="equipment-source-message" role="status">
+        {message[section.status]}
+      </p>
+    );
   return section.data == null ? (
     <p className="equipment-source-message">Chưa có dữ liệu.</p>
   ) : (
@@ -299,7 +322,9 @@ function HistoryRows({
   const { profile } = useSession();
   const base = profile?.userType === "CUSTOMER" ? "/portal" : "/app";
   return items.length ? (
-    <ul className={`m1-timeline service-history${compact ? " equipment-maintenance-history" : ""}`}>
+    <ul
+      className={`m1-timeline service-history${compact ? " equipment-maintenance-history" : ""}`}
+    >
       {items.map((item, index) => (
         <li key={asText(item.id ?? index)}>
           <strong>
@@ -394,7 +419,8 @@ function HistoryRows({
             <details className="sd-history-details sd-history-details--changes">
               <summary>Thông tin đã thay đổi</summary>
               <p className="sd-history-explanation">
-                Giá trị cũ là thông tin trước sự kiện; giá trị mới là thông tin sau sự kiện.
+                Giá trị cũ là thông tin trước sự kiện; giá trị mới là thông tin
+                sau sự kiện.
               </p>
               <BusinessChanges data={item.changes} />
             </details>
@@ -403,7 +429,8 @@ function HistoryRows({
             <details className="sd-history-details sd-history-details--context">
               <summary>Thông tin tại thời điểm xảy ra sự kiện</summary>
               <p className="sd-history-explanation">
-                Thông tin được lưu cùng sự kiện, có thể khác với thông tin hiện tại.
+                Thông tin được lưu cùng sự kiện, có thể khác với thông tin hiện
+                tại.
               </p>
               <BusinessValues data={item.context} />
             </details>
@@ -412,7 +439,10 @@ function HistoryRows({
       ))}
     </ul>
   ) : (
-    <EmptyState title="Chưa có lịch sử được ghi nhận" description="Các sự kiện đã được đồng bộ cho thiết bị sẽ hiển thị tại đây." />
+    <EmptyState
+      title="Chưa có lịch sử được ghi nhận"
+      description="Các sự kiện đã được đồng bộ cho thiết bị sẽ hiển thị tại đây."
+    />
   );
 }
 
@@ -427,7 +457,13 @@ function LinkedRows({
 }) {
   const { pathname } = useLocation();
   const base = pathname.startsWith("/portal") ? "/portal" : "/app";
-  if (!items.length) return <EmptyState title="Chưa có bản ghi" description="Các hồ sơ được ghi nhận cho thiết bị sẽ hiển thị tại đây." />;
+  if (!items.length)
+    return (
+      <EmptyState
+        title="Chưa có bản ghi"
+        description="Các hồ sơ được ghi nhận cho thiết bị sẽ hiển thị tại đây."
+      />
+    );
   return (
     <ul className="m2-linked-list">
       {items.map((item) => {
@@ -444,7 +480,7 @@ function LinkedRows({
               {asText(
                 item.requestNo ??
                   item.workOrderNo ??
-                  item.name ??
+                  (item.name == null ? undefined : maintenanceLabel(String(item.name))) ??
                   item.title ??
                   item.taskNo ??
                   "Xem hồ sơ",
@@ -491,9 +527,15 @@ function EquipmentEditor({
   const [commissionedDate, setCommissionedDate] = useState(
     String(equipment.commissionedDate ?? "").slice(0, 10),
   );
-  const [purchaseDate, setPurchaseDate] = useState(String(equipment.purchaseDate ?? "").slice(0, 10));
-  const [handoverDate, setHandoverDate] = useState(String(equipment.handoverDate ?? "").slice(0, 10));
-  const [installationDate, setInstallationDate] = useState(String(equipment.installationDate ?? "").slice(0, 10));
+  const [purchaseDate, setPurchaseDate] = useState(
+    String(equipment.purchaseDate ?? "").slice(0, 10),
+  );
+  const [handoverDate, setHandoverDate] = useState(
+    String(equipment.handoverDate ?? "").slice(0, 10),
+  );
+  const [installationDate, setInstallationDate] = useState(
+    String(equipment.installationDate ?? "").slice(0, 10),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -564,7 +606,7 @@ function EquipmentEditor({
     >
       <form onSubmit={submitProfile}>
         <div className="dossier-editor-scroll">
-        <fieldset disabled={busy} className="dossier-editor-body">
+          <fieldset disabled={busy} className="dossier-editor-body">
             <label>
               Tên hiển thị
               <input
@@ -586,7 +628,9 @@ function EquipmentEditor({
                       onChange={(e) =>
                         setSpecs(
                           specs.map((row, i) =>
-                            i === index ? { ...row, name: e.target.value } : row,
+                            i === index
+                              ? { ...row, name: e.target.value }
+                              : row,
                           ),
                         )
                       }
@@ -603,7 +647,8 @@ function EquipmentEditor({
                               ? {
                                   ...row,
                                   type: e.target.value,
-                                  value: e.target.value === "boolean" ? "true" : "",
+                                  value:
+                                    e.target.value === "boolean" ? "true" : "",
                                 }
                               : row,
                           ),
@@ -623,7 +668,9 @@ function EquipmentEditor({
                         onChange={(e) =>
                           setSpecs(
                             specs.map((row, i) =>
-                              i === index ? { ...row, value: e.target.value } : row,
+                              i === index
+                                ? { ...row, value: e.target.value }
+                                : row,
                             ),
                           )
                         }
@@ -639,7 +686,9 @@ function EquipmentEditor({
                         onChange={(e) =>
                           setSpecs(
                             specs.map((row, i) =>
-                              i === index ? { ...row, value: e.target.value } : row,
+                              i === index
+                                ? { ...row, value: e.target.value }
+                                : row,
                             ),
                           )
                         }
@@ -650,7 +699,9 @@ function EquipmentEditor({
                     type="button"
                     className="ws-button ws-button--secondary dossier-remove"
                     aria-label={`Xóa thông số ${index + 1}`}
-                    onClick={() => setSpecs(specs.filter((_, i) => i !== index))}
+                    onClick={() =>
+                      setSpecs(specs.filter((_, i) => i !== index))
+                    }
                   >
                     Xóa
                   </button>
@@ -668,15 +719,27 @@ function EquipmentEditor({
             </details>
             <label>
               Ngày mua
-              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
+              <input
+                type="date"
+                value={purchaseDate}
+                onChange={(e) => setPurchaseDate(e.target.value)}
+              />
             </label>
             <label>
               Ngày bàn giao thực tế
-              <input type="date" value={handoverDate} onChange={(e) => setHandoverDate(e.target.value)} />
+              <input
+                type="date"
+                value={handoverDate}
+                onChange={(e) => setHandoverDate(e.target.value)}
+              />
             </label>
             <label>
               Ngày lắp đặt thực tế
-              <input type="date" value={installationDate} onChange={(e) => setInstallationDate(e.target.value)} />
+              <input
+                type="date"
+                value={installationDate}
+                onChange={(e) => setInstallationDate(e.target.value)}
+              />
             </label>
             <label>
               Ngày đưa vào vận hành
@@ -686,11 +749,22 @@ function EquipmentEditor({
                 onChange={(e) => setCommissionedDate(e.target.value)}
               />
             </label>
-        </fieldset>
+          </fieldset>
         </div>
-        {error && <p role="alert" className="m1-error">{error}</p>}
+        {error && (
+          <p role="alert" className="m1-error">
+            {error}
+          </p>
+        )}
         <footer className="admin-form-actions">
-          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
+          <button
+            type="button"
+            className="ws-button ws-button--secondary"
+            disabled={busy}
+            onClick={close}
+          >
+            Hủy
+          </button>
           <button disabled={busy} type="submit" className="ws-button">
             {busy ? "Đang lưu…" : "Lưu hồ sơ"}
           </button>
@@ -700,31 +774,73 @@ function EquipmentEditor({
   );
 }
 
-function DossierRecords({ items, path, equipmentId, label }: {
+function DossierRecords({
+  items,
+  path,
+  equipmentId,
+  label,
+}: {
   items: Row[];
   path: string;
   equipmentId?: string;
   label: string;
 }) {
-  if (!items.length) return <EmptyState title="Chưa có bản ghi" description="Các hồ sơ liên quan đến thiết bị sẽ hiển thị tại đây." />;
+  if (!items.length)
+    return (
+      <EmptyState
+        title="Chưa có bản ghi"
+        description="Các hồ sơ liên quan đến thiết bị sẽ hiển thị tại đây."
+      />
+    );
   return (
-    <div className="dossier-records" role="region" aria-label={label} tabIndex={0}>
+    <div
+      className="dossier-records"
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+    >
       <table>
-        <thead><tr>
-          <th scope="col">Mã hồ sơ</th><th scope="col">Trạng thái</th>
-          <th scope="col">Ngày tạo</th><th scope="col">Thao tác</th>
-        </tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Mã hồ sơ</th>
+            <th scope="col">Trạng thái</th>
+            <th scope="col">Ngày tạo</th>
+            <th scope="col">Thao tác</th>
+          </tr>
+        </thead>
         <tbody>
-          {items.map(item => {
-            const code = asText(item.requestNo ?? item.workOrderNo ?? item.title ?? item.name);
+          {items.map((item) => {
+            const code = asText(
+              item.requestNo ?? item.workOrderNo ?? item.title ?? maintenanceLabel(String(item.name ?? "")),
+            );
             const to = `${path}/${item.id}${equipmentId ? "?equipmentId=" + equipmentId : ""}`;
             const action = `Xem chi tiết ${code}`;
             return (
               <tr key={String(item.id)}>
-                <td><Link className="ws-text-link" to={to}>{code}</Link></td>
-                <td><StatusBadge status={asText(item.status)} label={equipmentId ? statusLabel[String(item.status)] : undefined} /></td>
+                <td>
+                  <Link className="ws-text-link" to={to}>
+                    {code}
+                  </Link>
+                </td>
+                <td>
+                  <StatusBadge
+                    status={asText(item.status)}
+                    label={
+                      equipmentId ? statusLabel[String(item.status)] : undefined
+                    }
+                  />
+                </td>
                 <td>{date(item.createdAt)}</td>
-                <td><Link to={to} className="row-icon-action" title={action} aria-label={action}><Eye size={16} aria-hidden="true" /></Link></td>
+                <td>
+                  <Link
+                    to={to}
+                    className="row-icon-action"
+                    title={action}
+                    aria-label={action}
+                  >
+                    <Eye size={16} aria-hidden="true" />
+                  </Link>
+                </td>
               </tr>
             );
           })}
@@ -745,9 +861,10 @@ export function DossierPage() {
   );
   const dossier = state.value;
   const sellerImport = dossier?.equipment.sellerImport;
-  const missingFields = dossier?.profileCompleteness.missingFields.filter(
-    field => field !== "technicalSpecifications",
-  ) ?? [];
+  const missingFields =
+    dossier?.profileCompleteness.missingFields.filter(
+      (field) => field !== "technicalSpecifications",
+    ) ?? [];
   const base = profile?.userType === "CUSTOMER" ? "/portal" : "/app";
   const canManageEquipment =
     profile?.userType === "TENANT_STAFF" &&
@@ -755,30 +872,67 @@ export function DossierPage() {
       ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
     );
   const canPrintAsCustomer =
-    profile?.userType === "CUSTOMER" && profile.roles.includes("CUSTOMER_ADMIN");
-  const canEdit = canManageEquipment && dossier && dossier.equipment.status !== "RETIRED";
+    profile?.userType === "CUSTOMER" &&
+    profile.roles.includes("CUSTOMER_ADMIN");
+  const canEdit =
+    canManageEquipment && dossier && dossier.equipment.status !== "RETIRED";
   return (
     <div className="m2-page sd-page equipment-dossier">
       <ServiceHeader
         back={`${base}/equipment`}
         backLabel="Danh sách thiết bị"
-        code={dossier?.equipment.displayName ? asText(dossier.equipment.assetCode) : undefined}
-        title={asText(dossier?.equipment.displayName || dossier?.equipment.assetCode || "Hồ sơ thiết bị")}
-        description={dossier ? `Số sê-ri ${asText(dossier.equipment.serialNumber)} · Cập nhật ${date(dossier.asOf)}` : undefined}
-        actions={dossier && canManageEquipment && (
-          <>
-            {!sellerImport && (
-              <Link className="ws-button ws-button--secondary" to={dossier.equipment.registrationId
-                ? `/app/equipment-registrations/${dossier.equipment.registrationId}`
-                : `/app/equipment-registrations/new?equipmentId=${id}`}>
-                {dossier.equipment.registrationStatus === "COMPLETED" ? "Xem biên nhận" : "Hoàn thiện bàn giao và bảo hành"}
-              </Link>
-            )}
-            {canEdit && <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => setEditing(true)}>Chỉnh sửa hồ sơ</button>}
-          </>
+        code={
+          dossier?.equipment.displayName
+            ? asText(dossier.equipment.assetCode)
+            : undefined
+        }
+        title={asText(
+          dossier?.equipment.displayName ||
+            dossier?.equipment.assetCode ||
+            "Hồ sơ thiết bị",
         )}
+        description={
+          dossier
+            ? `Số sê-ri ${asText(dossier.equipment.serialNumber)} · Cập nhật ${date(dossier.asOf)}`
+            : undefined
+        }
+        actions={
+          dossier &&
+          canManageEquipment && (
+            <>
+              {!sellerImport && (
+                <Link
+                  className="ws-button ws-button--secondary"
+                  to={
+                    dossier.equipment.registrationId
+                      ? `/app/equipment-registrations/${dossier.equipment.registrationId}`
+                      : `/app/equipment-registrations/new?equipmentId=${id}`
+                  }
+                >
+                  {dossier.equipment.registrationStatus === "COMPLETED"
+                    ? "Xem biên nhận"
+                    : "Hoàn thiện bàn giao và bảo hành"}
+                </Link>
+              )}
+              {canEdit && (
+                <button
+                  type="button"
+                  className="ws-button"
+                  aria-haspopup="dialog"
+                  onClick={() => setEditing(true)}
+                >
+                  Chỉnh sửa hồ sơ
+                </button>
+              )}
+            </>
+          )
+        }
         status={dossier?.equipment.status}
-        statusLabel={dossier?.equipment.pendingReceipt ? 'Chờ bàn giao' : equipmentLifecycleLabel(dossier?.equipment.status)}
+        statusLabel={
+          dossier?.equipment.pendingReceipt
+            ? "Chờ bàn giao"
+            : equipmentLifecycleLabel(dossier?.equipment.status)
+        }
       />
       {notice && <p role="status">{notice}</p>}
       {editing && canEdit && dossier && id && (
@@ -787,10 +941,10 @@ export function DossierPage() {
           close={() => setEditing(false)}
           equipmentId={id}
           equipment={dossier.equipment}
-          onSaved={message => {
+          onSaved={(message) => {
             setEditing(false);
             setNotice(message);
-            setRevision(value => value + 1);
+            setRevision((value) => value + 1);
           }}
         />
       )}
@@ -806,78 +960,231 @@ export function DossierPage() {
                     <div className="equipment-dossier-profile">
                       <div className="sd-stack">
                         <ServiceCard title="Thông tin thiết bị">
-                          <ServiceFacts items={[
-                            { label: "Ngày mua", value: date(dossier.equipment.purchaseDate) },
-                            { label: "Ngày đưa vào vận hành", value: date(dossier.equipment.commissionedDate) },
-                            { label: "Ngày bàn giao", value: date(dossier.equipment.handoverDate) },
-                            { label: "Ngày lắp đặt", value: date(dossier.equipment.installationDate) },
-                          ]} />
-                          {Object.keys(dossier.equipment.technicalSpecifications ?? {}).length > 0 && (
+                          <ServiceFacts
+                            items={[
+                              {
+                                label: "Ngày mua",
+                                value: date(dossier.equipment.purchaseDate),
+                              },
+                              {
+                                label: "Ngày đưa vào vận hành",
+                                value: date(dossier.equipment.commissionedDate),
+                              },
+                              {
+                                label: "Ngày bàn giao",
+                                value: date(dossier.equipment.handoverDate),
+                              },
+                              {
+                                label: "Ngày lắp đặt",
+                                value: date(dossier.equipment.installationDate),
+                              },
+                            ]}
+                          />
+                          {Object.keys(
+                            dossier.equipment.technicalSpecifications ?? {},
+                          ).length > 0 && (
                             <section className="equipment-dossier-specifications">
                               <h3>Thông số kỹ thuật</h3>
-                              <BusinessValues data={dossier.equipment.technicalSpecifications} />
+                              <BusinessValues
+                                data={dossier.equipment.technicalSpecifications}
+                              />
                             </section>
                           )}
                           {missingFields.length > 0 && (
                             <ServiceNotice title="Hồ sơ còn thiếu thông tin">
-                              <p>{missingFields.map(field => serviceLabels[field] ?? field).join(", ")}</p>
+                              <p>
+                                {missingFields
+                                  .map((field) => serviceLabels[field] ?? field)
+                                  .join(", ")}
+                              </p>
                             </ServiceNotice>
                           )}
                         </ServiceCard>
-                        {sellerImport && <ServiceCard title="Dữ liệu bàn giao từ bên bán">
-                          <ServiceFacts items={[
-                            { label: "Hình thức giao", value: sellerImport.deliveryMethod === "STORE" ? "Tại nơi bán" : sellerImport.deliveryMethod === "CUSTOMER_SITE" ? "Tại cơ sở khách hàng" : "Chưa ghi nhận" },
-                            { label: "Trạng thái theo file", value: sellerImport.handoverStatus === "DELIVERED" ? "Đã giao" : sellerImport.handoverStatus === "PENDING" ? "Chờ giao" : "Chưa ghi nhận" },
-                            { label: "Chứng từ", value: asText(sellerImport.documentNo), hint: sellerImport.documentDate },
-                            { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
-                            { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
-                            ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
-                          ]} />
-                        </ServiceCard>}
+                        {sellerImport && (
+                          <ServiceCard title="Dữ liệu bàn giao từ bên bán">
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Hình thức giao",
+                                  value:
+                                    sellerImport.deliveryMethod === "STORE"
+                                      ? "Tại nơi bán"
+                                      : sellerImport.deliveryMethod ===
+                                          "CUSTOMER_SITE"
+                                        ? "Tại cơ sở khách hàng"
+                                        : "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Trạng thái theo file",
+                                  value:
+                                    sellerImport.handoverStatus === "DELIVERED"
+                                      ? "Đã giao"
+                                      : sellerImport.handoverStatus ===
+                                          "PENDING"
+                                        ? "Chờ giao"
+                                        : "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Chứng từ",
+                                  value: asText(sellerImport.documentNo),
+                                  hint: sellerImport.documentDate,
+                                },
+                                {
+                                  label: "Bảo hành bên bán",
+                                  value:
+                                    sellerImport.warrantyStatus === "YES"
+                                      ? "Có"
+                                      : sellerImport.warrantyStatus === "NO"
+                                        ? "Không có"
+                                        : "Chưa rõ",
+                                },
+                                {
+                                  label: "Cam kết bảo trì",
+                                  value:
+                                    sellerImport.maintenanceStatus === "YES"
+                                      ? "Có"
+                                      : sellerImport.maintenanceStatus === "NO"
+                                        ? "Không có"
+                                        : "Chưa rõ",
+                                  hint: sellerImport.maintenanceCount
+                                    ? `${sellerImport.maintenanceCount} lần`
+                                    : undefined,
+                                },
+                                ...(sellerImport.maintenanceDates
+                                  ? [
+                                      {
+                                        label: "Ngày bảo trì theo cam kết",
+                                        value: sellerImport.maintenanceDates,
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </ServiceCard>
+                        )}
+                        {canManageEquipment && id && (
+                          <EquipmentResponsibility key={id} id={id} />
+                        )}
                         {(canManageEquipment || canPrintAsCustomer) && id && (
-                          <DossierQr key={id} equipmentId={id} assetCode={asText(dossier.equipment.assetCode)} customerView={canPrintAsCustomer} />
+                          <DossierQr
+                            key={id}
+                            equipmentId={id}
+                            assetCode={asText(dossier.equipment.assetCode)}
+                            customerView={canPrintAsCustomer}
+                          />
                         )}
                         {canManageEquipment &&
                           dossier.equipment.status === "RETIRED" && (
                             <p className="equipment-dossier-hint">
-                              Thiết bị đã ngừng sử dụng. Không thể cập nhật hồ sơ.
+                              Thiết bị đã ngừng sử dụng. Không thể cập nhật hồ
+                              sơ.
                             </p>
                           )}
                       </div>
                       <div className="sd-stack">
                         <ServiceCard title="Khách hàng và vị trí">
-                          <ServiceFacts items={[
-                            { label: "Khách hàng", value: <Source section={dossier.customer}>{row => <>{asText(row.name)}{Boolean(row.address) && <small>{asText(row.address)}</small>}</>}</Source> },
-                            { label: "Cơ sở", value: <Source section={dossier.site}>{row => <>{asText(row.name)}{typeof row.address === "string" && row.address.trim() && <small>{row.address.trim()}</small>}</>}</Source> },
-                            ...(dossier.location.status === "AVAILABLE" && (!dossier.location.data || !dossier.location.data.name) ? [] : [{ label: "Vị trí lắp đặt", value: <Source section={dossier.location}>{row => asText(row.name)}</Source> }]),
-                            { label: "Vị trí hiện tại", value: (dossier.equipment.locationDisplay as { name?: string } | null)?.name || (dossier.equipment.locationId ? "Chưa tải được tên vị trí" : "Chưa gán vị trí") },
-                            ...(dossier.equipment.lastMovedAt ? [{ label: "Đổi vị trí gần nhất", value: new Date(String(dossier.equipment.lastMovedAt)).toLocaleString("vi-VN") }] : []),
-                          ]} />
-                          <section className="equipment-dossier-contacts">
-                          <h3>Người liên hệ</h3>
-                          <Source section={dossier.contacts}>
-                            {(rows) => (
-                              rows.length ? <ul className="equipment-dossier-contact-list">
-                                {rows.map((row) => (
-                                  <li key={String(row.id)}>
-                                    <strong>{asText(row.name)}</strong>
-                                    {Boolean(row.phone) && (
-                                      <a href={`tel:${row.phone}`}>
-                                        {asText(row.phone)}
-                                      </a>
-                                    )}
-                                    {Boolean(row.email) && (
+                          <ServiceFacts
+                            items={[
+                              {
+                                label: "Khách hàng",
+                                value: (
+                                  <Source section={dossier.customer}>
+                                    {(row) => (
                                       <>
-                                        <a href={`mailto:${row.email}`}>
-                                          {asText(row.email)}
-                                        </a>
+                                        {asText(row.name)}
+                                        {Boolean(row.address) && (
+                                          <small>{asText(row.address)}</small>
+                                        )}
                                       </>
                                     )}
-                                  </li>
-                                ))}
-                              </ul> : <p className="equipment-dossier-hint">Chưa có người liên hệ được ghi nhận.</p>
-                            )}
-                          </Source>
+                                  </Source>
+                                ),
+                              },
+                              {
+                                label: "Cơ sở",
+                                value: (
+                                  <Source section={dossier.site}>
+                                    {(row) => (
+                                      <>
+                                        {asText(row.name)}
+                                        {typeof row.address === "string" &&
+                                          row.address.trim() && (
+                                            <small>{row.address.trim()}</small>
+                                          )}
+                                      </>
+                                    )}
+                                  </Source>
+                                ),
+                              },
+                              ...(dossier.location.status === "AVAILABLE" &&
+                              (!dossier.location.data ||
+                                !dossier.location.data.name)
+                                ? []
+                                : [
+                                    {
+                                      label: "Vị trí lắp đặt",
+                                      value: (
+                                        <Source section={dossier.location}>
+                                          {(row) => asText(row.name)}
+                                        </Source>
+                                      ),
+                                    },
+                                  ]),
+                              {
+                                label: "Vị trí hiện tại",
+                                value:
+                                  (
+                                    dossier.equipment.locationDisplay as {
+                                      name?: string;
+                                    } | null
+                                  )?.name ||
+                                  (dossier.equipment.locationId
+                                    ? "Chưa tải được tên vị trí"
+                                    : "Chưa gán vị trí"),
+                              },
+                              ...(dossier.equipment.lastMovedAt
+                                ? [
+                                    {
+                                      label: "Đổi vị trí gần nhất",
+                                      value: new Date(
+                                        String(dossier.equipment.lastMovedAt),
+                                      ).toLocaleString("vi-VN"),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                          <section className="equipment-dossier-contacts">
+                            <h3>Người liên hệ</h3>
+                            <Source section={dossier.contacts}>
+                              {(rows) =>
+                                rows.length ? (
+                                  <ul className="equipment-dossier-contact-list">
+                                    {rows.map((row) => (
+                                      <li key={String(row.id)}>
+                                        <strong>{asText(row.name)}</strong>
+                                        {Boolean(row.phone) && (
+                                          <a href={`tel:${row.phone}`}>
+                                            {asText(row.phone)}
+                                          </a>
+                                        )}
+                                        {Boolean(row.email) && (
+                                          <>
+                                            <a href={`mailto:${row.email}`}>
+                                              {asText(row.email)}
+                                            </a>
+                                          </>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="equipment-dossier-hint">
+                                    Chưa có người liên hệ được ghi nhận.
+                                  </p>
+                                )
+                              }
+                            </Source>
                           </section>
                         </ServiceCard>
                       </div>
@@ -893,7 +1200,15 @@ export function DossierPage() {
                         <Source section={dossier.requests}>
                           {(page) => (
                             <>
-                              <DossierRecords items={page.items} label="Yêu cầu dịch vụ" path={base === "/portal" ? "/portal/requests" : "/app/service-requests"} />
+                              <DossierRecords
+                                items={page.items}
+                                label="Yêu cầu dịch vụ"
+                                path={
+                                  base === "/portal"
+                                    ? "/portal/requests"
+                                    : "/app/service-requests"
+                                }
+                              />
                               <Link
                                 className="ws-text-link equipment-section-link"
                                 to={`${base}/equipment/${id}/service-requests`}
@@ -908,8 +1223,16 @@ export function DossierPage() {
                         <Source section={dossier.workOrders}>
                           {(page) => (
                             <>
-                              <DossierRecords items={page.items} label="Lệnh công việc" path={`${base}/work-orders`} equipmentId={id} />
-                              <Link className="ws-text-link equipment-section-link" to={`${base}/equipment/${id}/work-orders`}>
+                              <DossierRecords
+                                items={page.items}
+                                label="Lệnh công việc"
+                                path={`${base}/work-orders`}
+                                equipmentId={id}
+                              />
+                              <Link
+                                className="ws-text-link equipment-section-link"
+                                to={`${base}/equipment/${id}/work-orders`}
+                              >
                                 Xem tất cả ({page.total})
                               </Link>
                             </>
@@ -926,39 +1249,108 @@ export function DossierPage() {
                     <div className="sd-stack">
                       <div className="equipment-dossier-profile">
                         <ServiceCard title="Bảo hành">
-                          <ServiceFacts items={[
-                            {
-                              label: "Bảo hành theo lịch",
-                              value: dossier.calendarCoverage?.result ? <StatusBadge status={String(dossier.calendarCoverage.result)} label={asText(statusLabel[String(dossier.calendarCoverage.result)] ?? dossier.calendarCoverage.result)} /> : "Chưa có dữ liệu",
-                              hint: "Quyết định bảo hành của từng yêu cầu được lưu riêng khi xét duyệt.",
-                            },
-                          ]} />
+                          <ServiceFacts
+                            items={[
+                              {
+                                label: "Bảo hành theo lịch",
+                                value: dossier.calendarCoverage?.result ? (
+                                  <StatusBadge
+                                    status={String(
+                                      dossier.calendarCoverage.result,
+                                    )}
+                                    label={asText(
+                                      statusLabel[
+                                        String(dossier.calendarCoverage.result)
+                                      ] ?? dossier.calendarCoverage.result,
+                                    )}
+                                  />
+                                ) : (
+                                  "Chưa có dữ liệu"
+                                ),
+                                hint: "Quyết định bảo hành của từng yêu cầu được lưu riêng khi xét duyệt.",
+                              },
+                            ]}
+                          />
                           <section className="equipment-dossier-warranty-section">
                             <h3>Hồ sơ bảo hành</h3>
                             {dossier.warranties.length ? (
                               <ul className="equipment-dossier-warranties">
-                                {dossier.warranties.map(w => (
+                                {dossier.warranties.map((w) => (
                                   <li key={String(w.id)}>
                                     <div className="equipment-dossier-warranty-heading">
-                                      <strong>{statusLabel[String(w.warrantyType)] ?? asText(w.warrantyType)}</strong>
-                                      <StatusBadge status={String(w.status)} label={statusLabel[String(w.status)] ?? asText(w.status)} />
+                                      <strong>
+                                        {statusLabel[String(w.warrantyType)] ??
+                                          asText(w.warrantyType)}
+                                      </strong>
+                                      <StatusBadge
+                                        status={String(w.status)}
+                                        label={
+                                          statusLabel[String(w.status)] ??
+                                          asText(w.status)
+                                        }
+                                      />
                                     </div>
-                                    <ServiceFacts items={[
-                                      { label: "Từ ngày", value: date(w.startDate) },
-                                      { label: "Đến ngày", value: date(w.endDate) },
-                                    ]} />
-                                    <Link className="ws-text-link" to={`${base}/warranties/${w.id}/history`}>Xem lịch sử bảo hành</Link>
+                                    <ServiceFacts
+                                      items={[
+                                        {
+                                          label: "Từ ngày",
+                                          value: date(w.startDate),
+                                        },
+                                        {
+                                          label: "Đến ngày",
+                                          value: date(w.endDate),
+                                        },
+                                      ]}
+                                    />
+                                    <Link
+                                      className="ws-text-link"
+                                      to={`${base}/warranties/${w.id}/history`}
+                                    >
+                                      Xem lịch sử bảo hành
+                                    </Link>
                                   </li>
                                 ))}
                               </ul>
-                            ) : <p className="equipment-dossier-hint">Chưa có hồ sơ bảo hành được ghi nhận.</p>}
+                            ) : (
+                              <p className="equipment-dossier-hint">
+                                Chưa có hồ sơ bảo hành được ghi nhận.
+                              </p>
+                            )}
                           </section>
                           {sellerImport && (
-                            <ServiceFacts items={[
-                              { label: "Bảo hành bên bán", value: sellerImport.warrantyStatus === "YES" ? "Có" : sellerImport.warrantyStatus === "NO" ? "Không có" : "Chưa rõ" },
-                              { label: "Cam kết bảo trì", value: sellerImport.maintenanceStatus === "YES" ? "Có" : sellerImport.maintenanceStatus === "NO" ? "Không có" : "Chưa rõ", hint: sellerImport.maintenanceCount ? `${sellerImport.maintenanceCount} lần` : undefined },
-                              ...(sellerImport.maintenanceDates ? [{ label: "Ngày bảo trì theo cam kết", value: sellerImport.maintenanceDates }] : []),
-                            ]} />
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Bảo hành bên bán",
+                                  value:
+                                    sellerImport.warrantyStatus === "YES"
+                                      ? "Có"
+                                      : sellerImport.warrantyStatus === "NO"
+                                        ? "Không có"
+                                        : "Chưa rõ",
+                                },
+                                {
+                                  label: "Cam kết bảo trì",
+                                  value:
+                                    sellerImport.maintenanceStatus === "YES"
+                                      ? "Có"
+                                      : sellerImport.maintenanceStatus === "NO"
+                                        ? "Không có"
+                                        : "Chưa rõ",
+                                  hint: sellerImport.maintenanceCount
+                                    ? `${sellerImport.maintenanceCount} lần`
+                                    : undefined,
+                                },
+                                ...(sellerImport.maintenanceDates
+                                  ? [
+                                      {
+                                        label: "Ngày bảo trì theo cam kết",
+                                        value: sellerImport.maintenanceDates,
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
                           )}
                         </ServiceCard>
                         <ServiceCard title="Bảo trì">
@@ -978,27 +1370,43 @@ export function DossierPage() {
                                     <div>
                                       <span>Kỳ đến hạn kế tiếp</span>
                                       <strong>
-                                        {date((row.nextDue as Row | null)?.date)}
+                                        {date(
+                                          (row.nextDue as Row | null)?.date,
+                                        )}
                                       </strong>
                                     </div>
-                                    <div data-warning={Number(row.overdueOpenTaskCount) > 0}>
+                                    <div
+                                      data-warning={
+                                        Number(row.overdueOpenTaskCount) > 0
+                                      }
+                                    >
                                       <span>Công việc quá hạn</span>
-                                      <strong>{asText(row.overdueOpenTaskCount)}</strong>
+                                      <strong>
+                                        {asText(row.overdueOpenTaskCount)}
+                                      </strong>
                                     </div>
                                   </div>
                                   <h3>Tình trạng kế hoạch</h3>
-                                  {Object.keys((row.planCounts as Row | null) ?? {}).length ? (
+                                  {Object.keys(
+                                    (row.planCounts as Row | null) ?? {},
+                                  ).length ? (
                                     <ul className="equipment-maintenance-plans">
-                                      {Object.entries((row.planCounts as Row | null) ?? {}).map(([status, count]) => (
+                                      {Object.entries(
+                                        (row.planCounts as Row | null) ?? {},
+                                      ).map(([status, count]) => (
                                         <li key={status}>
-                                          <span>{statusLabel[status] ?? status}</span>
+                                          <span>
+                                            {statusLabel[status] ?? status}
+                                          </span>
                                           <span className="equipment-maintenance-count">
                                             {asText(count)}
                                           </span>
                                         </li>
                                       ))}
                                     </ul>
-                                  ) : <p>Chưa có kế hoạch bảo trì.</p>}
+                                  ) : (
+                                    <p>Chưa có kế hoạch bảo trì.</p>
+                                  )}
                                 </>
                               )}
                             </Source>
@@ -1012,8 +1420,11 @@ export function DossierPage() {
                                   <>
                                     <HistoryRows items={page.items} compact />
                                     <div className="equipment-maintenance-links">
-                                      <Link to={`${base}/equipment/${id}/maintenance-history`}>
-                                        Xem toàn bộ lịch sử bảo trì ({page.total})
+                                      <Link
+                                        to={`${base}/equipment/${id}/maintenance-history`}
+                                      >
+                                        Xem toàn bộ lịch sử bảo trì (
+                                        {page.total})
                                       </Link>
                                     </div>
                                   </>
@@ -1022,7 +1433,10 @@ export function DossierPage() {
                             </section>
                             {(profile?.userType !== "CUSTOMER" ||
                               profile.roles.includes("CUSTOMER_ADMIN")) && (
-                              <nav className="equipment-maintenance-links" aria-label="Tra cứu bảo trì">
+                              <nav
+                                className="equipment-maintenance-links"
+                                aria-label="Tra cứu bảo trì"
+                              >
                                 <Link
                                   to={`${base}/equipment/${id}/maintenance-plans`}
                                 >
@@ -1075,18 +1489,21 @@ export function DossierPage() {
                       </ServiceNotice>
                       <ServiceCard title="Dòng lịch sử">
                         <HistoryRows items={dossier.timelinePreview.items} />
-                        <Link className="ws-text-link equipment-section-link" to={`${base}/equipment/${id}/timeline`}>
+                        <Link
+                          className="ws-text-link equipment-section-link"
+                          to={`${base}/equipment/${id}/timeline`}
+                        >
                           Xem tất cả ({dossier.timelinePreview.total})
                         </Link>
-                          {profile?.userType !== "CUSTOMER" &&
-                            Boolean(dossier.equipment.modelId) && (
-                              <Link
-                                className="ws-text-link"
-                                to={`/app/models/${dossier.equipment.modelId}/history`}
-                              >
-                                Lịch sử model
-                              </Link>
-                            )}
+                        {profile?.userType !== "CUSTOMER" &&
+                          Boolean(dossier.equipment.modelId) && (
+                            <Link
+                              className="ws-text-link"
+                              to={`/app/models/${dossier.equipment.modelId}/history`}
+                            >
+                              Lịch sử model
+                            </Link>
+                          )}
                       </ServiceCard>
                     </div>
                   ),
@@ -1123,12 +1540,14 @@ export function EquipmentFeedPage({
       <ServiceHeader
         back={`${base}/equipment/${id}`}
         backLabel="Về hồ sơ thiết bị"
-        title={{
+        title={
+          {
             "service-requests": "Yêu cầu dịch vụ của thiết bị",
             "work-orders": "Lệnh công việc của thiết bị",
             "maintenance-plans": "Kế hoạch bảo trì của thiết bị",
             "maintenance-tasks": "Công việc bảo trì của thiết bị",
-        }[kind]}
+          }[kind]
+        }
         description="Chọn một dòng để xem đầy đủ thông tin của hồ sơ liên quan."
       />
       {kind !== "maintenance-plans" && kind !== "maintenance-tasks" && (
@@ -1242,12 +1661,15 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
   const [draft, setDraft] = useState<HistoryFilter>(emptyHistoryFilter);
   const [filter, setFilter] = useState<HistoryFilter>(emptyHistoryFilter);
   const [page, setPage] = useState(1);
+  const [advanced, setAdvanced] = useState(false);
+  const invalidDraftRange = Boolean(draft.from && draft.to && draft.from > draft.to);
+  const activeFilterCount = Object.entries(filter).filter(([key,value])=>Boolean(value) && key !== 'sort' && !(equipmentId && key==='equipmentId')).length;
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
   for (const [key, value] of Object.entries(filter))
     if (value && !(equipmentId && key === "equipmentId"))
       params.set(
         key,
-        key === "from" || key === "to" ? new Date(value).toISOString() : value,
+        key === "from" || key === "to" ? vietnamInstant(value) : value,
       );
   const path = equipmentId
     ? `/equipment/${equipmentId}/timeline?${params}`
@@ -1257,13 +1679,14 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
     ["equipmentId", "ID thiết bị"],
     ["customerId", "ID khách hàng"],
     ["siteId", "ID địa điểm"],
-    ["actorId", "ID người thực hiện"],
+    ["actorId", "Người thực hiện"],
     ["eventType", "Loại sự kiện"],
     ["referenceType", "Loại tham chiếu"],
     ["referenceId", "ID tham chiếu"],
   ];
   const base = pathname.startsWith("/portal") ? "/portal" : "/app";
-  const historyDescription = "Các sự kiện đã ghi nhận từ hồ sơ thiết bị, bàn giao, bảo hành và lịch sử dịch vụ. Phạm vi này không bao gồm toàn bộ nhật ký của mọi phân hệ.";
+  const historyDescription =
+    "Các sự kiện đã ghi nhận từ hồ sơ thiết bị, bàn giao, bảo hành và lịch sử dịch vụ. Phạm vi này không bao gồm toàn bộ nhật ký của mọi phân hệ.";
   return (
     <div className="m2-page equipment-history-page">
       {equipmentId ? (
@@ -1275,7 +1698,11 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
         />
       ) : (
         <PageHeading
-          title={profile?.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện' : 'Lịch sử thiết bị'}
+          title={
+            profile?.roles.includes("SERVICE_MANAGER")
+              ? "Lịch sử sự kiện"
+              : "Lịch sử thiết bị"
+          }
           description={historyDescription}
         />
       )}
@@ -1283,15 +1710,22 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
         <div className="ws-card-header">
           <div>
             <h2>Tra cứu lịch sử</h2>
-            <p>Chọn thiết bị, khách hàng hoặc khoảng thời gian cần xem.</p>
+            <p className="equipment-history-filter-summary">{activeFilterCount ? `Đang áp dụng ${activeFilterCount} điều kiện lọc` : 'Đang hiển thị toàn bộ lịch sử trong phạm vi tài khoản'}</p>
+          </div>
+          <div className="equipment-history-filter-controls">
+            {(activeFilterCount>0 || filter.sort!=='-occurredAt') && <button type="button" className="ws-button ws-button--secondary" onClick={()=>{setDraft({...emptyHistoryFilter});setFilter({...emptyHistoryFilter});setPage(1);}}>Xóa bộ lọc</button>}
+            <button type="button" className="ws-button ws-button--secondary" aria-expanded={advanced} aria-controls="equipment-history-advanced" onClick={()=>setAdvanced(value=>!value)}><SlidersHorizontal size={16} aria-hidden="true"/>{advanced?'Đóng bộ lọc':'Lọc nâng cao'}{activeFilterCount>0?` (${activeFilterCount})`:''}</button>
           </div>
         </div>
-        <form
+        {advanced && <form
+          id="equipment-history-advanced"
           className="equipment-history-filter-form"
           onSubmit={(event) => {
             event.preventDefault();
-            setFilter(draft);
+            if (invalidDraftRange) return;
+            setFilter({...draft});
             setPage(1);
+            setAdvanced(false);
           }}
         >
           <div className="equipment-history-filter-grid">
@@ -1299,14 +1733,14 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
               .filter(
                 ([key]) =>
                   !(equipmentId && key === "equipmentId") &&
-                  !(profile?.userType === "CUSTOMER" && key === "actorId") &&
+                  !(key === "actorId" && !profile?.roles.includes('TENANT_ADMIN')) &&
                   !(
                     profile?.roles.includes("SERVICE_MANAGER") &&
                     ["actorId", "referenceId", "referenceType"].includes(key)
                   ),
               )
               .map(([key, label]) =>
-                ["equipmentId", "customerId", "siteId"].includes(key) ? (
+                ["equipmentId", "customerId", "siteId", "actorId"].includes(key) ? (
                   <div className="equipment-history-picker" key={key}>
                     <EntityPicker
                       label={
@@ -1314,15 +1748,15 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
                           ? "Thiết bị"
                           : key === "customerId"
                             ? "Khách hàng"
-                            : "Địa điểm"
+                            : key === 'actorId' ? 'Người thực hiện' : "Địa điểm"
                       }
-                      area={key === "equipmentId" ? "assetM2" : "organization"}
+                      area={key === "equipmentId" ? "assetM2" : key === 'actorId' ? 'identity' : "organization"}
                       path={
                         key === "equipmentId"
                           ? "/equipment"
                           : key === "customerId"
                             ? "/customers"
-                            : draft.customerId
+                            : key === 'actorId' ? '/users' : draft.customerId
                               ? `/customers/${draft.customerId}/sites`
                               : null
                       }
@@ -1331,7 +1765,7 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
                         setDraft((current) => ({
                           ...current,
                           [key]: id,
-                          ...(key === "customerId" ? { siteId: "" } : {}),
+                          ...(key === "customerId" ? { siteId: "", ...(!equipmentId ? {equipmentId:''}: {}) } : {}),
                         }))
                       }
                     />
@@ -1339,7 +1773,7 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
                 ) : (
                   <label className="ws-label" key={key}>
                     {label}
-                    <select
+                    {key === 'referenceId' ? <input type="text" maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="ID hồ sơ nguồn (nếu có)" value={draft[key]} onChange={event=>setDraft(current=>({...current,[key]:event.target.value.trim()}))}/> : <select
                       value={draft[key]}
                       onChange={(event) =>
                         setDraft((current) => ({
@@ -1349,12 +1783,14 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
                       }
                     >
                       <option value="">Tất cả</option>
-                      {Object.entries(historyEventLabel).map(([code, label]) => (
-                        <option key={code} value={code}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+                      {Object.entries(key === 'referenceType' ? {EQUIPMENT:'Thiết bị',EQUIPMENT_MODEL:'Model thiết bị',WARRANTY:'Bảo hành',EQUIPMENT_HANDOVER:'Bàn giao',EQUIPMENT_REGISTRATION:'Đăng ký thiết bị',SERVICE_REQUEST:'Yêu cầu dịch vụ',WORK_ORDER:'Lệnh công việc',MAINTENANCE_PLAN:'Kế hoạch bảo trì',MAINTENANCE_TASK:'Công việc bảo trì'} : historyEventLabel).map(
+                        ([code, label]) => (
+                          <option key={code} value={code}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>}
                   </label>
                 ),
               )}
@@ -1378,7 +1814,10 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
               <select
                 value={draft.sort}
                 onChange={(event) =>
-                  setDraft((current) => ({ ...current, sort: event.target.value }))
+                  setDraft((current) => ({
+                    ...current,
+                    sort: event.target.value,
+                  }))
                 }
               >
                 <option value="-occurredAt">Mới nhất</option>
@@ -1387,25 +1826,36 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
             </label>
           </div>
           <div className="equipment-history-filter-actions">
-            <button type="submit" className="ws-button">Áp dụng bộ lọc</button>
+            <button type="button" className="ws-button ws-button--secondary" onClick={()=>{setDraft({...filter});setAdvanced(false);}}>Hủy thay đổi</button>
+            <button type="submit" className="ws-button">
+              Áp dụng bộ lọc
+            </button>
           </div>
-        </form>
+          {invalidDraftRange && <p className="m1-error" role="alert">Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.</p>}
+        </form>}
       </section>
       <section className="ws-card equipment-history-results">
         <div className="ws-card-header">
           <div>
-            <h2>Dòng thời gian thiết bị</h2>
-            <p>{filter.sort === "occurredAt" ? "Cũ nhất trước" : "Mới nhất trước"} · Thời gian hiển thị theo Việt Nam</p>
+            <h2>Lịch sử thiết bị</h2>
+            <p>
+              {filter.sort === "occurredAt"
+                ? "Cũ nhất trước"
+                : "Mới nhất trước"}{" "}
+              · Thời gian hiển thị theo Việt Nam
+            </p>
           </div>
           <span className="ws-pill">{state.value?.total ?? "—"} hoạt động</span>
         </div>
         <Result state={state}>
           {state.value && (
             <>
-              <div className="equipment-history-timeline">
-                <HistoryRows items={state.value.items} />
-              </div>
-              <Pagination page={page} total={state.value.total} onChange={setPage} />
+              {state.value.items.length ? <HistoryTable items={state.value.items} label="Bảng lịch sử thiết bị" eventLabel={eventLabel} showCustomer={!equipmentId && profile?.userType==='TENANT_STAFF'} /> : <div className="equipment-empty-state"><strong>Không có lịch sử phù hợp</strong><span>Thử mở rộng khoảng thời gian hoặc bỏ bớt điều kiện lọc.</span></div>}
+              <Pagination
+                page={page}
+                total={state.value.total}
+                onChange={setPage}
+              />
             </>
           )}
         </Result>
@@ -2150,24 +2600,62 @@ export function RequestDossierExtras({
       api.assetM2(`/equipment/${equipmentId}/service-requests/${requestId}`),
   );
   return (
-    <ServiceCard title="Quyết định bảo hành và dự toán" description="Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại.">
+    <ServiceCard
+      title="Quyết định bảo hành và dự toán"
+      description="Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."
+    >
       <Result state={state}>
         {state.value && (
           <Source section={state.value}>
             {(data) => (
               <div className="sd-stack request-policy-summary">
-                <ServiceFacts items={[
-                  { label: "Bảo hành khi xét duyệt", value: statusLabel[String((data.warrantyCheck as Row | null)?.result)] ?? asText((data.warrantyCheck as Row | null)?.result) },
-                  { label: "Bảo hành theo lịch hiện tại", value: statusLabel[String((data.calendarCoverageNow as Row | null)?.result)] ?? asText((data.calendarCoverageNow as Row | null)?.result) },
-                  { label: "Đang chờ", value: serviceLabels[String((data.request as Row | null)?.waitingFor)] ?? "Không có bước chờ" },
-                  { label: "Kết quả", value: serviceLabels[String((data.request as Row | null)?.resolutionResult)] ?? asText((data.request as Row | null)?.resolutionResult) },
-                ]} />
+                <ServiceFacts
+                  items={[
+                    {
+                      label: "Bảo hành khi xét duyệt",
+                      value:
+                        statusLabel[
+                          String((data.warrantyCheck as Row | null)?.result)
+                        ] ?? asText((data.warrantyCheck as Row | null)?.result),
+                    },
+                    {
+                      label: "Bảo hành theo lịch hiện tại",
+                      value:
+                        statusLabel[
+                          String(
+                            (data.calendarCoverageNow as Row | null)?.result,
+                          )
+                        ] ??
+                        asText(
+                          (data.calendarCoverageNow as Row | null)?.result,
+                        ),
+                    },
+                    {
+                      label: "Đang chờ",
+                      value:
+                        serviceLabels[
+                          String((data.request as Row | null)?.waitingFor)
+                        ] ?? "Không có bước chờ",
+                    },
+                    {
+                      label: "Kết quả",
+                      value:
+                        serviceLabels[
+                          String((data.request as Row | null)?.resolutionResult)
+                        ] ??
+                        asText((data.request as Row | null)?.resolutionResult),
+                    },
+                  ]}
+                />
                 <ServiceNotice title="Phân biệt thời hạn và quyết định bảo hành">
-                  Hai giá trị có thể khác nhau vì quyết định yêu cầu được lưu tại thời điểm xét duyệt.
+                  Hai giá trị có thể khác nhau vì quyết định yêu cầu được lưu
+                  tại thời điểm xét duyệt.
                 </ServiceNotice>
                 <section className="request-policy-result">
                   <h3>Tóm tắt cho khách hàng</h3>
-                  <p>{asText((data.request as Row | null)?.resolutionSummary)}</p>
+                  <p>
+                    {asText((data.request as Row | null)?.resolutionSummary)}
+                  </p>
                 </section>
                 <section className="request-estimate-history">
                   <h3>Các phiên bản dự toán</h3>
@@ -2178,13 +2666,29 @@ export function RequestDossierExtras({
                           {revisions.map((estimate) => (
                             <li key={String(estimate.id)}>
                               <header>
-                                <strong>Bản {asText(estimate.revisionNo)}</strong>
-                                <StatusBadge status={String(estimate.status ?? "")} label={serviceLabels[String(estimate.status)] ?? asText(estimate.status)} />
+                                <strong>
+                                  Bản {asText(estimate.revisionNo)}
+                                </strong>
+                                <StatusBadge
+                                  status={String(estimate.status ?? "")}
+                                  label={
+                                    serviceLabels[String(estimate.status)] ??
+                                    asText(estimate.status)
+                                  }
+                                />
                               </header>
-                              <ServiceFacts items={[
-                                { label: "Tổng giá trị", value: `${asText(estimate.totalAmount)} ${asText(estimate.currency)}` },
-                                { label: "Hiệu lực đến", value: date(estimate.validUntil) },
-                              ]} />
+                              <ServiceFacts
+                                items={[
+                                  {
+                                    label: "Tổng giá trị",
+                                    value: `${asText(estimate.totalAmount)} ${asText(estimate.currency)}`,
+                                  },
+                                  {
+                                    label: "Hiệu lực đến",
+                                    value: date(estimate.validUntil),
+                                  },
+                                ]}
+                              />
                             </li>
                           ))}
                         </ul>
@@ -2253,7 +2757,11 @@ export function MaintenanceHistoryPage({
   return (
     <div className="m2-page">
       <ServiceHeader
-        back={equipmentId ? `${base}/equipment/${equipmentId}` : `${base}/maintenance`}
+        back={
+          equipmentId
+            ? `${base}/equipment/${equipmentId}`
+            : `${base}/maintenance`
+        }
         backLabel={equipmentId ? "Về hồ sơ thiết bị" : "Về danh sách bảo trì"}
         title={equipmentId ? "Lịch sử bảo trì của thiết bị" : "Lịch sử bảo trì"}
       />
@@ -2303,7 +2811,11 @@ export function MaintenanceHistoryPage({
           <>
             <HistoryRows items={state.value.items} />
             <p>Lịch sử cũ có thể không đầy đủ.</p>
-            <Pagination page={page} total={state.value.total} onChange={setPage} />
+            <Pagination
+              page={page}
+              total={state.value.total}
+              onChange={setPage}
+            />
           </>
         )}
       </Result>
@@ -2322,7 +2834,7 @@ function MaintenancePlanForm({
 }) {
   const sessionGeneration = getSessionGeneration();
   const [equipmentId, setEquipmentId] = useState("");
-  const [name, setName] = useState(String(plan?.name ?? ""));
+  const [name, setName] = useState(maintenanceLabel(String(plan?.name ?? "")));
   const [frequencyUnit, setFrequencyUnit] = useState(
     String(plan?.frequencyUnit ?? "MONTH"),
   );
@@ -2536,7 +3048,7 @@ export function MaintenancePage() {
               <p>
                 Lần đến hạn kế tiếp:{" "}
                 {date((summary.value.nextDue as Row | null)?.date)} ·{" "}
-                {asText((summary.value.nextDue as Row | null)?.name)}
+                {maintenanceLabel(asText((summary.value.nextDue as Row | null)?.name))}
               </p>
               <p>
                 Kế hoạch đến hạn chờ scheduler:{" "}
@@ -2735,14 +3247,15 @@ export function MaintenanceRecordPage() {
         }
         backLabel="Bảo trì định kỳ"
         code={kind === "task" ? "CÔNG VIỆC BẢO TRÌ" : "KẾ HOẠCH BẢO TRÌ"}
-        title={asText(
+        title={maintenanceLabel(asText(
           state.value?.name ??
             (kind === "task"
               ? "Chi tiết công việc bảo trì"
               : "Chi tiết kế hoạch bảo trì"),
-        )}
+        ))}
         description="Theo dõi chu kỳ, kỳ đến hạn và lịch sử thực hiện của thiết bị."
         status={state.value?.status}
+        actions={kind==='plan' && state.value && state.value.status!=='INACTIVE' ? <MaintenanceAdjustmentButton planId={id} onSaved={()=>setRevision(value=>value+1)}/> : undefined}
       />
       <ServiceNotice
         title={
@@ -2789,30 +3302,13 @@ export function MaintenanceRecordPage() {
                           ["workOrderId", "Lệnh công việc"],
                         ]}
                       />
-                      <p>
-                        Ngày dự kiến chưa phải lịch hẹn đã xác nhận.
-                      </p>
+                      <p>Ngày dự kiến chưa phải lịch hẹn đã xác nhận.</p>
                     </Card>
                   )}
                 </Result>
                 {state.value && (
                   <MaintenancePolicyDetails record={state.value} />
                 )}
-                {kind === "plan" &&
-                  state.value &&
-                  profile?.roles.includes("SERVICE_MANAGER") && (
-                    <details className="sd-edit-disclosure">
-                      <summary>
-                        Điều chỉnh kế hoạch / thay đổi trạng thái
-                      </summary>
-                      <MaintenancePlanForm
-                        key={String(state.value.id)}
-                        plan={state.value}
-                        onSaved={() => setRevision((value) => value + 1)}
-                        onRefresh={() => setRevision((value) => value + 1)}
-                      />
-                    </details>
-                  )}
                 {journey && (
                   <Card title="Hành trình công việc">
                     <button
@@ -2965,7 +3461,11 @@ export function MaintenanceRecordPage() {
                   {historyPage && (
                     <>
                       <HistoryRows items={historyPage.items} />
-                      <Pagination page={historyPageNo} total={historyPage.total} onChange={setHistoryPageNo} />
+                      <Pagination
+                        page={historyPageNo}
+                        total={historyPage.total}
+                        onChange={setHistoryPageNo}
+                      />
                     </>
                   )}
                 </Result>
@@ -3043,7 +3543,8 @@ export function TechnicianPage() {
   const { id } = useParams();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
-  const [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const [from, setFrom] = useState(""),
+    [to, setTo] = useState("");
   const [sort, setSort] = useState("scheduledStart");
   const [revision, refresh] = useState(0);
   const state = useRemote<Row>(`technician:${id}:${revision}`, () =>
@@ -3052,20 +3553,35 @@ export function TechnicianPage() {
   const validDate = (input: string) => {
     if (!input) return true;
     const parsed = new Date(`${input}T00:00:00Z`);
-    return /^\d{4}-\d{2}-\d{2}$/.test(input) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === input;
+    return (
+      /^\d{4}-\d{2}-\d{2}$/.test(input) &&
+      Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === input
+    );
   };
-  const valid = validDate(from) && validDate(to) && (!from || !to || from <= to);
-  const params = new URLSearchParams({ technicianId: id ?? "", page: String(page), pageSize: "20", sort });
+  const valid =
+    validDate(from) && validDate(to) && (!from || !to || from <= to);
+  const params = new URLSearchParams({
+    technicianId: id ?? "",
+    page: String(page),
+    pageSize: "20",
+    sort,
+  });
   if (status) params.set("status", status);
-  if (valid && from) params.set("scheduledFrom", vietnamInstant(`${from}T00:00:00`));
-  if (valid && to) params.set("scheduledTo", vietnamInstant(`${to}T23:59:59.999`));
+  if (valid && from)
+    params.set("scheduledFrom", vietnamInstant(`${from}T00:00:00`));
+  if (valid && to)
+    params.set("scheduledTo", vietnamInstant(`${to}T23:59:59.999`));
   const orders = useRemote<Page<Row>>(
     `technician-orders:${params}:${valid}:${Boolean(state.value)}:${revision}`,
-    () => state.value && valid
-      ? api.workorders(`/work-orders?${params}`)
-      : Promise.resolve({ items: [], total: 0, page, pageSize: 20 }),
+    () =>
+      state.value && valid
+        ? api.workorders(`/work-orders?${params}`)
+        : Promise.resolve({ items: [], total: 0, page, pageSize: 20 }),
   );
-  const skills = Array.isArray(state.value?.skills) ? state.value.skills as Row[] : [];
+  const skills = Array.isArray(state.value?.skills)
+    ? (state.value.skills as Row[])
+    : [];
   return (
     <div className="m2-page technician-dossier">
       <ServiceHeader
@@ -3079,74 +3595,284 @@ export function TechnicianPage() {
         }
         description="Thông tin hồ sơ, kỹ năng và lịch công việc phục vụ điều phối."
         status={state.value?.status}
-        actions={<RefreshButton refresh={() => refresh(value => value + 1)} busy={state.loading} />}
+        actions={
+          <RefreshButton
+            refresh={() => refresh((value) => value + 1)}
+            busy={state.loading}
+          />
+        }
       />
       <Result state={state}>
         {state.value && (
           <div className="sd-stack">
             <div className="sd-columns technician-profile-columns">
               <ServiceCard title="Thông tin kỹ thuật viên">
-                <ServiceFacts items={[
-                  { label: "Mã nhân viên", value: asText(state.value.employeeCode) },
-                  { label: "Chi nhánh", value: displayName("branch", { name: state.value.branchName, code: state.value.branchCode }) },
-                  { label: "Ngày tạo hồ sơ", value: date(state.value.createdAt) },
-                  { label: "Cập nhật gần nhất", value: date(state.value.updatedAt) },
-                  ...(state.value.email ? [{ label: "Email", value: asText(state.value.email) }] : []),
-                  ...(state.value.phone ? [{ label: "Điện thoại", value: asText(state.value.phone) }] : []),
-                ]} />
+                <ServiceFacts
+                  items={[
+                    {
+                      label: "Mã nhân viên",
+                      value: asText(state.value.employeeCode),
+                    },
+                    {
+                      label: "Chi nhánh",
+                      value: displayName("branch", {
+                        name: state.value.branchName,
+                        code: state.value.branchCode,
+                      }),
+                    },
+                    {
+                      label: "Ngày tạo hồ sơ",
+                      value: date(state.value.createdAt),
+                    },
+                    {
+                      label: "Cập nhật gần nhất",
+                      value: date(state.value.updatedAt),
+                    },
+                    ...(state.value.email
+                      ? [{ label: "Email", value: asText(state.value.email) }]
+                      : []),
+                    ...(state.value.phone
+                      ? [
+                          {
+                            label: "Điện thoại",
+                            value: asText(state.value.phone),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               </ServiceCard>
-              <ServiceCard title="Kỹ năng chuyên môn" description={`${skills.length} kỹ năng được ghi nhận trong hồ sơ.`}>
-                {skills.length ? <div className="ws-pills">{skills.map((skill, index) => <span className="ws-pill" key={asText(skill.skillId ?? index)}>
-                  {asText(skill.name ?? skill.code ?? "Kỹ năng chưa có tên")}
-                  {typeof skill.level === "number" && <> · Mức {skill.level}/5</>}
-                </span>)}</div> : <p className="sd-muted">Chưa ghi nhận kỹ năng chuyên môn.</p>}
+              <ServiceCard
+                title="Kỹ năng chuyên môn"
+                description={`${skills.length} kỹ năng được ghi nhận trong hồ sơ.`}
+                actions={<TechnicianSkillsButton technicianId={id ?? ''} name={technicianName(state.value.fullName, state.value.employeeCode)} onSaved={() => refresh(value => value + 1)} />}
+              >
+                {skills.length ? (
+                  <div className="ws-pills">
+                    {skills.map((skill, index) => (
+                      <span
+                        className="ws-pill"
+                        key={asText(skill.skillId ?? index)}
+                      >
+                        {asText(
+                          skill.name ?? skill.code ?? "Kỹ năng chưa có tên",
+                        )}
+                        {typeof skill.level === "number" && (
+                          <> · Mức {skill.level}/5</>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="sd-muted">Chưa ghi nhận kỹ năng chuyên môn.</p>
+                )}
               </ServiceCard>
             </div>
-            <ServiceCard title="Công việc của kỹ thuật viên" description="Theo người phụ trách hiện tại của lệnh; lịch sử phân công đầy đủ nằm trong từng lệnh.">
-              <form className="management-filter-grid technician-schedule-filters" aria-label="Lọc công việc của kỹ thuật viên" onSubmit={event => event.preventDefault()}>
-                <label>Trạng thái công việc
-                  <select aria-label="Trạng thái công việc" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
+            <ServiceCard
+              title="Công việc của kỹ thuật viên"
+              description="Theo người phụ trách hiện tại của lệnh; lịch sử phân công đầy đủ nằm trong từng lệnh."
+            >
+              <form
+                className="management-filter-grid technician-schedule-filters"
+                aria-label="Lọc công việc của kỹ thuật viên"
+                onSubmit={(event) => event.preventDefault()}
+              >
+                <label>
+                  Trạng thái công việc
+                  <select
+                    aria-label="Trạng thái công việc"
+                    value={status}
+                    onChange={(event) => {
+                      setStatus(event.target.value);
+                      setPage(1);
+                    }}
+                  >
                     <option value="">Tất cả trạng thái</option>
-                    <option value="ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD">Đang được giao</option>
-                    {["ASSIGNED", "ACCEPTED", "TRAVELLING", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"].map(key => <option key={key} value={key}>{statusLabel[key]}</option>)}
+                    <option value="ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD">
+                      Đang được giao
+                    </option>
+                    {[
+                      "ASSIGNED",
+                      "ACCEPTED",
+                      "TRAVELLING",
+                      "IN_PROGRESS",
+                      "ON_HOLD",
+                      "COMPLETED",
+                      "CANCELLED",
+                    ].map((key) => (
+                      <option key={key} value={key}>
+                        {statusLabel[key]}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <label>Từ ngày dự kiến
-                  <input aria-label="Từ ngày dự kiến" type="date" value={from} onChange={event => { setFrom(event.target.value); setPage(1); }} />
+                <label>
+                  Từ ngày dự kiến
+                  <input
+                    aria-label="Từ ngày dự kiến"
+                    type="date"
+                    value={from}
+                    onChange={(event) => {
+                      setFrom(event.target.value);
+                      setPage(1);
+                    }}
+                  />
                 </label>
-                <label>Đến ngày dự kiến
-                  <input aria-label="Đến ngày dự kiến" type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setPage(1); }} />
+                <label>
+                  Đến ngày dự kiến
+                  <input
+                    aria-label="Đến ngày dự kiến"
+                    type="date"
+                    value={to}
+                    min={from || undefined}
+                    onChange={(event) => {
+                      setTo(event.target.value);
+                      setPage(1);
+                    }}
+                  />
                 </label>
-                <label>Sắp xếp
-                  <select aria-label="Sắp xếp công việc" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}>
-                    <option value="scheduledStart">Lịch dự kiến gần trước</option>
-                    <option value="-scheduledStart">Lịch dự kiến xa trước</option>
+                <label>
+                  Sắp xếp
+                  <select
+                    aria-label="Sắp xếp công việc"
+                    value={sort}
+                    onChange={(event) => {
+                      setSort(event.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="scheduledStart">
+                      Lịch dự kiến gần trước
+                    </option>
+                    <option value="-scheduledStart">
+                      Lịch dự kiến xa trước
+                    </option>
                     <option value="-createdAt">Mới tạo trước</option>
                     <option value="-priority">Ưu tiên cao trước</option>
                   </select>
                 </label>
-                {Boolean(status || from || to || sort !== "scheduledStart") && <button type="button" className="ws-button ws-button--secondary" onClick={() => { setStatus(""); setFrom(""); setTo(""); setSort("scheduledStart"); setPage(1); }}>Xóa bộ lọc</button>}
+                {Boolean(status || from || to || sort !== "scheduledStart") && (
+                  <button
+                    type="button"
+                    className="ws-button ws-button--secondary"
+                    onClick={() => {
+                      setStatus("");
+                      setFrom("");
+                      setTo("");
+                      setSort("scheduledStart");
+                      setPage(1);
+                    }}
+                  >
+                    Xóa bộ lọc
+                  </button>
+                )}
               </form>
-              <p className="sd-muted technician-schedule-hint">Lọc theo lịch dự kiến, gồm cả ngày bắt đầu và kết thúc. Kết quả trống hoặc trạng thái sẵn sàng chưa đủ để khẳng định kỹ thuật viên rảnh toàn bộ khung giờ.</p>
-              {!valid ? <p role="alert" className="m1-error">Chọn khoảng ngày hợp lệ; ngày kết thúc phải sau hoặc bằng ngày bắt đầu.</p> : (
+              <p className="sd-muted technician-schedule-hint">
+                Lọc theo lịch dự kiến, gồm cả ngày bắt đầu và kết thúc. Kết quả
+                trống hoặc trạng thái sẵn sàng chưa đủ để khẳng định kỹ thuật
+                viên rảnh toàn bộ khung giờ.
+              </p>
+              {!valid ? (
+                <p role="alert" className="m1-error">
+                  Chọn khoảng ngày hợp lệ; ngày kết thúc phải sau hoặc bằng ngày
+                  bắt đầu.
+                </p>
+              ) : (
                 <Result state={orders}>
-                  {orders.value && <>
-                    <p className="sd-muted">{orders.value.total} lệnh phù hợp trên toàn bộ kết quả.</p>
-                    {orders.value.items.length ? <div className="ws-table-wrap">
-                      <table className="ws-table technician-order-table">
-                        <colgroup><col /><col /><col /><col /><col /></colgroup>
-                        <thead><tr><th scope="col">LỆNH CÔNG VIỆC</th><th scope="col">ƯU TIÊN</th><th scope="col">TRẠNG THÁI</th><th scope="col">LỊCH DỰ KIẾN</th><th scope="col">THAO TÁC</th></tr></thead>
-                        <tbody>{orders.value.items.map(row => <tr key={asText(row.id)}>
-                          <td data-label="Lệnh công việc"><Link className="ws-text-link" to={`/app/work-orders/${row.id}`}>{asText(row.workOrderNo)}</Link><strong>{asText(row.title)}</strong><small>{serviceLabels[String(row.type)] ?? asText(row.type)}</small></td>
-                          <td data-label="Ưu tiên"><PriorityBadge priority={String(row.priority ?? "NORMAL")} /></td>
-                          <td data-label="Trạng thái"><StatusBadge status={String(row.status)} label={statusLabel[String(row.status)] ?? asText(row.status)} /></td>
-                          <td data-label="Lịch dự kiến"><strong>{row.scheduledStart ? date(row.scheduledStart) : "Chưa có lịch dự kiến"}</strong><small>{row.scheduledEnd ? `Đến ${date(row.scheduledEnd)}` : "Chưa có giờ kết thúc"}</small></td>
-                          <td data-label="Thao tác"><Link className="ws-button ws-button--secondary ws-technician-detail" to={`/app/work-orders/${row.id}`}>Xem chi tiết</Link></td>
-                        </tr>)}</tbody>
-                      </table>
-                    </div> : <EmptyState title="Chưa có công việc phù hợp" description="Thử thay đổi trạng thái hoặc khoảng ngày dự kiến để xem các lệnh khác." />}
-                    <Pagination page={page} total={orders.value.total} onChange={setPage} />
-                  </>}
+                  {orders.value && (
+                    <>
+                      <p className="sd-muted">
+                        {orders.value.total} lệnh phù hợp trên toàn bộ kết quả.
+                      </p>
+                      {orders.value.items.length ? (
+                        <div className="ws-table-wrap">
+                          <table className="ws-table technician-order-table">
+                            <colgroup>
+                              <col />
+                              <col />
+                              <col />
+                              <col />
+                              <col />
+                            </colgroup>
+                            <thead>
+                              <tr>
+                                <th scope="col">LỆNH CÔNG VIỆC</th>
+                                <th scope="col">ƯU TIÊN</th>
+                                <th scope="col">TRẠNG THÁI</th>
+                                <th scope="col">LỊCH DỰ KIẾN</th>
+                                <th scope="col">THAO TÁC</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {orders.value.items.map((row) => (
+                                <tr key={asText(row.id)}>
+                                  <td data-label="Lệnh công việc">
+                                    <Link
+                                      className="ws-text-link"
+                                      to={`/app/work-orders/${row.id}`}
+                                    >
+                                      {asText(row.workOrderNo)}
+                                    </Link>
+                                    <strong>{asText(row.title)}</strong>
+                                    <small>
+                                      {serviceLabels[String(row.type)] ??
+                                        asText(row.type)}
+                                    </small>
+                                  </td>
+                                  <td data-label="Ưu tiên">
+                                    <PriorityBadge
+                                      priority={String(
+                                        row.priority ?? "NORMAL",
+                                      )}
+                                    />
+                                  </td>
+                                  <td data-label="Trạng thái">
+                                    <StatusBadge
+                                      status={String(row.status)}
+                                      label={
+                                        statusLabel[String(row.status)] ??
+                                        asText(row.status)
+                                      }
+                                    />
+                                  </td>
+                                  <td data-label="Lịch dự kiến">
+                                    <strong>
+                                      {row.scheduledStart
+                                        ? date(row.scheduledStart)
+                                        : "Chưa có lịch dự kiến"}
+                                    </strong>
+                                    <small>
+                                      {row.scheduledEnd
+                                        ? `Đến ${date(row.scheduledEnd)}`
+                                        : "Chưa có giờ kết thúc"}
+                                    </small>
+                                  </td>
+                                  <td data-label="Thao tác">
+                                    <Link
+                                      className="ws-button ws-button--secondary ws-technician-detail"
+                                      to={`/app/work-orders/${row.id}`}
+                                    >
+                                      Xem chi tiết
+                                    </Link>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <EmptyState
+                          title="Chưa có công việc phù hợp"
+                          description="Thử thay đổi trạng thái hoặc khoảng ngày dự kiến để xem các lệnh khác."
+                        />
+                      )}
+                      <Pagination
+                        page={page}
+                        total={orders.value.total}
+                        onChange={setPage}
+                      />
+                    </>
+                  )}
                 </Result>
               )}
             </ServiceCard>

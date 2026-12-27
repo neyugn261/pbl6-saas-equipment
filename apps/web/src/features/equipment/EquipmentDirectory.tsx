@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "./maintenance-label";
 import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
@@ -16,6 +17,7 @@ import type {
 import EquipmentBatchUpdatePanel from "./EquipmentBatchUpdatePanel";
 import EquipmentAdvancedFilters from "./EquipmentAdvancedFilters";
 import EquipmentGridRow from "./EquipmentGridRow";
+import MaintenanceAdjustmentButton from '../workspace/MaintenanceAdjustmentButton';
 import {
   deliveryMethodLabels,
   emptyEquipmentFilters,
@@ -43,14 +45,21 @@ export default function EquipmentDirectory({
   customer?: Pick<DirectoryRow, "id" | "name" | "code">;
   site?: Pick<DirectoryRow, "id" | "name">;
   revision?: number;
-  embeddedView?: { params: URLSearchParams; onChange: (params: URLSearchParams) => void };
+  embeddedView?: {
+    params: URLSearchParams;
+    onChange: (params: URLSearchParams) => void;
+  };
 }) {
   const { profile } = useSession();
   const [routeParams, setRouteParams] = useSearchParams();
   const [panelParams, setPanelParams] = useState(() => new URLSearchParams());
   const embedded = Boolean(customer || site);
-  const viewParams = embedded ? embeddedView?.params ?? panelParams : routeParams;
-  const setViewParams = embedded ? embeddedView?.onChange ?? setPanelParams : setRouteParams;
+  const viewParams = embedded
+    ? (embeddedView?.params ?? panelParams)
+    : routeParams;
+  const setViewParams = embedded
+    ? (embeddedView?.onChange ?? setPanelParams)
+    : setRouteParams;
   const filterTitleId = useId();
   const viewKey = viewParams.toString();
   const canManage = profile?.roles.some((role) =>
@@ -77,17 +86,36 @@ export default function EquipmentDirectory({
     setViewParams(equipmentViewParams(filters, search, value));
   const [receiving, setReceiving] = useState(false);
   async function receive(item: EquipmentRecord) {
-    if(receiving || !window.confirm([
-      'Xác nhận đã nhận thiết bị?',item.displayName || item.model?.name || item.assetCode,
-      'Mã: '+item.assetCode+' · Serial: '+item.serialNumber,
-      'Cơ sở: '+(item.siteDisplay?.name || item.customerSiteId)+(item.locationDisplay?.name?' · '+item.locationDisplay.name:''),
-      'Hôm nay (giờ Việt Nam) sẽ là ngày bàn giao thực tế. Thiết bị sẽ được kích hoạt và bảo hành tính theo cam kết.'
-    ].join('\n'))) return;
+    if (
+      receiving ||
+      !window.confirm(
+        [
+          "Xác nhận đã nhận thiết bị?",
+          item.displayName || item.model?.name || item.assetCode,
+          "Mã: " + item.assetCode + " · Serial: " + item.serialNumber,
+          "Cơ sở: " +
+            (item.siteDisplay?.name || item.customerSiteId) +
+            (item.locationDisplay?.name
+              ? " · " + item.locationDisplay.name
+              : ""),
+          "Hôm nay (giờ Việt Nam) sẽ là ngày bàn giao thực tế. Thiết bị sẽ được kích hoạt và bảo hành tính theo cam kết.",
+        ].join("\n"),
+      )
+    )
+      return;
     setReceiving(true);
     try {
-      await api.assetM2('/equipment/'+item.id+'/confirm-receipt',{method:'POST'});
-    } catch(e) { window.alert(e instanceof Error?e.message:'Chưa xác nhận được thiết bị.'); }
-    finally { setReceiving(false); setEquipmentRevision(v=>v+1); }
+      await api.assetM2("/equipment/" + item.id + "/confirm-receipt", {
+        method: "POST",
+      });
+    } catch (e) {
+      window.alert(
+        e instanceof Error ? e.message : "Chưa xác nhận được thiết bị.",
+      );
+    } finally {
+      setReceiving(false);
+      setEquipmentRevision((v) => v + 1);
+    }
   }
   const [equipmentRevision, setEquipmentRevision] = useState(0);
   const [draftState, setDraftState] = useState({
@@ -103,7 +131,15 @@ export default function EquipmentDirectory({
   const setDraftFilters = (value: EquipmentFilters) =>
     setDraftState({ key: viewKey, value });
   const selectionScope = equipmentViewParams(filters, search).toString();
-  const visibleColumns = equipmentColumns.map((column) => column.key);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const visibleColumns = equipmentColumns
+    .filter(
+      (column) =>
+        !hiddenColumns.includes(column.key) &&
+        (profile?.userType !== "CUSTOMER" || column.key !== "branches"),
+    )
+    .map((column) => column.key);
   type Selection = Record<string, EquipmentRecord>;
   const [selectionState, setSelectionState] = useState<{
     scope: string;
@@ -224,6 +260,9 @@ export default function EquipmentDirectory({
     ["handoverFrom", "handoverTo"],
     ["purchaseFrom", "purchaseTo"],
     ["installationFrom", "installationTo"],
+    ["soldBranchId"],
+    ["serviceBranchId"],
+    ["warrantyEndFrom", "warrantyEndTo"],
   ];
   const activeFilterItems = [
     filters.batchCode ? `Lô: ${filters.batchCode}` : "",
@@ -267,6 +306,11 @@ export default function EquipmentDirectory({
       : "",
     filters.installationFrom || filters.installationTo
       ? `Lắp đặt: ${filters.installationFrom || "…"} – ${filters.installationTo || "…"}`
+      : "",
+    filters.soldBranchId ? "Chi nhánh bán đã chọn" : "",
+    filters.serviceBranchId ? "Chi nhánh chỉ định riêng đã chọn" : "",
+    filters.warrantyEndFrom || filters.warrantyEndTo
+      ? `Hết bảo hành: ${filters.warrantyEndFrom || "…"} – ${filters.warrantyEndTo || "…"}`
       : "",
   ]
     .map((label, index) => ({ label, keys: activeFilterKeys[index] }))
@@ -383,6 +427,11 @@ export default function EquipmentDirectory({
           );
       }
       const rows = all.map((item) => ({
+        soldBranchId: item.soldBranchId ?? "",
+        soldBranch: item.soldBranchDisplay?.name ?? "",
+        serviceBranchId: item.serviceBranchId ?? "",
+        serviceBranch:
+          item.serviceBranchDisplay?.name ?? "Theo địa điểm / chi nhánh bán",
         equipmentId: item.id,
         updatedAt: item.updatedAt ?? "",
         customerSiteId: item.customerSiteId ?? "",
@@ -399,7 +448,7 @@ export default function EquipmentDirectory({
         maintenancePackageCode: item.maintenanceChoice?.packageCode ?? "",
         maintenancePackageRevision:
           item.maintenanceChoice?.packageRevision ?? "",
-        maintenancePackageName: item.maintenanceChoice?.name ?? "",
+        maintenancePackageName: maintenanceLabel(item.maintenanceChoice?.name ?? ""),
         maintenanceFrequencyValue: item.maintenanceChoice?.frequencyValue ?? "",
         maintenanceFrequencyUnit: item.maintenanceChoice?.frequencyUnit ?? "",
         customer: item.customerDisplay?.name ?? "",
@@ -475,9 +524,7 @@ export default function EquipmentDirectory({
           <div className="equipment-summary__card" key={String(label)}>
             <span>{label}</span>
             <strong>
-              {typeof value === "number"
-                ? value.toLocaleString("vi-VN")
-                : "—"}
+              {typeof value === "number" ? value.toLocaleString("vi-VN") : "—"}
             </strong>
             <small>Trong kết quả lọc</small>
           </div>
@@ -729,6 +776,15 @@ export default function EquipmentDirectory({
             )}
           </div>
           <div className="equipment-export-actions">
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              aria-expanded={columnsOpen}
+              aria-controls="equipment-column-options"
+              onClick={() => setColumnsOpen((open) => !open)}
+            >
+              Cột hiển thị ({visibleColumns.length}) <span aria-hidden="true">{columnsOpen ? "▴" : "▾"}</span>
+            </button>
             <label>
               Nội dung xuất
               <select
@@ -786,6 +842,35 @@ export default function EquipmentDirectory({
             </button>
           </div>
         </div>
+        <section id="equipment-column-options" className="equipment-column-picker" hidden={!columnsOpen} aria-label="Chọn cột hiển thị">
+          <div>
+                {equipmentColumns
+                  .filter(
+                    (c) =>
+                      profile?.userType !== "CUSTOMER" || c.key !== "branches",
+                  )
+                  .map((c) => (
+                    <label key={c.key}>
+                      <input
+                        type="checkbox"
+                        checked={!hiddenColumns.includes(c.key)}
+                        onChange={(e) =>
+                          setHiddenColumns((old) =>
+                            e.target.checked
+                              ? old.filter((key) => key !== c.key)
+                              : [...old, c.key],
+                          )
+                        }
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+          </div>
+          <footer>
+            <button type="button" className="ws-button ws-button--secondary" disabled={!hiddenColumns.length} onClick={() => setHiddenColumns([])}>Hiện tất cả</button>
+            <button type="button" className="ws-button" onClick={() => setColumnsOpen(false)}>Xong</button>
+          </footer>
+        </section>
         {exportError && (
           <p className="m1-error" role="alert">
             {exportError}
@@ -853,7 +938,20 @@ export default function EquipmentDirectory({
                 <tbody>
                   {data.value?.items.map((item) => (
                     <EquipmentGridRow
-                      receipt={item.pendingReceipt && profile?.roles.includes("CUSTOMER_ADMIN") && <button type="button" className="ws-button" disabled={receiving} onClick={()=>void receive(item)}>Xác nhận đã nhận thiết bị</button>}
+                      maintenanceAction={canManage && <MaintenanceAdjustmentButton equipmentId={item.id} onSaved={()=>setEquipmentRevision(v=>v+1)} />}
+                      receipt={
+                        item.pendingReceipt &&
+                        profile?.roles.includes("CUSTOMER_ADMIN") && (
+                          <button
+                            type="button"
+                            className="ws-button"
+                            disabled={receiving}
+                            onClick={() => void receive(item)}
+                          >
+                            Xác nhận đã nhận thiết bị
+                          </button>
+                        )
+                      }
                       key={item.id}
                       item={item}
                       portal={profile?.userType === "CUSTOMER"}

@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { AdminDialog } from "./administration-ui";
@@ -59,7 +60,7 @@ export function ServicePackageEditor({
 }) {
   const [code, setCode] = useState(existing?.code ?? "");
   const [body, setBody] = useState<ServicePackageBody>(() =>
-    existing ? structuredClone(existing.body) : initial(),
+    existing ? { ...structuredClone(existing.body), name: maintenanceLabel(existing.body.name) } : initial(),
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");

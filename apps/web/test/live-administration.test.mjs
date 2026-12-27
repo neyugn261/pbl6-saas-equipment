@@ -23,6 +23,7 @@ function setup(fetch, profile = { id: 'admin', tenantId: 'tenant-a', customerId:
     react: host.react, '../auth/session': tab.session, './registration-data': directory,
   }, formGlobals)
   const pages = tab.load('routes/LiveAdministration.tsx', {
+    '../components/DirectoryExport': { __esModule: true, default: 'directory-export' },
     './SiteMembers': { SiteLocations: 'locations' },
     '../features/platform/PlatformPicker': { __esModule: true, default: 'directory-picker' },
     '../features/platform/PlatformPages': { PlatformAuditPage: 'platform-audit', PlatformUsagePage: 'platform-usage', TenantSubscriptionOverview: 'tenant-subscription' },

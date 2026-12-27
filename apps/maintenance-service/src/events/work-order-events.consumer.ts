@@ -176,6 +176,15 @@ export class WorkOrderEventsConsumer {
                     result: completed.result,
                     serviceReportId: completed.serviceReportId,
                     customerSummary: completed.customerSummary,
+                    ...(completed.customerChecklist?.length ? {
+                      checklistSummary: {
+                        total: completed.customerChecklist.length,
+                        passed: completed.customerChecklist.filter(item => item.status === 'PASSED').length,
+                        failed: completed.customerChecklist.filter(item => item.status === 'FAILED').length,
+                        skipped: completed.customerChecklist.filter(item => item.status === 'NOT_APPLICABLE').length,
+                        done: completed.customerChecklist.filter(item => item.status === 'DONE').length,
+                      },
+                    } : {}),
                   }
                 : {}),
             },

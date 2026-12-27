@@ -102,8 +102,14 @@
   font-size: 13px;
   font-weight: 400;
 }
-.management-toolbar .ws-search { flex: none; min-width: 0; width: 100%; }
-.management-toolbar .ws-search input { padding-left: 37px; }
+.management-toolbar .ws-search {
+  flex: none;
+  min-width: 0;
+  width: 100%;
+}
+.management-toolbar .ws-search input {
+  padding-left: 37px;
+}
 .management-toolbar__actions {
   display: flex;
   flex-wrap: wrap;
@@ -187,7 +193,9 @@
   cursor: pointer;
   text-align: left;
 }
-.management-link-button:hover { color: var(--shop-hover, #873b1c); }
+.management-link-button:hover {
+  color: var(--shop-hover, #873b1c);
+}
 .management-quickview {
   padding: 20px;
   margin: 12px 0;
@@ -208,13 +216,78 @@
   }
 }
 @media (max-width: 480px) {
-  .management-toolbar > label { flex-basis: 100%; }
-  .management-toolbar__actions { width: 100%; }
-  .management-toolbar__actions .ws-button { flex: 1; }
+  .management-toolbar > label {
+    flex-basis: 100%;
+  }
+  .management-toolbar__actions {
+    width: 100%;
+  }
+  .management-toolbar__actions .ws-button {
+    flex: 1;
+  }
 }
 
-.management-tree .management-tree__select { display: inline-flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--shop-radius); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.management-tree .management-tree__select:hover { background: color-mix(in srgb, var(--shop-paper) 96%, var(--shop-ink)); }
-.management-tree .management-tree__select[aria-pressed="true"] { color: var(--shop-accent); box-shadow: inset 2px 0 var(--shop-accent); background: var(--shop-paper); }
-.management-tree .management-tree__select:focus-visible { outline: 2px solid var(--shop-accent); outline-offset: 2px; }
-.customer-dossier__equipment { scroll-margin-top: 24px; min-width: 0; }
+.management-tree .management-tree__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--shop-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.management-tree .management-tree__select:hover {
+  background: color-mix(in srgb, var(--shop-paper) 96%, var(--shop-ink));
+}
+.management-tree .management-tree__select[aria-pressed="true"] {
+  color: var(--shop-accent);
+  box-shadow: inset 2px 0 var(--shop-accent);
+  background: var(--shop-paper);
+}
+.management-tree .management-tree__select:focus-visible {
+  outline: 2px solid var(--shop-accent);
+  outline-offset: 2px;
+}
+.customer-dossier__equipment {
+  scroll-margin-top: 24px;
+  min-width: 0;
+}
+.directory-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.directory-export button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+}
+.directory-export [role="alert"] {
+  flex-basis: 100%;
+  padding: 10px;
+  background: #fff1eb;
+  color: #96351e;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.admin-allocation-proposal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--shop-bg);
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+}

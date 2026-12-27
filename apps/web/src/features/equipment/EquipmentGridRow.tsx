@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "./maintenance-label";
 import { Eye, FilePenLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -13,8 +14,10 @@ export default function EquipmentGridRow({
   selected,
   onSelect,
   receipt,
+  maintenanceAction,
 }: {
   receipt?: ReactNode;
+  maintenanceAction?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
   canManage: boolean;
@@ -31,6 +34,18 @@ export default function EquipmentGridRow({
   )[maintenance?.frequencyUnit ?? ""];
   const detailPath = `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
   const cells: Record<string, { label: string; content: ReactNode }> = {
+    branches: {
+      label: "Chi nhánh bán / phục vụ",
+      content: (
+        <div className="equipment-status-cell">
+          <span>Bán: {item.soldBranchDisplay?.name ?? "Chưa ghi nhận"}</span>
+          <span>
+            Phụ trách riêng:{" "}
+            {item.serviceBranchDisplay?.name ?? "Theo địa điểm / chi nhánh bán"}
+          </span>
+        </div>
+      ),
+    },
     batch: {
       label: "Lô tiếp nhận",
       content: (
@@ -64,7 +79,7 @@ export default function EquipmentGridRow({
           {maintenance?.status === "YES" ? (
             <>
               <strong>{maintenance.packageCode || "Có cam kết bảo trì"}</strong>
-              {maintenance.name && <small>{maintenance.name}</small>}
+              {maintenance.name && <small>{maintenanceLabel(maintenance.name)}</small>}
               {maintenance.packageRevision && (
                 <small>Phiên bản {maintenance.packageRevision}</small>
               )}
@@ -81,6 +96,7 @@ export default function EquipmentGridRow({
                 : "Chưa ghi nhận"}
             </span>
           )}
+          {maintenanceAction}
         </div>
       ),
     },
@@ -161,7 +177,11 @@ export default function EquipmentGridRow({
         <div className="equipment-status-cell">
           <StatusBadge
             status={item.status}
-            label={item.pendingReceipt ? "Chờ bàn giao" : equipmentLifecycleLabel(item.status)}
+            label={
+              item.pendingReceipt
+                ? "Chờ bàn giao"
+                : equipmentLifecycleLabel(item.status)
+            }
           />
           {receipt}
         </div>

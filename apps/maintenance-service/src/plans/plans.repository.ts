@@ -39,15 +39,22 @@ export async function lockPlan(tx: Tx, tenantId: string, id: string) {
 export class PlansRepository {
   constructor(private readonly db: PrismaService) {}
   async list(scope: DataScope, q: ListPlansDto) {
-    const where = {
+    const today = calendarDate(vietnamToday());
+    const where: Prisma.MaintenancePlanWhereInput = {
       ...scopeWhere(scope),
+      ...(q.dueDays ? {AND: [
+        {status:'ACTIVE',nextDueDate:{gte:today,lt:new Date(today.getTime()+Number(q.dueDays)*86400000)}},
+        {OR:[{endDate:null},{nextDueDate:{lte:this.db.maintenancePlan.fields.endDate}}]}
+      ]}:{}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.status ? { status: q.status } : {}),
+      ...(q.q ? { name: { contains: q.q, mode: 'insensitive' as const } } : {}),
     };
     const [items, total] = await Promise.all([
       this.db.maintenancePlan.findMany({
         where,
+        include:{_count:{select:{tasks:{where:{status:'COMPLETED'}}}},commitment:{select:{maintenanceCount:true}}},
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -195,10 +202,95 @@ export class PlansRepository {
     return this.db.$transaction(async (tx) => {
       await lockPlan(tx, scope.tenantId, id);
       const before = await tx.maintenancePlan.findFirst({
-        where: { ...scopeWhere(scope), id },
+        where: {
+          ...scopeWhere(scope),
+          ...(scope.branchId ? { branchId: scope.branchId } : {}),
+          id,
+        },
       });
       if (!before) throw missing();
+      if (
+        input.expectedUpdatedAt &&
+        before.updatedAt.getTime() !==
+          new Date(input.expectedUpdatedAt).getTime()
+      )
+        throw conflict(
+          'PLAN_VERSION_CONFLICT',
+          'Kế hoạch đã được cập nhật. Đóng và mở lại biểu mẫu để lấy dữ liệu mới.',
+        );
+      const frequencyChanged =
+        (input.frequencyUnit !== undefined &&
+          input.frequencyUnit !== before.frequencyUnit) ||
+        (input.frequencyValue !== undefined &&
+          input.frequencyValue !== before.frequencyValue);
+      if (frequencyChanged && (before.commitmentId || before.policyVersionId))
+        throw conflict(
+          'COMMITMENT_FREQUENCY_LOCKED',
+          'Chu kỳ đã cam kết được giữ nguyên. Chỉ điều chỉnh ngày thực hiện và nội dung trong gói hiện có.',
+        );
+      const fixedMode = before.scheduleMode === 'FIXED_DATES';
+      if (
+        fixedMode &&
+        (frequencyChanged ||
+          (input.nextDueDate !== undefined &&
+            input.nextDueDate !== dateText(before.nextDueDate)))
+      )
+        throw conflict(
+          'FIXED_SCHEDULE_REQUIRED',
+          'Điều chỉnh các ngày chưa sinh công việc trong danh sách lịch cố định.',
+        );
+      if (!fixedMode && input.fixedDates !== undefined)
+        throw conflict(
+          'SCHEDULE_MODE_LOCKED',
+          'Không đổi kiểu lịch trong thao tác điều chỉnh.',
+        );
+      let changedFixedDates: string[] | undefined;
+      let fixedNextDate: Date | undefined;
+      if (input.fixedDates !== undefined) {
+        const original = Array.isArray(before.fixedDates)
+          ? before.fixedDates.map(String).sort()
+          : [];
+        const requested = [...new Set(input.fixedDates)].sort();
+        if (
+          requested.length !== input.fixedDates.length ||
+          requested.length !== original.length
+        )
+          throw conflict(
+            'COMMITMENT_COUNT_LOCKED',
+            'Giữ nguyên số lần bảo trì đã cam kết và không nhập ngày trùng.',
+          );
+        if (JSON.stringify(original) !== JSON.stringify(requested)) {
+          const generated = await tx.maintenanceTask.findMany({
+            where: { tenantId: scope.tenantId, maintenancePlanId: id },
+            select: { scheduledDate: true },
+          });
+          const dates = new Set(
+            generated.map((task) => dateText(task.scheduledDate)),
+          );
+          if ([...dates].some((date) => !requested.includes(date)))
+            throw conflict(
+              'GENERATED_TASK_IMMUTABLE',
+              'Không đổi ngày của công việc đã sinh.',
+            );
+          const pending = requested.filter((date) => !dates.has(date));
+          if (
+            !pending.length ||
+            pending.some(
+              (date) =>
+                (!original.includes(date) && date < vietnamToday()) ||
+                (before.endDate && calendarDate(date) > before.endDate),
+            )
+          )
+            throw conflict(
+              'INVALID_PENDING_SCHEDULE',
+              'Ngày thực hiện mới phải từ hôm nay, nằm trong thời hạn và còn kỳ chưa sinh.',
+            );
+          changedFixedDates = requested;
+          fixedNextDate = calendarDate(pending[0]);
+        }
+      }
       const scheduleChanged =
+        !!changedFixedDates ||
         (input.frequencyUnit !== undefined &&
           input.frequencyUnit !== before.frequencyUnit) ||
         (input.frequencyValue !== undefined &&
@@ -208,7 +300,11 @@ export class PlansRepository {
       const resuming = before.status === 'PAUSED' && input.status === 'ACTIVE';
       if (
         before.status === 'INACTIVE' &&
-        (scheduleChanged || (input.status && input.status !== 'INACTIVE'))
+        (scheduleChanged ||
+          input.name !== undefined ||
+          input.description !== undefined ||
+          input.checklist !== undefined ||
+          (input.status && input.status !== 'INACTIVE'))
       )
         throw conflict(
           'PLAN_INACTIVE',
@@ -219,11 +315,28 @@ export class PlansRepository {
           'RESUME_SCHEDULE_CONFLICT',
           'Resume and schedule edits must be separate requests',
         );
-      const nextDueDate = resuming
-        ? calendarDate(vietnamToday())
-        : input.nextDueDate
-          ? calendarDate(input.nextDueDate)
-          : before.nextDueDate;
+      const nextDueDate =
+        fixedNextDate ??
+        (resuming
+          ? calendarDate(vietnamToday())
+          : input.nextDueDate
+            ? calendarDate(input.nextDueDate)
+            : before.nextDueDate);
+      if (input.nextDueDate !== undefined && scheduleChanged && !fixedMode) {
+        const latest = await tx.maintenanceTask.findFirst({
+          where: { tenantId: scope.tenantId, maintenancePlanId: id },
+          orderBy: { scheduledDate: 'desc' },
+          select: { scheduledDate: true },
+        });
+        if (
+          dateText(nextDueDate) < vietnamToday() ||
+          (latest && nextDueDate <= latest.scheduledDate)
+        )
+          throw conflict(
+            'INVALID_NEXT_DUE_DATE',
+            'Ngày mới phải từ hôm nay và sau công việc đã sinh gần nhất.',
+          );
+      }
       if (
         (resuming || scheduleChanged) &&
         before.endDate &&
@@ -245,6 +358,10 @@ export class PlansRepository {
       const row = await tx.maintenancePlan.update({
         where: { id },
         data: {
+          ...(changedFixedDates ? { fixedDates: changedFixedDates } : {}),
+          ...(input.checklist !== undefined
+            ? { checklist: input.checklist as unknown as Prisma.InputJsonValue }
+            : {}),
           ...(input.name !== undefined ? { name: input.name.trim() } : {}),
           ...(input.description !== undefined
             ? { description: input.description }
@@ -263,6 +380,8 @@ export class PlansRepository {
       const fields = (p: typeof row) => ({
         name: p.name,
         description: p.description,
+        checklist: p.checklist,
+        fixedDates: p.fixedDates,
         frequencyUnit: p.frequencyUnit,
         frequencyValue: p.frequencyValue,
         anchorDate: dateText(p.anchorDate),
@@ -274,6 +393,7 @@ export class PlansRepository {
         await recordHistory(tx, before, 'PLAN_UPDATED', delta, {
           actorId,
           roles,
+          reason: input.reason?.trim(),
         });
       return row;
     });
@@ -284,9 +404,17 @@ export class PlansRepository {
       maintenancePlan: {
         ...scopeWhere(scope),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
+        ...(q.branchId ? { branchId: q.branchId } : {}),
       },
       ...(q.planId ? { maintenancePlanId: q.planId } : {}),
       ...(q.status ? { status: q.status } : {}),
+      ...(q.failedChecks ? {AND:[{status:'COMPLETED',completionSummary:{path:['checklist'],array_contains:[{status:'FAILED'}]}}]}:{}),
+      ...(q.overdue === 'true'
+        ? {
+            status: { in: ['PENDING', 'WORK_ORDER_CREATED'] },
+            scheduledDate: { lt: calendarDate(vietnamToday()) },
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.db.maintenanceTask.findMany({
@@ -299,6 +427,14 @@ export class PlansRepository {
       this.db.maintenanceTask.count({ where }),
     ]);
     return { items, total };
+  }
+  generatedDates(scope: DataScope, id: string, all: boolean) {
+    return this.db.maintenanceTask.findMany({
+      where: { tenantId: scope.tenantId, maintenancePlanId: id },
+      select: { scheduledDate: true },
+      orderBy: { scheduledDate: 'desc' },
+      ...(all ? {} : { take: 1 }),
+    });
   }
   async task(scope: DataScope, id: string) {
     const task = await this.db.maintenanceTask.findFirst({

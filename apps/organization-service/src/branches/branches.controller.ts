@@ -1,3 +1,5 @@
+import {ActivityQuery} from './activity-query';
+import { GovernanceService } from './governance.service';
 import {
   Body,
   Controller,
@@ -35,7 +37,56 @@ import {
 @Controller('branches')
 @AllowUserTypes('TENANT_STAFF')
 export class BranchesController {
-  constructor(private readonly branches: BranchesService) {}
+  @Get(':branchId/sites')
+  @RequirePermissions('customer:read')
+  sites(
+    @Param('branchId', ParseUUIDPipe) id: string,
+    @CurrentUser() p: Principal,
+    @Query() q: ListQueryDto,
+  ) {
+    return this.branches.sites(requireTenantId(p), id, q);
+  }
+  constructor(
+    private readonly branches: BranchesService,
+    private readonly review: GovernanceService,
+  ) {}
+  @Get('review/staff')
+  @RequirePermissions('branch:manage', 'user:read')
+  staff(@CurrentUser() p: Principal) {
+    return this.review.staff(p);
+  }
+  @Get('review/events/:id')
+  @RequirePermissions('branch:manage')
+  staffEvents(
+ @Query() q:ActivityQuery,    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.review.events(p,q,id);
+  }
+  @Get('review/events')
+  @RequirePermissions('branch:manage')
+  events(@CurrentUser() p: Principal,@Query() q:ActivityQuery) {
+    return this.review.events(p,q);
+  }
+  @Get('review/staff/:id')
+  @RequirePermissions('branch:manage')
+  duties(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.review.duties(p, id);
+  }
+  @Get(':id/impact')
+  @RequirePermissions('branch:manage')
+  impact(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.review.impact(p, id);
+  }
+  @Post(':id/transfer/:target')
+  @RequirePermissions('branch:manage')
+  transfer(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('target', ParseUUIDPipe) target: string,
+  ) {
+    return this.review.move(p, id, target);
+  }
 
   @Get()
   @RequirePermissions('branch:read')
@@ -52,7 +103,7 @@ export class BranchesController {
     @Body() body: CreateBranchDto,
     @CurrentUser() user: Principal,
   ): Promise<BranchResponse> {
-    return this.branches.create(requireTenantId(user), body);
+    return this.branches.create(requireTenantId(user), body,user.userId);
   }
 
   @Get(':branchId')
@@ -66,22 +117,28 @@ export class BranchesController {
 
   @Patch(':branchId')
   @RequirePermissions('branch:manage')
-  update(
+  async update(
     @Param('branchId', ParseUUIDPipe) id: string,
     @Body() body: UpdateBranchDto,
     @CurrentUser() user: Principal,
   ): Promise<BranchResponse> {
-    return this.branches.update(requireTenantId(user), id, body);
+    if (
+      body.status === 'INACTIVE' &&
+      (await this.branches.get(requireTenantId(user), id)).status === 'ACTIVE'
+    )
+      await this.review.assertClear(user, id);
+    return this.branches.update(requireTenantId(user), id, body, user.userId);
   }
 
   @Delete(':branchId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('branch:manage')
-  remove(
+  async remove(
     @Param('branchId', ParseUUIDPipe) id: string,
     @CurrentUser() user: Principal,
   ): Promise<void> {
-    return this.branches.remove(requireTenantId(user), id);
+    await this.review.assertClear(user, id);
+    return this.branches.remove(requireTenantId(user), id,user.userId);
   }
 
   @Get(':branchId/users')
@@ -95,23 +152,30 @@ export class BranchesController {
 
   @Post(':branchId/users')
   @RequirePermissions('branch:manage')
-  assignUser(
+  async assignUser(
     @Param('branchId', ParseUUIDPipe) id: string,
     @Body() body: AssignBranchUserDto,
     @CurrentUser() user: Principal,
   ): Promise<BranchUserAssignmentResponse> {
+    await this.review.checkMove(user, body.userId, id, body.isPrimary ?? false);
     return this.branches.assignUser(user, id, body);
   }
 
   @Delete(':branchId/users/:userId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('branch:manage')
-  unassignUser(
+  async unassignUser(
     @Param('branchId', ParseUUIDPipe) id: string,
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() user: Principal,
   ): Promise<void> {
-    return this.branches.unassignUser(requireTenantId(user), id, userId);
+    await this.review.checkMove(user, userId, id, false, true);
+    return this.branches.unassignUser(
+      requireTenantId(user),
+      id,
+      userId,
+      user.userId,
+    );
   }
 }
 
@@ -123,7 +187,10 @@ export class StaffInvitationsController {
   @Delete(':userId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('user:manage', 'branch:manage')
-  cancel(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: Principal) {
+  cancel(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() user: Principal,
+  ) {
     return this.branches.cancelStaffInvitation(user, userId);
   }
 }

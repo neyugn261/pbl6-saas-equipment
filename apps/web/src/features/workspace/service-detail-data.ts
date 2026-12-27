@@ -28,6 +28,7 @@ export const serviceLabels: Record<string, string> = {
   LIQUID_INGRESS: "Vào nước",
   MISUSE: "Sử dụng sai hướng dẫn",
   WEAR_AND_TEAR: "Hao mòn",
+  PASSED: "Đạt",
   NOT_DONE: "Chưa thực hiện",
   DONE: "Đã thực hiện",
   NOT_APPLICABLE: "Không áp dụng",

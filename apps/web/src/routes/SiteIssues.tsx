@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { useSupportRequest } from './use-support-request';
 import { roomPaths, type Room } from './room-paths';
 import { states } from './issue-states';
@@ -432,7 +433,7 @@ function ServiceVisits({ equipment }: { equipment: EquipmentRecord }) {
     </details>}
     <h3>Bảo trì và lịch sử dịch vụ</h3>
     {pack && <p>{[pack.packageCode, pack.name, pack.frequencyValue, pack.frequencyUnit].filter(Boolean).join(' · ') || pack.status}</p>}
-    {plans.value?.map((plan, i) => <p key={i}>{plan.name} · Kỳ đến hạn {plan.date}</p>)}
+    {plans.value?.map((plan, i) => <p key={i}>{maintenanceLabel(plan.name)} · Kỳ đến hạn {plan.date}</p>)}
     {visits.value?.map((v, i) => <p key={i}>
       {v.completedAt ? 'Hoàn thành ' + time(v.completedAt) : 'Lịch hẹn ' + time(v.scheduledStart) + (v.scheduledEnd ? ' – ' + time(v.scheduledEnd) : '')}
       {' '}<StatusBadge status={v.status} /> {[v.result, v.customerNote].filter(Boolean).join(' · ')}

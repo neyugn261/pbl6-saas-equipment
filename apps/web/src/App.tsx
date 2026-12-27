@@ -1,12 +1,17 @@
-import OnsiteSummary from './features/workspace/service-request/OnsiteSummary';
-import { TenantSubscriptionPage, PlatformUpgradeRequestsPage } from './features/platform/SubscriptionUpgrade';
-import {IssueInbox,SiteEquipment} from './routes/SiteIssues';
-import QuickDispatch from './features/workspace/QuickDispatch';
-import { equipmentCatalogueTarget } from './routes/equipment-catalogue-redirect';
+import {TenantLog} from "./features/workspace/TenantLog";
+import "./features/workspace/tenant-governance.css";
+import OnsiteSummary from "./features/workspace/service-request/OnsiteSummary";
+import {
+  TenantSubscriptionPage,
+  PlatformUpgradeRequestsPage,
+} from "./features/platform/SubscriptionUpgrade";
+import { IssueInbox, SiteEquipment } from "./routes/SiteIssues";
+import QuickDispatch from "./features/workspace/QuickDispatch";
+import { equipmentCatalogueTarget } from "./routes/equipment-catalogue-redirect";
 import EquipmentDirectory from "./features/equipment/EquipmentDirectory";
 import { BranchAllocationPage } from "./features/workspace/BranchManagement";
 import ServiceManagerWorkOrder from "./features/workspace/ServiceManagerWorkOrder";
-import { isServiceManager } from './features/workspace/service-request/workspace-types';
+import { isServiceManager } from "./features/workspace/service-request/workspace-types";
 import ServiceManagerShell from "./features/workspace/ServiceManagerShell";
 import WorkspaceRouteBoundary from "./features/workspace/WorkspaceRouteBoundary";
 import {
@@ -28,9 +33,17 @@ import {
 } from "./features/workspace/request-intake";
 import { useWorkspaceData } from "./features/workspace/workspace-data";
 import { recordLabel } from "./display-names";
-import { PartRequestDetail, PartRequestQueue } from "./features/inventory/PartRequests";
+import {
+  PartRequestDetail,
+  PartRequestQueue,
+} from "./features/inventory/PartRequests";
 import { WarrantyAssessmentPanel } from "./routes/ModelPolicyPanels";
-import { BulkHandoverPage, PublicQrInquiriesPage, PublicQrLandingPage, PublicQrSettingsPage } from './routes/MinhAssetUx';
+import {
+  BulkHandoverPage,
+  PublicQrInquiriesPage,
+  PublicQrLandingPage,
+  PublicQrSettingsPage,
+} from "./routes/MinhAssetUx";
 
 import {
   useEffect,
@@ -56,9 +69,12 @@ import { api, ApiError } from "./api/client";
 import { creators, has, home, menu } from "./auth/access";
 import { PriorityBadge, StatusBadge } from "./components/Badges";
 import ActivatePage from "./routes/ActivatePage";
-import { ForgotPasswordPage, ReissuedPasswordPage } from "./routes/PasswordPages";
-import LoginPage from './features/public/LoginPage';
-import { loginPathForArea, sessionAreaForPath } from './auth/entry';
+import {
+  ForgotPasswordPage,
+  ReissuedPasswordPage,
+} from "./routes/PasswordPages";
+import LoginPage from "./features/public/LoginPage";
+import { loginPathForArea, sessionAreaForPath } from "./auth/entry";
 import DashboardPage from "./features/workspace/RoleDashboard";
 import DemoPage from "./routes/DemoPage";
 
@@ -66,11 +82,21 @@ import InvitePage from "./routes/InvitePage";
 import CustomerRepresentative from "./routes/CustomerRepresentative";
 import QrPage from "./routes/QrPage";
 import EstimatePanel from "./routes/EstimatePanel";
+import ServiceQualityPanel from "./features/workspace/ServiceQualityPanel";
+import TenantBranchDetail from "./features/workspace/TenantBranchDetail";
+import TenantAttention from "./features/workspace/TenantAttention";
 import { NotificationInbox } from "./features/notifications/NotificationInbox";
 import { TenantContractDetailPage } from "./routes/TenantContracts";
 import { AttachmentsPanel } from "./features/attachments/AttachmentsPanel";
-const WorkOrderReportsPage = lazy(() => import('./features/reports/WorkOrderReports').then(module => ({ default: module.WorkOrderReportsPage })));
-const ServiceManagerRequestPage = lazy(() => import('./features/workspace/service-request/ServiceManagerRequestPage'));
+const WorkOrderReportsPage = lazy(() =>
+  import("./features/reports/WorkOrderReports").then((module) => ({
+    default: module.WorkOrderReportsPage,
+  })),
+);
+const ServiceManagerRequestPage = lazy(
+  () =>
+    import("./features/workspace/service-request/ServiceManagerRequestPage"),
+);
 
 import {
   getSessionArea,
@@ -159,17 +185,61 @@ const TenantListPage = lazy(() =>
     default: module.TenantListPage,
   })),
 );
-const PlatformPlansPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformPlansPage })));
-const PublicHomePage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.HomePage })));
-const RegistrationRequestsPage = lazy(() => import('./features/platform/PlatformRegistrationRequests').then(m => ({ default: m.RegistrationRequestsPage })));
-const RegistrationRequestDetail = lazy(() => import('./features/platform/PlatformRegistrationRequests').then(m => ({ default: m.RegistrationRequestDetail })));
-const PublicPricingPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.PricingPage })));
-const PublicRegistrationPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.RegistrationPage })));
-const PublicDataPolicyPage = lazy(() => import('./features/public/PublicWebsite').then(m => ({ default: m.DataPolicyPage })));
-const PlatformContractsPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformContractsPage })));
-const PlatformUsagePage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformUsagePage })));
-const PlatformAuditPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformAuditPage })));
-const PlatformAdminsPage = lazy(() => import('./features/platform/PlatformPages').then(m => ({ default: m.PlatformAdminsPage })));
+const PlatformPlansPage = lazy(() =>
+  import("./features/platform/PlatformPages").then((m) => ({
+    default: m.PlatformPlansPage,
+  })),
+);
+const PublicHomePage = lazy(() =>
+  import("./features/public/PublicWebsite").then((m) => ({
+    default: m.HomePage,
+  })),
+);
+const RegistrationRequestsPage = lazy(() =>
+  import("./features/platform/PlatformRegistrationRequests").then((m) => ({
+    default: m.RegistrationRequestsPage,
+  })),
+);
+const RegistrationRequestDetail = lazy(() =>
+  import("./features/platform/PlatformRegistrationRequests").then((m) => ({
+    default: m.RegistrationRequestDetail,
+  })),
+);
+const PublicPricingPage = lazy(() =>
+  import("./features/public/PublicWebsite").then((m) => ({
+    default: m.PricingPage,
+  })),
+);
+const PublicRegistrationPage = lazy(() =>
+  import("./features/public/PublicWebsite").then((m) => ({
+    default: m.RegistrationPage,
+  })),
+);
+const PublicDataPolicyPage = lazy(() =>
+  import("./features/public/PublicWebsite").then((m) => ({
+    default: m.DataPolicyPage,
+  })),
+);
+const PlatformContractsPage = lazy(() =>
+  import("./features/platform/PlatformPages").then((m) => ({
+    default: m.PlatformContractsPage,
+  })),
+);
+const PlatformUsagePage = lazy(() =>
+  import("./features/platform/PlatformPages").then((m) => ({
+    default: m.PlatformUsagePage,
+  })),
+);
+const PlatformAuditPage = lazy(() =>
+  import("./features/platform/PlatformPages").then((m) => ({
+    default: m.PlatformAuditPage,
+  })),
+);
+const PlatformAdminsPage = lazy(() =>
+  import("./features/platform/PlatformPages").then((m) => ({
+    default: m.PlatformAdminsPage,
+  })),
+);
 const TenantCreatePage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.TenantCreatePage,
@@ -230,7 +300,11 @@ const CustomerWorkspacePage = lazy(() =>
     default: module.CustomerWorkspacePage,
   })),
 );
-const ServiceCataloguePage = lazy(() => import('./routes/ServiceCataloguePage').then(module => ({ default: module.ServiceCataloguePage })));
+const ServiceCataloguePage = lazy(() =>
+  import("./routes/ServiceCataloguePage").then((module) => ({
+    default: module.ServiceCataloguePage,
+  })),
+);
 const EquipmentRegistrationPage = lazy(() =>
   import("./routes/EquipmentRegistration").then((module) => ({
     default: module.EquipmentRegistrationPage,
@@ -246,8 +320,14 @@ function EquipmentListRedirect() {
   const next = new URLSearchParams();
   if (params.get("import") === "1") next.set("import", "1");
   const status = params.get("handoverStatus") ?? params.get("status");
-  if (status === "PENDING_CUSTOMER_CONFIRMATION") next.set("registrationStatus", status);
-  return <Navigate to={{ pathname: "/app/equipment", search: next.toString() }} replace />;
+  if (status === "PENDING_CUSTOMER_CONFIRMATION")
+    next.set("registrationStatus", status);
+  return (
+    <Navigate
+      to={{ pathname: "/app/equipment", search: next.toString() }}
+      replace
+    />
+  );
 }
 function EquipmentCatalogueRedirect() {
   const { id } = useParams();
@@ -277,7 +357,7 @@ const LiveMaintenancePage = lazy(() =>
 );
 const MaintenanceHistoryPage = lazy(() =>
   import("./features/workspace/OperationsPages").then((module) => ({
-    default: module.WorkspaceMaintenanceHistoryPage,
+    default: module.WorkspaceMaintenanceHistoryRoute,
   })),
 );
 const NewRequestPage = lazy(() => import("./routes/NewServiceRequest"));
@@ -321,7 +401,10 @@ function Gate({ roles, children }: { roles: string[]; children: ReactNode }) {
   return profile && has(profile.roles, roles) ? (
     children
   ) : (
-    <Navigate to={getSessionArea() === "platform" ? "/admin/403" : "/403"} replace />
+    <Navigate
+      to={getSessionArea() === "platform" ? "/admin/403" : "/403"}
+      replace
+    />
   );
 }
 function WorkOrderPage() {
@@ -404,12 +487,20 @@ function Frame({
 }) {
   return (
     <>
-      {customHeader ?? <header className="m1-header page-title-header">
-        {eyebrow && <span className="m1-eyebrow page-title-eyebrow">{eyebrow}</span>}
-        <h1>{title}</h1>
-        {action && <div className="ws-actions page-title-actions">{action}</div>}
-        {description && <p className="page-title-description">{description}</p>}
-      </header>}
+      {customHeader ?? (
+        <header className="m1-header page-title-header">
+          {eyebrow && (
+            <span className="m1-eyebrow page-title-eyebrow">{eyebrow}</span>
+          )}
+          <h1>{title}</h1>
+          {action && (
+            <div className="ws-actions page-title-actions">{action}</div>
+          )}
+          {description && (
+            <p className="page-title-description">{description}</p>
+          )}
+        </header>
+      )}
       {children}
     </>
   );
@@ -535,7 +626,9 @@ function EquipmentPage() {
   const { profile } = useSession();
   const [params, setParams] = useSearchParams();
   const [revision, refresh] = useState(0);
-  const canManage = profile?.roles.some(role => ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role));
+  const canManage = profile?.roles.some((role) =>
+    ["TENANT_ADMIN", "SERVICE_MANAGER"].includes(role),
+  );
   const setImport = (open: boolean) => {
     const next = new URLSearchParams(params);
     if (open) next.set("import", "1");
@@ -546,12 +639,25 @@ function EquipmentPage() {
     <Frame
       title="Thiết bị"
       description="Tra cứu thiết bị đã tiếp nhận theo lô, hãng, loại, model và khách hàng; theo dõi bảo hành và gói bảo trì đã chọn."
-      action={canManage && (
-        <button type="button" className="ws-button" onClick={() => setImport(true)}>Nhập lô Excel</button>
-      )}
+      action={
+        canManage && (
+          <button
+            type="button"
+            className="ws-button"
+            onClick={() => setImport(true)}
+          >
+            Nhập lô Excel
+          </button>
+        )
+      }
     >
       <EquipmentDirectory revision={revision} />
-      {canManage && params.get("import") === "1" && <BulkHandoverPage close={() => setImport(false)} onImported={() => refresh(value => value + 1)} />}
+      {canManage && params.get("import") === "1" && (
+        <BulkHandoverPage
+          close={() => setImport(false)}
+          onImported={() => refresh((value) => value + 1)}
+        />
+      )}
     </Frame>
   );
 }
@@ -596,7 +702,9 @@ function RequestActivity({
           ) : history.error ? (
             <Problem error={history.error} />
           ) : !history.value?.length ? (
-            <p className="request-history-empty">Chưa có thay đổi trạng thái được ghi nhận.</p>
+            <p className="request-history-empty">
+              Chưa có thay đổi trạng thái được ghi nhận.
+            </p>
           ) : (
             <ol className="request-status-list">
               {history.value
@@ -617,7 +725,9 @@ function RequestActivity({
                             </span>
                           </>
                         ) : (
-                          <span className="request-status-created">Tạo yêu cầu</span>
+                          <span className="request-status-created">
+                            Tạo yêu cầu
+                          </span>
                         )}
                         <StatusBadge status={item.newStatus} />
                       </div>
@@ -635,7 +745,10 @@ function RequestActivity({
         </section>
       )}
       {mode !== "history" && (
-        <section className="request-conversation" aria-label="Danh sách bình luận">
+        <section
+          className="request-conversation"
+          aria-label="Danh sách bình luận"
+        >
           {mode !== "comments" && <h3>Bình luận</h3>}
           {comments.loading ? (
             <Loading />
@@ -673,7 +786,11 @@ function RequestActivity({
 }
 function RequestDetailRoute() {
   const { profile } = useSession();
-  return isServiceManager(profile) ? <ServiceManagerRequestPage /> : <RequestDetailPage />;
+  return isServiceManager(profile) ? (
+    <ServiceManagerRequestPage />
+  ) : (
+    <RequestDetailPage />
+  );
 }
 function RequestDetailPage() {
   const entry = useLocation();
@@ -697,9 +814,17 @@ function RequestDetailPage() {
   const actionDialog = useRef<HTMLDialogElement>(null);
   const actionLock = useRef(false);
   const [version, setVersion] = useState(0);
-  const [nextFocus, setNextFocus] = useState<{ id: string; generation: number; target: string }>();
+  const [nextFocus, setNextFocus] = useState<{
+    id: string;
+    generation: number;
+    target: string;
+  }>();
   const appliedFocus = useRef<typeof nextFocus>(undefined);
-  const [draftStart, setDraftStart] = useState<{ id: string; generation: number; sequence: number }>();
+  const [draftStart, setDraftStart] = useState<{
+    id: string;
+    generation: number;
+    sequence: number;
+  }>();
   const [comment, setComment] = useState("");
   const [visibility, setVisibility] = useState<"CUSTOMER" | "INTERNAL">(
     "CUSTOMER",
@@ -710,31 +835,46 @@ function RequestDetailPage() {
     currentOverride?.id === data.value?.id ? currentOverride : data.value;
   const intake = current && isManager ? requestIntake(current) : null;
   const inspectionEligible = isManager && canCreateInspection(current, 0);
-  const activeOrders = useWorkspaceData<Page<{ id: string; workOrderNo: string }>>(
+  const activeOrders = useWorkspaceData<
+    Page<{ id: string; workOrderNo: string }>
+  >(
     "workorders",
     inspectionEligible
       ? `/work-orders?serviceRequestId=${current?.id}&status=CREATED,ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD&pageSize=1`
       : null,
     version,
   );
-  const inspectionAllowed = isManager && canCreateInspection(current, activeOrders.data?.total);
+  const inspectionAllowed =
+    isManager && canCreateInspection(current, activeOrders.data?.total);
   const activeOrder = activeOrders.data?.items[0];
-  const completedOrderNo = isManager && current?.status === "REVIEWING" ? current.resolvedWorkOrderNo : null;
-  const completedOrderState = useWorkspaceData<Page<{ id: string; workOrderNo: string; type: string }>>(
+  const completedOrderNo =
+    isManager && current?.status === "REVIEWING"
+      ? current.resolvedWorkOrderNo
+      : null;
+  const completedOrderState = useWorkspaceData<
+    Page<{ id: string; workOrderNo: string; type: string }>
+  >(
     "workorders",
     completedOrderNo
       ? `/work-orders?serviceRequestId=${current?.id}&q=${encodeURIComponent(completedOrderNo)}&pageSize=10`
       : null,
     version,
   );
-  const completedOrder = completedOrderState.data?.items.find((item) => item.workOrderNo === completedOrderNo);
-  const completedInspection = completedOrder?.type === "INSPECTION" ? completedOrder : null;
+  const completedOrder = completedOrderState.data?.items.find(
+    (item) => item.workOrderNo === completedOrderNo,
+  );
+  const completedInspection =
+    completedOrder?.type === "INSPECTION" ? completedOrder : null;
   const showRepairResult = !completedInspection && !completedOrderState.loading;
   useEffect(() => {
     if (
-      busy || !nextFocus || nextFocus.id !== current?.id ||
-      nextFocus.generation !== sessionGeneration || nextFocus === appliedFocus.current
-    ) return;
+      busy ||
+      !nextFocus ||
+      nextFocus.id !== current?.id ||
+      nextFocus.generation !== sessionGeneration ||
+      nextFocus === appliedFocus.current
+    )
+      return;
     const target = document.getElementById(nextFocus.target);
     if (!target) return;
     appliedFocus.current = nextFocus;
@@ -744,12 +884,21 @@ function RequestDetailPage() {
   function advanceRequest(refreshed: RequestDetail, afterAssessment = false) {
     if (!isManager) return;
     const step = requestIntake(refreshed);
-    setNextFocus({ id: refreshed.id, generation: sessionGeneration, target: step.target ?? "request-intake" });
+    setNextFocus({
+      id: refreshed.id,
+      generation: sessionGeneration,
+      target: step.target ?? "request-intake",
+    });
     if (
-      afterAssessment && refreshed.coverageAssessment?.decision === "NOT_COVERED" &&
+      afterAssessment &&
+      refreshed.coverageAssessment?.decision === "NOT_COVERED" &&
       refreshed.allowedActions.includes("create-estimate")
     ) {
-      setDraftStart(previous => ({ id: refreshed.id, generation: sessionGeneration, sequence: (previous?.sequence ?? 0) + 1 }));
+      setDraftStart((previous) => ({
+        id: refreshed.id,
+        generation: sessionGeneration,
+        sequence: (previous?.sequence ?? 0) + 1,
+      }));
     }
   }
   const equipmentLabel = useLoad<EquipmentRecord | null>(
@@ -840,7 +989,8 @@ function RequestDetailPage() {
       actionDialog.current?.close();
       setPendingAction("");
       setActionReason("");
-      if (["review", "warranty-check", "accept"].includes(action)) advanceRequest(refreshed);
+      if (["review", "warranty-check", "accept"].includes(action))
+        advanceRequest(refreshed);
     } catch (cause) {
       if (getSessionGeneration() !== sessionGeneration) return;
       if (cause instanceof ApiError && cause.status === 409) {
@@ -915,13 +1065,26 @@ function RequestDetailPage() {
     <EstimatePanel
       key={`${sessionGeneration}:${current.id}`}
       requestNo={current.requestNo}
-      equipmentSummary={equipmentLabel.value
-        ? recordLabel(equipmentLabel.value.assetCode, equipmentLabel.value.displayName, "Thiết bị chưa xác định")
-        : undefined}
+      equipmentSummary={
+        equipmentLabel.value
+          ? recordLabel(
+              equipmentLabel.value.assetCode,
+              equipmentLabel.value.displayName,
+              "Thiết bị chưa xác định",
+            )
+          : undefined
+      }
       requestId={current.id}
-      equipmentModelId={equipmentLabel.value?.modelId || equipmentLabel.value?.model?.id}
+      equipmentModelId={
+        equipmentLabel.value?.modelId || equipmentLabel.value?.model?.id
+      }
       allowedActions={current.allowedActions ?? []}
-      openDraft={draftStart?.id === current.id && draftStart.generation === sessionGeneration ? draftStart.sequence : 0}
+      openDraft={
+        draftStart?.id === current.id &&
+        draftStart.generation === sessionGeneration
+          ? draftStart.sequence
+          : 0
+      }
       onChange={() => void refreshRequest()}
     />
   );
@@ -929,25 +1092,39 @@ function RequestDetailPage() {
   const maintenance = customerView && current?.type === "MAINTENANCE";
   const requestActions = current && (
     <div className="m1-actions">
-      {isManager && current.status === 'ACCEPTED' && current.branchId && <QuickDispatch key={`${sessionGeneration}:${current.id}`} requestId={current.id} branchId={current.branchId} onChanged={() => void refreshRequest()}/>}
-      <button className="request-refresh-action" disabled={busy} onClick={() => void refreshRequest()}>
+      {isManager && current.status === "ACCEPTED" && current.branchId && (
+        <QuickDispatch
+          key={`${sessionGeneration}:${current.id}`}
+          requestId={current.id}
+          branchId={current.branchId}
+          onChanged={() => void refreshRequest()}
+        />
+      )}
+      <button
+        className="request-refresh-action"
+        disabled={busy}
+        onClick={() => void refreshRequest()}
+      >
         Làm mới trạng thái
       </button>
       {inspectionAllowed && (
-        <button type="button" disabled={busy} onClick={() => inspectionDialog.current?.showModal()}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => inspectionDialog.current?.showModal()}
+        >
           Tạo lệnh khảo sát
         </button>
       )}
-      {current.status === "ACCEPTED" &&
-        isManager && (
-          <button
-            id="request-create-order"
-            disabled={busy}
-            onClick={() => void createWorkOrder()}
-          >
-            Tạo lệnh công việc
-          </button>
-        )}
+      {current.status === "ACCEPTED" && isManager && (
+        <button
+          id="request-create-order"
+          disabled={busy}
+          onClick={() => void createWorkOrder()}
+        >
+          Tạo lệnh công việc
+        </button>
+      )}
       {current.allowedActions
         ?.filter((action) => actions.includes(action))
         .map((action) => (
@@ -968,29 +1145,42 @@ function RequestDetailPage() {
         ))}
     </div>
   );
-  const customerHeader = customerView && current ? (
-    <header className="customer-request">
-      <div className="customer-request-top">
-        <div>
-          <div className="customer-request-meta">
-            <strong>{current.requestNo}</strong>
-            <StatusBadge status={current.status} />
-            <span>{maintenance ? "Bảo trì theo yêu cầu" : requestTypeLabels[current.type] ?? current.type}</span>
+  const customerHeader =
+    customerView && current ? (
+      <header className="customer-request">
+        <div className="customer-request-top">
+          <div>
+            <div className="customer-request-meta">
+              <strong>{current.requestNo}</strong>
+              <StatusBadge status={current.status} />
+              <span>
+                {maintenance
+                  ? "Bảo trì theo yêu cầu"
+                  : (requestTypeLabels[current.type] ?? current.type)}
+              </span>
+            </div>
+            <h1>{current.title}</h1>
+            <div className="customer-request-meta">
+              <time dateTime={current.createdAt}>
+                Gửi lúc {formatDate(current.createdAt)}
+              </time>
+              <span>
+                Ưu tiên <PriorityBadge priority={current.priority} />
+              </span>
+            </div>
           </div>
-          <h1>{current.title}</h1>
-          <div className="customer-request-meta">
-            <time dateTime={current.createdAt}>Gửi lúc {formatDate(current.createdAt)}</time>
-            <span>Ưu tiên <PriorityBadge priority={current.priority} /></span>
-          </div>
+          {requestActions}
         </div>
-        {requestActions}
-      </div>
-      <div className="customer-request-next">
-        <strong>{["CLOSED", "CANCELLED", "REJECTED"].includes(current.status) ? "Kết quả" : "Bước tiếp theo"}</strong>
-        <span>{customerRequestStep(current.status, current.type)}</span>
-      </div>
-    </header>
-  ) : undefined;
+        <div className="customer-request-next">
+          <strong>
+            {["CLOSED", "CANCELLED", "REJECTED"].includes(current.status)
+              ? "Kết quả"
+              : "Bước tiếp theo"}
+          </strong>
+          <span>{customerRequestStep(current.status, current.type)}</span>
+        </div>
+      </header>
+    ) : undefined;
   return (
     <Frame
       customHeader={customerHeader}
@@ -1007,12 +1197,16 @@ function RequestDetailPage() {
       ) : (
         current && (
           <>
-            {!customerView && <div className="m1-entity-status">
-              <StatusBadge status={current.status} />
-              <PriorityBadge priority={current.priority} />
-              <span>{requestTypeLabels[current.type] ?? current.type}</span>
-            </div>}
-            {current.onsite && customerView && <OnsiteSummary key={version} requestId={current.id} embedded />}
+            {!customerView && (
+              <div className="m1-entity-status">
+                <StatusBadge status={current.status} />
+                <PriorityBadge priority={current.priority} />
+                <span>{requestTypeLabels[current.type] ?? current.type}</span>
+              </div>
+            )}
+            {current.onsite && customerView && (
+              <OnsiteSummary key={version} requestId={current.id} embedded />
+            )}
             {entry.state?.created && (
               <ServiceNotice title="Biên nhận yêu cầu dịch vụ">
                 <p>
@@ -1022,14 +1216,17 @@ function RequestDetailPage() {
                 </p>
               </ServiceNotice>
             )}
-            {!customerView && <ServiceNotice
-              title={`Bên cần hành động: ${requestResponsibility(current.status)[0]}`}
-            >
-              <p>
-                {requestResponsibility(current.status)[1]}. Người kiểm tra bảo
-                hành và người thực hiện công việc được ghi riêng trong lịch sử.
-              </p>
-            </ServiceNotice>}
+            {!customerView && (
+              <ServiceNotice
+                title={`Bên cần hành động: ${requestResponsibility(current.status)[0]}`}
+              >
+                <p>
+                  {requestResponsibility(current.status)[1]}. Người kiểm tra bảo
+                  hành và người thực hiện công việc được ghi riêng trong lịch
+                  sử.
+                </p>
+              </ServiceNotice>
+            )}
             {(current.status === "RESOLVED" ||
               current.status === "CLOSED" ||
               (Boolean(current.resolutionResult) && showRepairResult)) && (
@@ -1037,26 +1234,66 @@ function RequestDetailPage() {
             )}
             {completedInspection && (
               <ServiceNotice title="Đã hoàn tất khảo sát">
-                <p>{current.resolutionSummary || "Xem báo cáo khảo sát để xác định phạm vi sửa chữa."}</p>
+                <p>
+                  {current.resolutionSummary ||
+                    "Xem báo cáo khảo sát để xác định phạm vi sửa chữa."}
+                </p>
                 <p>Lập dự toán khi đã xác định được công việc và chi phí.</p>
-                <Link to={`/app/work-orders/${completedInspection.id}`}>Mở lệnh {completedInspection.workOrderNo}</Link>
+                <Link to={`/app/work-orders/${completedInspection.id}`}>
+                  Mở lệnh {completedInspection.workOrderNo}
+                </Link>
               </ServiceNotice>
             )}
-            {isManager && showRepairResult && current.resolutionResult === "UNRESOLVED" && (
-              <section className="m1-card workshop-outcome-warning" aria-label="Kết quả xử lý trước">
-                <strong>Lần xử lý trước chưa giải quyết được sự cố</strong>
-                <p>{current.resolutionSummary || "Chưa có tóm tắt kết quả kỹ thuật."}</p>
-                <p>Đọc lệnh liên quan và xác định phương án xử lý tiếp.</p>
-              </section>
-            )}
+            {isManager &&
+              showRepairResult &&
+              current.resolutionResult === "UNRESOLVED" && (
+                <section
+                  className="m1-card workshop-outcome-warning"
+                  aria-label="Kết quả xử lý trước"
+                >
+                  <strong>Lần xử lý trước chưa giải quyết được sự cố</strong>
+                  <p>
+                    {current.resolutionSummary ||
+                      "Chưa có tóm tắt kết quả kỹ thuật."}
+                  </p>
+                  <p>Đọc lệnh liên quan và xác định phương án xử lý tiếp.</p>
+                </section>
+              )}
+            <ServiceQualityPanel requestId={current.id} />
             {error ? <Problem error={error} /> : null}
             {intake && (
-              <section id="request-intake" tabIndex={-1} aria-label="Tiến trình tiếp nhận">
+              <section
+                id="request-intake"
+                tabIndex={-1}
+                aria-label="Tiến trình tiếp nhận"
+              >
                 <ol className="sd-progress request-intake-progress">
-                  {["Tiếp nhận & thẩm định", "Thống nhất phương án", "Điều phối & theo dõi"].map((label, index) => (
-                    <li key={label} data-state={index < Math.max(0, intake.stage - 1) ? "done" : index === Math.max(0, intake.stage - 1) ? "current" : "pending"}
-                      aria-current={index === Math.max(0, intake.stage - 1) ? "step" : undefined}>
-                      <span aria-hidden="true">{index < Math.max(0, intake.stage - 1) ? "✓" : index + 1}</span>{label}
+                  {[
+                    "Tiếp nhận & thẩm định",
+                    "Thống nhất phương án",
+                    "Điều phối & theo dõi",
+                  ].map((label, index) => (
+                    <li
+                      key={label}
+                      data-state={
+                        index < Math.max(0, intake.stage - 1)
+                          ? "done"
+                          : index === Math.max(0, intake.stage - 1)
+                            ? "current"
+                            : "pending"
+                      }
+                      aria-current={
+                        index === Math.max(0, intake.stage - 1)
+                          ? "step"
+                          : undefined
+                      }
+                    >
+                      <span aria-hidden="true">
+                        {index < Math.max(0, intake.stage - 1)
+                          ? "✓"
+                          : index + 1}
+                      </span>
+                      {label}
                     </li>
                   ))}
                 </ol>
@@ -1066,20 +1303,42 @@ function RequestDetailPage() {
               </section>
             )}
             {!customerView && requestActions}
-            {inspectionEligible && activeOrders.error && <p role="alert">Chưa kiểm tra được lệnh đang mở. Dùng Làm mới trạng thái để thử lại.</p>}
-            {activeOrder && (
-              <p><Link to={`/app/work-orders/${activeOrder.id}`}>Mở lệnh đang xử lý {activeOrder.workOrderNo}</Link></p>
+            {inspectionEligible && activeOrders.error && (
+              <p role="alert">
+                Chưa kiểm tra được lệnh đang mở. Dùng Làm mới trạng thái để thử
+                lại.
+              </p>
             )}
-            <dialog ref={inspectionDialog} aria-label="Xác nhận tạo lệnh khảo sát">
+            {activeOrder && (
+              <p>
+                <Link to={`/app/work-orders/${activeOrder.id}`}>
+                  Mở lệnh đang xử lý {activeOrder.workOrderNo}
+                </Link>
+              </p>
+            )}
+            <dialog
+              ref={inspectionDialog}
+              aria-label="Xác nhận tạo lệnh khảo sát"
+            >
               <form method="dialog" className="m1-form">
                 <h2>Tạo lệnh khảo sát</h2>
-                <p>Xác nhận đã thống nhất phạm vi khảo sát với khách. Sau khảo sát, xem lại yêu cầu để thẩm định và lập dự toán nếu đủ điều kiện.</p>
+                <p>
+                  Xác nhận đã thống nhất phạm vi khảo sát với khách. Sau khảo
+                  sát, xem lại yêu cầu để thẩm định và lập dự toán nếu đủ điều
+                  kiện.
+                </p>
                 <div className="m1-actions">
                   <button type="submit">Quay lại</button>
-                  <button type="button" disabled={busy || !inspectionAllowed} onClick={() => {
-                    inspectionDialog.current?.close();
-                    void createWorkOrder("INSPECTION");
-                  }}>Xác nhận tạo lệnh</button>
+                  <button
+                    type="button"
+                    disabled={busy || !inspectionAllowed}
+                    onClick={() => {
+                      inspectionDialog.current?.close();
+                      void createWorkOrder("INSPECTION");
+                    }}
+                  >
+                    Xác nhận tạo lệnh
+                  </button>
                 </div>
               </form>
             </dialog>
@@ -1091,8 +1350,12 @@ function RequestDetailPage() {
             )}
             {intake && (
               <div className="sd-stack request-intake-panels">
-                <div id="request-assessment" tabIndex={-1}>{assessmentPanel}</div>
-                <div id="request-estimate" tabIndex={-1}>{estimatePanel}</div>
+                <div id="request-assessment" tabIndex={-1}>
+                  {assessmentPanel}
+                </div>
+                <div id="request-estimate" tabIndex={-1}>
+                  {estimatePanel}
+                </div>
               </div>
             )}
             <ServiceSections
@@ -1101,20 +1364,33 @@ function RequestDetailPage() {
                   key: "overview",
                   label: "Thông tin & trao đổi",
                   content: (
-                    <div className={customerView ? "sd-columns request-overview customer-overview" : "sd-columns request-overview"}>
+                    <div
+                      className={
+                        customerView
+                          ? "sd-columns request-overview customer-overview"
+                          : "sd-columns request-overview"
+                      }
+                    >
                       <div className="sd-stack request-overview-main">
-                        <ServiceCard title={maintenance ? "Nội dung bảo trì" : "Mô tả sự cố"}>
-                          <p className="request-overview-description">{current.description || "Chưa có mô tả."}</p>
+                        <ServiceCard
+                          title={
+                            maintenance ? "Nội dung bảo trì" : "Mô tả sự cố"
+                          }
+                        >
+                          <p className="request-overview-description">
+                            {current.description || "Chưa có mô tả."}
+                          </p>
                         </ServiceCard>
-                        <ServiceCard title="Trao đổi" description="Theo dõi phản hồi và bổ sung thông tin cho yêu cầu này.">
+                        <ServiceCard
+                          title="Trao đổi"
+                          description="Theo dõi phản hồi và bổ sung thông tin cho yêu cầu này."
+                        >
                           <RequestActivity
                             id={current.id}
                             version={version}
                             mode="comments"
                           />
-                          {current.allowedActions?.includes(
-                            "add-comment",
-                          ) ? (
+                          {current.allowedActions?.includes("add-comment") ? (
                             <form
                               id="request-comments"
                               className="m1-comment request-comment-composer"
@@ -1178,7 +1454,8 @@ function RequestDetailPage() {
                                 id="request-comment-visibility-help"
                                 className="request-comment-help"
                               >
-                                {profile?.userType !== "CUSTOMER" && visibility === "INTERNAL"
+                                {profile?.userType !== "CUSTOMER" &&
+                                visibility === "INTERNAL"
                                   ? "Chỉ nhân viên có quyền truy cập yêu cầu thấy bình luận này."
                                   : "Khách hàng và nhân viên có quyền truy cập yêu cầu thấy bình luận này."}
                               </p>
@@ -1187,43 +1464,136 @@ function RequestDetailPage() {
                             <p>Chỉ xem trao đổi theo quyền hiện tại.</p>
                           )}
                         </ServiceCard>
-                        {(current.resolutionSummary || current.resolutionResult) && (
+                        {(current.resolutionSummary ||
+                          current.resolutionResult) && (
                           <ServiceCard title="Kết quả dịch vụ">
-                            <p className="request-overview-description">{current.resolutionSummary || "Chưa có tóm tắt kết quả."}</p>
-                            <ServiceFacts items={[
-                              { label: "Kết quả", value: serviceLabels[current.resolutionResult ?? ""] ?? "Chưa ghi nhận" },
-                              { label: "Lệnh công việc", value: current.resolvedWorkOrderNo || "Chưa ghi nhận" },
-                              { label: "Hoàn thành lúc", value: formatDate(current.resolutionCompletedAt) },
-                            ]} />
+                            <p className="request-overview-description">
+                              {current.resolutionSummary ||
+                                "Chưa có tóm tắt kết quả."}
+                            </p>
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Kết quả",
+                                  value:
+                                    serviceLabels[
+                                      current.resolutionResult ?? ""
+                                    ] ?? "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Lệnh công việc",
+                                  value:
+                                    current.resolvedWorkOrderNo ||
+                                    "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Hoàn thành lúc",
+                                  value: formatDate(
+                                    current.resolutionCompletedAt,
+                                  ),
+                                },
+                              ]}
+                            />
                           </ServiceCard>
                         )}
                         <div className="request-result-attachments">
-                          <AttachmentsPanel kind="SERVICE_REQUEST_RESULT" requestId={current.id} />
+                          <AttachmentsPanel
+                            kind="SERVICE_REQUEST_RESULT"
+                            requestId={current.id}
+                          />
                         </div>
                       </div>
-                      <aside className="sd-stack request-overview-aside" aria-label="Thông tin liên quan đến yêu cầu">
-                        {!customerView && <ServiceCard title="Thông tin yêu cầu">
-                          <ServiceFacts items={[
-                            { label: "Trạng thái", value: <StatusBadge status={current.status} /> },
-                            { label: "Ưu tiên", value: <PriorityBadge priority={current.priority} /> },
-                            { label: "Loại yêu cầu", value: requestTypeLabels[current.type] ?? current.type },
-                            { label: "Bảo hành khi xét duyệt", value: current.warrantyCheck?.result ? <StatusBadge status={current.warrantyCheck.result} /> : "Chưa kiểm tra" },
-                            { label: "Thời điểm gửi", value: formatDate(current.createdAt) },
-                          ]} />
-                        </ServiceCard>}
+                      <aside
+                        className="sd-stack request-overview-aside"
+                        aria-label="Thông tin liên quan đến yêu cầu"
+                      >
+                        {!customerView && (
+                          <ServiceCard title="Thông tin yêu cầu">
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Trạng thái",
+                                  value: (
+                                    <StatusBadge status={current.status} />
+                                  ),
+                                },
+                                {
+                                  label: "Ưu tiên",
+                                  value: (
+                                    <PriorityBadge
+                                      priority={current.priority}
+                                    />
+                                  ),
+                                },
+                                {
+                                  label: "Loại yêu cầu",
+                                  value:
+                                    requestTypeLabels[current.type] ??
+                                    current.type,
+                                },
+                                {
+                                  label: "Bảo hành khi xét duyệt",
+                                  value: current.warrantyCheck?.result ? (
+                                    <StatusBadge
+                                      status={current.warrantyCheck.result}
+                                    />
+                                  ) : (
+                                    "Chưa kiểm tra"
+                                  ),
+                                },
+                                {
+                                  label: "Thời điểm gửi",
+                                  value: formatDate(current.createdAt),
+                                },
+                              ]}
+                            />
+                          </ServiceCard>
+                        )}
                         <ServiceCard title="Thiết bị liên quan">
-                          <Link className="m1-equipment-link" to={`${profile?.userType === "CUSTOMER" ? "/portal" : "/app"}/equipment/${current.equipmentId}`}>
-                            <span className="m1-entity-avatar" aria-hidden="true"><Boxes size={19} /></span>
+                          <Link
+                            className="m1-equipment-link"
+                            to={`${profile?.userType === "CUSTOMER" ? "/portal" : "/app"}/equipment/${current.equipmentId}`}
+                          >
+                            <span
+                              className="m1-entity-avatar"
+                              aria-hidden="true"
+                            >
+                              <Boxes size={19} />
+                            </span>
                             <span>
-                              <strong>{equipmentLabel.value?.displayName || equipmentLabel.value?.model?.name || equipmentLabel.value?.assetCode || "Mở hồ sơ thiết bị"}</strong>
-                              <small>Xem hồ sơ thiết bị <ChevronRight size={14} aria-hidden="true" /></small>
+                              <strong>
+                                {equipmentLabel.value?.displayName ||
+                                  equipmentLabel.value?.model?.name ||
+                                  equipmentLabel.value?.assetCode ||
+                                  "Mở hồ sơ thiết bị"}
+                              </strong>
+                              <small>
+                                Xem hồ sơ thiết bị{" "}
+                                <ChevronRight size={14} aria-hidden="true" />
+                              </small>
                             </span>
                           </Link>
-                          {equipmentLabel.loading ? <Loading /> : equipmentLabel.error ? <Problem error={equipmentLabel.error} /> : (
-                            <ServiceFacts items={[
-                              { label: "Mã thiết bị", value: equipmentLabel.value?.assetCode || "Chưa ghi nhận" },
-                              { label: "Số sê-ri", value: equipmentLabel.value?.serialNumber || "Chưa ghi nhận" },
-                            ]} />
+                          {equipmentLabel.loading ? (
+                            <Loading />
+                          ) : equipmentLabel.error ? (
+                            <Problem error={equipmentLabel.error} />
+                          ) : (
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Mã thiết bị",
+                                  value:
+                                    equipmentLabel.value?.assetCode ||
+                                    "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Số sê-ri",
+                                  value:
+                                    equipmentLabel.value?.serialNumber ||
+                                    "Chưa ghi nhận",
+                                },
+                              ]}
+                            />
                           )}
                         </ServiceCard>
                         {profile?.roles.includes("SERVICE_MANAGER") && (
@@ -1238,7 +1608,11 @@ function RequestDetailPage() {
                 },
                 {
                   key: "decision",
-                  label: intake ? "Hồ sơ & chính sách" : maintenance ? "Hồ sơ & dự toán" : "Bảo hành & dự toán",
+                  label: intake
+                    ? "Hồ sơ & chính sách"
+                    : maintenance
+                      ? "Hồ sơ & dự toán"
+                      : "Bảo hành & dự toán",
                   content: (
                     <div className="sd-stack request-policy-section">
                       <RequestDossierExtras
@@ -1252,13 +1626,20 @@ function RequestDetailPage() {
                             {current.resolutionChecklist.map((item) => (
                               <li key={item.itemId}>
                                 <span>{item.title}</span>
-                                <span className="ws-pill">{serviceLabels[item.status] ?? item.status}</span>
+                                <span className="ws-pill">
+                                  {serviceLabels[item.status] ?? item.status}
+                                </span>
                               </li>
                             ))}
                           </ul>
                         </ServiceCard>
                       )}
-                      {!intake && <>{assessmentPanel}{estimatePanel}</>}
+                      {!intake && (
+                        <>
+                          {assessmentPanel}
+                          {estimatePanel}
+                        </>
+                      )}
                     </div>
                   ),
                 },
@@ -1266,7 +1647,10 @@ function RequestDetailPage() {
                   key: "history",
                   label: "Lịch sử xử lý",
                   content: (
-                    <ServiceCard title="Lịch sử xử lý" description="Các lần chuyển trạng thái và lý do được ghi nhận cho yêu cầu.">
+                    <ServiceCard
+                      title="Lịch sử xử lý"
+                      description="Các lần chuyển trạng thái và lý do được ghi nhận cho yêu cầu."
+                    >
                       <RequestActivity
                         id={current.id}
                         version={version}
@@ -1392,10 +1776,14 @@ const tenantRoles = [
   "TECHNICIAN",
   "INVENTORY_STAFF",
 ];
-import { MemberEquipment, MemberManagement } from './routes/SiteMembers';
+import { MemberEquipment, MemberManagement } from "./routes/SiteMembers";
 function SiteHome() {
   const { search } = useLocation();
-  return new URLSearchParams(search).has('equipment') ? <SiteEquipment /> : <DashboardPage />;
+  return new URLSearchParams(search).has("equipment") ? (
+    <SiteEquipment />
+  ) : (
+    <DashboardPage />
+  );
 }
 const customerRoles = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
 function HistoryFeedPageRoute() {
@@ -1429,7 +1817,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <EquipmentCatalogueRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
-    { path: '/app/service-catalogue', element: <ServiceCataloguePage />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
+    {
+      path: "/app/service-catalogue",
+      element: <ServiceCataloguePage />,
+      roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
+    },
     {
       path: "/app/equipment-models",
       element: <EquipmentCatalogueRedirect />,
@@ -1440,9 +1832,21 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <EquipmentListRedirect />,
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
-    { path: '/app/bulk-handovers', element: <Navigate to="/app/equipment?import=1" replace />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
-    { path: '/app/public-qr-inquiries', element: <PublicQrInquiriesPage />, roles: ['SERVICE_MANAGER'] },
-    { path: '/app/equipment/:id/public-qr', element: <PublicQrSettingsPage />, roles: ['TENANT_ADMIN', 'SERVICE_MANAGER'] },
+    {
+      path: "/app/bulk-handovers",
+      element: <Navigate to="/app/equipment?import=1" replace />,
+      roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
+    },
+    {
+      path: "/app/public-qr-inquiries",
+      element: <PublicQrInquiriesPage />,
+      roles: ["SERVICE_MANAGER"],
+    },
+    {
+      path: "/app/equipment/:id/public-qr",
+      element: <PublicQrSettingsPage />,
+      roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
+    },
     {
       path: "/app/equipment-handovers",
       element: <EquipmentListRedirect />,
@@ -1600,14 +2004,29 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       ],
     },
     {
+      path: "/app/organization/attention",
+      element: <TenantAttention />,
+      roles: ["TENANT_ADMIN"],
+    },
+    {
       path: "/app/inventory/warehouses/:warehouseId",
       element: <InventoryWarehousePage />,
-      roles: ["TENANT_ADMIN", "SERVICE_MANAGER", "TECHNICIAN", "INVENTORY_STAFF"],
+      roles: [
+        "TENANT_ADMIN",
+        "SERVICE_MANAGER",
+        "TECHNICIAN",
+        "INVENTORY_STAFF",
+      ],
     },
     {
       path: "/app/inventory/warehouses/:warehouseId/parts/:id",
       element: <InventoryPartPage />,
-      roles: ["TENANT_ADMIN", "SERVICE_MANAGER", "TECHNICIAN", "INVENTORY_STAFF"],
+      roles: [
+        "TENANT_ADMIN",
+        "SERVICE_MANAGER",
+        "TECHNICIAN",
+        "INVENTORY_STAFF",
+      ],
     },
     {
       path: "/app/inventory/requests",
@@ -1630,6 +2049,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: ["TENANT_ADMIN"],
     },
     {
+      path: "/app/organization/branches/:id",
+      element: <TenantBranchDetail />,
+      roles: ["TENANT_ADMIN"],
+    },
+    {
       path: "/app/organization/branches",
       element: <BranchesPage />,
       roles: ["TENANT_ADMIN"],
@@ -1640,6 +2064,8 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: ["TENANT_ADMIN"],
     },
     {
+      path:"/app/organization/activity",element:<TenantLog/>,roles:["TENANT_ADMIN"],
+    },{
       path: "/app/organization/users",
       element: <UsersPage />,
       roles: ["TENANT_ADMIN"],
@@ -1665,7 +2091,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: tenantRoles,
     },
     { path: "/admin", element: <DashboardPage />, roles: ["PLATFORM_ADMIN"] },
-    { path: "/admin/dashboard", element: <DashboardPage />, roles: ["PLATFORM_ADMIN"] },
+    {
+      path: "/admin/dashboard",
+      element: <DashboardPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
     {
       path: "/admin/tenants",
       element: <TenantListPage />,
@@ -1706,19 +2136,71 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <PlatformPlansPage />,
       roles: ["PLATFORM_ADMIN"],
     },
-    { path: '/admin/contracts', element: <PlatformContractsPage />, roles: ['PLATFORM_ADMIN'] },
-    { path: '/admin/registration-requests', element: <RegistrationRequestsPage />, roles: ['PLATFORM_ADMIN'] },
-    { path: '/admin/registration-requests/:id', element: <RegistrationRequestDetail />, roles: ['PLATFORM_ADMIN'] },
-    { path: '/app/subscription', element: <TenantSubscriptionPage />, roles: ['TENANT_ADMIN'] },
-    { path: '/admin/upgrade-requests', element: <PlatformUpgradeRequestsPage />, roles: ['PLATFORM_ADMIN'] },
-    { path: '/admin/usage', element: <PlatformUsagePage />, roles: ['PLATFORM_ADMIN'] },
-    { path: '/admin/tenant-admins', element: <PlatformAdminsPage />, roles: ['PLATFORM_ADMIN'] },
-    {path:'/portal/member',element:<DashboardPage/>,roles:['CUSTOMER_USER']},
-    {path:'/portal/member/equipment',element:<MemberEquipment/>,roles:['CUSTOMER_USER']},
-    {path:'/portal/members',element:<MemberManagement/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN']},
-    {path:'/portal/site',element:<SiteHome/>,roles:['CUSTOMER_SITE_MANAGER']},
-    {path:'/portal/site-equipment',element:<SiteEquipment/>,roles:['CUSTOMER_SITE_MANAGER']},
-    {path:'/portal/issues',element:<IssueInbox/>,roles:['CUSTOMER_SITE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER']},
+    {
+      path: "/admin/contracts",
+      element: <PlatformContractsPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/registration-requests",
+      element: <RegistrationRequestsPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/registration-requests/:id",
+      element: <RegistrationRequestDetail />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/app/subscription",
+      element: <TenantSubscriptionPage />,
+      roles: ["TENANT_ADMIN"],
+    },
+    {
+      path: "/admin/upgrade-requests",
+      element: <PlatformUpgradeRequestsPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/usage",
+      element: <PlatformUsagePage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/admin/tenant-admins",
+      element: <PlatformAdminsPage />,
+      roles: ["PLATFORM_ADMIN"],
+    },
+    {
+      path: "/portal/member",
+      element: <DashboardPage />,
+      roles: ["CUSTOMER_USER"],
+    },
+    {
+      path: "/portal/member/equipment",
+      element: <MemberEquipment />,
+      roles: ["CUSTOMER_USER"],
+    },
+    {
+      path: "/portal/members",
+      element: <MemberManagement />,
+      roles: ["CUSTOMER_SITE_MANAGER", "CUSTOMER_ADMIN"],
+    },
+    {
+      path: "/portal/site",
+      element: <SiteHome />,
+      roles: ["CUSTOMER_SITE_MANAGER"],
+    },
+    {
+      path: "/portal/site-equipment",
+      element: <SiteEquipment />,
+      roles: ["CUSTOMER_SITE_MANAGER"],
+    },
+    {
+      path: "/portal/issues",
+      element: <IssueInbox />,
+      roles: ["CUSTOMER_SITE_MANAGER", "CUSTOMER_ADMIN", "CUSTOMER_USER"],
+    },
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
       path: "/portal/equipment",
@@ -1813,7 +2295,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/notifications",
       element: <NotificationInbox />,
-      roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'],
+      roles: [...customerRoles, "CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/portal/equipment-handovers",
@@ -1825,7 +2307,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <HandoverDetailPage />,
       roles: customerRoles,
     },
-    { path: "/portal/profile", element: <ProfilePage />, roles: [...customerRoles,'CUSTOMER_SITE_MANAGER'] },
+    {
+      path: "/portal/profile",
+      element: <ProfilePage />,
+      roles: [...customerRoles, "CUSTOMER_SITE_MANAGER"],
+    },
     {
       path: "/portal/users",
       element: <UsersPage />,
@@ -1847,17 +2333,41 @@ function Authenticated() {
   const { profile } = useSession();
   const location = useLocation();
   if (!profile) {
-    const target = loginPathForArea(getSessionArea()) +
-      "?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
+    const target =
+      loginPathForArea(getSessionArea()) +
+      "?next=" +
+      encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={target} replace />;
   }
-  return (
-    profile.roles.includes('CUSTOMER_USER') && !['/portal/member','/portal/member/equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? <Navigate replace to="/portal/member"/> :
-    profile.roles.includes('CUSTOMER_SITE_MANAGER') && !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) && !['/portal/members','/portal/site','/portal/site-equipment','/portal/issues','/portal/profile','/portal/notifications'].includes(location.pathname) ? <Navigate replace to='/portal/site'/> :
+  return profile.roles.includes("CUSTOMER_USER") &&
+    ![
+      "/portal/member",
+      "/portal/member/equipment",
+      "/portal/issues",
+      "/portal/profile",
+      "/portal/notifications",
+    ].includes(location.pathname) &&
+    !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? (
+    <Navigate replace to="/portal/member" />
+  ) : profile.roles.includes("CUSTOMER_SITE_MANAGER") &&
+    !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) &&
+    ![
+      "/portal/members",
+      "/portal/site",
+      "/portal/site-equipment",
+      "/portal/issues",
+      "/portal/profile",
+      "/portal/notifications",
+    ].includes(location.pathname) ? (
+    <Navigate replace to="/portal/site" />
+  ) : (
     <Layout key={getSessionGeneration()}>
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/admin/403" element={<Message code="403" title="Không có quyền truy cập" />} />
+        <Route
+          path="/admin/403"
+          element={<Message code="403" title="Không có quyền truy cập" />}
+        />
         <Route path="/demo" element={<DemoPage />} />
         {workspaceRoutes.map((item) => (
           <Route
@@ -1945,7 +2455,7 @@ function Authenticated() {
         <Route
           path="/portal/qr/:token/secure"
           element={
-            <Gate roles={[...menu[1].roles,'CUSTOMER_SITE_MANAGER']}>
+            <Gate roles={[...menu[1].roles, "CUSTOMER_SITE_MANAGER"]}>
               <QrPage />
             </Gate>
           }
@@ -1986,10 +2496,16 @@ function Content() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/platform/login" element={<LoginPage area="platform" />} />
-      <Route path="/platform/forgot-password" element={<ForgotPasswordPage />} />
+      <Route
+        path="/platform/forgot-password"
+        element={<ForgotPasswordPage />}
+      />
       <Route path="/platform/activate" element={<ActivatePage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-reissued-password" element={<ReissuedPasswordPage />} />
+      <Route
+        path="/reset-reissued-password"
+        element={<ReissuedPasswordPage />}
+      />
       {WorkshopDesignStudio && (
         <Route
           path="/design/workshop"
@@ -2011,18 +2527,23 @@ export default function App() {
   const crossing = sessionAreaForPath(location.pathname) !== getSessionArea();
   useEffect(() => {
     // A fresh document selects the matching token store before any private route mounts.
-    if (crossing) window.location.replace(location.pathname + location.search + location.hash);
+    if (crossing)
+      window.location.replace(
+        location.pathname + location.search + location.hash,
+      );
   }, [crossing, location.pathname, location.search, location.hash]);
   if (crossing) return <Loading />;
   return (
     <SessionProvider>
-      <Suspense fallback={<Loading />}><Routes>
-        <Route path="/" element={<PublicHomePage />} />
-        <Route path="/pricing" element={<PublicPricingPage />} />
-        <Route path="/register" element={<PublicRegistrationPage />} />
-        <Route path="/data-policy" element={<PublicDataPolicyPage />} />
-        <Route path="/*" element={<Content />} />
-      </Routes></Suspense>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<PublicHomePage />} />
+          <Route path="/pricing" element={<PublicPricingPage />} />
+          <Route path="/register" element={<PublicRegistrationPage />} />
+          <Route path="/data-policy" element={<PublicDataPolicyPage />} />
+          <Route path="/*" element={<Content />} />
+        </Routes>
+      </Suspense>
     </SessionProvider>
   );
 }

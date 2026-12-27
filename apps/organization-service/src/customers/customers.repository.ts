@@ -46,6 +46,14 @@ export class CustomersRepository {
     return this.prisma.$transaction([
       this.prisma.customer.findMany({
         where,
+        include: {
+          _count: {
+            select: {
+              sites: { where: { deletedAt: null } },
+              contacts: { where: { deletedAt: null } },
+            },
+          },
+        },
         orderBy: { code: 'asc' },
         ...toSkipTake(query),
       }),
@@ -53,11 +61,7 @@ export class CustomersRepository {
     ]);
   }
 
-  lookupByCodes(
-    tenantId: string,
-    onlyId: string | null,
-    codes: string[],
-  ) {
+  lookupByCodes(tenantId: string, onlyId: string | null, codes: string[]) {
     return this.prisma.customer.findMany({
       where: {
         tenantId,
@@ -85,7 +89,9 @@ export class CustomersRepository {
       where: {
         tenantId,
         deletedAt: null,
-        code: { in: [...new Set(references.map((reference) => reference.code))] },
+        code: {
+          in: [...new Set(references.map((reference) => reference.code))],
+        },
         ...(onlyId ? { customerId: onlyId } : {}),
         OR: references.map(({ customerId, code }) => ({ customerId, code })),
         customer: { deletedAt: null },
@@ -106,7 +112,8 @@ export class CustomersRepository {
   }
 
   find(tenantId: string, id: string): Promise<Customer | null> {
-    return this.prisma.customer.findFirst({ where: { id, tenantId, deletedAt: null },
+    return this.prisma.customer.findFirst({
+      where: { id, tenantId, deletedAt: null },
     });
   }
 
@@ -114,7 +121,9 @@ export class CustomersRepository {
     return this.prisma.customer.create({ data });
   }
 
-  update(id: string, data: Prisma.CustomerUncheckedUpdateInput,
+  update(
+    id: string,
+    data: Prisma.CustomerUncheckedUpdateInput,
   ): Promise<Customer> {
     return this.prisma.customer.update({ where: { id }, data });
   }
@@ -126,7 +135,9 @@ export class CustomersRepository {
    */
   softDelete(id: string): Promise<void> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.customer.update({ where: { id }, data: { deletedAt: new Date() },
+      await tx.customer.update({
+        where: { id },
+        data: { deletedAt: new Date() },
       });
       const sites = await tx.customerSite.findMany({
         where: { customerId: id },
@@ -151,7 +162,9 @@ export class CustomersRepository {
     });
   }
 
-  listContacts(tenantId: string, customerId: string,
+  listContacts(
+    tenantId: string,
+    customerId: string,
   ): Promise<CustomerContact[]> {
     return this.prisma.customerContact.findMany({
       where: { tenantId, customerId, deletedAt: null },

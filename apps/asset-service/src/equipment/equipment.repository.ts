@@ -23,7 +23,12 @@ import type {
   ListEquipmentQueryDto,
   PatchEquipmentDto,
 } from './dto/equipment.dto';
-import { auditContext, changedFields, equipmentSnapshot, json } from '../history/audit';
+import {
+  auditContext,
+  changedFields,
+  equipmentSnapshot,
+  json,
+} from '../history/audit';
 import { historyVisibility } from '../history/visibility';
 
 const missing = () =>
@@ -61,31 +66,94 @@ export type EquipmentDetailRow = Equipment & {
     updatedAt: Date;
   };
   qrCodes: { id: string }[];
-  registration?: { id: string; status: string; deliveryMethod?: string | null; maintenanceProvisioning?: string | null } | null;
+  registration?: {
+    id: string;
+    status: string;
+    deliveryMethod?: string | null;
+    maintenanceProvisioning?: string | null;
+  } | null;
 };
 
 export type EquipmentListRow = Equipment & {
   warranties: Warranty[];
-  model: Pick<EquipmentModel, 'id' | 'manufacturer' | 'modelCode' | 'name' | 'category'>;
+  model: Pick<
+    EquipmentModel,
+    'id' | 'manufacturer' | 'modelCode' | 'name' | 'category'
+  >;
 };
 
-function ownerWhere(scope: DataScope, query: EquipmentFilterOptionsQueryDto): Prisma.EquipmentWhereInput {
+function ownerWhere(
+  scope: DataScope,
+  query: EquipmentFilterOptionsQueryDto,
+): Prisma.EquipmentWhereInput {
   return {
     ...scopeWhere(scope),
-    ...(scope.customerId === null && query.customerId ? { customerId: query.customerId } : {}),
-    ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId} : query.siteId ? { customerSiteId: query.siteId } : {}),
+    ...(scope.customerId === null && query.customerId
+      ? { customerId: query.customerId }
+      : {}),
+    ...(scope.customerSiteId
+      ? { customerSiteId: scope.customerSiteId }
+      : query.siteId
+        ? { customerSiteId: query.siteId }
+        : {}),
   };
 }
 
 @Injectable()
 export class EquipmentRepository {
   constructor(private readonly prisma: PrismaService) {}
+  async customerCounts(tenantId: string, ids: string[]) {
+    const today = dbDate(todayInVietnam());
+    const where = { tenantId, customerId: { in: ids } };
+    const [totals, warranty] = await Promise.all([
+      this.prisma.equipment.groupBy({
+        by: ['customerId'],
+        where,
+        _count: true,
+      }),
+      this.prisma.equipment.groupBy({
+        by: ['customerId'],
+        where: {
+          ...where,
+          warranties: {
+            some: {
+              tenantId,
+              status: 'ACTIVE',
+              startDate: { lte: today },
+              endDate: { gte: today },
+            },
+          },
+        },
+        _count: true,
+      }),
+    ]);
+    return Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          equipmentCount: totals.find((x) => x.customerId === id)?._count ?? 0,
+          inWarranty: warranty.find((x) => x.customerId === id)?._count ?? 0,
+        },
+      ]),
+    );
+  }
 
   filterModels(scope: DataScope, query: EquipmentFilterOptionsQueryDto) {
     // Derive options from visible equipment, never from another customer's catalogue.
     return this.prisma.equipmentModel.findMany({
-      where: { tenantId: scope.tenantId, equipments: { some: ownerWhere(scope, query) } },
-      select: { id: true, name: true, modelCode: true, manufacturerId: true, manufacturer: true, categoryId: true, category: true },
+      where: {
+        tenantId: scope.tenantId,
+        equipments: { some: ownerWhere(scope, query) },
+      },
+      select: {
+        id: true,
+        name: true,
+        modelCode: true,
+        manufacturerId: true,
+        manufacturer: true,
+        categoryId: true,
+        category: true,
+      },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }
@@ -121,14 +189,29 @@ export class EquipmentRepository {
     const q = query.q?.trim();
     const search = q ? escapeLikePattern(q) : undefined;
     const filterAnd: Prisma.EquipmentWhereInput[] = [];
-    if (query.batchCode) filterAnd.push({ registration: { is: {
-      importedCommitment: { path: ['batchCode'], equals: query.batchCode },
-    } } });
-    if (query.manufacturerId || query.categoryId) filterAnd.push({ model: { is: {
-      tenantId: scope.tenantId,
-      ...(query.manufacturerId ? { manufacturerId: query.manufacturerId } : {}),
-      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
-    } } });
+    if (query.batchCode)
+      filterAnd.push({
+        registration: {
+          is: {
+            importedCommitment: {
+              path: ['batchCode'],
+              equals: query.batchCode,
+            },
+          },
+        },
+      });
+    if (query.manufacturerId || query.categoryId)
+      filterAnd.push({
+        model: {
+          is: {
+            tenantId: scope.tenantId,
+            ...(query.manufacturerId
+              ? { manufacturerId: query.manufacturerId }
+              : {}),
+            ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+          },
+        },
+      });
     if (query.handoverFrom || query.handoverTo) {
       filterAnd.push({
         handoverDate: {
@@ -140,8 +223,12 @@ export class EquipmentRepository {
     if (query.installationFrom || query.installationTo) {
       filterAnd.push({
         installationDate: {
-          ...(query.installationFrom ? { gte: dbDate(query.installationFrom) } : {}),
-          ...(query.installationTo ? { lte: dbDate(query.installationTo) } : {}),
+          ...(query.installationFrom
+            ? { gte: dbDate(query.installationFrom) }
+            : {}),
+          ...(query.installationTo
+            ? { lte: dbDate(query.installationTo) }
+            : {}),
         },
       });
     }
@@ -165,12 +252,51 @@ export class EquipmentRepository {
         AND: [{ warranties: { some: ended } }],
       });
     if (query.warranty === 'NO_WARRANTY')
-      filterAnd.push({ warranties: { none: covering }, AND: [{ warranties: { none: ended } }] });
-    if (query.deliveryMethod || query.sellerHandoverStatus) filterAnd.push({ registration: { is: {
-      ...(query.deliveryMethod ? { deliveryMethod: query.deliveryMethod } : {}),
-      ...(query.sellerHandoverStatus ? { importedCommitment: { path: ['sellerHandoverStatus'], equals: query.sellerHandoverStatus } } : {}),
-    } } });
+      filterAnd.push({
+        warranties: { none: covering },
+        AND: [{ warranties: { none: ended } }],
+      });
+    if (query.deliveryMethod || query.sellerHandoverStatus)
+      filterAnd.push({
+        registration: {
+          is: {
+            ...(query.deliveryMethod
+              ? { deliveryMethod: query.deliveryMethod }
+              : {}),
+            ...(query.sellerHandoverStatus
+              ? {
+                  importedCommitment: {
+                    path: ['sellerHandoverStatus'],
+                    equals: query.sellerHandoverStatus,
+                  },
+                }
+              : {}),
+          },
+        },
+      });
+    if (query.warrantyEndFrom || query.warrantyEndTo)
+      filterAnd.push({
+        warranties: {
+          some: {
+            tenantId: scope.tenantId,
+            status: 'ACTIVE',
+            startDate: { lte: date },
+            endDate: {
+              ...(query.warrantyEndFrom
+                ? { gte: dbDate(query.warrantyEndFrom) }
+                : {}),
+              ...(query.warrantyEndTo
+                ? { lte: dbDate(query.warrantyEndTo) }
+                : {}),
+            },
+          },
+        },
+      });
     const where: Prisma.EquipmentWhereInput = {
+      ...(query.soldBranchId ? { soldBranchId: query.soldBranchId } : {}),
+      ...(query.serviceBranchId
+        ? { serviceBranchId: query.serviceBranchId }
+        : {}),
       ...(query.registrationStatus === 'NOT_RECORDED'
         ? { registration: { is: null } }
         : query.registrationStatus
@@ -189,7 +315,9 @@ export class EquipmentRepository {
               { assetCode: { contains: search, mode: 'insensitive' } },
               { serialNumber: { contains: search, mode: 'insensitive' } },
               { model: { name: { contains: search, mode: 'insensitive' } } },
-              { model: { modelCode: { contains: search, mode: 'insensitive' } } },
+              {
+                model: { modelCode: { contains: search, mode: 'insensitive' } },
+              },
             ],
           }
         : {}),
@@ -204,18 +332,50 @@ export class EquipmentRepository {
     const withinFilter = (extra: Prisma.EquipmentWhereInput) => ({
       AND: [where, extra],
     });
-    const [rows, total, active, inService, outOfService, retired, inWarranty, withoutInstallationDate] = await Promise.all([
+    const [
+      rows,
+      total,
+      active,
+      inService,
+      outOfService,
+      retired,
+      inWarranty,
+      withoutInstallationDate,
+    ] = await Promise.all([
       this.prisma.equipment.findMany({
         where,
         orderBy,
         include: {
-          model: { select: { id: true, manufacturer: true, modelCode: true, name: true, category: true } },
-          registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
+          model: {
+            select: {
+              id: true,
+              manufacturer: true,
+              modelCode: true,
+              name: true,
+              category: true,
+            },
+          },
+          registration: {
+            select: {
+              id: true,
+              status: true,
+              deliveryMethod: true,
+              maintenanceProvisioning: true,
+              importedCommitment: true,
+              handoverId: true,
+              sellerWorkflow: true,
+              policyPreview: true,
+            },
+          },
           warranties: {
             // A covering period sorts before every ended period. Future and
             // VOID periods never participate, matching warrantyAt(). Bound the
             // relation to one row per equipment, without per-item API calls.
-            where: { tenantId: scope.tenantId, status: 'ACTIVE', startDate: { lte: date } },
+            where: {
+              tenantId: scope.tenantId,
+              status: 'ACTIVE',
+              startDate: { lte: date },
+            },
             orderBy: [{ endDate: 'desc' }, { id: 'asc' }],
             take: 1,
           },
@@ -224,35 +384,73 @@ export class EquipmentRepository {
         take: query.pageSize,
       }),
       this.prisma.equipment.count({ where }),
-      this.prisma.equipment.count({ where: withinFilter({ status: 'ACTIVE' }) }),
-      this.prisma.equipment.count({ where: withinFilter({ status: 'IN_SERVICE' }) }),
-      this.prisma.equipment.count({ where: withinFilter({ status: 'OUT_OF_SERVICE' }) }),
-      this.prisma.equipment.count({ where: withinFilter({ status: 'RETIRED' }) }),
-      this.prisma.equipment.count({ where: withinFilter({ warranties: { some: covering } }) }),
-      this.prisma.equipment.count({ where: withinFilter({ installationDate: null }) }),
+      this.prisma.equipment.count({
+        where: withinFilter({ status: 'ACTIVE' }),
+      }),
+      this.prisma.equipment.count({
+        where: withinFilter({ status: 'IN_SERVICE' }),
+      }),
+      this.prisma.equipment.count({
+        where: withinFilter({ status: 'OUT_OF_SERVICE' }),
+      }),
+      this.prisma.equipment.count({
+        where: withinFilter({ status: 'RETIRED' }),
+      }),
+      this.prisma.equipment.count({
+        where: withinFilter({ warranties: { some: covering } }),
+      }),
+      this.prisma.equipment.count({
+        where: withinFilter({ installationDate: null }),
+      }),
     ]);
     return {
       rows,
       total,
       asOfDate,
-      summary: { active, inService, outOfService, retired, inWarranty, withoutInstallationDate },
+      summary: {
+        active,
+        inService,
+        outOfService,
+        retired,
+        inWarranty,
+        withoutInstallationDate,
+      },
     };
   }
 
   findScoped(scope: DataScope, id: string): Promise<Equipment | null> {
     return this.prisma.equipment.findFirst({
-      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
+      where: {
+        ...scopeWhere(scope),
+        ...(scope.customerSiteId
+          ? { customerSiteId: scope.customerSiteId }
+          : {}),
+        id,
+      },
     });
   }
 
   async workContext(tenantId: string, ids: string[]) {
     const rows = await this.prisma.equipment.findMany({
       where: { tenantId, id: { in: ids } },
-      select: { id: true, customerId: true, customerSiteId: true, assetCode: true, locationId: true,
-        history: { where: { tenantId, eventType: 'MOVED' }, select: { occurredAt: true },
-          orderBy: { occurredAt: 'desc' }, take: 1 } },
+      select: {
+        id: true,
+        customerId: true,
+        customerSiteId: true,
+        assetCode: true,
+        locationId: true,
+        history: {
+          where: { tenantId, eventType: 'MOVED' },
+          select: { occurredAt: true },
+          orderBy: { occurredAt: 'desc' },
+          take: 1,
+        },
+      },
     });
-    return rows.map(({ history, ...row }) => ({ ...row, lastMovedAt: history[0]?.occurredAt ?? null }));
+    return rows.map(({ history, ...row }) => ({
+      ...row,
+      lastMovedAt: history[0]?.occurredAt ?? null,
+    }));
   }
 
   latestMove(tenantId: string, equipmentId: string) {
@@ -265,16 +463,35 @@ export class EquipmentRepository {
 
   locationCounts(scope: DataScope) {
     return this.prisma.equipment.groupBy({
-      by: ['locationId'], where: { ...scopeWhere(scope), customerSiteId: scope.customerSiteId }, _count: true,
+      by: ['locationId'],
+      where: { ...scopeWhere(scope), customerSiteId: scope.customerSiteId },
+      _count: true,
     });
   }
 
   findDetail(scope: DataScope, id: string): Promise<EquipmentDetailRow | null> {
     return this.prisma.equipment.findFirst({
-      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
+      where: {
+        ...scopeWhere(scope),
+        ...(scope.customerSiteId
+          ? { customerSiteId: scope.customerSiteId }
+          : {}),
+        id,
+      },
       include: {
         model: true,
-        registration: { select: { id: true, status: true, deliveryMethod: true, maintenanceProvisioning: true, importedCommitment: true, handoverId:true, sellerWorkflow:true, policyPreview:true } },
+        registration: {
+          select: {
+            id: true,
+            status: true,
+            deliveryMethod: true,
+            maintenanceProvisioning: true,
+            importedCommitment: true,
+            handoverId: true,
+            sellerWorkflow: true,
+            policyPreview: true,
+          },
+        },
         qrCodes: { where: { revokedAt: null }, select: { id: true }, take: 1 },
       },
     }) as Promise<EquipmentDetailRow | null>;
@@ -303,7 +520,11 @@ export class EquipmentRepository {
     });
   }
 
-  async lockActiveModel(tx: Prisma.TransactionClient, tenantId: string, modelId: string) {
+  async lockActiveModel(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    modelId: string,
+  ) {
     const models = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM equipment_models
       WHERE tenant_id = ${tenantId}::uuid AND id = ${modelId}::uuid
@@ -330,6 +551,8 @@ export class EquipmentRepository {
         data: {
           tenantId,
           modelId: input.modelId,
+          soldBranchId: input.soldBranchId ?? null,
+          serviceBranchId: input.serviceBranchId ?? null,
           handoverRequired: input.handoverRequired ?? false,
           status: input.handoverRequired ? 'OUT_OF_SERVICE' : 'ACTIVE',
           customerId: input.customerId,
@@ -400,34 +623,93 @@ export class EquipmentRepository {
       // Serialize concurrent patches before reading old values, including RETIRED.
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const before = await tx.equipment.findFirst({
-        where: { ...scopeWhere(scope), ...(scope.customerSiteId ? {customerSiteId:scope.customerSiteId}:{}), id },
+        where: {
+          ...scopeWhere(scope),
+          ...(scope.customerSiteId
+            ? { customerSiteId: scope.customerSiteId }
+            : {}),
+          id,
+        },
       });
       if (!before) throw missing();
-      if (expectedUpdatedAt && before.updatedAt.toISOString() !== expectedUpdatedAt)
-        throw new ConflictException({ code: 'EQUIPMENT_CHANGED', message: 'Equipment changed after this file was exported; export a fresh update template.' });
-      const registration = await tx.equipmentRegistration.findFirst({ where: { tenantId: scope.tenantId, equipmentId: id } });
-      if (siteMove && before.currentHandoverId && await tx.equipmentHandover.findFirst({
-        where: { id: before.currentHandoverId, equipmentId: id, tenantId: scope.tenantId,
-          status: { in: ['DRAFT', 'PENDING_CUSTOMER_CONFIRMATION'] } },
-        select: { id: true },
-      })) throw new ConflictException({ code: 'HANDOVER_OPEN', message: 'Hồ sơ bàn giao đang chờ hoàn tất.' });
+      if (
+        expectedUpdatedAt &&
+        before.updatedAt.toISOString() !== expectedUpdatedAt
+      )
+        throw new ConflictException({
+          code: 'EQUIPMENT_CHANGED',
+          message:
+            'Equipment changed after this file was exported; export a fresh update template.',
+        });
+      const registration = await tx.equipmentRegistration.findFirst({
+        where: { tenantId: scope.tenantId, equipmentId: id },
+      });
+      if (
+        siteMove &&
+        before.currentHandoverId &&
+        (await tx.equipmentHandover.findFirst({
+          where: {
+            id: before.currentHandoverId,
+            equipmentId: id,
+            tenantId: scope.tenantId,
+            status: { in: ['DRAFT', 'PENDING_CUSTOMER_CONFIRMATION'] },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException({
+          code: 'HANDOVER_OPEN',
+          message: 'Hồ sơ bàn giao đang chờ hoàn tất.',
+        });
       if (registration?.deliveryMethod) {
-        if ([input.handoverDate, input.installationDate, input.commissionedDate].some(day => day && day > todayInVietnam()))
-          throw new ConflictException({ code: 'INVALID_ACTUAL_DATE', message: 'Actual equipment dates cannot be in the future' });
-        const dateChanged = ['handoverDate', 'installationDate', 'commissionedDate'].some(key => {
-          const k = key as 'handoverDate' | 'installationDate' | 'commissionedDate';
+        if (
+          [
+            input.handoverDate,
+            input.installationDate,
+            input.commissionedDate,
+          ].some((day) => day && day > todayInVietnam())
+        )
+          throw new ConflictException({
+            code: 'INVALID_ACTUAL_DATE',
+            message: 'Actual equipment dates cannot be in the future',
+          });
+        const dateChanged = [
+          'handoverDate',
+          'installationDate',
+          'commissionedDate',
+        ].some((key) => {
+          const k = key as
+            'handoverDate' | 'installationDate' | 'commissionedDate';
           return input[k] !== undefined && input[k] !== dateString(before[k]);
         });
-        if ((registration.status === 'PENDING_CUSTOMER_CONFIRMATION' && Object.keys(input).some(key => {
-          const k = key as keyof PatchEquipmentDto;
-          const old = before[k as keyof typeof before];
-          return input[k] !== (old instanceof Date ? dateString(old) : old);
-        })) || (registration.status !== 'DRAFT' && dateChanged))
-          throw new ConflictException({ code: 'REGISTRATION_INPUT_FROZEN', message: 'Submitted registration information is frozen; cancel a pending handover before correcting it' });
+        if (
+          (registration.status === 'PENDING_CUSTOMER_CONFIRMATION' &&
+            Object.keys(input).some((key) => {
+              const k = key as keyof PatchEquipmentDto;
+              const old = before[k as keyof typeof before];
+              return input[k] !== (old instanceof Date ? dateString(old) : old);
+            })) ||
+          (registration.status !== 'DRAFT' && dateChanged)
+        )
+          throw new ConflictException({
+            code: 'REGISTRATION_INPUT_FROZEN',
+            message:
+              'Submitted registration information is frozen; cancel a pending handover before correcting it',
+          });
         if (registration.status !== 'COMPLETED' && input.status === 'ACTIVE')
-          throw new ConflictException({ code: 'REGISTRATION_NOT_COMPLETED', message: 'Complete the handover registration first' });
-        if (registration.deliveryMethod === 'STORE' && (input.installationDate || input.commissionedDate))
-          throw new ConflictException({ code: 'STORE_HANDOVER_DATES', message: 'Store handovers do not include installation or commissioning' });
+          throw new ConflictException({
+            code: 'REGISTRATION_NOT_COMPLETED',
+            message: 'Complete the handover registration first',
+          });
+        if (
+          registration.deliveryMethod === 'STORE' &&
+          (input.installationDate || input.commissionedDate)
+        )
+          throw new ConflictException({
+            code: 'STORE_HANDOVER_DATES',
+            message:
+              'Store handovers do not include installation or commissioning',
+          });
       }
       if (before.status === 'RETIRED') {
         throw new ConflictException({
@@ -464,12 +746,28 @@ export class EquipmentRepository {
           ? input.purchaseDate
           : dateString(before.purchaseDate);
       const status = input.status ?? before.status;
-      if (before.handoverRequired && status === 'ACTIVE' && before.status !== 'ACTIVE') {
-        const acceptance = before.currentHandoverId && await tx.equipmentHandover.findFirst({
-          where: { id: before.currentHandoverId, tenantId: scope.tenantId, equipmentId: id,
-            customerId: before.customerId, status: 'ACTIVATED', supersededById: null },
-        });
-        if (!acceptance) throw new ConflictException({ code: 'CUSTOMER_ACCEPTANCE_REQUIRED', message: 'Current customer acceptance is required' });
+      if (
+        before.handoverRequired &&
+        status === 'ACTIVE' &&
+        before.status !== 'ACTIVE'
+      ) {
+        const acceptance =
+          before.currentHandoverId &&
+          (await tx.equipmentHandover.findFirst({
+            where: {
+              id: before.currentHandoverId,
+              tenantId: scope.tenantId,
+              equipmentId: id,
+              customerId: before.customerId,
+              status: 'ACTIVATED',
+              supersededById: null,
+            },
+          }));
+        if (!acceptance)
+          throw new ConflictException({
+            code: 'CUSTOMER_ACCEPTANCE_REQUIRED',
+            message: 'Current customer acceptance is required',
+          });
       }
       const profileBefore = {
         displayName: before.displayName ?? null,
@@ -537,15 +835,23 @@ export class EquipmentRepository {
             : before.snapshotVersion,
           installationDate:
             installationDate === null ? null : dbDate(installationDate),
-          purchaseDate:
-            purchaseDate === null ? null : dbDate(purchaseDate),
+          purchaseDate: purchaseDate === null ? null : dbDate(purchaseDate),
           handoverDate: handoverDate === null ? null : dbDate(handoverDate),
         },
       });
       const histories: Prisma.EquipmentHistoryCreateManyInput[] = [];
       const audit = {
         ...auditContext(before, actorId, roles),
-        ...(sourceBatchId ? { context: json({ ...equipmentSnapshot(before), snapshotMoment: 'LOCAL_WRITE', source: 'BULK_UPDATE', sourceBatchId }) } : {}),
+        ...(sourceBatchId
+          ? {
+              context: json({
+                ...equipmentSnapshot(before),
+                snapshotMoment: 'LOCAL_WRITE',
+                source: 'BULK_UPDATE',
+                sourceBatchId,
+              }),
+            }
+          : {}),
         reasonInternal: input.reason?.trim() ?? null,
         customerNote: input.customerNote ?? null,
       };
@@ -634,7 +940,9 @@ export class EquipmentRepository {
           aggregateId: after.id,
           correlationId: getCorrelationId(),
           payload: {
-            ...(siteMove ? { siteMove: { ...siteMove, assetCode: after.assetCode } } : {}),
+            ...(siteMove
+              ? { siteMove: { ...siteMove, assetCode: after.assetCode } }
+              : {}),
             equipmentId: after.id,
             customerId: after.customerId,
             customerSiteId: after.customerSiteId,

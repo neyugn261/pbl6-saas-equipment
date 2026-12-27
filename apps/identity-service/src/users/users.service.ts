@@ -71,6 +71,14 @@ export class UsersService {
   }
 
   /** Create an INVITED account and a private activation delivery job. */
+  async resendStaff(p:Principal,id:string){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new ForbiddenException();
+ const token=randomBytes(32).toString('hex'),cipher=this.activationCiphertext(token);
+ if(!cipher)throw new ConflictException('Chưa cấu hình gửi thư kích hoạt.');
+ const ok=await this.usersRepo.resendStaff(dataScope(p).tenantId,id,p.userId,this.hashToken(token),this.activationExpiry(),cipher);
+ if(!ok)throw new ConflictException('Chỉ gửi lại lời mời đang chờ sau ít nhất 60 giây.');
+ return {queued:true}
+ }
   async inviteUser(
     principal: Principal,
     dto: InviteUserDto,
@@ -480,7 +488,7 @@ export class UsersService {
       userId,
       scope.tenantId,
       user.status,
-      dto.status,
+      dto.status,false,user.userType==="TENANT_STAFF"?principal.userId:undefined,
     );
     if (outcome === 'stale') {
       throw new ConflictException({

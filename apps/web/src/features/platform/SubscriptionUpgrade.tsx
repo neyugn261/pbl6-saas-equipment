@@ -87,7 +87,7 @@ export function TenantSubscriptionPage() {
   const reload = () => refresh(v => v + 1);
   const info = data.value, current = info?.usage.current;
   const basicOrStandard = current && ['BASIC', 'STANDARD'].includes(current.planCode.toUpperCase());
-  return <Screen title="Gói dịch vụ của doanh nghiệp" actions={reloadButton(reload)}>
+  return <Screen title="Gói thuê bao của doanh nghiệp" actions={reloadButton(reload)}>
     <div className="subscription-upgrade">
       <State {...data} retry={reload} />
       {info && <>

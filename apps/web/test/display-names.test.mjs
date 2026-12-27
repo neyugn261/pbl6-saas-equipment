@@ -20,6 +20,7 @@ test('full name, employee code, empty/null/error fallback never use a database I
 function renderM2(componentName, response, path = '') {
   const h = hooks()
   const module = tab.load('routes/M2Pages.tsx', {
+    '../features/equipment/EquipmentResponsibility': { __esModule: true, default: 'equipment-responsibility' },
     './administration-ui': { AdminDialog: 'admin-dialog' },
     './equipment-registration.css': {},
     'lucide-react': { Eye: 'icon' },

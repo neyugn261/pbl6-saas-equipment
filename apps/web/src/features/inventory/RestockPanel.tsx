@@ -4,6 +4,7 @@ import { getSessionGeneration } from "../../auth/session";
 import { useWorkspaceData } from "../workspace/workspace-data";
 import { InventoryDialog } from "./InventoryDialog";
 import { RestockEditor } from "./RestockEditor";
+import RestockReviewContext from "./RestockReviewContext";
 import { StatusBadge } from "../../components/Badges";
 import { Eye } from "lucide-react";
 import TableToolbar from "../workspace/TableToolbar";
@@ -520,7 +521,10 @@ export function RestockPanel({
         >
           <div className="inventory-dialog-body restock-detail">
             <div className="restock-detail-heading">
-              <StatusBadge status={displayStatus(row)} label={labels[displayStatus(row)]} />
+              <StatusBadge
+                status={displayStatus(row)}
+                label={labels[displayStatus(row)]}
+              />
               <span>Ngày lập · {date(row.createdAt)}</span>
               <span>Ngày cần · {row.neededOn ? date(row.neededOn) : "—"}</span>
               <div className="restock-tools">
@@ -557,6 +561,12 @@ export function RestockPanel({
             <p>
               <strong>Lý do đề xuất</strong> · {row.reason}
             </p>
+            {admin && (
+              <RestockReviewContext
+                warehouseId={warehouse.id}
+                lines={row.lines}
+              />
+            )}
             {reviewing && row.lines.some((l) => !l.partId) && (
               <small>
                 Kiểm tra tên, thông số và đơn vị của phụ tùng mới trước khi cấp
@@ -674,14 +684,19 @@ export function RestockPanel({
               />
             )}
             {waiting && !admin && !row.receipts.length && (
-              <small>Mỗi phiếu chỉ được nhập kho một lần. Kiểm tra đủ các dòng trước khi xác nhận nhập.</small>
+              <small>
+                Mỗi phiếu chỉ được nhập kho một lần. Kiểm tra đủ các dòng trước
+                khi xác nhận nhập.
+              </small>
             )}
             {waiting && !!row.receipts.length && (
               <p className="restock-received" role="status">
                 <strong>Đã nhập kho.</strong>{" "}
-                {admin ? "Đang chờ thủ kho hoàn tất phiếu." :
-                  row.discrepancy ? "Số lượng thực nhập khác số lượng duyệt. Ghi lý do chênh lệch trước khi hoàn tất phiếu." :
-                  "Đã nhận đủ phụ tùng. Chọn “Hoàn tất phiếu” để kết thúc."}
+                {admin
+                  ? "Đang chờ thủ kho hoàn tất phiếu."
+                  : row.discrepancy
+                    ? "Số lượng thực nhập khác số lượng duyệt. Ghi lý do chênh lệch trước khi hoàn tất phiếu."
+                    : "Đã nhận đủ phụ tùng. Chọn “Hoàn tất phiếu” để kết thúc."}
               </p>
             )}
             {(reviewing || (waiting && !admin && row.receipts.length > 0)) && (

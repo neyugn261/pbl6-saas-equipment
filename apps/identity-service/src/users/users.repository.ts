@@ -392,6 +392,7 @@ export class UsersRepository {
           },
         });
       }
+      if(user.userType==='TENANT_STAFF')await tx.platformAudit.create({data:{tenantId:data.tenantId,actorId:data.assignedBy,targetId:user.id,targetType:'STAFF',action:'STAFF_INVITED',after:{roles:data.roleCodes,status:'INVITED'}}});
       if (user.userType !== 'PLATFORM_STAFF') {
         await enqueueRecipientSnapshot(tx, user.id);
       }
@@ -539,6 +540,20 @@ export class UsersRepository {
   }
 
   /** Replaces the user's roles atomically; assignedBy is the caller's userId. */
+  async resendStaff(tenantId:string,userId:string,actorId:string,tokenHash:string,expiresAt:Date,ciphertext:string){
+ return this.prisma.$transaction(async tx=>{
+ await lockRecipient(tx,userId);
+ const staff=await tx.user.findFirst({where:{id:userId,tenantId,status:'INVITED',userType:'TENANT_STAFF',roles:{none:{role:{code:'TENANT_ADMIN'}}}}});
+ if(!staff)return false;
+ const recent=await tx.accountToken.findFirst({where:{userId,purpose:'ACCOUNT_ACTIVATION',createdAt:{gt:new Date(Date.now()-60000)}}});
+ if(recent)return false;
+ await tx.accountToken.updateMany({where:{userId,purpose:'ACCOUNT_ACTIVATION',usedAt:null},data:{usedAt:new Date()}});
+ const token=await tx.accountToken.create({data:{userId,purpose:'ACCOUNT_ACTIVATION',tokenHash,expiresAt}});
+ await tx.activationDelivery.create({data:{tokenId:token.id,email:staff.email,ciphertext}});
+ await tx.platformAudit.create({data:{tenantId,actorId,targetId:userId,targetType:'STAFF',action:'STAFF_RESEND',after:{expiresAt:expiresAt.toISOString()}}});
+ return true
+ })
+ }
   async setRoles(
     userId: string,
     roleCodes: string[],
@@ -552,6 +567,8 @@ export class UsersRepository {
 
     await this.prisma.$transaction(async (tx) => {
       await lockRecipient(tx, userId);
+      const staff=await tx.user.findUniqueOrThrow({where:{id:userId},include:{roles:{include:{role:true}}}});
+      if(staff.userType==='TENANT_STAFF')await tx.platformAudit.create({data:{tenantId:staff.tenantId,actorId:assignedBy,targetId:userId,targetType:'STAFF',action:'STAFF_ROLES',before:{roles:staff.roles.map(x=>x.role.code)},after:{roles:roleCodes}}});
       await tx.userRole.deleteMany({ where: { userId } });
       for (const role of roles) {
         await tx.userRole.create({
@@ -667,6 +684,7 @@ export class UsersRepository {
         data: { status: nextStatus },
       });
       if (changed.count !== 1) return 'stale';
+      if (!protectLastTenantAdmin && actorId)await tx.platformAudit.create({data:{tenantId,actorId,targetId:id,targetType:'STAFF',action:'STAFF_STATUS',before:{status:currentStatus},after:{status:nextStatus}}});
       if (protectLastTenantAdmin && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
         action: 'ADMIN_STATUS_CHANGED', targetType: 'TENANT_ADMIN', targetId: id,
         before: { status: currentStatus }, after: { status: nextStatus } } });

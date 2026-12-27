@@ -24,11 +24,23 @@ const present = (_: unknown, value: unknown) => value !== undefined;
 const catalogCode = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
 export class WorkbookModelInput {
   @IsString() @Matches(catalogCode) manufacturerCode: string;
-  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(150) manufacturerName?: string;
+  @ValidateIf(present)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(150)
+  manufacturerName?: string;
   @IsString() @Matches(catalogCode) categoryCode: string;
-  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(100) categoryName?: string;
+  @ValidateIf(present)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(100)
+  categoryName?: string;
   @IsString() @Matches(/\S/) @MaxLength(100) modelCode: string;
-  @ValidateIf(present) @IsString() @Matches(/\S/) @MaxLength(200) modelName?: string;
+  @ValidateIf(present)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  modelName?: string;
 }
 export class WorkbookCatalogRow {
   @IsInt() @Min(2) @Max(1000000) sourceRow: number;
@@ -36,11 +48,16 @@ export class WorkbookCatalogRow {
   @ValidateIf(present) @IsBoolean() useModelWarranty?: boolean;
 }
 export class WorkbookCatalogPreview {
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000)
-  @ValidateNested({ each: true }) @Type(() => WorkbookCatalogRow)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @ValidateNested({ each: true })
+  @Type(() => WorkbookCatalogRow)
   rows: WorkbookCatalogRow[];
 }
 export class BulkRow {
+  @ValidateIf(present) @IsUUID() soldBranchId?: string;
+  @ValidateIf(present) @IsUUID() serviceBranchId?: string;
   @ValidateIf(present) @IsString() @MaxLength(100) sheet?: string;
   @ValidateIf(present) @IsInt() @Min(2) @Max(1000000) sourceRow?: number;
   @ValidateIf(present) @IsUUID() modelId?: string;
@@ -56,7 +73,8 @@ export class BulkRow {
   displayName?: string;
   @ValidateIf(present) @IsUUID() locationId?: string;
   @ValidateIf(present) @IsUUID() customerSiteId?: string;
-  @ValidateIf(present) @IsIn(['STORE', 'CUSTOMER_SITE'])
+  @ValidateIf(present)
+  @IsIn(['STORE', 'CUSTOMER_SITE'])
   deliveryMethod?: 'STORE' | 'CUSTOMER_SITE';
   @ValidateIf(present) @IsObject() handoverDetails?: Record<string, unknown>;
   @ValidateIf(present) @IsObject() warranty?: Record<string, unknown>;
@@ -71,12 +89,18 @@ export class BulkRow {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true })
   handoverDate?: string;
-  @ValidateIf(present) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
+  @ValidateIf(present)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
   installationDate?: string;
-  @ValidateIf(present) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true })
+  @ValidateIf(present)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
   commissionedDate?: string;
 }
 export class BulkInput {
+  @ValidateIf(present) @IsUUID() defaultSoldBranchId?: string;
+  @ValidateIf(present) @IsUUID() defaultServiceBranchId?: string;
   @ValidateIf(present) @IsBoolean() allowPartial?: boolean;
   @ValidateIf(present) @IsBoolean() requireLocation?: boolean;
   @ValidateIf(present) @IsUUID() defaultLocationId?: string;
@@ -96,16 +120,32 @@ export class BulkInput {
 export class BulkEquipmentUpdateRow {
   @IsUUID() equipmentId: string;
   @IsISO8601() updatedAt: string;
-  @ValidateIf((_, value) => value !== undefined && value !== null) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) purchaseDate?: string | null;
-  @ValidateIf((_, value) => value !== undefined && value !== null) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) handoverDate?: string | null;
-  @ValidateIf((_, value) => value !== undefined && value !== null) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({ strict: true }) installationDate?: string | null;
-  @ValidateIf((_, value) => value !== undefined && value !== null) @IsUUID() customerSiteId?: string;
-  @ValidateIf((_, value) => value !== undefined && value !== null) @IsUUID() locationId?: string | null;
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  purchaseDate?: string | null;
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  handoverDate?: string | null;
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  installationDate?: string | null;
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  customerSiteId?: string;
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  locationId?: string | null;
 }
 
 export class BulkEquipmentUpdateInput {
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000)
-  @ValidateNested({ each: true }) @Type(() => BulkEquipmentUpdateRow)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @ValidateNested({ each: true })
+  @Type(() => BulkEquipmentUpdateRow)
   rows: BulkEquipmentUpdateRow[];
 }
 
@@ -152,6 +192,8 @@ export function parseEquipmentCsv(
   const headers = records.shift() ?? [];
   const allowed = [
     'modelId',
+    'soldBranchId',
+    'serviceBranchId',
     'assetCode',
     'serialNumber',
     'displayName',

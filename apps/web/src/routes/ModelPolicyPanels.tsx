@@ -1,3 +1,5 @@
+import "./maintenance-checks.css";
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { serviceLabels } from "../features/workspace/service-detail-data";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/client";
@@ -102,13 +104,13 @@ function MaintenanceDetails({ policy }: { policy: Pick<Maintenance, "body"> & Pa
   const { body, firstDueDates } = policy;
   return (
     <>
-      <h4>{body.name}</h4>
+      <h4>{maintenanceLabel(body.name)}</h4>
       {body.mode === "NONE" ? <p className="model-policy-terms">{body.reason}</p> : (
         body.rules.map((rule) => {
           const dates = firstDueDates?.find((entry) => entry.itemId === rule.id);
           return (
             <section className="model-policy-rule" key={rule.id}>
-              <h4>{rule.name}</h4>
+              <h4>{maintenanceLabel(rule.name)}</h4>
               <ServiceFacts items={[
                 { label: "Chu kỳ", value: `Mỗi ${rule.frequencyValue} ${frequencyUnits[rule.frequencyUnit] ?? rule.frequencyUnit}` },
                 { label: "Kỳ đầu", value: firstDueDates ? formatDate(dates?.date) : `Sau ${rule.firstOccurrence} chu kỳ` },
@@ -177,7 +179,7 @@ function PolicyVersionSelect<T extends { name: string }>({
         <option value="">{noneLabel ?? "Chọn phiên bản"}</option>
         {revisions.map((row) => (
           <option key={row.id} value={row.id}>
-            {`Phiên bản ${row.revision} · ${row.body.name}${row.isDefault ? " (Đang sử dụng)" : ""}`}
+            {`Phiên bản ${row.revision} · ${maintenanceLabel(row.body.name)}${row.isDefault ? " (Đang sử dụng)" : ""}`}
           </option>
         ))}
       </select>
@@ -406,7 +408,7 @@ export function HandoverPolicyPanel({
                             const schedule = scheduleOverrides[rule.id] ?? rule;
                             return (
                               <section className="model-policy-rule" key={rule.id}>
-                                <h4>{rule.name}</h4>
+                                <h4>{maintenanceLabel(rule.name)}</h4>
                                 <div className="ws-form-grid">
                                   <label className="ws-label">
                                     Chu kỳ ({frequencyUnits[rule.frequencyUnit] ?? rule.frequencyUnit})
@@ -517,7 +519,25 @@ interface Result {
   status: string;
   note: string;
 }
+function outcome(status = "NOT_DONE") {
+  return status === "FAILED" ? "Không đạt" : serviceLabels[status] ?? status;
+}
+
+function CheckProgress({ statuses }: { statuses: string[] }) {
+  const count = (status: string) => statuses.filter(s => s === status).length;
+  const total = statuses.length;
+  if (!total) return null;
+  const done = total - count("NOT_DONE");
+  return <div className="mc-progress" aria-live="polite">
+    <strong>{done}/{total} mục đã ghi nhận</strong>
+    <progress value={done} max={total} aria-label="Tiến độ ghi nhận kết quả" />
+    <div>{["PASSED", "FAILED", "DONE", "NOT_APPLICABLE", "NOT_DONE"].filter(s => count(s)).map(s =>
+      <span key={s} data-result={s}>{outcome(s)} · {count(s)}</span>)}</div>
+  </div>;
+}
+
 interface Checklist {
+  maintenance?: boolean;
   items: PolicyItem[];
   results: Result[];
   version: number;
@@ -540,6 +560,7 @@ export function WorkOrderChecklist({
     revision,
   );
   const results = edited ?? data.value?.results ?? [];
+  const statusOf = (id: string) => results.find(r => r.itemId === id)?.status ?? "NOT_DONE";
   const update = (itemId: string, patch: Partial<Result>) =>
     setEdited([
       ...results.filter((r) => r.itemId !== itemId),
@@ -566,21 +587,9 @@ export function WorkOrderChecklist({
           <p>Công việc này không có checklist bắt buộc.</p>
         ) : (
           <>
+            <CheckProgress statuses={data.value.items.map(item => statusOf(item.id))} />
             {!data.value.canEdit ? (
               <div className="sd-checklist-readonly">
-                <p>
-                  Tiến độ:{" "}
-                  {
-                    data.value.items.filter((item) =>
-                      ["DONE", "NOT_APPLICABLE"].includes(
-                        results.find((row) => row.itemId === item.id)?.status ??
-                          "",
-                      ),
-                    ).length
-                  }
-                  /{data.value.items.length} mục đã có kết quả. Xem ghi chú để
-                  đối chiếu các mục không áp dụng.
-                </p>
                 <ol className="sd-history">
                   {data.value.items.map((item) => {
                     const result = results.find(
@@ -589,8 +598,8 @@ export function WorkOrderChecklist({
                     return (
                       <li key={item.id}>
                         <strong>{item.title}</strong>
-                        <span className="ws-badge ws-badge--blue">
-                          {serviceLabels[result?.status ?? "NOT_DONE"]}
+                        <span className="mc-result" data-result={result?.status}>
+                          {outcome(result?.status)}
                         </span>
                         <p>
                           {serviceLabels[item.action] ?? item.action} ·{" "}
@@ -625,9 +634,10 @@ export function WorkOrderChecklist({
                     .finally(() => setBusy(false));
                 }}
               >
-                <fieldset disabled={busy || !data.value.canEdit}>
-                  {data.value.items.map((item) => (
-                    <section key={item.id}>
+                <fieldset className="mc-editor" disabled={busy || !data.value.canEdit}>
+                  {data.value.items.map((item, index) => (
+                    <section key={item.id} data-result={statusOf(item.id)}>
+                      <div><small>Hạng mục {index + 1}</small>
                       <h3>
                         {item.title}
                         {item.required ? " *" : ""}
@@ -636,6 +646,7 @@ export function WorkOrderChecklist({
                         {serviceLabels[item.action] ?? item.action} ·{" "}
                         {item.instructions}
                       </p>
+                      </div>
                       <label>
                         Kết quả
                         <select
@@ -648,7 +659,11 @@ export function WorkOrderChecklist({
                           }
                         >
                           <option value="NOT_DONE">Chưa thực hiện</option>
-                          <option value="DONE">Đã thực hiện</option>
+                          {data.value?.maintenance && <>
+                            <option value="PASSED">Đạt</option>
+                            <option value="FAILED">Không đạt</option>
+                          </>}
+                          {(!data.value?.maintenance || statusOf(item.id) === "DONE") && <option value="DONE">Đã thực hiện</option>}
                           {item.allowNotApplicable && (
                             <option value="NOT_APPLICABLE">
                               Không áp dụng (có lý do)
@@ -657,8 +672,10 @@ export function WorkOrderChecklist({
                         </select>
                       </label>
                       <label>
-                        Ghi chú nội bộ / lý do không áp dụng
+                        {statusOf(item.id) === "FAILED" ? "Lý do và hướng xử lý *" : statusOf(item.id) === "NOT_APPLICABLE" ? "Lý do không áp dụng *" : item.action === "MEASURE" && statusOf(item.id) === "PASSED" ? "Số đo, đơn vị và điều kiện đo *" : "Ghi chú nội bộ"}
                         <textarea
+                          required={["FAILED", "NOT_APPLICABLE"].includes(statusOf(item.id)) || (item.action === "MEASURE" && statusOf(item.id) === "PASSED")}
+                          rows={2}
                           maxLength={2000}
                           value={
                             results.find((r) => r.itemId === item.id)?.note ??
@@ -671,23 +688,24 @@ export function WorkOrderChecklist({
                       </label>
                     </section>
                   ))}
-                  <button>Lưu kết quả checklist</button>
+                  <button className="ws-button">Lưu kết quả checklist</button>
                 </fieldset>
               </form>
             )}
             <button
+              type="button"
+              className="ws-button ws-button--secondary"
               disabled={busy}
               onClick={() => {
                 setEdited(null);
                 refresh((v) => v + 1);
               }}
             >
-              Tải lại kết quả từ máy chủ
+              Tải lại kết quả
             </button>
-            <p>
-              Các mục bắt buộc phải được lưu hợp lệ trước khi gửi báo cáo hoàn
-              tất.
-            </p>
+            {data.value.canEdit && <p>
+              Ghi chú chỉ dùng nội bộ. Ghi các vấn đề khách cần biết vào phần tóm tắt báo cáo.
+            </p>}
           </>
         ))}
     </section>
@@ -827,7 +845,7 @@ export function MaintenancePolicyDetails({
 }: {
   record: Record<string, unknown>;
 }) {
-  if (!record.policyVersionId) return null;
+  if (!record.policyVersionId && !record.completionSummary && !Array.isArray(record.checklist)) return null;
   const items = Array.isArray(record.checklist)
     ? (record.checklist as PolicyItem[])
     : [];
@@ -838,7 +856,7 @@ export function MaintenancePolicyDetails({
   return (
     <section className="m1-card">
       <h2>Nội dung bảo trì đã áp dụng</h2>
-      <p>{String(record.instructionTitle ?? record.name ?? "")}</p>
+      <p>{maintenanceLabel(String(record.instructionTitle ?? record.name ?? ""))}</p>
       {typeof record.termMode === "string" && (
         <>
           <p>
@@ -860,33 +878,20 @@ export function MaintenancePolicyDetails({
           )}
         </>
       )}
-      <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            <strong>{item.title}</strong> ·{" "}
-            {serviceLabels[item.action] ?? item.action}
-            <p>{item.instructions}</p>
-          </li>
-        ))}
-      </ul>
-      {summary && (
-        <>
-          <h3>Kết quả thực hiện</h3>
-          <p>{summary.summary}</p>
-          <ul>
-            {summary.checklist?.map((item) => (
-              <li key={item.itemId}>
-                {item.title} ·{" "}
-                {item.status === "DONE"
-                  ? "Đã thực hiện"
-                  : item.status === "NOT_APPLICABLE"
-                    ? "Không áp dụng"
-                    : "Chưa thực hiện"}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {summary && <>
+        <h3>Kết quả thực hiện</h3>
+        <p>{summary.summary}</p>
+        <CheckProgress statuses={summary.checklist?.map(item => item.status) ?? []} />
+      </>}
+      <ol className="mc-list">
+        {(summary?.checklist ?? items.map(item => ({itemId: item.id, title: item.title, status: ""}))).map(row => {
+          const item = items.find(i => i.id === row.itemId);
+          return <li key={row.itemId}>
+            <div><strong>{row.title}</strong>{item && <p>{item.instructions}</p>}</div>
+            {row.status && <span className="mc-result" data-result={row.status}>{outcome(row.status)}</span>}
+          </li>;
+        })}
+      </ol>
     </section>
   );
 }

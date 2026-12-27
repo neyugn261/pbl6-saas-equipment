@@ -1,4 +1,6 @@
+import { maintenanceLabel } from "../equipment/maintenance-label";
 import { useState } from "react";
+import MaintenanceAdjustmentButton from './MaintenanceAdjustmentButton';
 import { Link } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Info, Layers, Wrench } from "lucide-react";
 import { api } from "../../api/client";
@@ -186,10 +188,10 @@ export function MaintenancePlanBuilderModal({
   >("CUSTOM_COMMITMENT");
   const [selectedRevisionId, setSelectedRevisionId] = useState("");
   const [name, setName] = useState(
-    first?.scope?.trim() ||
+    maintenanceLabel(first?.scope?.trim() ?? "") ||
       `Bảo trì định kỳ ${first?.modelName ?? first?.equipmentName ?? ""}`.trim(),
   );
-  const [description, setDescription] = useState(first?.scope ?? "");
+  const [description, setDescription] = useState(maintenanceLabel(first?.scope ?? ""));
   const [scheduleMode, setScheduleMode] = useState<"RECURRING" | "FIXED_DATES">(
     hasCommitmentFixedDates ? "FIXED_DATES" : "RECURRING",
   );
@@ -238,7 +240,7 @@ export function MaintenancePlanBuilderModal({
     const rules = Array.isArray(body.rules) ? (body.rules as Row[]) : [];
     const rule = rules[0];
     if (!rule) return;
-    setName(String(rule.name ?? body.name ?? name));
+    setName(maintenanceLabel(String(rule.name ?? body.name ?? name)));
     if (body.terms) setDescription(String(body.terms));
     if (
       rule.frequencyUnit &&
@@ -479,7 +481,7 @@ export function MaintenancePlanBuilderModal({
                   const body = asRow(r.body);
                   return (
                     <option key={String(r.id)} value={String(r.id)}>
-                      v{String(r.revision)} · {value(body.name, "Mẫu bảo trì")}
+                      v{String(r.revision)} · {maintenanceLabel(value(body.name, "Mẫu bảo trì"))}
                       {r.isDefault ? " (Mặc định)" : ""}
                     </option>
                   );
@@ -747,7 +749,7 @@ export function MaintenancePlanBuilderModal({
                       <td>
                         <strong>{row.assetCode ?? "—"}</strong>
                         <small>{row.serialNumber ?? row.equipmentId}</small>
-                        {row.planName && <small>{row.planName}</small>}
+                        {row.planName && <small>{maintenanceLabel(row.planName)}</small>}
                         {row.checklist && <ul>{row.checklist.map(item => <li key={item.id}>{item.title}</li>)}</ul>}
                       </td>
                       <td>
@@ -1219,6 +1221,7 @@ export function EquipmentPlanningContextCard({
           <strong>Cam kết bảo trì (Workbook): </strong>
           <Badge status={ctx.planningState} />
         </div>
+        {ctx.plans.length>0 && <MaintenanceAdjustmentButton equipmentId={equipmentId} onSaved={()=>{setRevision(v=>v+1);onCommitted?.();}} />}
         {canManage && ctx.planningState === "WAITING_PLANNING" && ctx.commitment.batchCode && <Link className="ws-button" to={`/app/maintenance?tab=planning&q=${encodeURIComponent(ctx.commitment.batchCode)}`}>Lập lịch theo lô/model</Link>}
         {canManage && ctx.planningState === "WAITING_PLANNING" && !ctx.commitment.batchCode && (
           <button
@@ -1247,7 +1250,7 @@ export function EquipmentPlanningContextCard({
           </p>
         )}
         {ctx.commitment.scope && (
-          <p style={{ margin: 0 }}>Phạm vi: {ctx.commitment.scope}</p>
+          <p style={{ margin: 0 }}>Phạm vi: {maintenanceLabel(ctx.commitment.scope)}</p>
         )}
       </div>
       {openBuilder && (
@@ -1282,7 +1285,7 @@ function BatchPlanningGroups({ groups, canManage, open }: {
         </td>
         <td>{first?.maintenanceCount ? `${first.maintenanceCount} lần / thiết bị` : 'Chưa xác định số lần'}
           {first?.fixedDates.length ? <small>Ngày cố định: {first.fixedDates.join(', ')}</small> : first?.frequencyValue ? <small>Chu kỳ: {first.frequencyValue} {first.frequencyUnit}</small> : <small>Cần bổ sung chu kỳ hoặc ngày thực hiện</small>}
-          {first?.scope && <small>{first.scope}</small>}
+          {first?.scope && <small>{maintenanceLabel(first.scope)}</small>}
         </td>
         <td>{canManage && waiting.length > 0 ? <button className="ws-button" type="button" onClick={() => open(waiting)}>Lập lịch cả nhóm ({waiting.length} máy)</button> : 'Đã lập lịch hoặc cần đối chiếu cam kết'}</td>
       </tr>;

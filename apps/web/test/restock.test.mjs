@@ -60,6 +60,7 @@ function restockHarness() {
     h = hooks(),
     calls = [];
   const { RestockPanel } = tab.load("features/inventory/RestockPanel.tsx", {
+    './RestockReviewContext': { __esModule: true, default: 'restock-review-context' },
     "./InventoryDialog": { InventoryDialog: "inventory-dialog" },
     react: h.react,
     "react/jsx-runtime": h.jsx,
@@ -211,6 +212,7 @@ test("linked workbook exports the request code and only positive outstanding app
     },
   });
   const { RestockPanel } = tab.load("features/inventory/RestockPanel.tsx", {
+    './RestockReviewContext': { __esModule: true, default: 'restock-review-context' },
     "./InventoryDialog": { InventoryDialog: "inventory-dialog" },
     react: h.react,
     "react/jsx-runtime": h.jsx,

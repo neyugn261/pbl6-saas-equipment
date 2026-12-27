@@ -1,6 +1,7 @@
+import { maintenanceLabel } from "../equipment/maintenance-label";
 import { useSupportRequest } from "../../routes/use-support-request";
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   CalendarDays,
@@ -19,7 +20,10 @@ import type { Page } from "../../types/domain";
 import { PriorityBadge } from "../../components/Badges";
 import { recordAge, requestResponsibility, serviceLabels, workOrderNextStep } from "./service-detail-data";
 import { maintenanceDates } from "./calendar-preview";
-import { BusinessChanges } from "./ServiceDetailUI";
+import HistoryTable from "./HistoryTable";
+import TechnicianSkillsButton from "./TechnicianSkillsButton";
+import MaintenanceAdjustmentButton from './MaintenanceAdjustmentButton';
+import "./maintenance-and-skills.css";
 import { MaintenancePlanningPanel } from "./MaintenancePlanningPanel";
 import TableToolbar from './TableToolbar';
 import {
@@ -538,6 +542,7 @@ export function WorkspaceTechniciansPage() {
                           <span>Chưa ghi nhận kỹ năng</span>
                         )}
                       </div>
+                      <TechnicianSkillsButton technicianId={String(row.id)} name={value(row.fullName, value(row.employeeCode))} onSaved={query.refresh} />
                     </td>
                     <td data-label="Trạng thái">
                       <Badge status={row.status} />
@@ -1001,6 +1006,8 @@ export function WorkspaceMaintenancePage() {
     tab =
       !customer && rawTab === "planning"
         ? "planning"
+        : rawTab === "history"
+          ? "history"
         : rawTab === "tasks"
           ? "tasks"
           : "plans";
@@ -1008,11 +1015,11 @@ export function WorkspaceMaintenancePage() {
     page: String(query.page),
     pageSize: "20",
   });
-  for (const key of ["status", "equipmentId"])
+  for (const key of ["status", "equipmentId", tab==="plans"?"dueDays":"failedChecks"])
     if (query.params.get(key)) params.set(key, query.params.get(key)!);
   const state = useWorkspaceData<Page<Row>>(
     "maintenance",
-    tab === "planning"
+    (tab === "planning" || tab === "history")
       ? null
       : `/${tab === "plans" ? "maintenance-plans" : "maintenance-tasks"}?${params}`,
     query.revision,
@@ -1113,54 +1120,50 @@ export function WorkspaceMaintenancePage() {
               : formatDate(asRow(summary.data?.nextDue).date)}
           </strong>
           <small>
-            {value(
+            {maintenanceLabel(value(
               asRow(summary.data?.nextDue).name,
               "Chưa có lịch đến hạn được ghi nhận",
-            )}
+            ))}
           </small>
         </div>
       </div>
-      <div className="ws-help">
-        <Info size={17} />
-        <span>
-          <strong>Ngày đến hạn khác với lịch hẹn.</strong> Theo dõi kỳ bảo trì
-          tại đây; lịch thực hiện cụ thể được điều phối trong lệnh công việc.{" "}
-          <Link className="ws-text-link" to={`${base}/maintenance-history`}>
-            Xem lịch sử bảo trì
-          </Link>
-        </span>
+      <div className="ta-line">
+        <strong>Đúng hạn từ trước đến nay · {Number(summary.data?.timedVisits) ? Math.round(Number(summary.data?.onTimeVisits)*100/Number(summary.data?.timedVisits))+'% ('+summary.data?.onTimeVisits+'/'+summary.data?.timedVisits+' kỳ)' : 'Chưa có số liệu'}</strong>
+        <details><summary>Cách tính</summary>Trong các kỳ đã hoàn tất có thời điểm ghi nhận, tính các kỳ kết thúc chậm nhất vào ngày đến hạn theo giờ Việt Nam. Ngày đến hạn có thể khác lịch hẹn.</details>
       </div>
       <section className="ws-card">
         <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
           <button
             aria-pressed={tab === "plans"}
-            onClick={() => query.change({ tab: "plans", status: "" })}
+            onClick={() => query.change({ tab: "plans", status: "",failedChecks:"" })}
           >
             Kế hoạch bảo trì
           </button>
           <button
             aria-pressed={tab === "tasks"}
-            onClick={() => query.change({ tab: "tasks", status: "" })}
+            onClick={() => query.change({ tab: "tasks", status: "",dueDays:"" })}
           >
             Công việc bảo trì
           </button>
           {!customer && (
             <button
               aria-pressed={tab === "planning"}
-              onClick={() => query.change({ tab: "planning", status: "" })}
+              onClick={() => query.change({ tab: "planning", status: "", planningState: "WAITING_PLANNING" })}
             >
-              Chờ lập kế hoạch
+              Thiết bị cần lập lịch
             </button>
           )}
+          <button aria-pressed={tab === 'history'} onClick={() => query.change({ tab:'history', status:'', planningState:'', q:'' })}>Lịch sử bảo trì</button>
         </div>
+        {tab === "planning" && <p className="maintenance-planning-explanation">Các thiết bị đã có cam kết bảo trì nhưng chưa được lập lịch thực hiện. Đối chiếu cam kết và chốt lịch cho từng máy hoặc theo lô trước khi sinh công việc.</p>}
         {tab === "planning" ? (
           <MaintenancePlanningPanel
             key={`${query.params.get("planningState") ?? ""}:${query.params.get("q") ?? ""}`}
             initialSearch={query.params.get("q") ?? ""}
-            initialPlanningState={query.params.get("planningState") ?? ""}
+            initialPlanningState={query.params.get("planningState") ?? "WAITING_PLANNING"}
             onCommitted={query.refresh}
           />
-        ) : (
+        ) : tab === 'history' ? <WorkspaceMaintenanceHistoryPage embedded externalRevision={query.revision} /> : (
           <>
             <div className="ws-toolbar">
               <StatusSelect
@@ -1176,9 +1179,10 @@ export function WorkspaceMaintenancePage() {
                         "CANCELLED",
                       ]
                 }
-                onChange={(status) => query.change({ status })}
+                onChange={(status) => query.change({ status,dueDays:"",failedChecks:"" })}
               />
-              <Link className="ws-text-link" to={`${base}/maintenance-history`}>
+               {tab==="plans"? <label>Đến hạn từ hôm nay<select value={query.params.get('dueDays')||''} onChange={e=>query.change({dueDays:e.target.value,status:e.target.value?'ACTIVE':''})}><option value="">Mọi thời điểm</option>{[7,15,30].map(d=><option key={d} value={d}>{d} ngày</option>)}</select></label>:<label className="live-check"><input type="checkbox" checked={query.params.get('failedChecks')==='true'} onChange={e=>query.change({failedChecks:e.target.checked?'true':'',status:e.target.checked?'COMPLETED':''})}/>Hoàn tất có mục không đạt</label>}
+              <Link className="ws-text-link" to={`${base}/maintenance?tab=history`}>
                 Tra cứu lịch sử bảo trì
                 <ArrowRight size={13} />
               </Link>
@@ -1204,13 +1208,16 @@ export function WorkspaceMaintenancePage() {
                             className="ws-text-link"
                             to={`${base}/maintenance/${row.id}?kind=${tab === "plans" ? "plan" : "task"}`}
                           >
-                            {value(
+                            {maintenanceLabel(value(
                               row.name ?? row.title ?? row.taskNo,
                               tab === "plans"
                                 ? "Kế hoạch bảo trì"
                                 : `Kỳ bảo trì ${formatDate(row.scheduledDate)}`,
-                            )}
+                            ))}
                           </Link>
+                          {Array.isArray(row.checklist) && row.checklist.length > 0 && (
+                            <div className="ws-order-detail">{row.checklist.length} hạng mục bảo trì</div>
+                          )}
                         </td>
                         <td data-label="Thiết bị">
                           <RelatedName
@@ -1229,6 +1236,7 @@ export function WorkspaceMaintenancePage() {
                               ? `Ngày cố định (${Array.isArray(row.fixedDates) ? row.fixedDates.length : 0} kỳ)`
                               : `Mỗi ${value(row.frequencyValue, "—")} ${{ DAY: "ngày", WEEK: "tuần", MONTH: "tháng", YEAR: "năm" }[String(row.frequencyUnit)] ?? ""}${row.maxOccurrences ? ` · Tối đa ${row.maxOccurrences} lần` : ""}`
                             : "Theo kế hoạch định kỳ"}
+ {tab==="plans"&&row.completedVisits!=null&&<div className="ta-progress"><small>{Number(row.completedVisits)}{Number(row.visitLimit)>0?'/'+row.visitLimit:''} kỳ đã thực hiện</small>{Number(row.visitLimit)>0&&<><progress aria-label="Tiến độ bảo trì" value={Number(row.completedVisits)} max={Number(row.visitLimit)}/><small>Còn {Math.max(0,Number(row.visitLimit)-Number(row.completedVisits))} kỳ</small></>}</div>}
                         </td>
                     <td data-label="Ngày đến hạn">
                       {tab === "plans" && row.hasNextOccurrence === false
@@ -1245,7 +1253,8 @@ export function WorkspaceMaintenancePage() {
                     <td data-label="Trạng thái">
                       <Badge status={row.status} />
                     </td>
-                    <td data-label="Thao tác">
+                    <td data-label="Thao tác" className="maintenance-row-actions">
+                      {tab==='plans' && row.status!=='INACTIVE' && <MaintenanceAdjustmentButton planId={String(row.id)} onSaved={query.refresh}/>}
                       <Link
                         className="ws-text-link"
                         to={`${base}/maintenance/${row.id}?kind=${tab === "plans" ? "plan" : "task"}`}
@@ -1318,12 +1327,16 @@ const historyNames: Record<string, string> = {
 const historyChangeFields = new Set([
   "name", "description", "status", "frequencyValue", "frequencyUnit",
   "nextDueDate", "endDate", "termMode", "termYears", "anchorDate",
-  "scheduledDate", "lastCompletedAt",
+  "scheduledDate", "lastCompletedAt", "checklist", "fixedDates",
 ]);
 export function WorkspaceMaintenanceHistoryPage({
   equipmentId,
+  embedded = false,
+  externalRevision = 0,
 }: {
   equipmentId?: string;
+  embedded?: boolean;
+  externalRevision?: number;
 }) {
   const { profile } = useSession(),
     query = useListQuery(),
@@ -1346,11 +1359,11 @@ export function WorkspaceMaintenanceHistoryPage({
   const state = useWorkspaceData<Page<Row>>(
     "maintenance",
     invalidRange ? null : `/maintenance-history?${params}`,
-    query.revision,
+    query.revision + externalRevision,
   );
   return (
-    <div className="ws-page maintenance-history-page">
-      <PageHeading
+    <div className={"ws-page maintenance-history-page" + (embedded ? " maintenance-history-page--embedded" : "")}>
+      {!embedded && <PageHeading
         title="Lịch sử bảo trì"
         description="Theo dõi từng thay đổi, lần thực hiện và hồ sơ liên quan theo thời gian."
         actions={
@@ -1364,7 +1377,7 @@ export function WorkspaceMaintenanceHistoryPage({
             </Link>
           </>
         }
-      />
+      />}
       <section className="ws-card maintenance-history-filters">
         <div className="ws-card-header">
           <div>
@@ -1431,7 +1444,7 @@ export function WorkspaceMaintenanceHistoryPage({
               Lọc theo kế hoạch / công việc
               <ArrowRight size={14} aria-hidden="true" />
             </button>
-            {query.params.toString() && (
+            {[...(!equipmentId ? ["equipmentId"] : []),"planId","taskId","eventType","from","to"].some(key=>query.params.get(key)) && (
               <button
                 className="ws-button ws-button--secondary"
                 onClick={() =>
@@ -1483,7 +1496,7 @@ export function WorkspaceMaintenanceHistoryPage({
       <section className="ws-card maintenance-history-results">
         <div className="ws-card-header">
           <div>
-            <h2>Dòng thời gian bảo trì</h2>
+            <h2>Lịch sử bảo trì thiết bị</h2>
             <p>Mới nhất trước · Thời gian hiển thị theo Việt Nam</p>
           </div>
           <span className="ws-pill">{state.data?.total ?? "—"} hoạt động</span>
@@ -1491,86 +1504,13 @@ export function WorkspaceMaintenanceHistoryPage({
         {!invalidRange && (
           <DataState {...state} retry={query.refresh}>
             {state.data?.items.length ? (
-              <ol className="ws-history maintenance-history-timeline">
-                {state.data.items.map((row, i) => (
-                  <li key={String(row.id ?? i)}>
-                    <div className="maintenance-history-event-heading">
-                      <h3>
-                        {historyNames[String(row.eventType)] ??
-                          "Cập nhật hồ sơ bảo trì"}
-                      </h3>
-                      <time dateTime={String(row.occurredAt ?? row.changedAt ?? row.createdAt ?? "")}>
-                        {formatDate(
-                          row.occurredAt ?? row.changedAt ?? row.createdAt,
-                          true,
-                        )}
-                      </time>
-                    </div>
-                    <p className="maintenance-history-actor">
-                      Người thực hiện:{" "}
-                      {row.actorType === "SYSTEM" ? "Hệ thống" : value(
-                        row.actorName ?? row.createdByName,
-                        "Chưa có tên được công bố",
-                      )}
-                    </p>
-                    {Boolean(
-                      profile?.userType === "CUSTOMER"
-                        ? row.customerNote
-                        : (row.reason ??
-                            row.reasonInternal ??
-                            row.customerNote),
-                    ) && (
-                      <p>
-                        {value(
-                          profile?.userType === "CUSTOMER"
-                            ? row.customerNote
-                            : (row.customerNote ??
-                                row.reason ??
-                                row.reasonInternal),
-                        )}
-                      </p>
-                    )}
-                    <div className="ws-actions maintenance-history-event-links">
-                      {Boolean(row.planId) && (
-                        <Link
-                          className="ws-text-link"
-                          to={`${base}/maintenance/${row.planId}?kind=plan`}
-                        >
-                          Xem kế hoạch
-                          <ArrowRight size={12} />
-                        </Link>
-                      )}
-                      {Boolean(row.taskId) && (
-                        <Link
-                          className="ws-text-link"
-                          to={`${base}/maintenance/${row.taskId}?kind=task`}
-                        >
-                          Xem công việc
-                          <ArrowRight size={12} />
-                        </Link>
-                      )}
-                    </div>
-                    {Object.keys(asRow(row.changes)).some(
-                      (key) => historyChangeFields.has(key),
-                    ) && (
-                      <details className="sd-history-details maintenance-history-changes">
-                        <summary>Thông tin đã thay đổi</summary>
-                        <p className="sd-history-explanation">
-                          So sánh giá trị cũ và giá trị mới của từng thông tin.
-                        </p>
-                        <BusinessChanges
-                          data={Object.fromEntries(
-                            Object.entries(asRow(row.changes)).filter(([key]) => historyChangeFields.has(key)),
-                          )}
-                        />
-                      </details>
-                    )}
-                    {row.completeness === "LEGACY_SUMMARY" && (
-                      <p>Lịch sử cũ chưa có đầy đủ chi tiết.</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
+              <HistoryTable
+                items={state.data.items}
+                label="Bảng lịch sử bảo trì thiết bị"
+                eventLabel={(event)=>historyNames[String(event)] ?? 'Cập nhật hồ sơ bảo trì'}
+                showCustomer={!equipmentId && profile?.userType==='TENANT_STAFF'}
+                visibleChangeFields={historyChangeFields}
+              />
             ) : (
               <EmptyState
                 title="Chưa có hoạt động phù hợp"
@@ -1860,4 +1800,12 @@ export function WorkspaceRequestsPage() {
       </section>
     </div>
   );
+}
+
+export function WorkspaceMaintenanceHistoryRoute({equipmentId}: {equipmentId?: string}) {
+  const [params] = useSearchParams();
+  const {profile} = useSession();
+  if (equipmentId) return <WorkspaceMaintenanceHistoryPage equipmentId={equipmentId}/>;
+  const next = new URLSearchParams(params); next.set('tab','history');
+  return <Navigate replace to={(profile?.userType==='CUSTOMER'?'/portal':'/app')+'/maintenance?'+next}/>;
 }

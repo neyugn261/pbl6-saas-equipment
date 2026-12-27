@@ -263,7 +263,7 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
       .filter(Boolean);
     const prefix = customer ? "/portal/" : platform ? "/admin/" : "/app/";
     assert.ok(
-      links.every((path) => path === "/dashboard" || path.startsWith(prefix)),
+      links.every((path) => path === "/dashboard" || (customer && path === "/portal") || path.startsWith(prefix)),
       role,
     );
     const bells = nodes(tree, (n) => n.type === "NotificationBell");

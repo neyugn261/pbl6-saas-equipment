@@ -42,6 +42,8 @@ describe('Work Order week 1 — real PostgreSQL, explicit fake upstreams', () =>
   let db: PrismaService;
   let sources: Map<string, RequestRef>;
   const refs = {
+    equipmentContext: jest.fn().mockResolvedValue([]),
+    requestContext: jest.fn().mockResolvedValue([]),
     user: jest.fn(),
     branch: jest.fn(),
     request: jest.fn(),
