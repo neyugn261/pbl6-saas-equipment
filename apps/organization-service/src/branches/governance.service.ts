@@ -1,3 +1,4 @@
+import { conflict } from '../common/errors';
 import { ActivityQuery, type Entry } from './activity-query';
 import {
   activityWindow,
@@ -43,7 +44,7 @@ export class GovernanceService {
     if (!p.roles.includes('TENANT_ADMIN')) throw new ForbiddenException();
     return requireTenantId(p);
   }
-  private async read<T>(p: Principal, key: string, path: string) {
+  protected async read<T>(p: Principal, key: string, path: string) {
     this.scope(p);
     try {
       return await new ServiceHttpClient({
@@ -112,7 +113,8 @@ export class GovernanceService {
         x.staff,
       ].some((n) => n !== 0)
     )
-      throw new ConflictException(
+      throw conflict(
+        'BRANCH_IN_USE',
         'Chi nhánh còn trách nhiệm. Mở Tổng quan chi nhánh để kiểm tra và bàn giao trước.',
       );
   }
