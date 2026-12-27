@@ -26,6 +26,7 @@ describe('Customers and contacts (e2e, organization_test_db)', () => {
   });
 
   const manager = () => api(app, bearer('SERVICE_MANAGER', tenantA));
+  const owner = () => api(app, bearer('CUSTOMER_ADMIN', tenantA, own));
   const customerUser = () => api(app, bearer('CUSTOMER_USER', tenantA, own));
 
   beforeEach(async () => {
@@ -63,18 +64,20 @@ describe('Customers and contacts (e2e, organization_test_db)', () => {
     });
 
     it('limits a CUSTOMER account to its own customer (other customer → 404)', async () => {
-      const list = await customerUser().get('/customers').expect(200);
+      await customerUser().get('/customers').expect(403);
+      const list = await owner().get('/customers').expect(200);
       expect(list.body.items.map((c: { id: string }) => c.id)).toEqual([own]);
-      await customerUser().get(`/customers/${own}`).expect(200);
-      const res = await customerUser().get(`/customers/${other}`).expect(404);
+      await owner().get(`/customers/${own}`).expect(200);
+      const res = await owner().get(`/customers/${other}`).expect(404);
       expect(res.body.code).toBe('CUSTOMER_NOT_FOUND');
-      await customerUser().get(`/customers/${other}/contacts`).expect(404);
+      await owner().get(`/customers/${other}/contacts`).expect(404);
     });
 
     it('keeps writes for staff and refuses a customer account without a customer', async () => {
       await customerUser().post('/customers', { code: 'C3', name: 'x' }).expect(403);
       await customerUser().patch(`/customers/${own}`, { name: 'x' }).expect(403);
-      const res = await api(app, bearer('CUSTOMER_USER', tenantA)).get('/customers').expect(403);
+      await api(app, bearer('CUSTOMER_USER', tenantA)).get('/customers').expect(403);
+      const res = await api(app, bearer('CUSTOMER_ADMIN', tenantA)).get('/customers').expect(403);
       expect(res.body.code).toBe('CUSTOMER_SCOPE_MISSING');
       await api(app, bearer('DISPATCHER', tenantA)).post('/customers', { code: 'C3', name: 'x' }).expect(403);
     });
@@ -96,14 +99,14 @@ describe('Customers and contacts (e2e, organization_test_db)', () => {
       expect(contacts.filter((c: { isPrimary: boolean }) => c.isPrimary).map((c: { id: string }) => c.id)).toEqual([second.body.id]);
 
       await manager().patch(`/contacts/${first.body.id}`, { isPrimary: true }).expect(200);
-      contacts = (await customerUser().get(`/customers/${own}/contacts`).expect(200)).body;
+      contacts = (await owner().get(`/customers/${own}/contacts`).expect(200)).body;
       expect(contacts[0]).toMatchObject({ id: first.body.id, isPrimary: true });
       expect(contacts[1]).toMatchObject({ id: second.body.id, isPrimary: false });
     });
 
     it('only ties a contact to a live site of the same customer', async () => {
       const site = await manager()
-        .post(`/customers/${other}/sites`, { code: 'S1', name: 'Plant', address: 'x' })
+        .post(`/customers/${other}/import-sites`, { code: 'S1', name: 'Plant', address: 'x' })
         .expect(201);
       const res = await manager()
         .post(`/customers/${own}/contacts`, { name: 'An', customerSiteId: site.body.id })
