@@ -8,6 +8,7 @@ export function validateResults(
   items: ChecklistItem[],
   results: ChecklistResult[],
   complete = false,
+  maintenance = false,
 ) {
   const ids = new Set<string>();
   for (const result of results) {
@@ -15,7 +16,8 @@ export function validateResults(
     if (
       !item ||
       ids.has(result.itemId) ||
-      !['NOT_DONE', 'DONE', 'NOT_APPLICABLE'].includes(result.status) ||
+      (!maintenance && ['PASSED', 'FAILED'].includes(result.status)) ||
+      !['NOT_DONE', 'DONE', 'PASSED', 'FAILED', 'NOT_APPLICABLE'].includes(result.status) ||
       typeof result.note !== 'string' ||
       result.note.length > 2000
     )
@@ -24,6 +26,13 @@ export function validateResults(
         message: 'Unknown, duplicate or invalid checklist item',
       });
     ids.add(result.itemId);
+    if ((result.status === 'FAILED' ||
+        (item.action === 'MEASURE' && result.status === 'PASSED')) &&
+        !result.note.trim())
+      throw new BadRequestException({
+        code: 'CHECKLIST_REASON_REQUIRED',
+        message: 'Cần ghi kết quả đo hoặc lý do không đạt.',
+      });
     if (
       result.status === 'NOT_APPLICABLE' &&
       (!item.allowNotApplicable || !result.note.trim())
@@ -41,7 +50,7 @@ export function validateResults(
         !results.some(
           (r) =>
             r.itemId === item.id &&
-            (r.status === 'DONE' || r.status === 'NOT_APPLICABLE'),
+            ['DONE', 'PASSED', 'FAILED', 'NOT_APPLICABLE'].includes(r.status),
         ),
     )
   )

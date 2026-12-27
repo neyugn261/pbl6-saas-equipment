@@ -9,19 +9,28 @@ import {
 } from '@nestjs/common';
 import {
   AllowUserTypes,
+  BranchScoped,
   CurrentUser,
   RequirePermissions,
   type Principal,
 } from '@pbl6/auth';
-import { BulkEquipmentUpdateInput, BulkInput, WorkbookCatalogPreview } from './bulk.dto';
+import {
+  BulkEquipmentUpdateInput,
+  BulkInput,
+  WorkbookCatalogPreview,
+} from './bulk.dto';
 import { BulkHandoverService } from './bulk.service';
 import { CatalogueService } from '../catalogue/catalogue.service';
 
 @Controller('bulk-handovers')
+@BranchScoped()
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
 export class BulkHandoverController {
-  constructor(private readonly bulk: BulkHandoverService, private readonly catalogue: CatalogueService) {}
+  constructor(
+    private readonly bulk: BulkHandoverService,
+    private readonly catalogue: CatalogueService,
+  ) {}
   @Get('models/:modelId/service-policies') batchPolicies(
     @CurrentUser() p: Principal,
     @Param('modelId', ParseUUIDPipe) modelId: string,
@@ -46,7 +55,13 @@ export class BulkHandoverController {
     @Headers('idempotency-key') key: string,
   ) {
     const result = await this.bulk.create(p, input, key);
-    return { ...result, autoPlanning: await this.catalogue.provision(p, result.registrations ?? []) };
+    return {
+      ...result,
+      autoPlanning: await this.catalogue.provision(
+        p,
+        result.registrations ?? [],
+      ),
+    };
   }
   @Post('update/preview') previewUpdate(
     @CurrentUser() p: Principal,

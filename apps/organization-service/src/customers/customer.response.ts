@@ -1,9 +1,8 @@
-import type {
-  Customer,
-  CustomerContact,
-} from '../generated/prisma/client.js';
+import type { Customer, CustomerContact } from '../generated/prisma/client.js';
 
 export interface CustomerResponse {
+  siteCount?: number;
+  contactCount?: number;
   id: string;
   code: string;
   name: string;
@@ -30,6 +29,12 @@ export interface ContactResponse {
 
 export function toCustomerResponse(customer: Customer): CustomerResponse {
   return {
+    ...('_count' in customer
+      ? {
+          siteCount: (customer._count as { sites: number }).sites,
+          contactCount: (customer._count as { contacts: number }).contacts,
+        }
+      : {}),
     id: customer.id,
     code: customer.code,
     name: customer.name,

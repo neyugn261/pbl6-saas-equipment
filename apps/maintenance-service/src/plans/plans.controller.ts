@@ -1,4 +1,21 @@
 import {
+  ActivityWindow,
+  activityWindow,
+  toSkipTake,
+  auditFields,
+} from '@pbl6/service-kit';
+import { PrismaService as GovernanceDb } from '../prisma/prisma.service';
+import {
+  Param as Key,
+  ParseUUIDPipe as Uuid,
+  ForbiddenException as Denied,
+} from '@nestjs/common';
+import {
+  requireTenantId as tenantOf,
+  CurrentUser as Caller,
+  type Principal as Actor,
+} from '@pbl6/auth';
+import {
   Body,
   Controller,
   Get,
@@ -10,8 +27,10 @@ import {
 } from '@nestjs/common';
 import {
   AllowUserTypes,
+  BranchScoped,
   CurrentUser,
-  SiteManagerAccess, RequirePermissions,
+  SiteManagerAccess,
+  RequirePermissions,
   type Principal,
 } from '@pbl6/auth';
 import {
@@ -23,11 +42,67 @@ import {
 } from './dto';
 import { PlansService } from './plans.service';
 
+@BranchScoped()
 @Controller('maintenance-plans')
 export class PlansController {
-  constructor(private readonly service: PlansService) {}
-  @SiteManagerAccess('maintenance:read')
+  constructor(
+    private readonly governanceDb: GovernanceDb,
+    private readonly service: PlansService,
+  ) {}
+  @Get('tenant-review/events')
+  @RequirePermissions('branch:manage')
+  async feedevents(@Caller() p: Actor, @Query() q: ActivityWindow) {
+    if (!p.roles.includes('TENANT_ADMIN')) throw new Denied();
+    const tenantId = tenantOf(p),
+      db = this.governanceDb,
+      range = activityWindow(q),
+      paging = toSkipTake(q);
+    return (
+      await db.modelPolicyAudit.findMany({
+        where: { tenantId, actorId: q.actorId, createdAt: range },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...paging,
+      })
+    ).map((r) => ({
+      id: r.id,
+      actorId: r.actorId,
+      occurredAt: r.createdAt,
+      targetId: r.modelId,
+      action: 'POLICY_' + r.action,
+      after: auditFields(r.payload, [
+        'code',
+        'revision',
+        'status',
+        'isDefault',
+      ]),
+    }));
+  }
+  @Get('tenant-review/branch/:id')
+  @RequirePermissions('branch:manage')
+  async reviewbranch(@Caller() p: Actor, @Key('id', Uuid) id: string) {
+    if (!p.roles.includes('TENANT_ADMIN')) throw new Denied();
+    const tenantId = tenantOf(p),
+      db = this.governanceDb;
+    return {
+      plans: await db.maintenancePlan.count({
+        where: {
+          tenantId,
+          branchId: id,
+          OR: [
+            { status: { not: 'INACTIVE' } },
+            {
+              tasks: {
+                some: { status: { in: ['PENDING', 'WORK_ORDER_CREATED'] } },
+              },
+            },
+          ],
+        },
+      }),
+    };
+  }
+@SiteManagerAccess('maintenance:read')
   @Get()
+  @BranchScoped()
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
   list(@CurrentUser() p: Principal, @Query() q: ListPlansDto) {
@@ -46,6 +121,15 @@ export class PlansController {
   detail(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.detail(p, id);
   }
+  @Get(':id/adjustment-context')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('maintenance:manage')
+  adjustmentContext(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.adjustmentContext(p, id);
+  }
   @Patch(':id')
   @AllowUserTypes('TENANT_STAFF')
   @RequirePermissions('maintenance:manage')
@@ -62,6 +146,7 @@ export class TasksController {
   constructor(private readonly service: PlansService) {}
   @SiteManagerAccess('maintenance:read')
   @Get()
+  @BranchScoped()
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
   list(@CurrentUser() p: Principal, @Query() q: ListTasksDto) {

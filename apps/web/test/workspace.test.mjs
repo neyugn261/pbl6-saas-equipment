@@ -505,11 +505,23 @@ test("customer maintenance history never renders internal notes and uses inclusi
     } }], total: 1,
   });
   const tree = fixture.render("WorkspaceMaintenanceHistoryPage");
-  const text = JSON.stringify(nodes(tree, n => ["p", "h3", "time", "dd"].includes(n.type)));
+  const h = hooks();
+  const {default: History} = webTab().load("features/workspace/HistoryTable.tsx", {
+    react:h.react, "react/jsx-runtime":h.jsx, "react-router-dom":{Link:"a"}, "lucide-react":{},
+    "../../auth/session":{useSession:()=>({profile:{userType:"CUSTOMER"}})},
+    "../../routes/administration-ui":{AdminDialog:"dialog"}, "./history-table.css":{},
+    "./role-workspace":{roleNames:{}}, "./WorkspaceUI":{EquipmentIdentity:"equipment",RelatedName:"name"},
+    "./ServiceDetailUI":{BusinessChanges:"BusinessChanges",BusinessValues:"BusinessValues"},
+  });
+  const props = nodes(tree, n => n.type === "history-table")[0].props;
+  const table = h.render(History, props);
+  nodes(table, n=> n.type==="button" && n.props["aria-label"]?.startsWith("Xem chi tiết"))[0].props.onClick();
+  const detail = h.render(History, props);
+  const text = JSON.stringify([table,detail]);
   assert.equal(text.includes("PRIVATE_REASON"), false);
   assert.equal(text.includes("PRIVATE_ACTOR_ID"), false);
   assert.equal(text.includes("Public explanation"), true);
-  const comparison = nodes(tree, n => n.type === "BusinessChanges")[0];
+  const comparison = nodes(detail, n => n.type === "BusinessChanges")[0];
   assert.deepEqual(Object.keys(comparison.props.data), ["status", "nextDueDate"]);
   assert.equal(JSON.stringify(comparison.props.data).includes("PRIVATE_CHANGE_REASON"), false);
   const history = fixture.calls.find(call => call.path?.startsWith("/maintenance-history?"));

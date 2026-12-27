@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { BatchPolicyPanel } from './BatchPolicyPanel';
 import { serviceLabels } from "../features/workspace/service-detail-data";
 import {
@@ -418,7 +419,7 @@ function PolicyEditor({
               <input
                 required
                 maxLength={200}
-                value={body.name}
+                value={maintenance ? maintenanceLabel(body.name) : body.name}
                 onChange={(e) => change({ name: e.target.value })}
               />
             </label>

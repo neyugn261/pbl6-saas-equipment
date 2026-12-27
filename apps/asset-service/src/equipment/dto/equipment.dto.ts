@@ -54,6 +54,8 @@ export const WARRANTY_RESULTS = [
 export type WarrantyResult = (typeof WARRANTY_RESULTS)[number];
 
 export class CreateEquipmentDto {
+  @IsOptional() @IsUUID() soldBranchId?: string;
+  @IsOptional() @IsUUID() serviceBranchId?: string;
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
   @MinLength(1)
@@ -131,6 +133,16 @@ export class PatchEquipmentDto {
 }
 
 export class ListEquipmentQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  warrantyEndFrom?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  warrantyEndTo?: string;
+  @IsOptional() @IsUUID() soldBranchId?: string;
+  @IsOptional() @IsUUID() serviceBranchId?: string;
   @IsOptional() @IsUUID() manufacturerId?: string;
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() modelId?: string;

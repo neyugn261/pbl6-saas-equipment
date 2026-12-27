@@ -29,6 +29,7 @@ export function recordHistory(
     roles?: readonly string[];
     sourceEventId?: string;
     occurredAt?: Date;
+    reason?: string;
   } = {},
 ) {
   return tx.maintenanceHistory.create({
@@ -42,6 +43,7 @@ export function recordHistory(
       sourceEventId: options.sourceEventId,
       changes: delta,
       context: json({
+        ...(options.reason ? { reason: options.reason } : {}),
         equipmentId: plan.equipmentId,
         customerId: plan.customerId,
         customerSiteId: plan.customerSiteId,

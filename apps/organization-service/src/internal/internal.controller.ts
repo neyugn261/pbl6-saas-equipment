@@ -95,6 +95,18 @@ export class InternalController {
   }
 
   /** For Work Order (technician profiles): a live branch of the caller's tenant. */
+  @Get('equipment-branches/:branchId')
+  @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
+  @RequirePermissions('equipment:read')
+  async equipmentBranch(
+    @Param('branchId', ParseUUIDPipe) id: string,
+    @CurrentUser() p: Principal,
+  ) {
+    const branch = await this.branches.find(requireTenantId(p), id);
+    if (!branch) throw notFound('BRANCH_NOT_FOUND', 'Branch not found');
+    return { id: branch.id, status: branch.status };
+  }
+
   @Get('branches/:branchId')
   @AllowUserTypes('TENANT_STAFF')
   @RequirePermissions('branch:read')
@@ -104,7 +116,11 @@ export class InternalController {
   ): Promise<BranchRef> {
     const branch = await this.branches.find(requireTenantId(user), id);
     if (!branch) throw notFound('BRANCH_NOT_FOUND', 'Branch not found');
-    return { id: branch.id, code: branch.code, name: branch.name, status: branch.status,
+    return {
+      id: branch.id,
+      code: branch.code,
+      name: branch.name,
+      status: branch.status,
     };
   }
 
@@ -134,7 +150,10 @@ export class InternalController {
     @CurrentUser() user: Principal,
   ): Promise<SiteRef> {
     const scope = dataScope(user);
-    if (scope.customerSiteId && (await currentAssignment(this.db, user)).customerSiteId !== siteId)
+    if (
+      scope.customerSiteId &&
+      (await currentAssignment(this.db, user)).customerSiteId !== siteId
+    )
       throw notFound('SITE_NOT_FOUND', 'Site not found');
     await this.customers.load(scope, customerId);
     const site = await this.sites.load(scope, siteId);
@@ -142,10 +161,16 @@ export class InternalController {
       throw notFound('SITE_NOT_FOUND', 'Site not found');
     }
     if (query.locationId) {
-      const location = await this.repository.findLocation(scope.tenantId, query.locationId,
+      const location = await this.repository.findLocation(
+        scope.tenantId,
+        query.locationId,
       );
-      if (!location || location.customerSiteId !== site.id ||
-          ((scope.customerSiteId || user.roles.includes('CUSTOMER_ADMIN')) && (location.status !== "ACTIVE" || location.type !== "ROOM"))) {
+      if (
+        !location ||
+        location.customerSiteId !== site.id ||
+        ((scope.customerSiteId || user.roles.includes('CUSTOMER_ADMIN')) &&
+          (location.status !== 'ACTIVE' || location.type !== 'ROOM'))
+      ) {
         throw notFound('LOCATION_NOT_FOUND', 'Location not found');
       }
     }
@@ -156,12 +181,20 @@ export class InternalController {
       customerId,
       siteId: site.id,
       siteStatus: site.status,
-      ...((scope.customerSiteId || (user.roles.includes('CUSTOMER_ADMIN') && query.locationId)) && branch?.status === 'ACTIVE' ? {
-        branchUsers: (await this.branches.listAssignments(scope.tenantId, branch.id))
-          .filter(a => a.isPrimary).map(a => a.userId),
-      } : {}),
+      ...((scope.customerSiteId ||
+        (user.roles.includes('CUSTOMER_ADMIN') && query.locationId)) &&
+      branch?.status === 'ACTIVE'
+        ? {
+            branchUsers: (
+              await this.branches.listAssignments(scope.tenantId, branch.id)
+            )
+              .filter((a) => a.isPrimary)
+              .map((a) => a.userId),
+          }
+        : {}),
       locationId: query.locationId ?? null,
-      defaultServicingBranchId: site.status === 'ACTIVE' && branch?.status === 'ACTIVE'
+      defaultServicingBranchId:
+        site.status === 'ACTIVE' && branch?.status === 'ACTIVE'
           ? branch.id
           : null,
     };

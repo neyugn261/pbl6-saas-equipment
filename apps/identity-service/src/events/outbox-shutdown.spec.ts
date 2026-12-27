@@ -4,13 +4,19 @@ import { RabbitMqEventBus } from '@pbl6/event-contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { OutboxPublisher } from './outbox-publisher';
 
+function signal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 describe('Identity shutdown', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('finishes an active relay transaction before disconnecting Prisma', async () => {
     const order: string[] = [];
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const started = signal();
+    const release = signal();
     jest.spyOn(RabbitMqEventBus.prototype, 'start').mockResolvedValue();
     jest.spyOn(RabbitMqEventBus.prototype, 'isReady').mockReturnValue(true);
     jest.spyOn(RabbitMqEventBus.prototype, 'close').mockImplementation(async () => {

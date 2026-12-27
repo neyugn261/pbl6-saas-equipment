@@ -28,13 +28,13 @@ function selectedPackage(modelId) {
   const template = appliances.find((row) => row.modelCode === model.modelCode);
   const body = packageBody(template, 3);
   // One reusable work plan covers all four visits in the scheduler demo.
-  body.name = `${template.categoryName} — gói demo lịch bảo trì 12 tháng`;
+  body.name = `${template.categoryName} — gói bảo trì 12 tháng`;
   body.plans = [
     {
       id: fixtureId(`${modelId}:plan`),
       name: "Bảo trì định kỳ",
       occurrences: [1, 2, 3, 4],
-      checklist: body.plans.flatMap((row) => row.checklist),
+      checklist: body.plans[1].checklist,
     },
   ];
   return { code: `BT-${model.modelCode}-DEMO`, revision: "1", body };

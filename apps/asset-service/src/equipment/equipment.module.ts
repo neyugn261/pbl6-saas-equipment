@@ -1,20 +1,32 @@
 import { SellerIntakeService } from '../registrations/seller-intake.service';
+import { EquipmentResponsibilityController } from './equipment-responsibility.controller';
 import { CatalogueService } from '../catalogue/catalogue.service';
 import { CatalogueController } from '../catalogue/catalogue.controller';
-import { ImportedCustomerRepresentativeController, SellerIntakeController, SellerEntitlementController } from '../registrations/seller-intake.controller';
+import {
+  ImportedCustomerRepresentativeController,
+  SellerIntakeController,
+  SellerEntitlementController,
+} from '../registrations/seller-intake.controller';
 import { BulkHandoverController } from '../registrations/bulk.controller';
 import { BulkHandoverService } from '../registrations/bulk.service';
-import { PublicQrController, PublicQrManagementController } from '../qr/public-qr.controller';
+import {
+  PublicQrController,
+  PublicQrManagementController,
+} from '../qr/public-qr.controller';
 import { PublicQrService } from '../qr/public-qr.service';
 import { AppliedPoliciesController } from '../model-policies/applied-policies.controller';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import { RegistrationService } from '../registrations/registration.service';
 import {
-  CustomerReceiptController, RegistrationController,
+  CustomerReceiptController,
+  RegistrationController,
   RegistrationProjectionController,
 } from '../registrations/registration.controller';
 import { Module } from '@nestjs/common';
-import { PlatformUsageController, TenantUsageController } from './platform-usage.controller';
+import {
+  PlatformUsageController,
+  TenantUsageController,
+} from './platform-usage.controller';
 import { ConfigService } from '@nestjs/config';
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import { EquipmentModelModule } from '../equipment-models/equipment-model.module';
@@ -41,15 +53,21 @@ import { DossierService } from '../dossier/dossier.service';
 
 @Module({
   imports: [EquipmentModelModule, OrganizationModule],
-  controllers: [TenantUsageController,
+  controllers: [
+    TenantUsageController,
     PlatformUsageController,
     CatalogueController,
-    SellerIntakeController, SellerEntitlementController, ImportedCustomerRepresentativeController,
+    SellerIntakeController,
+    SellerEntitlementController,
+    ImportedCustomerRepresentativeController,
     BulkHandoverController,
-    PublicQrController, PublicQrManagementController,
+    PublicQrController,
+    PublicQrManagementController,
+    EquipmentResponsibilityController,
     EquipmentController,
     AppliedPoliciesController,
-    CustomerReceiptController, RegistrationController,
+    CustomerReceiptController,
+    RegistrationController,
     RegistrationProjectionController,
     InternalEquipmentController,
     EquipmentWarrantyController,
@@ -64,8 +82,15 @@ import { DossierService } from '../dossier/dossier.service';
     SellerIntakeService,
     BulkHandoverService,
     PublicQrService,
-    { provide: DisplayNameLookup, inject: [ConfigService], useFactory: (config: ConfigService) =>
-      new DisplayNameLookup({ identity: config.get<string>('IDENTITY_SERVICE_URL'), organization: config.get<string>('ORGANIZATION_SERVICE_URL') }) },
+    {
+      provide: DisplayNameLookup,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        new DisplayNameLookup({
+          identity: config.get<string>('IDENTITY_SERVICE_URL'),
+          organization: config.get<string>('ORGANIZATION_SERVICE_URL'),
+        }),
+    },
     EquipmentRepository,
     RegistrationService,
     ModelSetupService,

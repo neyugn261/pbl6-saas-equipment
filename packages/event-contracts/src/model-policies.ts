@@ -70,7 +70,7 @@ export interface PolicyRevision<T> {
 }
 export interface ChecklistResult {
   itemId: string;
-  status: 'NOT_DONE' | 'DONE' | 'NOT_APPLICABLE';
+  status: 'NOT_DONE' | 'DONE' | 'PASSED' | 'FAILED' | 'NOT_APPLICABLE';
   note: string;
 }
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -245,7 +245,7 @@ export function maintenanceEndDate(
 export interface CustomerChecklistResult {
   itemId: string;
   title: string;
-  status: 'DONE' | 'NOT_DONE' | 'NOT_APPLICABLE';
+  status: 'DONE' | 'NOT_DONE' | 'PASSED' | 'FAILED' | 'NOT_APPLICABLE';
 }
 export function validCustomerChecklist(
   v: unknown,
@@ -259,7 +259,7 @@ export function validCustomerChecklist(
         keys(r, ['itemId', 'title', 'status']) &&
         policyUuid(r.itemId) &&
         text(r.title, 200) &&
-        ['DONE', 'NOT_DONE', 'NOT_APPLICABLE'].includes(String(r.status)),
+        ['DONE', 'NOT_DONE', 'PASSED', 'FAILED', 'NOT_APPLICABLE'].includes(String(r.status)),
     ) &&
     unique(v.map((r) => r.itemId))
   );

@@ -14,6 +14,7 @@ import {
   type Principal,
 } from '@pbl6/auth';
 import {
+  ReportRecordsDto,
   TechnicianDrilldownQueryDto,
   TechnicianKpiQueryDto,
   WorkOrderSummaryQueryDto,
@@ -26,6 +27,20 @@ import { ReportsService } from './reports.service';
 @RequirePermissions('report:read')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
+  @Get('overview')
+  @Header('Cache-Control', 'no-store')
+  overview(@CurrentUser() p: Principal, @Query() q: WorkOrderSummaryQueryDto) {
+    return this.reports.overview(p, q);
+  }
+
+  @Get('records')
+  @Header('Cache-Control', 'no-store')
+  records(
+    @CurrentUser() principal: Principal,
+    @Query() query: ReportRecordsDto,
+  ) {
+    return this.reports.records(principal, query);
+  }
 
   @Get('summary')
   @Header('Cache-Control', 'no-store')

@@ -1,3 +1,4 @@
+import { maintenanceLabel } from "./maintenance-label";
 import { Eye, FilePenLine, MapPin, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -15,8 +16,10 @@ export default function EquipmentGridRow({
   selected,
   onSelect,
   receipt,
+  maintenanceAction,
 }: {
   receipt?: ReactNode;
+  maintenanceAction?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
   siteManager?: boolean;
@@ -37,11 +40,27 @@ export default function EquipmentGridRow({
     ? `/portal/site-info?equipment=${encodeURIComponent(item.id)}`
     : `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
   const cells: Record<string, { label: string; content: ReactNode }> = {
+    branches: {
+      label: "Chi nhánh bán / phục vụ",
+      content: (
+        <div className="equipment-status-cell">
+          <span>Bán: {item.soldBranchDisplay?.name ?? "Chưa ghi nhận"}</span>
+          <span>
+            Phụ trách riêng:{" "}
+            {item.serviceBranchDisplay?.name ?? "Theo địa điểm / chi nhánh bán"}
+          </span>
+        </div>
+      ),
+    },
     batch: {
       label: "Lô tiếp nhận",
       content: (
         <div className="equipment-status-cell">
-          <strong>{portal && item.batchCode === undefined ? "Chưa có dữ liệu lô" : item.batchCode || "Chưa ghi nhận lô"}</strong>
+          <strong>
+            {portal && item.batchCode === undefined
+              ? "Chưa có dữ liệu lô"
+              : item.batchCode || "Chưa ghi nhận lô"}
+          </strong>
           {item.sellerImport?.documentNo && (
             <small>{item.sellerImport.documentNo}</small>
           )}
@@ -70,7 +89,9 @@ export default function EquipmentGridRow({
           {maintenance?.status === "YES" ? (
             <>
               <strong>{maintenance.packageCode || "Có cam kết bảo trì"}</strong>
-              {maintenance.name && <small>{maintenance.name}</small>}
+              {maintenance.name && (
+                <small>{maintenanceLabel(maintenance.name)}</small>
+              )}
               {maintenance.packageRevision && (
                 <small>Phiên bản {maintenance.packageRevision}</small>
               )}
@@ -87,6 +108,7 @@ export default function EquipmentGridRow({
                 : "Chưa ghi nhận"}
             </span>
           )}
+          {maintenanceAction}
         </div>
       ),
     },
@@ -167,7 +189,11 @@ export default function EquipmentGridRow({
         <div className="equipment-status-cell">
           <StatusBadge
             status={item.status}
-            label={item.pendingReceipt ? "Chờ bàn giao" : equipmentLifecycleLabel(item.status)}
+            label={
+              item.pendingReceipt
+                ? "Chờ bàn giao"
+                : equipmentLifecycleLabel(item.status)
+            }
           />
           {receipt}
         </div>
@@ -222,7 +248,11 @@ export default function EquipmentGridRow({
           </td>
         ))}
       <td data-label="Thao tác" className="equipment-grid__actions">
-        <span className={portal && onSiteAction ? "equipment-site-actions" : undefined}>
+        <span
+          className={
+            portal && onSiteAction ? "equipment-site-actions" : undefined
+          }
+        >
           <Link
             className="row-icon-action"
             to={detailPath}
@@ -231,16 +261,30 @@ export default function EquipmentGridRow({
           >
             <Eye size={17} aria-hidden="true" />
           </Link>
-          {portal && onSiteAction && item.status !== "RETIRED" && <>
-            <button type="button" className="row-icon-action" title="Đổi vị trí" aria-haspopup="dialog"
-              aria-label={`Đổi vị trí ${item.assetCode}`} onClick={() => onSiteAction("move")}>
-              <MapPin size={17} aria-hidden="true"/>
-            </button>
-            <button type="button" className="row-icon-action" title="Báo lỗi" aria-haspopup="dialog"
-              aria-label={`Báo lỗi ${item.assetCode}`} onClick={() => onSiteAction("report")}>
-              <TriangleAlert size={17} aria-hidden="true"/>
-            </button>
-          </>}
+          {portal && onSiteAction && item.status !== "RETIRED" && (
+            <>
+              <button
+                type="button"
+                className="row-icon-action"
+                title="Đổi vị trí"
+                aria-haspopup="dialog"
+                aria-label={`Đổi vị trí ${item.assetCode}`}
+                onClick={() => onSiteAction("move")}
+              >
+                <MapPin size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="row-icon-action"
+                title="Báo lỗi"
+                aria-haspopup="dialog"
+                aria-label={`Báo lỗi ${item.assetCode}`}
+                onClick={() => onSiteAction("report")}
+              >
+                <TriangleAlert size={17} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </span>
         {canManage &&
           !portal &&

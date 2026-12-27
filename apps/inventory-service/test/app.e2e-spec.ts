@@ -19,6 +19,7 @@ describe('Inventory real HTTP pipeline', () => {
       .useValue(fixtureBranchContext())
       .overrideProvider(PrismaService)
       .useValue({
+        warehouseAssignment: { findUnique: async () => null },
         $queryRawUnsafe: async () => {
           if (!up) throw new Error('test unavailable');
           return [1];

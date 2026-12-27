@@ -40,7 +40,10 @@ export class OutboxRelayService implements OnModuleInit, OnModuleDestroy {
     });
     this.bus.subscribe({
       queue: REQUEST_CONSUMER_QUEUE,
-      events: [Events.ServiceRequestStatusChanged],
+      events: [
+        Events.ServiceRequestStatusChanged,
+        Events.ServiceRequestBranchAssigned,
+      ],
       handler: (envelope) => this.requests.handle(envelope),
     });
     this.bus.subscribe({

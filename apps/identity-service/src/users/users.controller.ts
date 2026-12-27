@@ -56,6 +56,10 @@ export class UsersController {
     return this.users.listUsers(principal, query);
   }
 
+  @Post('staff-invitations/:id/resend')
+ @AllowUserTypes('TENANT_STAFF')
+ @RequirePermissions('user:manage')
+ resendStaff(@CurrentUser() principal:Principal,@Param('id',ParseUUIDPipe) id:string){return this.users.resendStaff(principal,id)}
   @Get('staff-invitations')
   @AllowUserTypes('TENANT_STAFF')
   @RequirePermissions('user:manage')

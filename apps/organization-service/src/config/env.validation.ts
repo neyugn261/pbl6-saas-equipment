@@ -7,6 +7,10 @@ export interface AppEnv extends JwtEnv {
   ORGANIZATION_DATABASE_URL: string;
   /** Identity Service, for validating user ids (`/internal/users/{id}`). */
   IDENTITY_SERVICE_URL: string;
+  MAINTENANCE_SERVICE_URL?: string;
+  SERVICE_REQUEST_SERVICE_URL?: string;
+  WORKORDER_SERVICE_URL?: string;
+  INVENTORY_SERVICE_URL?: string;
   ASSET_SERVICE_URL: string | undefined;
   /** Unset: the outbox is filled but not published (tests, offline work). */
   RABBITMQ_URL: string | undefined;
@@ -26,6 +30,10 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     PORT: env.port(PORT_VARIABLE, DEFAULT_PORT),
     ORGANIZATION_DATABASE_URL: env.postgresUrl('ORGANIZATION_DATABASE_URL'),
     IDENTITY_SERVICE_URL: env.url('IDENTITY_SERVICE_URL', ['http:', 'https:']),
+    MAINTENANCE_SERVICE_URL: env.optionalUrl('MAINTENANCE_SERVICE_URL',['http:','https:']),
+    SERVICE_REQUEST_SERVICE_URL: env.optionalUrl('SERVICE_REQUEST_SERVICE_URL',['http:','https:']),
+    WORKORDER_SERVICE_URL: env.optionalUrl('WORKORDER_SERVICE_URL',['http:','https:']),
+    INVENTORY_SERVICE_URL: env.optionalUrl('INVENTORY_SERVICE_URL',['http:','https:']),
     ASSET_SERVICE_URL: env.optionalUrl('ASSET_SERVICE_URL', ['http:', 'https:']),
     RABBITMQ_URL: env.optionalUrl('RABBITMQ_URL', ['amqp:', 'amqps:']),
     ...readJwtEnv(env),

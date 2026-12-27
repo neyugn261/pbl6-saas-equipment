@@ -108,6 +108,7 @@ const columnName = (index: number) => {
 };
 
 export type WorkbookSheet = {
+  report?: {company:string;period:string};
   name: string;
   headers: string[];
   rows: SheetRow[];
@@ -121,6 +122,18 @@ function worksheetXml(headers: string[], rows: SheetRow[]) {
     return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(String(value ?? ""))}</t></is></c>`;
   }).join("")}</row>`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`;
+}
+
+function reportXml(sheet: WorkbookSheet) {
+ const {headers,rows,name,report}=sheet;
+ const table=[[name],[report!.company+" · "+report!.period],headers,...rows.map(row=>headers.map(h=>row[h]??""))];
+ const end=columnName(headers.length-1);
+ const cells=table.map((row,i)=>'<row r="'+(i+1)+'" ht="'+(i===0?30:24)+'" customHeight="1">'+row.map((v,j)=>{
+ const ref=columnName(j)+(i+1);
+ if(i>2 && headers[j].includes("(VND)") && /^-?\d{1,15}(?:\.\d+)?$/.test(String(v)))return '<c r="'+ref+'" s="3"><v>'+v+'</v></c>';
+ return '<c r="'+ref+'" s="'+(i===0?1:i===2?2:0)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(String(v))+'</t></is></c>';
+ }).join("")+"</row>").join("");
+ return '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" state="frozen"/></sheetView></sheetViews><cols>'+headers.map((h,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+Math.min(50,Math.max(22,h.length+6,rows.slice(0,100).reduce((w,r)=>Math.max(w,String(r[h]??"").length+3),0)))+'" customWidth="1"/>').join("")+'</cols><sheetData>'+cells+'</sheetData><autoFilter ref="A3:'+end+table.length+'"/><mergeCells count="2"><mergeCell ref="A1:'+end+'1"/><mergeCell ref="A2:'+end+'2"/></mergeCells></worksheet>';
 }
 
 export function makeXlsxWorkbook(sheets: WorkbookSheet[]) {
@@ -140,7 +153,12 @@ export function makeXlsxWorkbook(sheets: WorkbookSheet[]) {
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}</Relationships>`,
   };
-  sheets.forEach((sheet, index) => { files[`xl/worksheets/sheet${index + 1}.xml`] = worksheetXml(sheet.headers, sheet.rows); });
+  if(sheets.some(sheet=>sheet.report)){
+    files["[Content_Types].xml"]=files["[Content_Types].xml"].replace("</Types>",'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    files["xl/_rels/workbook.xml.rels"]=files["xl/_rels/workbook.xml.rels"].replace("</Relationships>",'<Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    files["xl/styles.xml"]='<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot; ₫&quot;"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF213D39"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFAA4925"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf fontId="1" fillId="2" borderId="0" numFmtId="0" xfId="0" applyFont="1" applyFill="1"/><xf fontId="1" fillId="3" borderId="0" numFmtId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  }
+  sheets.forEach((sheet, index) => { files[`xl/worksheets/sheet${index + 1}.xml`] = sheet.report ? reportXml(sheet) : worksheetXml(sheet.headers, sheet.rows); });
   return zipStore(files);
 }
 

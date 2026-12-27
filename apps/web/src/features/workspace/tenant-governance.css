@@ -1,0 +1,113 @@
+.ta-line,
+.ta-grid,
+.ta-fold,
+.ta-review,
+.ta-progress {
+  color: var(--shop-ink, #253431);
+  font-variant-numeric: tabular-nums;
+}
+.ta-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px 20px;
+  background: var(--shop-paper, #fff);
+  border: 1px solid var(--shop-line, #dbe2da);
+  border-radius: 10px;
+}
+.ta-line select {
+  font: inherit;
+  max-width: 100%;
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid var(--shop-line, #dbe2da);
+  border-radius: 6px;
+  color: inherit;
+}
+.ta-line details {
+  max-width: 60ch;
+  line-height: 1.6;
+}
+.ta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.ta-grid > div,
+.ta-fold {
+  border-radius: 10px;
+  border: 1px solid var(--shop-line, #dbe2da);
+  background: #f6f8f5;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.ta-grid strong,
+.ta-grid a,
+.ta-fold > a {
+  display: block;
+  margin-top: 5px;
+}
+.ta-fold {
+  margin: 12px 0;
+  white-space: normal;
+}
+.ta-grid .ta-warn,
+.ta-fold.ta-warn {
+  background: #fff6e9;
+  border-color: #edd4b2;
+  color: #814313;
+}
+.ta-line summary,
+.ta-fold summary,
+.ta-click button {
+  color: var(--shop-accent, #a34724);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ta-click {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ta-click:hover {
+  background: #f2f6f1;
+}
+.ta-click button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+.ta-progress {
+  display: grid;
+  gap: 4px;
+  min-width: 135px;
+  margin-top: 7px;
+}
+.ta-progress progress {
+  height: 8px;
+  width: 100%;
+  accent-color: #247b69;
+}
+.tenant-branch-detail .tenant-overview-table {
+  overflow: auto;
+}
+.tenant-branch-detail .tenant-overview-table table {
+  min-width: 850px;
+  table-layout: auto;
+}
+.tenant-branch-detail .tenant-overview-table th {
+  white-space: nowrap;
+}
+.tenant-branch-detail .tenant-overview-table td {
+  min-width: 105px;
+  overflow-wrap: break-word;
+}
+.tenant-branch-detail .tenant-overview-table td:first-child {
+  min-width: 190px;
+}

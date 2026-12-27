@@ -20,12 +20,19 @@ import type {
 
 @Injectable()
 export class BranchesService {
+  async sites(tenantId: string, id: string, q: ListQueryDto) {
+    await this.load(tenantId, id);
+    const [items, total] = await this.branches.sites(tenantId, id, q);
+    return toPage(items, total, q);
+  }
   constructor(
     private readonly branches: BranchesRepository,
     private readonly identity: IdentityClient,
   ) {}
 
-  async list(tenantId: string, query: ListQueryDto,
+  async list(
+    tenantId: string,
+    query: ListQueryDto,
   ): Promise<Page<BranchResponse>> {
     const [rows, total] = await this.branches.list(tenantId, query);
     return toPage(rows.map(toBranchResponse), total, query);
@@ -35,22 +42,24 @@ export class BranchesService {
     return toBranchResponse(await this.load(tenantId, id));
   }
 
-  async create(tenantId: string, input: CreateBranchDto,
+  async create(
+    tenantId: string,
+    input: CreateBranchDto,actorId?:string,
   ): Promise<BranchResponse> {
-    const branch = await this.branches.create({ ...input, tenantId });
+    const branch = await this.branches.create({ ...input, tenantId },actorId);
     return toBranchResponse(branch);
   }
 
   async update(
     tenantId: string,
     id: string,
-    input: UpdateBranchDto,
+    input: UpdateBranchDto,actorId?:string,
   ): Promise<BranchResponse> {
     await this.load(tenantId, id);
-    return toBranchResponse(await this.branches.update(id, input));
+    return toBranchResponse(await this.branches.update(id, input,actorId));
   }
 
-  async remove(tenantId: string, id: string): Promise<void> {
+  async remove(tenantId: string, id: string,actorId?:string): Promise<void> {
     await this.load(tenantId, id);
     if (await this.branches.isInUse(tenantId, id)) {
       throw conflict(
@@ -58,7 +67,7 @@ export class BranchesService {
         'The branch is the default branch of a site or has staff assigned',
       );
     }
-    await this.branches.update(id, { deletedAt: new Date() });
+    await this.branches.update(id, { deletedAt: new Date() },actorId);
   }
 
   async listUsers(
@@ -85,18 +94,34 @@ export class BranchesService {
       branchId,
       input.userId,
       input.isPrimary ?? false,
-      () => requireUser(this.identity, caller, input.userId, 'TENANT_STAFF', 'USER_NOT_TENANT_STAFF'),
+      () =>
+        requireUser(
+          this.identity,
+          caller,
+          input.userId,
+          'TENANT_STAFF',
+          'USER_NOT_TENANT_STAFF',
+        ), caller.userId,
     );
     return toAssignmentResponse(assignment);
   }
 
-  async cancelStaffInvitation(caller: Principal, userId: string): Promise<void> {
+  async cancelStaffInvitation(
+    caller: Principal,
+    userId: string,
+  ): Promise<void> {
     const tenantId = requireTenantId(caller);
     try {
       await this.identity.cancelStaffInvitation(userId, caller.accessToken);
     } catch (error) {
-      if (error instanceof UpstreamError && error.code === 'INVITATION_NOT_PENDING')
-        throw conflict('INVITATION_NOT_PENDING', 'Chỉ thu hồi được lời mời của tài khoản đang chờ kích hoạt.');
+      if (
+        error instanceof UpstreamError &&
+        error.code === 'INVITATION_NOT_PENDING'
+      )
+        throw conflict(
+          'INVITATION_NOT_PENDING',
+          'Chỉ thu hồi được lời mời của tài khoản đang chờ kích hoạt.',
+        );
       if (error instanceof UpstreamError && error.code === 'NOT_FOUND')
         throw notFound('NOT_FOUND', 'Lời mời không còn tồn tại.');
       throw error;
@@ -104,11 +129,16 @@ export class BranchesService {
     await this.branches.removeStaffAssignments(tenantId, userId);
   }
 
-  async unassignUser(tenantId: string, branchId: string, userId: string,
+  async unassignUser(
+    tenantId: string,
+    branchId: string,
+    userId: string,actorId?:string,
   ): Promise<void> {
     await this.load(tenantId, branchId);
-    if (!(await this.branches.unassign(tenantId, branchId, userId))) {
-      throw notFound('ASSIGNMENT_NOT_FOUND', 'The user is not assigned to this branch',
+    if (!(await this.branches.unassign(tenantId, branchId, userId,actorId))) {
+      throw notFound(
+        'ASSIGNMENT_NOT_FOUND',
+        'The user is not assigned to this branch',
       );
     }
   }
