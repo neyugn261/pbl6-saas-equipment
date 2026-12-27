@@ -289,6 +289,23 @@ Xem [hướng dẫn mobile](apps/mobile/README.md) nếu dùng điện thoại t
 
 Dừng hạ tầng: `pnpm infra:down` (dữ liệu vẫn giữ trong Docker volume). Xem log: `pnpm infra:logs`.
 
+### Chia sẻ demo từ máy Linux bằng Quick Tunnel
+
+Dùng môi trường local đã có dữ liệu thử nghiệm, Docker Compose, Nginx với `/etc/nginx/mime.types`, `cloudflared`, Node và pnpm. Kiểm tra các biến cổng, kết nối database và MinIO theo `.env.example`. Dừng backend hoặc Nginx demo đang dùng cổng 3000–3008 và 8088 trước khi chạy.
+
+**Chú ý** — Link Quick Tunnel công khai web và API cho người có URL. Chỉ sử dụng dữ liệu demo và mật khẩu riêng, giới hạn người nhận link. Các cổng hạ tầng vẫn theo cấu hình Docker Compose local. Không chuyển tiếp cổng database, Redis, RabbitMQ hoặc MinIO ra Internet.
+
+```bash
+pnpm demo:public
+```
+
+Lệnh khởi động hạ tầng, kiểm tra migration của tám database, build backend và web, chạy Nginx riêng ở `127.0.0.1:8088` và lấy URL từ Cloudflare. Các tiến trình backend nhận URL cho CORS, QR thiết bị và liên kết tệp qua biến môi trường. File `.env` được giữ nguyên. Lệnh không áp migration hoặc nạp lại dữ liệu. Nếu thiếu migration, kiểm tra database trước khi chạy `pnpm db:migrate`.
+
+- Khi terminal báo **9/9**, mở URL HTTPS hoặc quét mã trên terminal bằng [ứng dụng kỹ thuật viên](apps/mobile/README.md#kết-nối-máy-chủ-bằng-qr). Có thể mở ảnh `.local/quick-tunnel/server.png` của phiên hiện tại để quét.
+- Chạy `pnpm demo:public --skip-build` nếu đã build và mã nguồn không đổi. Dùng `pnpm demo:public --local` để kiểm tra web và API mà không tạo tunnel. Chế độ này sử dụng HTTP trên máy chạy server.
+- Nhấn Ctrl+C để dừng tunnel, Nginx riêng và các dịch vụ của phiên. Docker vẫn chạy. Lần mở tunnel mới, dùng QR mới cho điện thoại và tải lại nhãn QR thiết bị nếu địa chỉ cũ đã hết hiệu lực.
+- Chạy `node --test scripts/demo/public.test.cjs` để kiểm tra cách nhận URL và cấu hình proxy.
+
 ## 7. Kiểm tra (lint, test, build)
 
 ```bash
