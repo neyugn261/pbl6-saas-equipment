@@ -105,7 +105,7 @@ describe('Tenants and outbox (e2e, organization_test_db)', () => {
       .expect(200);
     expect(res.body.status).toBe('SUSPENDED');
 
-    const same = await platform().post(`/tenants/${tenant.id}/status`, { status: 'SUSPENDED' }).expect(409);
+    const same = await platform().post(`/tenants/${tenant.id}/status`, { status: 'SUSPENDED', reason: 'Still unpaid' }).expect(409);
     expect(same.body.code).toBe('INVALID_STATE_TRANSITION');
 
     const events = await outbox();

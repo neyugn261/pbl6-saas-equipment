@@ -1,3 +1,4 @@
+import { SitesService } from '../../src/sites/sites.service';
 import { INestApplication } from '@nestjs/common';
 import { App } from 'supertest/types';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -46,23 +47,26 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
 
   describe('sites', () => {
     it('forbids reusing a site code for a different customer within the same tenant', async () => {
-      const duplicate = await manager().post(`/customers/${other}/sites`, { code: 'S1', name: 'Other plant', address: 'x' }).expect(409);
+      await manager().post(`/customers/${other}/sites`, { name: 'Other plant', address: 'x' }).expect(403);
+      const duplicate = await manager().post(`/customers/${other}/import-sites`, { code: 'S1', name: 'Other plant', address: 'x' }).expect(409);
       expect(duplicate.body.code).toBe('UNIQUE_VIOLATION');
-      const distinct = await manager().post(`/customers/${other}/sites`, { code: 'C2-S1', name: 'Other plant', address: 'x' }).expect(201);
+      const distinct = await manager().post(`/customers/${other}/import-sites`, { code: 'C2-S1', name: 'Other plant', address: 'x' }).expect(201);
       expect(distinct.body.customerId).toBe(other);
       expect((await manager().get(`/sites/${site}`).expect(200)).body.customerId).toBe(own);
     });
     it('batch labels respect customer scope, include inactive sites and hide deleted sites', async () => {
-      const otherSite = await manager().post(`/customers/${other}/sites`, { code: 'S2', name: 'Other plant', address: 'x' }).expect(201);
-      await manager().patch(`/sites/${site}`, { status: 'INACTIVE' }).expect(200);
+      const otherSite = await manager().post(`/customers/${other}/import-sites`, { code: 'S2', name: 'Other plant', address: 'x' }).expect(201);
+      await owner().patch(`/sites/${site}`, { status: 'INACTIVE' }).expect(200);
       const path = `/internal/display-names/sites?ids=${site},${otherSite.body.id}`;
-      expect((await customerUser().get(path).expect(200)).body).toEqual([{ id: site, tenantId: tenantA, code: 'S1', name: 'Main', address: '1 A St' }]);
+      expect((await owner().get(path).expect(200)).body).toEqual([{ id: site, tenantId: tenantA, code: 'S1', name: 'Main', address: '1 A St' }]);
       expect((await manager().get(path).expect(200)).body).toHaveLength(2);
-      await manager().delete(`/sites/${site}`).expect(204);
-      expect((await customerUser().get(path).expect(200)).body).toEqual([]);
+      await manager().delete(`/sites/${site}`).expect(404);
+      await app.get(SitesService).remove({ tenantId: tenantA, customerId: own }, site);
+      expect((await owner().get(path).expect(200)).body).toEqual([]);
     });
     it('returns coordinates as numbers and nulls for absent values', async () => {
-      const res = await customerUser().get(`/sites/${site}`).expect(200);
+      await customerUser().get(`/sites/${site}`).expect(403);
+      const res = await owner().get(`/sites/${site}`).expect(200);
       expect(res.body).toEqual({
         id: site,
         customerId: own,
@@ -80,7 +84,8 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       const foreign = await api(app, bearer('TENANT_ADMIN', tenantB))
         .post('/branches', { code: 'B', name: 'B', address: 'x' })
         .expect(201);
-      const res = await manager()
+      await manager().patch(`/sites/${site}`, { defaultServicingBranchId: foreign.body.id }).expect(403);
+      const res = await api(app, bearer('TENANT_ADMIN', tenantA))
         .patch(`/sites/${site}`, { defaultServicingBranchId: foreign.body.id })
         .expect(422);
       expect(res.body.code).toBe('BRANCH_NOT_FOUND');
@@ -88,12 +93,12 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
 
     it('hides sites of another customer from a CUSTOMER account', async () => {
       const otherSite = await manager()
-        .post(`/customers/${other}/sites`, { code: 'S2', name: 'Plant', address: 'x' })
+        .post(`/customers/${other}/import-sites`, { code: 'S2', name: 'Plant', address: 'x' })
         .expect(201);
-      await customerUser().get(`/sites/${otherSite.body.id}`).expect(404);
-      await customerUser().get(`/customers/${other}/sites`).expect(404);
-      await customerUser().get(`/sites/${otherSite.body.id}/locations`).expect(404);
-      expect((await customerUser().get(`/customers/${own}/sites`).expect(200)).body).toHaveLength(1);
+      await owner().get(`/sites/${otherSite.body.id}`).expect(404);
+      await owner().get(`/customers/${other}/sites`).expect(404);
+      await owner().get(`/sites/${otherSite.body.id}/locations`).expect(404);
+      expect((await owner().get(`/customers/${own}/sites`).expect(200)).body).toHaveLength(1);
       await customerUser().post(`/customers/${own}/sites`, { code: 'S3', name: 'x', address: 'x' }).expect(403);
     });
 
@@ -101,14 +106,15 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       const room = await location({ name: 'Room', type: 'ROOM' }).expect(201);
       await manager().delete(`/customers/${own}`).expect(204);
       await manager().get(`/sites/${site}`).expect(404);
-      await manager().patch(`/locations/${room.body.id}`, { name: 'x' }).expect(404);
+      await owner().patch(`/locations/${room.body.id}`, { name: 'x' }).expect(404);
     });
 
     it('keeps the contacts of a deleted site, without the site', async () => {
       const contact = await manager()
         .post(`/customers/${own}/contacts`, { name: 'An', customerSiteId: site })
         .expect(201);
-      await manager().delete(`/sites/${site}`).expect(204);
+      await manager().delete(`/sites/${site}`).expect(404);
+      await app.get(SitesService).remove({ tenantId: tenantA, customerId: own }, site);
       const contacts = (await manager().get(`/customers/${own}/contacts`).expect(200)).body;
       expect(contacts).toEqual([expect.objectContaining({ id: contact.body.id, customerSiteId: null })]);
     });
@@ -135,7 +141,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       await owner().patch(`/locations/${room.body.id}`, { parentId: building.body.id }).expect(200);
       await owner().patch(`/locations/${building.body.id}`, { type: 'ROOM' }).expect(422);
 
-      const tree = await customerUser().get(`/sites/${site}/locations`).expect(200);
+      const tree = await owner().get(`/sites/${site}/locations`).expect(200);
       expect(tree.body).toHaveLength(3);
     });
 
@@ -165,7 +171,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
   describe('internal lookups', () => {
     it('batch-resolves business codes in customer scope with address and location-path context', async () => {
       await manager()
-        .post(`/customers/${other}/sites`, {
+        .post(`/customers/${other}/import-sites`, {
           code: 'S2',
           name: 'Other plant',
           address: 'Other site address',
@@ -196,7 +202,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
         })
         .expect(201);
 
-      const result = await customerUser()
+      const result = await owner()
         .post('/lookups/batch')
         .send({
           customerCodes: ['C1', 'C2'],
@@ -259,7 +265,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
     });
     it('returns the customer and site references used by Asset and Service Request', async () => {
       const room = await location({ name: 'Room', type: 'ROOM' }).expect(201);
-      const customer = await customerUser().get(`/internal/customers/${own}`).expect(200);
+      const customer = await owner().get(`/internal/customers/${own}`).expect(200);
       expect(customer.body).toEqual({ id: own, code: 'C1', name: 'Alpha', status: 'ACTIVE' });
 
       const ref = await manager()
@@ -282,13 +288,14 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
       const res = await api(app, bearer('DISPATCHER', tenantB)).get(`/internal/branches/${branch.body.id}`).expect(404);
       expect(res.body.code).toBe('BRANCH_NOT_FOUND');
       await customerUser().get(`/internal/branches/${branch.body.id}`).expect(403);
+      await owner().get(`/internal/branches/${branch.body.id}`).expect(403);
       await admin.delete(`/branches/${branch.body.id}`).expect(204);
       await api(app, bearer('DISPATCHER', tenantA)).get(`/internal/branches/${branch.body.id}`).expect(404);
     });
 
     it('answers 404 with a specific code for mismatched ids', async () => {
       const otherSite = await manager()
-        .post(`/customers/${other}/sites`, { code: 'S2', name: 'Plant', address: 'x' })
+        .post(`/customers/${other}/import-sites`, { code: 'S2', name: 'Plant', address: 'x' })
         .expect(201);
       const otherRoom = await location({ name: 'Hall', type: 'AREA' }, otherSite.body.id).expect(201);
 
@@ -298,7 +305,7 @@ describe('Sites, locations and internal lookups (e2e, organization_test_db)', ()
         .get(`/internal/customers/${own}/sites/${site}?locationId=${otherRoom.body.id}`)
         .expect(404);
       expect(wrongLocation.body.code).toBe('LOCATION_NOT_FOUND');
-      const otherCustomer = await customerUser().get(`/internal/customers/${other}`).expect(404);
+      const otherCustomer = await owner().get(`/internal/customers/${other}`).expect(404);
       expect(otherCustomer.body.code).toBe('CUSTOMER_NOT_FOUND');
       await api(app, bearer('SERVICE_MANAGER', tenantB)).get(`/internal/customers/${own}`).expect(404);
     });
