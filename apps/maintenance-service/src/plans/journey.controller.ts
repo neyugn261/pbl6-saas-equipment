@@ -1,6 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
-  SiteManagerAccess, AllowUserTypes,
+  SiteManagerAccess,
+  AllowUserTypes,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -8,6 +9,7 @@ import {
 import { IsOptional, IsUUID } from 'class-validator';
 import { JourneyQuery, JourneyService } from './journey.service';
 class SummaryQuery {
+  @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
 }
@@ -19,7 +21,10 @@ export class JourneyController {
   constructor(private readonly journeys: JourneyService) {}
   @SiteManagerAccess('equipment:read_site')
   @Get('site-maintenance/:id')
-  siteSchedule(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+  siteSchedule(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.journeys.siteSchedule(p, id);
   }
 
@@ -27,7 +32,7 @@ export class JourneyController {
     @CurrentUser() p: Principal,
     @Query() q: SummaryQuery,
   ) {
-    return this.journeys.summary(p, q.equipmentId, q.siteId);
+    return this.journeys.summary(p, q.equipmentId, q.branchId, q.siteId);
   }
   @Get('maintenance-history') history(
     @CurrentUser() p: Principal,

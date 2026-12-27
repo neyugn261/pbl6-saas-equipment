@@ -132,6 +132,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'work_order:read',
     'technician:manage',
     'maintenance:read',
+    'maintenance:manage',
     'inventory:read',
     'notification:read',
     'report:read',

@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { ChecklistResult } from '@pbl6/event-contracts';
 import type { ChecklistInputDto } from './workflow.dto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -95,6 +96,7 @@ export class WorkOrderWorkflowService {
           requiredChecklist(order.checklist),
           (order.checklistResults ?? []) as unknown as ChecklistResult[],
           true,
+          order.type === 'MAINTENANCE',
         );
       if (action === 'complete')
         await assertNoInventoryHold(tx, order.tenantId, id);
@@ -449,6 +451,7 @@ export class WorkOrderWorkflowService {
   }
   checklist(p: Principal, id: string) {
     return this.repo.change(p, id, async ({ order }) => ({
+      maintenance: order.type === 'MAINTENANCE',
       items: order.checklist ?? [],
       results: order.checklistResults ?? [],
       version: order.checklistVersion,
@@ -485,7 +488,12 @@ export class WorkOrderWorkflowService {
           code: 'CHECKLIST_VERSION_CONFLICT',
           message: 'Reload checklist before saving',
         });
-      validateResults(requiredChecklist(order.checklist), input.results);
+      const maintenance = order.type === 'MAINTENANCE';
+      const previous = (order.checklistResults ?? []) as unknown as ChecklistResult[];
+      if (maintenance && input.results.some(result => result.status === 'DONE' &&
+        !previous.some(saved => saved.itemId === result.itemId && saved.status === 'DONE')))
+        throw new BadRequestException('Hãy chọn kết quả đạt hoặc không đạt.');
+      validateResults(requiredChecklist(order.checklist), input.results, false, maintenance);
       const updated = await tx.workOrder.update({
         where: { id },
         data: {

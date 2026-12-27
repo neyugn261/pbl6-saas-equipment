@@ -1,0 +1,223 @@
+.management-editor-body {
+  padding: 22px;
+  min-width: 0;
+  color: var(--shop-ink);
+}
+.management-editor-body > p {
+  margin: 0 0 18px;
+  line-height: 1.65;
+}
+.management-editor-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.management-editor-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+}
+.management-editor-fields legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.management-editor-fields h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.management-editor-fields
+  :is(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.management-editor-fields :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  min-height: 42px;
+  background: var(--shop-paper);
+  color: var(--shop-ink);
+  border: 1px solid var(--shop-line);
+  border-radius: 7px;
+  font: inherit;
+}
+.management-editor-fields textarea {
+  resize: vertical;
+}
+.management-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.management-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--shop-line);
+}
+.management-editor-message {
+  padding: 22px;
+}
+.management-editor-error {
+  padding: 12px 14px;
+  background: #fff0eb;
+  color: #96351e;
+  border-radius: 7px;
+  line-height: 1.5;
+}
+.technician-skills-dialog {
+  width: min(780px, calc(100vw - 32px));
+}
+.technician-skills-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin-top: 10px;
+}
+.technician-skills-count {
+  margin: 0;
+  font-size: 12px;
+  color: var(--shop-muted);
+}
+.technician-skill-options {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.technician-skill-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 155px;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--shop-line);
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--shop-paper);
+}
+.technician-skill-option > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.technician-skill-option input[type="checkbox"],
+.maintenance-checklist-flags input[type="checkbox"] {
+  appearance: auto;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin: 2px 0 0;
+}
+.technician-skill-option label span {
+  min-width: 0;
+}
+.technician-skill-option small {
+  display: block;
+  color: var(--shop-muted);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.technician-skill-create {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--shop-line);
+}
+.technician-skill-create summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--shop-accent);
+  margin-bottom: 16px;
+}
+.maintenance-planning-explanation {
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--shop-muted);
+  line-height: 1.6;
+  border-bottom: 1px solid var(--shop-line);
+}
+.maintenance-history-page--embedded {
+  gap: 16px;
+}
+.maintenance-history-page--embedded > .ws-card {
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  margin: 0;
+}
+.maintenance-adjust-dialog {
+  width: min(820px, calc(100vw - 32px));
+}
+.maintenance-adjust-form {
+  margin-top: 18px;
+}
+.maintenance-row-actions {
+  min-width: 240px;
+}
+.maintenance-row-actions > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 8px 4px 0;
+}
+.maintenance-checklist-item {
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.maintenance-checklist-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+.maintenance-checklist-flags label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.maintenance-fixed-date {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.maintenance-fixed-date input {
+  flex: 1;
+}
+.maintenance-adjust-summary {
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+  background: var(--shop-soft);
+  padding: 14px;
+  line-height: 1.65;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .management-editor-body {
+    padding: 16px;
+  }
+  .management-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .technician-skill-option {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .technician-skill-option select {
+    margin-left: 27px;
+    width: calc(100% - 27px);
+  }
+}

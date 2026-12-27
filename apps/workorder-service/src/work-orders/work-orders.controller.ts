@@ -1,3 +1,6 @@
+import { PrismaService as GovernanceDb } from '../prisma/prisma.service';
+import { Param as Key, ParseUUIDPipe as Uuid, ForbiddenException as Denied } from '@nestjs/common';
+import {requireTenantId as tenantOf, CurrentUser as Caller, type Principal as Actor} from '@pbl6/auth';
 import { SiteManagerAccess, BranchScoped } from '@pbl6/auth';
 import {
   Body,
@@ -27,8 +30,22 @@ import { WorkOrdersService } from './work-orders.service';
 @Controller('work-orders')
 @AllowUserTypes('TENANT_STAFF')
 export class WorkOrdersController {
-  constructor(private readonly service: WorkOrdersService) {}
-  @Get()
+  constructor(private readonly governanceDb:GovernanceDb,private readonly service: WorkOrdersService) {}
+  @Get('tenant-review/staff/:id')
+ @RequirePermissions('branch:manage')
+ async reviewstaff(@Caller() p:Actor,@Key('id',Uuid) id:string){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb;
+ const jobs=await db.workOrder.findMany({where:{tenantId,status:{notIn:['COMPLETED','CANCELLED']},assignments:{some:{technician:{userId:id},status:{in:['ASSIGNED','ACCEPTED']}}}},select:{id:true,title:true,scheduledStart:true},orderBy:{scheduledStart:'asc'}});return {jobs,appointments:jobs.filter(j=>j.scheduledStart&&j.scheduledStart.getTime()>=Date.now()).length}
+ }
+ @Get('tenant-review/branch/:id')
+ @RequirePermissions('branch:manage')
+ async reviewbranch(@Caller() p:Actor,@Key('id',Uuid) id:string){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb;
+ return {orders:await db.workOrder.count({where:{tenantId,branchId:id,status:{notIn:['COMPLETED','CANCELLED']}}})}
+ }
+ @Get()
   @RequirePermissions('work_order:read')
   list(@CurrentUser() p: Principal, @Query() q: ListWorkOrdersDto) {
     return this.service.list(p, q);

@@ -140,6 +140,8 @@ model EquipmentCategory {
 /// Retired through status, never hard-deleted (referenced by other services).
 /// status: ACTIVE | IN_SERVICE | OUT_OF_SERVICE | RETIRED.
 model Equipment {
+  soldBranchId String? @map("sold_branch_id") @db.Uuid
+  serviceBranchId String? @map("service_branch_id") @db.Uuid
   catalogueDevice CatalogueDevice?
   id                         String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId                   String                 @map("tenant_id") @db.Uuid
@@ -180,6 +182,8 @@ model Equipment {
   @@index([tenantId, customerSiteId], map: "idx_equipments_tenant_site")
   @@index([tenantId, status], map: "idx_equipments_tenant_status")
   @@index([tenantId, purchaseDate], map: "idx_equipments_tenant_purchase_date")
+  @@index([tenantId,soldBranchId],map:"equipments_sold_branch")
+  @@index([tenantId,serviceBranchId],map:"equipments_service_branch")
   @@map("equipments")
 }
 

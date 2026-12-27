@@ -1,3 +1,7 @@
+import {ActivityWindow,activityWindow,toSkipTake,auditFields} from '@pbl6/service-kit';
+import { PrismaService as GovernanceDb } from '../prisma/prisma.service';
+import { Param as Key, ParseUUIDPipe as Uuid, ForbiddenException as Denied } from '@nestjs/common';
+import {requireTenantId as tenantOf, CurrentUser as Caller, type Principal as Actor} from '@pbl6/auth';
 import { WarehouseScopeGuard } from '../warehouse/warehouse-scope';
 import { UseGuards } from '@nestjs/common';
 import { BranchScoped } from '@pbl6/auth';
@@ -55,8 +59,51 @@ import { InventoryService } from './inventory.service';
 @Controller()
 @AllowUserTypes('TENANT_STAFF')
 export class InventoryController {
-  constructor(private readonly service: InventoryService) {}
-  @Get('inventory-audit')
+  constructor(private readonly governanceDb:GovernanceDb,private readonly service: InventoryService) {}
+ @Get('tenant-review/decisions')
+ @RequirePermissions('branch:manage')
+ async feeddecisions(@Caller() p:Actor,@Query() q:ActivityWindow){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb,range=activityWindow(q),paging=toSkipTake(q);
+ const rows=await db.restockHistory.findMany({where:{tenantId,actorId:q.actorId,createdAt:range,action:{not:'SAVE'}},orderBy:[{createdAt:'desc'},{id:'desc'}],...paging,include:{request:{select:{warehouseId:true,code:true,warehouse:{select:{branchId:true}}}}}});
+ return rows.map(r=>({id:r.id,actorId:r.actorId,occurredAt:r.createdAt,targetId:r.requestId,targetName:r.request.code,warehouseId:r.request.warehouseId,branchId:r.request.warehouse.branchId,action:'RESTOCK_'+r.action.toUpperCase(),reason:r.note}))
+ }
+ @Get('tenant-review/adjustments')
+ @RequirePermissions('branch:manage')
+ async feedadjustments(@Caller() p:Actor,@Query() q:ActivityWindow){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb,range=activityWindow(q),paging=toSkipTake(q);
+ const rows=await db.stockTransaction.findMany({where:{tenantId,createdBy:q.actorId,createdAt:range,type:{in:['ADJUST_IN','ADJUST_OUT']}},orderBy:[{createdAt:'desc'},{id:'desc'}],...paging,include:{warehouse:{select:{branchId:true}},part:{select:{sku:true,name:true}}}});
+ return rows.map(r=>({id:r.id,actorId:r.createdBy,occurredAt:r.createdAt,targetId:r.partId,targetName:r.part.sku+' · '+r.part.name,warehouseId:r.warehouseId,branchId:r.warehouse.branchId,action:r.type,reason:r.note,before:{quantity:r.balanceBefore},after:{quantity:r.balanceAfter}}))
+ }
+ @Get('tenant-review/events')
+ @RequirePermissions('branch:manage')
+ async feedevents(@Caller() p:Actor,@Query() q:ActivityWindow){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb,range=activityWindow(q),paging=toSkipTake(q);
+ const rows=await db.inventoryAudit.findMany({where:{tenantId,actorId:q.actorId,createdAt:range,entityType:{in:['PART','WAREHOUSE','STOCK']}},orderBy:[{createdAt:'desc'},{id:'desc'}],...paging});
+ const ids=rows.map(r=>r.entityId);
+ const stocks=await db.stock.findMany({where:{tenantId,id:{in:ids}},include:{warehouse:true,part:true}});
+ const fields=(v:unknown)=>auditFields(v,['quantity','sku','name','code','minQuantity','status','address','unit','standardPrice','branchId']);
+ return rows.map(r=>{const stock=stocks.find(x=>x.id===r.entityId),after=fields(r.after),before=fields(r.before);
+ return {id:r.id,actorId:r.actorId,occurredAt:r.createdAt,targetId:stock?.partId??r.entityId,warehouseId:stock?.warehouseId,branchId:stock?.warehouse.branchId??after.branchId??before.branchId,targetName:stock?stock.part.sku+' · '+stock.part.name:[after.sku??after.code,after.name??before.name].filter(Boolean).join(' · '),action:r.entityType+'_'+r.action,before,after}})
+ }
+ @Get('tenant-review/staff/:id')
+ @RequirePermissions('branch:manage')
+ async reviewstaff(@Caller() p:Actor,@Key('id',Uuid) id:string){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb;
+ const rows=await db.workOrderPart.findMany({where:{tenantId,custodianUserId:id},select:{workOrderId:true,quantityUsed:true,quantityLost:true,quantityReturned:true,quantityConfirmedUsed:true,part:{select:{name:true}}}});return {parts:rows.map(r=>({id:r.workOrderId,name:r.part.name,qty:r.quantityUsed.minus(r.quantityLost).minus(r.quantityReturned).minus(r.quantityConfirmedUsed).toNumber()})).filter(r=>r.qty>0)}
+ }
+ @Get('tenant-review/branch/:id')
+ @RequirePermissions('branch:manage')
+ async reviewbranch(@Caller() p:Actor,@Key('id',Uuid) id:string){
+ if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
+ const tenantId=tenantOf(p),db=this.governanceDb;
+ const where={tenantId,warehouse:{branchId:id}};
+ const [stock,parts,low,pending]=await Promise.all([db.stock.count({where:{...where,OR:[{quantity:{gt:0}},{quantityHeld:{gt:0}},{quantityQuarantined:{gt:0}}]}}),db.stock.count({where}),db.stock.count({where:{...where,quantity:{lt:db.stock.fields.minQuantity}}}),db.restockRequest.count({where:{...where,status:'SUBMITTED'}})]);return {stock,parts,low,pending}
+ }
+ @Get('inventory-audit')
   @RequirePermissions('inventory:read')
   audit(@CurrentUser() p: Principal, @Query() q: AuditQuery) {
     return this.service.auditHistory(p, q);

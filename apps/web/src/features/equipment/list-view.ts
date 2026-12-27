@@ -1,4 +1,8 @@
 export const emptyEquipmentFilters = {
+  warrantyEndFrom: "",
+  warrantyEndTo: "",
+  soldBranchId: "",
+  serviceBranchId: "",
   batchCode: "",
   pendingReceipt: "",
   manufacturerId: "",
@@ -101,6 +105,8 @@ export function scopeEquipmentFilters(
     return {
       ...filters,
       customerId: profile.customerId || "",
+      soldBranchId: "",
+      serviceBranchId: "",
       registrationStatus: "",
       deliveryMethod: "",
       sellerHandoverStatus: "",
@@ -124,13 +130,16 @@ export function equipmentViewParams(
   const params = new URLSearchParams();
   if (q.trim()) params.set("q", q.trim());
   Object.entries(filters).forEach(([key, value]) => {
-    const normalized = key === 'batchCode' ? value.trim().normalize('NFC').toUpperCase() : value;
+    const normalized =
+      key === "batchCode" ? value.trim().normalize("NFC").toUpperCase() : value;
     if (normalized) params.set(key, normalized);
   });
   if (page > 1) params.set("page", String(page));
   return params;
 }
 export const equipmentColumns = [
+  { key: "branches", label: "Chi nhánh bán / phục vụ" },
+  { key: "dates", label: "Mua / lắp đặt" },
   { key: "batch", label: "Lô tiếp nhận" },
   { key: "context", label: "Khách hàng / vị trí" },
   { key: "serial", label: "Số sê-ri" },
@@ -155,6 +164,12 @@ export function moveEquipmentColumn(
 
 export function equipmentExportColumns(columns: string[]) {
   const fields: Record<string, string[]> = {
+    branches: [
+      "soldBranchId",
+      "soldBranch",
+      "serviceBranchId",
+      "serviceBranch",
+    ],
     batch: ["batchCode"],
     handover: ["handoverDate"],
     maintenance: [

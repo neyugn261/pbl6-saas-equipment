@@ -13,6 +13,7 @@ import {
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import { WO_STATUSES } from '../work-orders/dto';
 import type {
+  ReportRecordsDto,
   TechnicianDrilldownQueryDto,
   TechnicianDrilldownResponse,
   TechnicianDrilldownWorkOrder,
@@ -38,19 +39,43 @@ export class ReportsService {
     @Optional() private readonly names?: DisplayNameLookup,
   ) {}
 
+  records(p: Principal, q: ReportRecordsDto) {
+    const tenant = requireTenantId(p);
+    const range = reportRange(q.from, q.to);
+    if (q.branchId) assertBranchAccess(p, q.branchId);
+    return this.repo.records(
+      tenant,
+      range.from,
+      range.to,
+      q.branchId ?? staffBranchId(p),
+      q.metric,
+      q.page,
+      q.equipmentId,
+      q.unallocated === 'true',
+    );
+  }
+
   async summary(p: Principal, query: WorkOrderSummaryQueryDto) {
     const tenantId = requireTenantId(p);
     const range = reportRange(query.from, query.to);
+    let branchId = staffBranchId(p);
+    if (query.branchId) {
+      assertBranchAccess(p, query.branchId);
+      branchId = query.branchId;
+    }
     try {
       const row = await this.repo.summary(
         tenantId,
         range.from,
         range.to,
-        staffBranchId(p),
+        branchId,
       );
       return {
         ...range,
         timezone: 'Asia/Ho_Chi_Minh',
+        ...row.insights,
+        daily: row.daily,
+        branches: row.branches,
         createdCount: count(row.createdCount),
         createdByStatus: Object.fromEntries(
           WO_STATUSES.map((status) => [
@@ -68,6 +93,40 @@ export class ReportsService {
         message: 'Work Order report is unavailable',
       });
     }
+  }
+
+  async overview(p: Principal, q: WorkOrderSummaryQueryDto) {
+    const tenantId = requireTenantId(p),
+      range = reportRange(q.from, q.to);
+    let branchId = staffBranchId(p);
+    if (q.branchId) {
+      assertBranchAccess(p, q.branchId);
+      branchId = q.branchId;
+    }
+    const result = await this.repo.overview(
+      tenantId,
+      range.from,
+      range.to,
+      branchId,
+    );
+    const names = await this.names
+      ?.lookup(
+        'branches',
+        result.branches.flatMap((x) => (x.branchId ? [x.branchId] : [])),
+        p,
+      )
+      .catch(() => undefined);
+    return {
+      ...result,
+      ...range,
+      branches: result.branches.map((x) => ({
+        ...x,
+        name: x.branchId
+          ? (names?.get(x.branchId.toLowerCase())?.name ??
+            'Chưa tải được tên chi nhánh')
+          : 'Chưa phân bổ',
+      })),
+    };
   }
 
   async technicianKpi(
@@ -211,8 +270,7 @@ export class ReportsService {
       totalScheduledCount,
       overallOnTimeRate:
         totalScheduledCount > 0
-          ? Math.round((totalOnTimeCount / totalScheduledCount) * 10000) /
-            10000
+          ? Math.round((totalOnTimeCount / totalScheduledCount) * 10000) / 10000
           : null,
       overallMttrHours:
         totalDurationCount > 0
@@ -220,8 +278,9 @@ export class ReportsService {
           : null,
       overallFirstTimeFixRate:
         totalEligibleRepairCount > 0
-          ? Math.round((totalFirstTimeFixCount / totalEligibleRepairCount) * 10000) /
-            10000
+          ? Math.round(
+              (totalFirstTimeFixCount / totalEligibleRepairCount) * 10000,
+            ) / 10000
           : null,
       totalFirstTimeFixCount,
       totalRepairCount,

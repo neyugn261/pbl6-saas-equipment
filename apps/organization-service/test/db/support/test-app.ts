@@ -1,3 +1,5 @@
+import type { Principal } from '@pbl6/auth';
+import { GovernanceService } from '../../../src/branches/governance.service';
 import { randomUUID } from 'node:crypto';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -80,10 +82,28 @@ export async function createTestApp(): Promise<{
   prisma: PrismaService;
   identity: FakeIdentityClient;
 }> {
+  // Only substitute external services. Tenant, branch, site and staff checks use the real database.
+  class LocalGovernance extends GovernanceService {
+    protected override async read<T>(_p: Principal, key: string, path: string): Promise<T> {
+      const responses: Record<string, unknown> = path.includes('/tenant-review/staff/')
+        ? { WORKORDER: { jobs: [], appointments: 0 }, INVENTORY: { parts: [] } }
+        : path.includes('/tenant-review/branch/')
+          ? {
+              WORKORDER: { orders: 0 }, SERVICE_REQUEST: { requests: 0 },
+              INVENTORY: { stock: 0, pending: 0, parts: 0, low: 0 },
+              MAINTENANCE: { plans: 0 }, ASSET: { equipment: 0, equipmentRows: [] },
+            }
+          : {};
+      if (!responses[key]) throw new Error('Unexpected organization dependency: ' + path);
+      return responses[key] as T;
+    }
+  }
   const identity = new FakeIdentityClient();
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   })
+    .overrideProvider(GovernanceService)
+    .useClass(LocalGovernance)
     .overrideProvider(IdentityClient)
     .useValue(identity)
     .compile();

@@ -1,3 +1,5 @@
+import "./maintenance-checks.css";
+import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { Plus } from "lucide-react";
 import { ServicePackageEditor } from "./ServicePackageEditor";
 import type { ServicePackageBody } from "../features/equipment/maintenance-package-form";
@@ -46,6 +48,7 @@ export function ServiceModelDetail({
   const { profile } = useSession();
   const canManagePackages = !!profile?.roles.includes("SERVICE_MANAGER");
   const [revision, refresh] = useState(0);
+  const [showRetired, setShowRetired] = useState(false);
   const [editingPackage, setEditingPackage] = useState<{
     existing?: Package;
   } | null>(null);
@@ -254,12 +257,21 @@ export function ServiceModelDetail({
                     Model này chưa có gói bảo trì.
                   </p>
                 )}
+                {packages.value?.items.some(old => old.status !== "ACTIVE" &&
+                  packages.value?.items.some(current => current.code === old.code && current.status === "ACTIVE")) && (
+                  <button className="ws-button ws-button--secondary" type="button" aria-expanded={showRetired}
+                    onClick={() => setShowRetired(value => !value)}>
+                    {showRetired ? "Ẩn phiên bản cũ" : "Xem thêm phiên bản cũ"}
+                  </button>
+                )}
                 <div className="service-package-list">
-                  {packages.value?.items.map((item) => (
+                  {packages.value?.items.filter(item => showRetired || item.status === "ACTIVE" ||
+                    !packages.value?.items.some(other => other.code === item.code && other.status === "ACTIVE"))
+                    .map((item) => (
                     <article key={item.id}>
                       <header className="service-package-heading">
                         <div>
-                          <h3>{item.body.name}</h3>
+                          <h3>{maintenanceLabel(item.body.name)}</h3>
                           <p>
                             {item.code} · Phiên bản {item.revision}
                           </p>
@@ -289,24 +301,24 @@ export function ServiceModelDetail({
                       </p>
                       <details className="service-package-workplans">
                         <summary>
-                          {item.body.plans.length} kế hoạch công việc
+                          Xem hạng mục theo kỳ ({item.body.plans.length} kế hoạch)
                         </summary>
-                        <ul>
-                          {item.body.plans.map((plan) => (
-                            <li key={plan.id}>
-                              {plan.name} · Kỳ {plan.occurrences.join(", ")}
-                              <ul>
-                                {plan.checklist.map((task) => (
-                                  <li key={task.id}>
-                                    {task.title}
-                                    {task.instructions &&
-                                      `: ${task.instructions}`}
-                                  </li>
+                        <div className="mc-plans">
+                          {item.body.plans.map(plan => (
+                            <section key={plan.id}>
+                              <header><strong>{maintenanceLabel(plan.name)}</strong><span>{plan.checklist.length} hạng mục</span></header>
+                              <p>Kỳ {plan.occurrences.join(", ")}</p>
+                              <ol className="mc-list">
+                                {plan.checklist.map(task => (
+                                  <li key={task.id}><div>
+                                    <strong>{task.title}</strong>
+                                    <p>{task.instructions}</p>
+                                  </div></li>
                                 ))}
-                              </ul>
-                            </li>
+                              </ol>
+                            </section>
                           ))}
-                        </ul>
+                        </div>
                       </details>
                       {error && feedbackAction === `retire:${item.id}` && (
                         <p className="m1-error" role="alert">

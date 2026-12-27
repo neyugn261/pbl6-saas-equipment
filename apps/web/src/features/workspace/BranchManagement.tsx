@@ -1,3 +1,4 @@
+import {StaffDuties} from "./TenantGovernance";
 import { closedCaseStatuses } from "./service-detail-data";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,7 +9,10 @@ import { StatusBadge } from "../../components/Badges";
 import { DirectorySearchPicker } from "../../components/DirectorySearchPicker";
 import { AdminDialog, State } from "../../routes/administration-ui";
 import { useDirectory, errorText } from "../../routes/registration-data";
-import { DirectoryPagination, SetupPage } from "../../routes/registration-shared";
+import {
+  DirectoryPagination,
+  SetupPage,
+} from "../../routes/registration-shared";
 import type { Page } from "../../types/domain";
 import { serviceLabels } from "./service-detail-data";
 import { formatDate } from "./workspace-data";
@@ -18,7 +22,11 @@ import "../../routes/equipment-registration.css";
 export type Branch = { id: string; code: string; name: string; status: string };
 type Context = { branch: Branch | null };
 
-export function StaffBranchPicker({ selected, onSelect, disabled }: {
+export function StaffBranchPicker({
+  selected,
+  onSelect,
+  disabled,
+}: {
   selected: Branch | null;
   onSelect: (branch: Branch | null) => void;
   disabled?: boolean;
@@ -29,7 +37,7 @@ export function StaffBranchPicker({ selected, onSelect, disabled }: {
       path="/branches"
       label="Chi nhánh chính"
       placeholder="Tìm theo tên hoặc mã chi nhánh…"
-      detail={branch => branch.code}
+      detail={(branch) => branch.code}
       selected={selected}
       onSelect={onSelect}
       disabled={disabled}
@@ -70,14 +78,24 @@ function BranchSelect({
         />
       </label>
       <label className="ws-label">
-        <span>Chi nhánh{required && <span className="admin-required" aria-hidden="true"> *</span>}</span>
+        <span>
+          Chi nhánh
+          {required && (
+            <span className="admin-required" aria-hidden="true">
+              {" "}
+              *
+            </span>
+          )}
+        </span>
         <select
           required={required}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled || data.loading || !!data.error}
         >
-          <option value="">{data.loading ? "Đang tải chi nhánh…" : empty}</option>
+          <option value="">
+            {data.loading ? "Đang tải chi nhánh…" : empty}
+          </option>
           {value && !data.value?.items.some((b) => b.id === value) && (
             <option value={value}>Chi nhánh hiện tại</option>
           )}
@@ -88,9 +106,15 @@ function BranchSelect({
           ))}
         </select>
       </label>
-      {data.error && <p className="m1-error ws-full" role="alert">{data.error}</p>}
+      {data.error && (
+        <p className="m1-error ws-full" role="alert">
+          {data.error}
+        </p>
+      )}
       {data.value && data.value.total > 100 && (
-        <small className="admin-field-hint ws-full">Thu hẹp tên hoặc mã để tìm thêm chi nhánh.</small>
+        <small className="admin-field-hint ws-full">
+          Thu hẹp tên hoặc mã để tìm thêm chi nhánh.
+        </small>
       )}
     </>
   );
@@ -176,6 +200,7 @@ export function StaffBranchAssignment({
   }
   return (
     <section className="m1-card staff-branch-assignment">
+      {selected&&current.value?.branch&&current.value.branch.id!==selected.id&&<StaffDuties id={userId}/>}
       <p className="staff-branch-current">
         Chi nhánh hiện tại
         <strong>
@@ -185,9 +210,21 @@ export function StaffBranchAssignment({
         </strong>
       </p>
       <div className="live-form admin-form">
-        <StaffBranchPicker selected={selected} onSelect={select} disabled={busy} />
-        {error && <p className="m1-error" role="alert">{error}</p>}
-        {message && <p className="live-success" role="status">{message}</p>}
+        <StaffBranchPicker
+          selected={selected}
+          onSelect={select}
+          disabled={busy}
+        />
+        {error && (
+          <p className="m1-error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="live-success" role="status">
+            {message}
+          </p>
+        )}
         <div className="ws-form-actions admin-form-actions">
           <button
             type="button"
@@ -343,6 +380,9 @@ export function SiteBranchRouting({
 }
 
 export type CaseRow = {
+  equipmentId?: string;
+  customerId?: string;
+  serviceRequestId?: string | null;
   id: string;
   title: string;
   status: string;
@@ -366,6 +406,13 @@ export function Allocation({
     [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const responsibility = useDirectory<{
+    effectiveBranchId: string | null;
+    branches: Record<string, { name: string } | null>;
+  }>(
+    "assetM2",
+    row.equipmentId ? `/equipment/${row.equipmentId}/responsibility` : null,
+  );
   async function save() {
     const generation = getSessionGeneration();
     setBusy(true);
@@ -393,20 +440,82 @@ export function Allocation({
   }
   return (
     <AdminDialog title="Phân bổ chi nhánh" close={close} busy={busy}>
-      <p className="admin-dialog-context">{[row.requestNo || row.workOrderNo, row.title].filter(Boolean).join(" · ")}</p>
-      {area === "workorders" && <p className="admin-field-hint">
-        Nếu công việc được tạo từ yêu cầu dịch vụ, hãy phân bổ yêu cầu trước rồi chọn cùng chi nhánh.
-      </p>}
-      <form className="live-form admin-form" onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy && branchId && reason.trim()) void save();
-      }}>
+      <p className="admin-dialog-context">
+        {[row.requestNo || row.workOrderNo, row.title]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {row.equipmentId && (
+        <p className="admin-field-hint">
+          <Link to={`/app/equipment/${row.equipmentId}`}>
+            Xem thiết bị và địa điểm
+          </Link>
+        </p>
+      )}
+      {responsibility.value?.effectiveBranchId && (
+        <div className="admin-allocation-proposal">
+          <span>
+            Đề xuất theo thiết bị —{" "}
+            {responsibility.value.branches[
+              responsibility.value.effectiveBranchId
+            ]?.name ?? "Chi nhánh phụ trách"}
+          </span>
+          <button
+            type="button"
+            className="ws-button ws-button--secondary"
+            disabled={busy}
+            onClick={() => select(responsibility.value!.effectiveBranchId!)}
+          >
+            Áp dụng đề xuất
+          </button>
+        </div>
+      )}
+      {responsibility.value && !responsibility.value.effectiveBranchId && (
+        <p className="admin-field-hint">
+          Thiết bị hoặc địa điểm chưa có chi nhánh phụ trách hợp lệ. Chọn chi
+          nhánh tiếp nhận hồ sơ này.
+        </p>
+      )}
+      {responsibility.error && (
+        <p role="alert">
+          Không tải được đề xuất. Bạn vẫn có thể chọn chi nhánh thủ công.
+        </p>
+      )}
+      {area === "workorders" && (
+        <p className="admin-field-hint">
+          Nếu công việc được tạo từ yêu cầu dịch vụ, hãy phân bổ yêu cầu trước
+          rồi chọn cùng chi nhánh.
+        </p>
+      )}
+      <form
+        className="live-form admin-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && branchId && reason.trim()) void save();
+        }}
+      >
         <fieldset disabled={busy}>
           <div className="ws-form-grid">
-            <BranchSelect value={branchId} onChange={select} disabled={busy} required />
+            <BranchSelect
+              value={branchId}
+              onChange={select}
+              disabled={busy}
+              required
+            />
             <label className="ws-full">
-              <span>Lý do phân bổ <span className="admin-required" aria-hidden="true">*</span></span>
-              <textarea rows={3} required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+              <span>
+                Lý do phân bổ{" "}
+                <span className="admin-required" aria-hidden="true">
+                  *
+                </span>
+              </span>
+              <textarea
+                rows={3}
+                required
+                maxLength={1000}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
             </label>
           </div>
           {error && (
@@ -415,8 +524,18 @@ export function Allocation({
             </p>
           )}
           <div className="ws-form-actions admin-form-actions">
-            <button type="button" className="ws-button ws-button--secondary" onClick={close}>Hủy</button>
-            <button type="submit" className="ws-button" disabled={!branchId || !reason.trim()}>
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              onClick={close}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="ws-button"
+              disabled={!branchId || !reason.trim()}
+            >
               {busy ? "Đang phân bổ…" : "Phân bổ chi nhánh"}
             </button>
           </div>
@@ -426,55 +545,101 @@ export function Allocation({
   );
 }
 
-
-
 export function BranchAllocationPage() {
   const [params, setParams] = useSearchParams();
   const area = params.get("queue") === "orders" ? "workorders" : "requestsLive";
   const [filter, setFilter] = useState("unallocated"),
+    [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
     [revision, refresh] = useState(0),
-    [allocation, setAllocation] = useState<{ area: typeof area; row: CaseRow } | null>(null);
+    [allocation, setAllocation] = useState<{
+      area: typeof area;
+      row: CaseRow;
+    } | null>(null);
   const path = area === "requestsLive" ? "/service-requests" : "/work-orders";
   const data = useDirectory<Page<CaseRow>>(
     area,
-    `${path}?page=${page}&pageSize=20${filter === "unallocated" ? "&unallocated=true" : filter ? `&branchId=${filter}` : ""}`,
+    `${path}?page=${page}&pageSize=20&q=${encodeURIComponent(search)}${filter === "unallocated" ? "&unallocated=true" : filter ? `&branchId=${filter}` : ""}`,
     revision,
   );
   return (
-    <SetupPage title="Phân bổ dịch vụ" wide actions={
-      <button type="button" className="ws-button ws-button--secondary" onClick={() => refresh(value => value + 1)} disabled={data.loading}>
-        <RefreshCw size={15} aria-hidden="true" /> Tải lại
-      </button>
-    }>
-      {allocation?.area === area && <Allocation
-        key={allocation.row.id}
-        row={allocation.row}
-        area={area}
-        close={() => setAllocation(null)}
-        onSaved={() => {
-          setAllocation(null);
-          refresh(value => value + 1);
-        }}
-      />}
-      <section className="m1-card registration-directory" aria-label="Danh sách hồ sơ dịch vụ">
-        <div className="ws-toolbar management-toolbar admin-allocation-toolbar" role="group" aria-label="Lọc hồ sơ dịch vụ">
+    <SetupPage
+      title="Ngoại lệ phân bổ dịch vụ"
+      description="Yêu cầu mới tự chuyển đến chi nhánh phụ trách thiết bị hoặc địa điểm. Xử lý tại đây khi hồ sơ chưa có đơn vị tiếp nhận."
+      wide
+      actions={
+        <button
+          type="button"
+          className="ws-button ws-button--secondary"
+          onClick={() => refresh((value) => value + 1)}
+          disabled={data.loading}
+        >
+          <RefreshCw size={15} aria-hidden="true" /> Tải lại
+        </button>
+      }
+    >
+      {allocation?.area === area && (
+        <Allocation
+          key={allocation.row.id}
+          row={allocation.row}
+          area={area}
+          close={() => setAllocation(null)}
+          onSaved={() => {
+            setAllocation(null);
+            refresh((value) => value + 1);
+          }}
+        />
+      )}
+      <section
+        className="m1-card registration-directory"
+        aria-label="Danh sách hồ sơ dịch vụ"
+      >
+        <div
+          className="ws-toolbar management-toolbar admin-allocation-toolbar"
+          role="group"
+          aria-label="Lọc hồ sơ dịch vụ"
+        >
+          <label>
+            Tìm hồ sơ
+            <input
+              type="search"
+              maxLength={100}
+              placeholder="Mã hoặc tiêu đề…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
           <label>
             Loại hồ sơ
-            <select value={area} onChange={(event) => {
-              setParams(event.target.value === "workorders" ? { queue: "orders" } : {});
-              setPage(1);
-            }}>
+            <select
+              value={area}
+              onChange={(event) => {
+                setParams(
+                  event.target.value === "workorders"
+                    ? { queue: "orders" }
+                    : {},
+                );
+                setPage(1);
+              }}
+            >
               <option value="requestsLive">Yêu cầu dịch vụ</option>
               <option value="workorders">Công việc</option>
             </select>
           </label>
           <label>
             Phạm vi hồ sơ
-            <select value={filter === "unallocated" ? "unallocated" : "branches"} onChange={(event) => {
-              setFilter(event.target.value === "unallocated" ? "unallocated" : "");
-              setPage(1);
-            }}>
+            <select
+              value={filter === "unallocated" ? "unallocated" : "branches"}
+              onChange={(event) => {
+                setFilter(
+                  event.target.value === "unallocated" ? "unallocated" : "",
+                );
+                setPage(1);
+              }}
+            >
               <option value="unallocated">Chưa phân bổ</option>
               <option value="branches">Xem theo chi nhánh</option>
             </select>
@@ -490,11 +655,20 @@ export function BranchAllocationPage() {
             />
           )}
         </div>
-        {(data.loading || data.error) && <div className="ws-card-body"><State {...data} /></div>}
+        {(data.loading || data.error) && (
+          <div className="ws-card-body">
+            <State {...data} />
+          </div>
+        )}
         {data.value && (
           <>
             {data.value.items.length > 0 ? (
-              <div className="registration-directory__table admin-directory__table" role="region" aria-label="Bảng hồ sơ dịch vụ" tabIndex={0}>
+              <div
+                className="registration-directory__table admin-directory__table"
+                role="region"
+                aria-label="Bảng hồ sơ dịch vụ"
+                tabIndex={0}
+              >
                 <table>
                   <thead>
                     <tr>
@@ -502,25 +676,53 @@ export function BranchAllocationPage() {
                       <th scope="col">Trạng thái</th>
                       <th scope="col">Phân bổ</th>
                       <th scope="col">Ngày ghi nhận</th>
-                      <th scope="col" className="admin-directory__actions">Thao tác</th>
+                      <th scope="col" className="admin-directory__actions">
+                        Thao tác
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {data.value.items.map(row => (
+                    {data.value.items.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          <Link to={`/app${path}/${row.id}`}>{row.title || row.requestNo || row.workOrderNo || "Hồ sơ dịch vụ"}</Link>
-                          {row.title && <small>{row.requestNo || row.workOrderNo}</small>}
-                        </td>
-                        <td><StatusBadge status={row.status} label={serviceLabels[row.status]} /></td>
-                        <td><StatusBadge status={row.branchId ? "ACTIVE" : "NEW"} label={row.branchId ? "Đã phân bổ" : "Chưa phân bổ"} /></td>
-                        <td>{row.createdAt ? formatDate(row.createdAt, true) : "—"}</td>
-                        <td className="admin-directory__actions">
-                          {!row.branchId && !closedCaseStatuses.includes(row.status) && (
-                            <button type="button" className="ws-button ws-button--secondary" onClick={() => setAllocation({ area, row })}>
-                              Phân bổ
-                            </button>
+                          <Link to={`/app${path}/${row.id}`}>
+                            {row.title ||
+                              row.requestNo ||
+                              row.workOrderNo ||
+                              "Hồ sơ dịch vụ"}
+                          </Link>
+                          {row.title && (
+                            <small>{row.requestNo || row.workOrderNo}</small>
                           )}
+                        </td>
+                        <td>
+                          <StatusBadge
+                            status={row.status}
+                            label={serviceLabels[row.status]}
+                          />
+                        </td>
+                        <td>
+                          <StatusBadge
+                            status={row.branchId ? "ACTIVE" : "NEW"}
+                            label={row.branchId ? "Đã phân bổ" : "Chưa phân bổ"}
+                          />
+                        </td>
+                        <td>
+                          {row.createdAt
+                            ? formatDate(row.createdAt, true)
+                            : "—"}
+                        </td>
+                        <td className="admin-directory__actions">
+                          {!row.branchId &&
+                            !closedCaseStatuses.includes(row.status) && (
+                              <button
+                                type="button"
+                                className="ws-button ws-button--secondary"
+                                onClick={() => setAllocation({ area, row })}
+                              >
+                                Phân bổ
+                              </button>
+                            )}
                         </td>
                       </tr>
                     ))}
@@ -529,10 +731,19 @@ export function BranchAllocationPage() {
               </div>
             ) : (
               <p className="registration-directory__empty">
-                {filter === "unallocated" ? "Hàng chờ hiện không có hồ sơ." : "Không tìm thấy hồ sơ phù hợp."}
+                {filter === "unallocated"
+                  ? "Hàng chờ hiện không có hồ sơ."
+                  : "Không tìm thấy hồ sơ phù hợp."}
               </p>
             )}
-            {(data.value.total > 0 || page > 1) && <DirectoryPagination page={page} total={data.value.total} label="hồ sơ" onChange={setPage} />}
+            {(data.value.total > 0 || page > 1) && (
+              <DirectoryPagination
+                page={page}
+                total={data.value.total}
+                label="hồ sơ"
+                onChange={setPage}
+              />
+            )}
           </>
         )}
       </section>

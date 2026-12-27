@@ -31,7 +31,9 @@ export class PricingVisibilityInterceptor implements NestInterceptor {
       .handle()
       .pipe(
         map((value) =>
-          user?.permissions.has('inventory:manage')
+          user?.permissions.has('inventory:manage') ||
+          (user?.userType === 'TENANT_STAFF' &&
+            user.roles.includes('TENANT_ADMIN'))
             ? value
             : redactCostPrice(value),
         ),

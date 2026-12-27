@@ -37,6 +37,8 @@ model DocumentSequence {
 /// The warranty_* columns are the decision snapshot frozen at review time;
 /// warranty_check_result: IN_WARRANTY | OUT_OF_WARRANTY | NO_WARRANTY.
 model ServiceRequest {
+  feedback ServiceFeedback?
+  costRevisions ServiceCostRevision[]
   issues CustomerIssueReport[]
   onsite Boolean @default(false)
   /// NULL means unallocated legacy/central queue, never unrestricted branch access.
@@ -102,6 +104,37 @@ model ServiceRequest {
   @@index([tenantId, createdAt(sort: Desc)], map: "idx_service_requests_created")
   @@index([tenantId, branchId])
   @@map("service_requests")
+}
+
+model ServiceFeedback {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  requestId String @unique @map("request_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  rating Int
+  comment String @default("") @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  request ServiceRequest @relation(fields:[tenantId,requestId],references:[tenantId,id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([tenantId, requestId], map: "service_feedback_tenant_request_key")
+  @@index([tenantId,createdAt(sort:Desc)],map:"service_feedback_scope")
+  @@map("service_feedback")
+}
+
+model ServiceCostRevision {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  version Int
+  actorId String @map("actor_id") @db.Uuid
+  reason String @db.VarChar(1000)
+  items Json
+  totalAmount Decimal @map("total_amount") @db.Decimal(18,0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  request ServiceRequest @relation(fields:[tenantId,requestId],references:[tenantId,id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([requestId,version])
+  @@index([tenantId,requestId,version(sort:Desc)],map:"service_cost_revisions_scope")
+  @@map("service_cost_revisions")
 }
 
 model RequestAttachment {

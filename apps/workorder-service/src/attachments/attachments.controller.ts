@@ -12,6 +12,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -101,6 +102,17 @@ export class AttachmentsController {
   ) {
     return this.service.list(p, id, 'REPORT', q);
   }
+  @Get('attachments/:id/preview')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async preview(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const { bytes, mimeType } = await this.service.preview(p, id);
+    return new StreamableFile(bytes, { type: mimeType, disposition: 'inline' });
+  }
+
   @Get('attachments/:id/download')
   @Header('Cache-Control', 'no-store')
   download(

@@ -1,5 +1,11 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { dataScope, type Principal } from '@pbl6/auth';
+import {
+  assertBranchAccess,
+  branchDataScope,
+  dataScope,
+  type Principal,
+} from '@pbl6/auth';
+import { validChecklist } from '@pbl6/event-contracts';
 import { toPage } from '@pbl6/service-kit';
 import { ASSET_CLIENT, type AssetClient } from '../asset/asset.client';
 import { dateText, vietnamToday } from '../common/calendar';
@@ -78,8 +84,9 @@ export class PlansService {
     @Inject(ASSET_CLIENT) private readonly asset: AssetClient,
   ) {}
   async list(p: Principal, q: ListPlansDto) {
+    if (q.branchId) assertBranchAccess(p, q.branchId);
     const { items, total } = await this.repo.list(dataScope(p), q);
-    return toPage(items.map(planResponse), total, q);
+    return toPage(items.map(row=>({...planResponse(row), completedVisits:row._count.tasks, visitLimit:row.maxOccurrences ?? row.commitment?.maintenanceCount ?? null})), total, q);
   }
   async create(p: Principal, input: CreatePlanDto) {
     if (!input.name.trim())
@@ -93,7 +100,11 @@ export class PlansService {
         'EQUIPMENT_NOT_FOUND',
         'Equipment reference cannot be validated',
       );
-    if (ref.serviceSetupPending) throw invalid('REGISTRATION_NOT_COMPLETED', 'Complete the handover and its service setup before adding a plan');
+    if (ref.serviceSetupPending)
+      throw invalid(
+        'REGISTRATION_NOT_COMPLETED',
+        'Complete the handover and its service setup before adding a plan',
+      );
     if (ref.status === 'RETIRED')
       throw invalid(
         'EQUIPMENT_RETIRED',
@@ -125,11 +136,20 @@ export class PlansService {
     }
   }
   async detail(p: Principal, id: string) {
-    return planResponse(await this.repo.detail(dataScope(p), id));
+    const row = await this.repo.detail(dataScope(p), id);
+    if (p.userType === 'TENANT_STAFF') assertBranchAccess(p, row.branchId);
+    return planResponse(row);
   }
   async patch(p: Principal, id: string, input: PatchPlanDto) {
+    if (input.checklist !== undefined && !validChecklist(input.checklist))
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Danh sách nội dung bảo trì không hợp lệ.',
+      });
     if (
-      Object.values(input).every((v) => v === undefined) ||
+      Object.entries(input)
+        .filter(([key]) => !['expectedUpdatedAt', 'reason'].includes(key))
+        .every(([, v]) => v === undefined) ||
       (input.name !== undefined && !input.name.trim())
     )
       throw new BadRequestException({
@@ -138,7 +158,7 @@ export class PlansService {
       });
     try {
       return planResponse(
-        await this.repo.patch(dataScope(p), id, input, p.userId, p.roles),
+        await this.repo.patch(branchDataScope(p), id, input, p.userId, p.roles),
       );
     } catch (error) {
       if (error instanceof RangeError)
@@ -149,7 +169,20 @@ export class PlansService {
       throw error;
     }
   }
+  async adjustmentContext(p: Principal, id: string) {
+    const plan = await this.detail(p, id);
+    const generated = await this.repo.generatedDates(
+      dataScope(p),
+      id,
+      plan.scheduleMode === 'FIXED_DATES',
+    );
+    return {
+      plan,
+      generatedDates: generated.map((task) => dateText(task.scheduledDate)),
+    };
+  }
   async tasks(p: Principal, q: ListTasksDto) {
+    if (q.branchId) assertBranchAccess(p, q.branchId);
     const { items, total } = await this.repo.listTasks(dataScope(p), q);
     return toPage(items.map(taskResponse), total, q);
   }

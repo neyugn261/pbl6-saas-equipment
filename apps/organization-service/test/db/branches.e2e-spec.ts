@@ -101,14 +101,10 @@ describe('Branches (e2e, organization_test_db)', () => {
   it('refuses to delete a branch still used by a site or a staff assignment', async () => {
     const used = await admin().post('/branches', branch).expect(201);
     const customer = await admin().post('/customers', { code: 'C1', name: 'Customer 1' }).expect(201);
-    await admin()
-      .post(`/customers/${customer.body.id}/sites`, {
-        code: 'S1',
-        name: 'Site 1',
-        address: 'x',
-        defaultServicingBranchId: used.body.id,
-      })
-      .expect(201);
+    await prisma.customerSite.create({ data: {
+      tenantId: tenantA, customerId: customer.body.id, code: 'S1', name: 'Site 1',
+      address: 'x', defaultServicingBranchId: used.body.id,
+    } });
     const res = await admin().delete(`/branches/${used.body.id}`).expect(409);
     expect(res.body.code).toBe('BRANCH_IN_USE');
 

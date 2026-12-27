@@ -4,6 +4,8 @@ import type {
 } from '../generated/prisma/client.js';
 
 export interface BranchResponse {
+  primaryStaffCount?: number;
+  servicedSiteCount?: number;
   id: string;
   code: string;
   name: string;
@@ -37,6 +39,14 @@ export function toAssignmentResponse(
 
 export function toBranchResponse(branch: Branch): BranchResponse {
   return {
+    ...('_count' in branch
+      ? {
+          primaryStaffCount: (branch._count as { userAssignments: number })
+            .userAssignments,
+          servicedSiteCount: (branch._count as { servicedSites: number })
+            .servicedSites,
+        }
+      : {}),
     id: branch.id,
     code: branch.code,
     name: branch.name,

@@ -100,6 +100,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
   };
   const ui = { ...detailUI(tab, h), ServiceSections: ({items})=>h.jsx.jsx('sections',{labels:items.map(item=>item.label),children:items.map(item=>item.content)}) };
   const mod = tab.load("routes/M2Pages.tsx", {
+    '../features/equipment/EquipmentResponsibility': { __esModule: true, default: 'equipment-responsibility' },
     './administration-ui': { AdminDialog: 'admin-dialog' },
     './equipment-registration.css': {},
     'lucide-react': { Eye: 'icon' },

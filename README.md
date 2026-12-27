@@ -60,6 +60,10 @@ Chi nhánh và vai trò dịch vụ: [ADR 0022](docs/decisions/0022-branch-servi
 
 Người mới pull dự án: cấu hình `.env`, chạy `pnpm infra:up` rồi **`pnpm demo:seed`**. Lệnh tự build/migrate và chuẩn bị dữ liệu cho hai chi nhánh, luồng dịch vụ kỹ thuật và luồng quản trị doanh nghiệp. Sau đó chạy `pnpm dev:backend` và `pnpm dev:web`.
 
+**Gói bảo trì demo MP** — Sau khi pull, máy đã có dữ liệu MP chỉ cần khởi động lại bằng `pnpm dev:backend`. Trong môi trường `NODE_ENV=development`, khi API sẵn sàng, lệnh tự cập nhật các mẫu cũ đã nhận diện và bổ sung gói thiếu trong danh mục đã seed. Máy mới cần chạy `pnpm demo:seed` theo hướng dẫn trên khi backend đang dừng. Không cần reset database. Bộ mẫu gồm 28 gói chu kỳ 3/6 tháng của 14 model thuộc 7 nhóm và 2 gói theo kịch bản bàn giao.
+
+Nếu backend đang chạy, dùng `pnpm demo:sync:packages` tại thư mục gốc. Cần tài khoản Service Manager demo MP và `SEED_DEMO_PASSWORD` hợp lệ. Đặt `DEMO_SYNC_PACKAGES=false` để tắt đồng bộ. Các phiên bản đã ngừng, bản tùy chỉnh và cam kết đã chốt được giữ nguyên. Số phiên bản có thể khác nhau do lịch sử của mỗi máy. Thay đổi trực tiếp trên UI chỉ nằm trong database cục bộ. Để chia sẻ thay đổi tiếp theo qua Git, cập nhật dữ liệu mẫu trong `scripts/demo/appliance-packages.cjs`, `appliance-checklists.cjs`, `reception-fixtures.cjs` và thêm dấu nhận diện phiên bản cũ vào `legacy-package-fingerprints.json` trước khi phát hành mẫu mới.
+
 **Bảng giá homepage:** `pnpm dev:backend` và `pnpm dev:organization` tự tạo các gói demo còn thiếu trong Organization DB trước khi mở service (chỉ môi trường development). Không cần seed hết luồng sửa chữa/kho để có bảng giá. Giá, hạn mức và trạng thái bật/tắt của gói đã có được giữ nguyên. Vẫn cần chạy Gateway + Organization + database; `pnpm dev:web` riêng không cung cấp dữ liệu gói. Xem [cách kiểm tra và khắc phục trên máy mới](docs/user-guide/demo-data.md#bảng-giá-homepage-trên-máy-thành-viên).
 
 Để demo tạo tài khoản bằng địa chỉ email thật, dùng tài khoản quản trị demo hiện có và làm theo [hướng dẫn gửi thư kích hoạt qua Gmail](docs/user-guide/vendor-administration.md#gửi-thư-kích-hoạt-qua-gmail).
@@ -288,6 +292,42 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000  # Android emulator
 Xem [hướng dẫn mobile](apps/mobile/README.md) nếu dùng điện thoại thật hoặc build APK debug.
 
 Dừng hạ tầng: `pnpm infra:down` (dữ liệu vẫn giữ trong Docker volume). Xem log: `pnpm infra:logs`.
+
+### Chia sẻ demo từ máy Linux bằng Quick Tunnel
+
+Dùng môi trường local đã có dữ liệu thử nghiệm, Docker Compose, Nginx với `/etc/nginx/mime.types`, `cloudflared`, Node và pnpm. Kiểm tra các biến cổng, kết nối database và MinIO theo `.env.example`. Dừng backend hoặc Nginx demo đang dùng cổng 3000–3008 và 8088 trước khi chạy.
+
+**Chú ý** — Link Quick Tunnel công khai web và API cho người có URL. Chỉ sử dụng dữ liệu demo và mật khẩu riêng, giới hạn người nhận link. Các cổng hạ tầng vẫn theo cấu hình Docker Compose local. Không chuyển tiếp cổng database, Redis, RabbitMQ hoặc MinIO ra Internet.
+
+```bash
+pnpm demo:public
+```
+
+Lệnh khởi động Docker, kiểm tra migration trên 8 database và chạy Nginx riêng tại `127.0.0.1:8088`. Script lấy URL từ Cloudflare rồi truyền cho các dịch vụ để cấu hình CORS, QR thiết bị và liên kết tệp. File `.env` và dữ liệu seed được giữ nguyên. Nếu thiếu migration, kiểm tra database trước khi chạy `pnpm db:migrate`.
+
+**Khi thấy SERVER ONLINE và 9/9 dịch vụ**, mở URL HTTPS hoặc dùng [ứng dụng kỹ thuật viên](apps/mobile/README.md#kết-nối-máy-chủ-bằng-qr) quét QR trong terminal. Nếu terminal quá hẹp, mở ảnh `.local/quick-tunnel/server.png` của phiên hiện tại. Nhấn Ctrl+C để dừng tunnel, Nginx riêng và các dịch vụ của phiên. Docker vẫn chạy. Khi URL thay đổi, quét QR máy chủ mới và tải lại nhãn QR thiết bị có địa chỉ cũ.
+
+#### Chế độ chạy
+
+| Lệnh | Khi nào dùng |
+|---|---|
+| `pnpm demo:public` | Chạy thông thường. Ưu tiên kết nối HTTP/2 đến Cloudflare để tránh lỗi QUIC trên mạng hạn chế UDP. |
+| `pnpm demo:public --protocol=auto` | Để [cloudflared chọn giao thức](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/cloudflared-parameters/run-parameters/#protocol), thử QUIC và chuyển sang HTTP/2 nếu không kết nối được qua UDP. |
+| `pnpm demo:public --force-build` | Build lại cả backend và web, kể cả khi đã có cache. |
+| `pnpm demo:public --skip-build` | Dùng bản build có sẵn, kể cả khi nguồn đã đổi. Chỉ dùng khi chắc chắn bản build đúng. |
+| `pnpm demo:public --local` | Chạy thử trên máy qua HTTP, không tạo tunnel hoặc QR public. Có thể kết hợp với một tùy chọn build. |
+
+Lần đầu script build cả backend và web. Các lần sau, script so sánh nội dung mã nguồn, cấu hình build, phiên bản Node, lockfile và kết quả trong `dist` riêng cho từng phần. Ví dụ, thay đổi giao diện web chỉ kích hoạt build web. Đổi URL tunnel không buộc build lại. Dấu kiểm tra nằm trong `.local/quick-tunnel/{backend,web}.json` và chỉ được ghi sau khi build thành công.
+
+#### Xem log
+
+Terminal hiển thị tiến độ, URL, QR và cách dừng. Mỗi phiên có một file riêng trong `.local/quick-tunnel/logs/` gồm thời gian, tên tiến trình, đầu ra build, Nginx, Cloudflare và các dịch vụ. Nếu có lỗi, terminal in lý do ngắn và đường dẫn tới log. Mở terminal thứ hai ở thư mục gốc để theo dõi phiên mới nhất.
+
+```bash
+tail -f "$(ls -t .local/quick-tunnel/logs/*.log | head -1)"
+```
+
+Log nằm ngoài Git. Kiểm tra và che thông tin riêng tư trước khi chia sẻ. Chạy `node --test scripts/demo/public.test.cjs` để kiểm tra giao thức, proxy, xử lý log và cache build.
 
 ## 7. Kiểm tra (lint, test, build)
 

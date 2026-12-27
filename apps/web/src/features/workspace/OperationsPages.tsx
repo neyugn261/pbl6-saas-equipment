@@ -1,6 +1,13 @@
+import { maintenanceLabel } from "../equipment/maintenance-label";
 import { useSupportRequest } from "../../routes/use-support-request";
-import { useRef, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type FormEvent,
+} from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   CalendarDays,
@@ -17,11 +24,19 @@ import { useSession, getSessionGeneration } from "../../auth/session";
 import { api } from "../../api/client";
 import type { Page } from "../../types/domain";
 import { PriorityBadge } from "../../components/Badges";
-import { recordAge, requestResponsibility, serviceLabels, workOrderNextStep } from "./service-detail-data";
+import {
+  recordAge,
+  requestResponsibility,
+  serviceLabels,
+  workOrderNextStep,
+} from "./service-detail-data";
 import { maintenanceDates } from "./calendar-preview";
-import { BusinessChanges } from "./ServiceDetailUI";
+import HistoryTable from "./HistoryTable";
+import TechnicianSkillsButton from "./TechnicianSkillsButton";
+import MaintenanceAdjustmentButton from "./MaintenanceAdjustmentButton";
+import "./maintenance-and-skills.css";
 import { MaintenancePlanningPanel } from "./MaintenancePlanningPanel";
-import TableToolbar from './TableToolbar';
+import TableToolbar from "./TableToolbar";
 import {
   Badge,
   DataState,
@@ -62,8 +77,9 @@ function useListQuery() {
   function change(values: Record<string, string>) {
     const next = new URLSearchParams(params);
     next.delete("page");
-    next.delete('preview');
-    next.delete('view');
+    next.delete("preview");
+    next.delete("focus");
+    next.delete("view");
     Object.entries(values).forEach(([key, value]) =>
       value ? next.set(key, value) : next.delete(key),
     );
@@ -79,8 +95,9 @@ function useListQuery() {
       setParams((previous) => {
         const next = new URLSearchParams(previous);
         next.set("page", String(page));
-        next.delete('preview');
-        next.delete('view');
+        next.delete("focus");
+        next.delete("preview");
+        next.delete("view");
         return next;
       }),
   };
@@ -105,9 +122,10 @@ function StatusSelect({
       <option value="">Tất cả trạng thái</option>
       {options.map((key) => (
         <option key={key} value={key}>
-          {labels[key] ?? (key.includes(",")
-            ? "Nhóm trạng thái đã chọn"
-            : (statusNames[key] ?? key))}
+          {labels[key] ??
+            (key.includes(",")
+              ? "Nhóm trạng thái đã chọn"
+              : (statusNames[key] ?? key))}
         </option>
       ))}
     </select>
@@ -125,8 +143,214 @@ function Refresh({ onClick }: { onClick: () => void }) {
     </button>
   );
 }
+// Same result set, filters and detail routes as the table. Only the selected
+// record mounts lookups for its equipment and customer.
+function ServiceQueue({
+  enabled,
+  orders = false,
+  rows,
+  children,
+}: {
+  enabled: boolean;
+  orders?: boolean;
+  rows: Row[];
+  children: ReactNode;
+}) {
+  const [params, setParams] = useSearchParams();
+  const selected = useRef<HTMLButtonElement>(null);
+  const focus = params.get("focus");
+  useEffect(() => {
+    const button = selected.current;
+    const list = button?.parentElement;
+    if (!focus || !list || !button) return;
+    const offset = button.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (offset.top < bounds.top || offset.bottom > bounds.bottom)
+      list.scrollTop += offset.top - bounds.top;
+    if (offset.left < bounds.left || offset.right > bounds.right)
+      list.scrollLeft += offset.left - bounds.left;
+  }, [focus, rows, enabled, params]);
+  if (!enabled || !rows.length) return children;
+  const table =
+    params.get("layout") === "table" || params.get("view") === "list";
+  const base = orders ? "/app/work-orders" : "/app/service-requests";
+  function update(key: string, val: string) {
+    const next = new URLSearchParams(params);
+    if (key === "layout" && next.get("view") === "list") next.delete("view");
+    next.set(key, val);
+    setParams(next, { replace: true });
+  }
+  const row = rows.find((item) => item.id === focus) ?? rows[0];
+  const code = (item: Row) => value(orders ? item.workOrderNo : item.requestNo);
+  const follow = asRow(row.followUp);
+  const [role, task] = requestResponsibility(row.status);
+  const intakeTask =
+    row.type === "MAINTENANCE" && row.status === "NEW"
+      ? "Kiểm tra nhu cầu bảo trì và thời gian khách đề nghị."
+      : task;
+  const [title, description] = orders
+    ? workOrderNextStep(row)
+    : [
+        serviceLabels[String(follow.responsibleRole)] ?? role,
+        value(follow.nextAction, intakeTask),
+      ];
+  const href = base + "/" + row.id;
+  const returnTo = base + (params.size ? "?" + params : "");
+  const technician = row.currentTechnicianId
+    ? value(row.currentTechnicianName, "Đã phân công")
+    : "Chưa phân công";
+  const label = (item: Row) =>
+    !orders && item.status === "ACCEPTED" ? "Đã tiếp nhận" : undefined;
+  return (
+    <>
+      <div className="sq-switch">
+        <strong>
+          {rows.length} {orders ? "lệnh" : "yêu cầu"} trên trang
+        </strong>
+        <div role="group" aria-label="Cách hiển thị">
+          <button
+            type="button"
+            aria-pressed={!table}
+            onClick={() => update("layout", "queue")}
+          >
+            Hàng chờ
+          </button>
+          <button
+            type="button"
+            aria-pressed={table}
+            onClick={() => update("layout", "table")}
+          >
+            Bảng
+          </button>
+        </div>
+      </div>
+      {table ? (
+        children
+      ) : (
+        <div className="sq-split">
+          <div
+            className="sq-list"
+            role="group"
+            aria-label={orders ? "Chọn lệnh công việc" : "Chọn yêu cầu"}
+          >
+            {rows.map((item) => (
+              <button
+                type="button"
+                key={String(item.id)}
+                ref={item === row ? selected : undefined}
+                aria-pressed={item === row}
+                onClick={() => update("focus", String(item.id))}
+              >
+                <span className="sq-line">
+                  <b>{code(item)}</b>
+                  <Badge status={item.status} label={label(item)} />
+                </span>
+                <strong>{value(item.title)}</strong>
+                <span className="sq-line">
+                  <span>
+                    {orders
+                      ? workOrderNextStep(item)[0]
+                      : formatDate(item.createdAt, true)}
+                  </span>
+                  {["HIGH", "URGENT"].includes(String(item.priority)) && (
+                    <PriorityBadge priority={String(item.priority)} />
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+          <article className="sq-focus" aria-live="polite" key={String(row.id)}>
+            <div className="sq-line">
+              <span>
+                {code(row)} ·{" "}
+                {serviceLabels[String(row.type)] ?? value(row.type)}
+              </span>
+              <PriorityBadge priority={String(row.priority ?? "NORMAL")} />
+            </div>
+            <h2>{value(row.title)}</h2>
+            <p className="sq-customer">
+              <RelatedName
+                area="organization"
+                path={row.customerId ? "/customers/" + row.customerId : null}
+                initial={row.customerName}
+              />
+            </p>
+            {Boolean(row.description) && (
+              <p className="sq-text">{value(row.description)}</p>
+            )}
+            <div className="sq-next">
+              <div>
+                <strong>{title}</strong>
+                <p>{description}</p>
+              </div>
+              <Link className="ws-button" state={{ returnTo }} to={href}>
+                {orders
+                  ? "Mở lệnh"
+                  : ["CLOSED", "CANCELLED", "REJECTED"].includes(
+                        String(row.status),
+                      )
+                    ? "Xem hồ sơ"
+                    : row.status === "PROCESSING"
+                      ? "Theo dõi yêu cầu"
+                      : "Xử lý yêu cầu"}{" "}
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+            <dl className="sq-facts">
+              <div>
+                <dt>Thiết bị</dt>
+                <dd>
+                  <EquipmentIdentity
+                    equipmentId={row.equipmentId}
+                    showCurrentSite={!orders}
+                  />
+                </dd>
+              </div>
+              {orders ? (
+                <>
+                  <div>
+                    <dt>Địa điểm thực hiện</dt>
+                    <dd>
+                      {[row.siteAddress, row.currentRoom]
+                        .filter(Boolean)
+                        .join(" · ") || "Chưa có địa chỉ"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Kỹ thuật viên</dt>
+                    <dd>{technician}</dd>
+                  </div>
+                  <div>
+                    <dt>Lịch dự kiến</dt>
+                    <dd>
+                      {row.scheduledStart
+                        ? formatDate(row.scheduledStart, true)
+                        : "Chưa lên lịch"}
+                    </dd>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <dt>Gửi lúc</dt>
+                  <dd>{formatDate(row.createdAt, true)}</dd>
+                  {Boolean(row.resolutionResult) && (
+                    <dd>{serviceLabels[String(row.resolutionResult)]}</dd>
+                  )}
+                </div>
+              )}
+            </dl>
+          </article>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function WorkspaceWorkOrdersPage() {
   const { profile } = useSession(),
+    manager =
+      profile?.userType === "TENANT_STAFF" &&
+      profile.roles.includes("SERVICE_MANAGER"),
     query = useListQuery();
   const technician =
     profile?.roles.includes("TECHNICIAN") &&
@@ -167,10 +391,22 @@ export function WorkspaceWorkOrdersPage() {
     { key: "equipmentId", label: "Thiết bị đã chọn" },
     { key: "serviceRequestId", label: "Yêu cầu dịch vụ liên quan" },
     { key: "branchId", label: "Chi nhánh riêng trên trang" },
-    { key: "unallocated", label: query.params.get("unallocated") === "true" ? "Chưa phân bổ chi nhánh" : "Đã phân bổ chi nhánh" },
-    { key: "scheduledFrom", label: `Từ lịch: ${formatDate(query.params.get("scheduledFrom"), true)}` },
-    { key: "scheduledTo", label: `Đến lịch: ${formatDate(query.params.get("scheduledTo"), true)}` },
-  ].filter(filter => query.params.get(filter.key));
+    {
+      key: "unallocated",
+      label:
+        query.params.get("unallocated") === "true"
+          ? "Chưa phân bổ chi nhánh"
+          : "Đã phân bổ chi nhánh",
+    },
+    {
+      key: "scheduledFrom",
+      label: `Từ lịch: ${formatDate(query.params.get("scheduledFrom"), true)}`,
+    },
+    {
+      key: "scheduledTo",
+      label: `Đến lịch: ${formatDate(query.params.get("scheduledTo"), true)}`,
+    },
+  ].filter((filter) => query.params.get(filter.key));
   const tabs = [
     { name: "Tất cả", status: "" },
     {
@@ -192,20 +428,22 @@ export function WorkspaceWorkOrdersPage() {
         }
         actions={<Refresh onClick={query.refresh} />}
       />
-      <div className="ws-help">
-        <Info size={17} />
-        <span>
-          <strong>
+      {!manager && (
+        <div className="ws-help">
+          <Info size={17} />
+          <span>
+            <strong>
+              {technician
+                ? "Bắt đầu từ việc chờ nhận."
+                : "Mỗi công việc đều cần một bước tiếp theo."}
+            </strong>{" "}
             {technician
-              ? "Bắt đầu từ việc chờ nhận."
-              : "Mỗi công việc đều cần một bước tiếp theo."}
-          </strong>{" "}
-          {technician
-            ? "Mở công việc để xem địa điểm, checklist và các thao tác được phép."
-            : "Lệnh chờ phân công cần được điều phối; lệnh tạm dừng cần kiểm tra nguyên nhân."}
-        </span>
-      </div>
-      <section className="ws-card">
+              ? "Mở công việc để xem địa điểm, checklist và các thao tác được phép."
+              : "Lệnh chờ phân công cần được điều phối; lệnh tạm dừng cần kiểm tra nguyên nhân."}
+          </span>
+        </div>
+      )}
+      <section className={manager ? "ws-card sq-directory" : "ws-card"}>
         <div className="ws-tabs" role="group" aria-label="Nhóm công việc">
           {tabs.map((tab) => (
             <button
@@ -218,18 +456,27 @@ export function WorkspaceWorkOrdersPage() {
           ))}
         </div>
         <TableToolbar
+          compact={manager}
           query={query.params.get("q") || ""}
           placeholder="Tìm mã lệnh, tiêu đề công việc…"
           onQuery={(q) => query.change({ q })}
-          onReset={filterKeys.some(key => query.params.get(key))
-            ? () => query.change(Object.fromEntries(filterKeys.map(key => [key, ""])))
-            : undefined}
+          onReset={
+            filterKeys.some((key) => query.params.get(key))
+              ? () =>
+                  query.change(
+                    Object.fromEntries(filterKeys.map((key) => [key, ""])),
+                  )
+              : undefined
+          }
         >
           <label>
             Trạng thái công việc
             <StatusSelect
               current={status}
-              labels={{ "CREATED,ASSIGNED": "Chờ phân công / nhận việc", "ACCEPTED,TRAVELLING,IN_PROGRESS": "Đang thực hiện (nhóm)" }}
+              labels={{
+                "CREATED,ASSIGNED": "Chờ phân công / nhận việc",
+                "ACCEPTED,TRAVELLING,IN_PROGRESS": "Đang thực hiện (nhóm)",
+              }}
               options={[
                 ...workStatuses,
                 ...(status.includes(",") ? [status] : []),
@@ -253,9 +500,19 @@ export function WorkspaceWorkOrdersPage() {
           </label>
           <label>
             Loại công việc
-            <select aria-label="Loại công việc" value={query.params.get("type") || ""} onChange={event => query.change({ type: event.target.value })}>
+            <select
+              aria-label="Loại công việc"
+              value={query.params.get("type") || ""}
+              onChange={(event) => query.change({ type: event.target.value })}
+            >
               <option value="">Tất cả loại</option>
-              {["REPAIR", "WARRANTY", "MAINTENANCE", "INSPECTION"].map(type => <option key={type} value={type}>{serviceLabels[type]}</option>)}
+              {["REPAIR", "WARRANTY", "MAINTENANCE", "INSPECTION"].map(
+                (type) => (
+                  <option key={type} value={type}>
+                    {serviceLabels[type]}
+                  </option>
+                ),
+              )}
             </select>
           </label>
           <label>
@@ -272,122 +529,181 @@ export function WorkspaceWorkOrdersPage() {
             </select>
           </label>
         </TableToolbar>
-        {contextFilters.length > 0 && <div className="management-filter-chips" aria-label="Điều kiện lọc bổ sung">
-          {contextFilters.map(filter => <button type="button" className="ws-button ws-button--secondary" key={filter.key} aria-label={`Bỏ điều kiện ${filter.label}`} onClick={() => query.change({ [filter.key]: "" })}>{filter.label}<span aria-hidden="true">×</span></button>)}
-        </div>}
-        <DataState {...state} retry={query.refresh}>
-          <div className="ws-table-wrap">
-            <table className="ws-table ws-workorder-table">
-              <colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">LỆNH CÔNG VIỆC</th>
-                  <th scope="col">KHÁCH HÀNG / THIẾT BỊ</th>
-                  <th scope="col">ƯU TIÊN</th>
-                  <th scope="col">PHỤ TRÁCH</th>
-                  <th scope="col">LỊCH DỰ KIẾN</th>
-                  <th scope="col">TRẠNG THÁI / BƯỚC TIẾP</th>
-                  <th scope="col">THAO TÁC</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.data?.items.map((row) => (
-                  <tr key={String(row.id)}>
-                    <td data-label="Lệnh công việc">
-                      <Link
-                        className="ws-text-link ws-order-number"
-                        to={`/app/work-orders/${row.id}`}
-                      >
-                        {value(row.workOrderNo)}
-                      </Link>
-                      <strong className="ws-order-title">{value(row.title, "Công việc dịch vụ")}</strong>
-                      {serviceLabels[String(row.type)] && <small>{serviceLabels[String(row.type)]}</small>}
-                    </td>
-                    <td data-label="Khách hàng / Thiết bị">
-                      <div className="ws-order-customer">
-                        <RelatedName
-                          area="organization"
-                          path={
-                            row.customerId
-                              ? `/customers/${row.customerId}`
-                              : null
-                          }
-                          initial={row.customerName}
-                        />
-                      </div>
-                      <EquipmentIdentity equipmentId={row.equipmentId} />
-                      {Boolean(row.siteAddress) && <small>{value(row.siteAddress)}</small>}
-                      {Boolean(row.currentRoom) && <small>Hiện tại · {value(row.currentRoom)}</small>}
-                      {Boolean(row.lastMovedAt) && <small>Đổi vị trí · {formatDate(row.lastMovedAt, true)}</small>}
-                      {Boolean(row.accessInfo) && <small>{value(row.accessInfo)}</small>}
-                      <small>
-                        Địa điểm lệnh:{" "}
-                        <RelatedName
-                          area="organization"
-                          path={
-                            row.customerSiteId
-                              ? `/sites/${row.customerSiteId}`
-                              : null
-                          }
-                          fallback="Chưa có địa điểm được ghi nhận"
-                        />
-                      </small>
-                    </td>
-                    <td data-label="Ưu tiên">
-                      <PriorityBadge
-                        priority={String(row.priority ?? "NORMAL")}
-                      />
-                    </td>
-                    <td data-label="Phụ trách">
-                      {row.currentTechnicianId ? (
-                        <RelatedName
-                          area="workorders"
-                          path={`/technicians/${row.currentTechnicianId}`}
-                          initial={
-                            row.currentTechnicianName ??
-                            asRow(row.currentAssignment).technicianName
-                          }
-                          fallback="Mở lịch sử phân công để xem"
-                        />
-                      ) : ["COMPLETED", "CANCELLED"].includes(
-                          String(row.status),
-                        ) ? (
-                        "Xem lịch sử phân công"
-                      ) : (
-                        "Chưa phân công"
-                      )}
-                    </td>
-                    <td data-label="Lịch dự kiến">
-                      <strong className="ws-order-schedule">
-                        {row.scheduledStart ? formatDate(row.scheduledStart, true) : "Chưa có lịch dự kiến"}
-                      </strong>
-                      <small>
-                        {row.scheduledEnd
-                          ? `Đến ${formatDate(row.scheduledEnd, true)}`
-                          : "Chưa có giờ kết thúc"}
-                      </small>
-                      {Boolean(row.completedAt ?? row.startedAt) && <small className="ws-order-actual">{row.completedAt ? "Hoàn tất" : "Bắt đầu"} {formatDate(row.completedAt ?? row.startedAt, true)}</small>}
-                    </td>
-                    <td data-label="Trạng thái / Bước tiếp">
-                      <Badge status={row.status} />
-                      <NextStep>
-                        {workOrderNextStep(row)[0]}
-                      </NextStep>
-                    </td>
-                    <td data-label="Thao tác">
-                      <Link
-                        className="ws-button ws-button--secondary ws-order-detail"
-                        to={`/app/work-orders/${row.id}`}
-                        aria-label={`Xem chi tiết lệnh ${value(row.workOrderNo)}`}
-                      >
-                        Xem chi tiết
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {contextFilters.length > 0 && (
+          <div
+            className="management-filter-chips"
+            aria-label="Điều kiện lọc bổ sung"
+          >
+            {contextFilters.map((filter) => (
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                key={filter.key}
+                aria-label={`Bỏ điều kiện ${filter.label}`}
+                onClick={() => query.change({ [filter.key]: "" })}
+              >
+                {filter.label}
+                <span aria-hidden="true">×</span>
+              </button>
+            ))}
           </div>
+        )}
+        <DataState {...state} retry={query.refresh}>
+          <ServiceQueue
+            enabled={Boolean(manager)}
+            orders
+            rows={state.data?.items ?? []}
+          >
+            <div className="ws-table-wrap">
+              <table className="ws-table ws-workorder-table">
+                <colgroup>
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">LỆNH CÔNG VIỆC</th>
+                    <th scope="col">KHÁCH HÀNG / THIẾT BỊ</th>
+                    <th scope="col">ƯU TIÊN</th>
+                    <th scope="col">PHỤ TRÁCH</th>
+                    <th scope="col">LỊCH DỰ KIẾN</th>
+                    <th scope="col">TRẠNG THÁI / BƯỚC TIẾP</th>
+                    <th scope="col">THAO TÁC</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.data?.items.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td data-label="Lệnh công việc">
+                        <Link
+                          className="ws-text-link ws-order-number"
+                          state={
+                            manager
+                              ? { returnTo: `/app/work-orders?${query.params}` }
+                              : undefined
+                          }
+                          to={`/app/work-orders/${row.id}`}
+                        >
+                          {value(row.workOrderNo)}
+                        </Link>
+                        <strong className="ws-order-title">
+                          {value(row.title, "Công việc dịch vụ")}
+                        </strong>
+                        {serviceLabels[String(row.type)] && (
+                          <small>{serviceLabels[String(row.type)]}</small>
+                        )}
+                      </td>
+                      <td data-label="Khách hàng / Thiết bị">
+                        <div className="ws-order-customer">
+                          <RelatedName
+                            area="organization"
+                            path={
+                              row.customerId
+                                ? `/customers/${row.customerId}`
+                                : null
+                            }
+                            initial={row.customerName}
+                          />
+                        </div>
+                        <EquipmentIdentity equipmentId={row.equipmentId} />
+                        {Boolean(row.siteAddress) && (
+                          <small>{value(row.siteAddress)}</small>
+                        )}
+                        {Boolean(row.currentRoom) && (
+                          <small>Hiện tại · {value(row.currentRoom)}</small>
+                        )}
+                        {Boolean(row.lastMovedAt) && (
+                          <small>
+                            Đổi vị trí · {formatDate(row.lastMovedAt, true)}
+                          </small>
+                        )}
+                        {Boolean(row.accessInfo) && (
+                          <small>{value(row.accessInfo)}</small>
+                        )}
+                        <small>
+                          Địa điểm lệnh:{" "}
+                          <RelatedName
+                            area="organization"
+                            path={
+                              row.customerSiteId
+                                ? `/sites/${row.customerSiteId}`
+                                : null
+                            }
+                            fallback="Chưa có địa điểm được ghi nhận"
+                          />
+                        </small>
+                      </td>
+                      <td data-label="Ưu tiên">
+                        <PriorityBadge
+                          priority={String(row.priority ?? "NORMAL")}
+                        />
+                      </td>
+                      <td data-label="Phụ trách">
+                        {row.currentTechnicianId ? (
+                          <RelatedName
+                            area="workorders"
+                            path={`/technicians/${row.currentTechnicianId}`}
+                            initial={
+                              row.currentTechnicianName ??
+                              asRow(row.currentAssignment).technicianName
+                            }
+                            fallback="Mở lịch sử phân công để xem"
+                          />
+                        ) : ["COMPLETED", "CANCELLED"].includes(
+                            String(row.status),
+                          ) ? (
+                          "Xem lịch sử phân công"
+                        ) : (
+                          "Chưa phân công"
+                        )}
+                      </td>
+                      <td data-label="Lịch dự kiến">
+                        <strong className="ws-order-schedule">
+                          {row.scheduledStart
+                            ? formatDate(row.scheduledStart, true)
+                            : "Chưa có lịch dự kiến"}
+                        </strong>
+                        <small>
+                          {row.scheduledEnd
+                            ? `Đến ${formatDate(row.scheduledEnd, true)}`
+                            : "Chưa có giờ kết thúc"}
+                        </small>
+                        {Boolean(row.completedAt ?? row.startedAt) && (
+                          <small className="ws-order-actual">
+                            {row.completedAt ? "Hoàn tất" : "Bắt đầu"}{" "}
+                            {formatDate(row.completedAt ?? row.startedAt, true)}
+                          </small>
+                        )}
+                      </td>
+                      <td data-label="Trạng thái / Bước tiếp">
+                        <Badge status={row.status} />
+                        <NextStep>{workOrderNextStep(row)[0]}</NextStep>
+                      </td>
+                      <td data-label="Thao tác">
+                        <Link
+                          className="ws-button ws-button--secondary ws-order-detail"
+                          state={
+                            manager
+                              ? { returnTo: `/app/work-orders?${query.params}` }
+                              : undefined
+                          }
+                          to={`/app/work-orders/${row.id}`}
+                          aria-label={`Xem chi tiết lệnh ${value(row.workOrderNo)}`}
+                        >
+                          Xem chi tiết
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ServiceQueue>
           {!state.data?.items.length && (
             <EmptyState
               title="Chưa có công việc phù hợp"
@@ -449,16 +765,27 @@ export function WorkspaceTechniciansPage() {
         <div className="ws-card-header">
           <div>
             <h2>Danh sách kỹ thuật viên</h2>
-            <p>{state.loading ? 'Đang tải tổng số…' : state.error ? 'Chưa tải được tổng số' : `${state.data?.total ?? 0} kỹ thuật viên phù hợp · Sắp xếp theo mã nhân viên`}</p>
+            <p>
+              {state.loading
+                ? "Đang tải tổng số…"
+                : state.error
+                  ? "Chưa tải được tổng số"
+                  : `${state.data?.total ?? 0} kỹ thuật viên phù hợp · Sắp xếp theo mã nhân viên`}
+            </p>
           </div>
         </div>
         <TableToolbar
           query={query.params.get("q") || ""}
           placeholder="Tìm theo mã nhân viên…"
           onQuery={(q) => query.change({ q })}
-          onReset={["q", "status", "branchId", "skillId"].some(key => query.params.get(key))
-            ? () => query.change({ q: "", status: "", branchId: "", skillId: "" })
-            : undefined}
+          onReset={
+            ["q", "status", "branchId", "skillId"].some((key) =>
+              query.params.get(key),
+            )
+              ? () =>
+                  query.change({ q: "", status: "", branchId: "", skillId: "" })
+              : undefined
+          }
         >
           <label>
             Trạng thái kỹ thuật viên
@@ -492,7 +819,13 @@ export function WorkspaceTechniciansPage() {
         <DataState {...state} retry={query.refresh}>
           <div className="ws-table-wrap">
             <table className="ws-table ws-technician-table">
-              <colgroup><col /><col /><col /><col /><col /></colgroup>
+              <colgroup>
+                <col />
+                <col />
+                <col />
+                <col />
+                <col />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">KỸ THUẬT VIÊN</th>
@@ -515,14 +848,20 @@ export function WorkspaceTechniciansPage() {
                           value(row.employeeCode, "Hồ sơ kỹ thuật viên"),
                         )}
                       </Link>
-                      <small>Mã nhân viên: {value(row.employeeCode, "Chưa ghi nhận")}</small>
+                      <small>
+                        Mã nhân viên: {value(row.employeeCode, "Chưa ghi nhận")}
+                      </small>
                     </td>
                     <td data-label="Chi nhánh">
                       {value(
                         row.branchName,
                         value(row.branchCode, "Tên chi nhánh chưa tải được"),
                       )}
-                      {Boolean(row.branchName && row.branchCode && row.branchName !== row.branchCode) && <small>{value(row.branchCode)}</small>}
+                      {Boolean(
+                        row.branchName &&
+                        row.branchCode &&
+                        row.branchName !== row.branchCode,
+                      ) && <small>{value(row.branchCode)}</small>}
                     </td>
                     <td data-label="Kỹ năng">
                       <div className="ws-pills">
@@ -533,13 +872,20 @@ export function WorkspaceTechniciansPage() {
                                 asRow(skill).name,
                                 value(asRow(skill).code, "Kỹ năng chưa có tên"),
                               )}
-                              {typeof asRow(skill).level === "number" && <> · Mức {String(asRow(skill).level)}/5</>}
+                              {typeof asRow(skill).level === "number" && (
+                                <> · Mức {String(asRow(skill).level)}/5</>
+                              )}
                             </span>
                           ))
                         ) : (
                           <span>Chưa ghi nhận kỹ năng</span>
                         )}
                       </div>
+                      <TechnicianSkillsButton
+                        technicianId={String(row.id)}
+                        name={value(row.fullName, value(row.employeeCode))}
+                        onSaved={query.refresh}
+                      />
                     </td>
                     <td data-label="Trạng thái">
                       <Badge status={row.status} />
@@ -774,23 +1120,40 @@ export function PlanCreate({
   );
 }
 
-function PortalMaintenanceTabs({ active }: { active: "plans" | "tasks" | "history" }) {
+function PortalMaintenanceTabs({
+  active,
+}: {
+  active: "plans" | "tasks" | "history";
+}) {
   const [params, setParams] = useSearchParams();
   const equipmentId = params.get("equipmentId");
   return (
     <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
-      {([["plans", "Kế hoạch bảo trì"], ["tasks", "Công việc bảo trì"], ["history", "Lịch sử"]] as const)
-        .map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={active === key}
-            onClick={() => {
-              if (key !== active) {
-                const siteId = params.get("siteId");
-                setParams({ tab: key, ...(equipmentId ? { equipmentId } : {}), ...(siteId ? { siteId } : {}) });
-              }
-            }}>
-            {label}
-          </button>
-        ))}
+      {(
+        [
+          ["plans", "Kế hoạch bảo trì"],
+          ["tasks", "Công việc bảo trì"],
+          ["history", "Lịch sử"],
+        ] as const
+      ).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={active === key}
+          onClick={() => {
+            if (key !== active) {
+              const siteId = params.get("siteId");
+              setParams({
+                tab: key,
+                ...(equipmentId ? { equipmentId } : {}),
+                ...(siteId ? { siteId } : {}),
+              });
+            }
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -806,25 +1169,35 @@ export function WorkspaceMaintenancePage() {
     tab =
       !customer && rawTab === "planning"
         ? "planning"
-        : rawTab === "tasks"
-          ? "tasks"
-          : "plans";
+        : rawTab === "history"
+          ? "history"
+          : rawTab === "tasks"
+            ? "tasks"
+            : "plans";
   const params = new URLSearchParams({
     page: String(query.page),
     pageSize: "20",
   });
-  for (const key of ["status", "equipmentId", "siteId"])
+  for (const key of [
+    "status",
+    "equipmentId",
+    "siteId",
+    tab === "plans" ? "dueDays" : "failedChecks",
+  ])
     if (query.params.get(key)) params.set(key, query.params.get(key)!);
   const state = useWorkspaceData<Page<Row>>(
     "maintenance",
-    tab === "planning"
+    tab === "planning" || tab === "history"
       ? null
       : `/${tab === "plans" ? "maintenance-plans" : "maintenance-tasks"}?${params}`,
     query.revision,
   );
   const summary = useWorkspaceData<Row>(
     "maintenance",
-    params.has("siteId") ? "/maintenance-summary?siteId=" + encodeURIComponent(params.get("siteId")!) : "/maintenance-summary",
+    params.has("siteId")
+      ? "/maintenance-summary?siteId=" +
+          encodeURIComponent(params.get("siteId")!)
+      : "/maintenance-summary",
     query.revision,
   );
   const canCreate = profile?.roles.includes("SERVICE_MANAGER");
@@ -851,7 +1224,9 @@ export function WorkspaceMaintenancePage() {
           </>
         }
       />
-      {customer && <PortalMaintenanceTabs active={tab === "tasks" ? "tasks" : "plans"} />}
+      {customer && (
+        <PortalMaintenanceTabs active={tab === "tasks" ? "tasks" : "plans"} />
+      )}
       {saved && (
         <p className="ws-help" role="status">
           <CheckCircle2 size={17} />
@@ -919,50 +1294,104 @@ export function WorkspaceMaintenancePage() {
               : formatDate(asRow(summary.data?.nextDue).date)}
           </strong>
           <small>
-            {value(
-              asRow(summary.data?.nextDue).name,
-              "Chưa có lịch đến hạn được ghi nhận",
+            {maintenanceLabel(
+              value(
+                asRow(summary.data?.nextDue).name,
+                "Chưa có lịch đến hạn được ghi nhận",
+              ),
             )}
           </small>
         </div>
       </div>
-      <div className="ws-help">
-        <Info size={17} />
-        <span>
-          <strong>Ngày đến hạn khác với lịch hẹn.</strong> Theo dõi kỳ bảo trì
-          tại đây; lịch thực hiện cụ thể được điều phối trong lệnh công việc.{" "}
-          {!customer && <Link className="ws-text-link" to={`${base}/maintenance-history`}>
-            Xem lịch sử bảo trì
-          </Link>}
-        </span>
+      <div className="ta-line">
+        <strong>
+          Đúng hạn từ trước đến nay ·{" "}
+          {Number(summary.data?.timedVisits)
+            ? Math.round(
+                (Number(summary.data?.onTimeVisits) * 100) /
+                  Number(summary.data?.timedVisits),
+              ) +
+              "% (" +
+              summary.data?.onTimeVisits +
+              "/" +
+              summary.data?.timedVisits +
+              " kỳ)"
+            : "Chưa có số liệu"}
+        </strong>
+        <details>
+          <summary>Cách tính</summary>Trong các kỳ đã hoàn tất có thời điểm ghi
+          nhận, tính các kỳ kết thúc chậm nhất vào ngày đến hạn theo giờ Việt
+          Nam. Ngày đến hạn có thể khác lịch hẹn.
+        </details>
       </div>
       <section className="ws-card">
-        {!customer && <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
-          <button
-            aria-pressed={tab === "plans"}
-            onClick={() => query.change({ tab: "plans", status: "" })}
-          >
-            Kế hoạch bảo trì
-          </button>
-          <button
-            aria-pressed={tab === "tasks"}
-            onClick={() => query.change({ tab: "tasks", status: "" })}
-          >
-            Công việc bảo trì
-          </button>
+        {!customer && (
+          <div className="ws-tabs" role="group" aria-label="Loại hồ sơ bảo trì">
+            <button
+              aria-pressed={tab === "plans"}
+              onClick={() =>
+                query.change({ tab: "plans", status: "", failedChecks: "" })
+              }
+            >
+              Kế hoạch bảo trì
+            </button>
+            <button
+              aria-pressed={tab === "tasks"}
+              onClick={() =>
+                query.change({ tab: "tasks", status: "", dueDays: "" })
+              }
+            >
+              Công việc bảo trì
+            </button>
+
             <button
               aria-pressed={tab === "planning"}
-              onClick={() => query.change({ tab: "planning", status: "" })}
+              onClick={() =>
+                query.change({
+                  tab: "planning",
+                  status: "",
+                  planningState: "WAITING_PLANNING",
+                })
+              }
             >
-              Chờ lập kế hoạch
+              Thiết bị cần lập lịch
             </button>
-        </div>}
+
+            <button
+              aria-pressed={tab === "history"}
+              onClick={() =>
+                query.change({
+                  tab: "history",
+                  status: "",
+                  planningState: "",
+                  q: "",
+                })
+              }
+            >
+              Lịch sử bảo trì
+            </button>
+          </div>
+        )}
+        {tab === "planning" && (
+          <p className="maintenance-planning-explanation">
+            Các thiết bị đã có cam kết bảo trì nhưng chưa được lập lịch thực
+            hiện. Đối chiếu cam kết và chốt lịch cho từng máy hoặc theo lô trước
+            khi sinh công việc.
+          </p>
+        )}
         {tab === "planning" ? (
           <MaintenancePlanningPanel
             key={`${query.params.get("planningState") ?? ""}:${query.params.get("q") ?? ""}`}
             initialSearch={query.params.get("q") ?? ""}
-            initialPlanningState={query.params.get("planningState") ?? ""}
+            initialPlanningState={
+              query.params.get("planningState") ?? "WAITING_PLANNING"
+            }
             onCommitted={query.refresh}
+          />
+        ) : tab === "history" ? (
+          <WorkspaceMaintenanceHistoryPage
+            embedded
+            externalRevision={query.revision}
           />
         ) : (
           <>
@@ -980,12 +1409,45 @@ export function WorkspaceMaintenancePage() {
                         "CANCELLED",
                       ]
                 }
-                onChange={(status) => query.change({ status })}
+                onChange={(status) =>
+                  query.change({ status, dueDays: "", failedChecks: "" })
+                }
               />
-              {!customer && <Link className="ws-text-link" to={`${base}/maintenance-history`}>
-                Tra cứu lịch sử bảo trì
-                <ArrowRight size={13} />
-              </Link>}
+              {tab === "plans" ? (
+                <label>
+                  Đến hạn từ hôm nay
+                  <select
+                    value={query.params.get("dueDays") || ""}
+                    onChange={(e) =>
+                      query.change({
+                        dueDays: e.target.value,
+                        status: e.target.value ? "ACTIVE" : "",
+                      })
+                    }
+                  >
+                    <option value="">Mọi thời điểm</option>
+                    {[7, 15, 30].map((d) => (
+                      <option key={d} value={d}>
+                        {d} ngày
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="live-check">
+                  <input
+                    type="checkbox"
+                    checked={query.params.get("failedChecks") === "true"}
+                    onChange={(e) =>
+                      query.change({
+                        failedChecks: e.target.checked ? "true" : "",
+                        status: e.target.checked ? "COMPLETED" : "",
+                      })
+                    }
+                  />
+                  Hoàn tất có mục không đạt
+                </label>
+              )}
             </div>
             <DataState {...state} retry={query.refresh}>
               <div className="ws-table-wrap">
@@ -1008,13 +1470,21 @@ export function WorkspaceMaintenancePage() {
                             className="ws-text-link"
                             to={`${base}/maintenance/${row.id}?kind=${tab === "plans" ? "plan" : "task"}`}
                           >
-                            {value(
-                              row.name ?? row.title ?? row.taskNo,
-                              tab === "plans"
-                                ? "Kế hoạch bảo trì"
-                                : `Kỳ bảo trì ${formatDate(row.scheduledDate)}`,
+                            {maintenanceLabel(
+                              value(
+                                row.name ?? row.title ?? row.taskNo,
+                                tab === "plans"
+                                  ? "Kế hoạch bảo trì"
+                                  : `Kỳ bảo trì ${formatDate(row.scheduledDate)}`,
+                              ),
                             )}
                           </Link>
+                          {Array.isArray(row.checklist) &&
+                            row.checklist.length > 0 && (
+                              <div className="ws-order-detail">
+                                {row.checklist.length} hạng mục bảo trì
+                              </div>
+                            )}
                         </td>
                         <td data-label="Thiết bị">
                           <RelatedName
@@ -1033,67 +1503,105 @@ export function WorkspaceMaintenancePage() {
                               ? `Ngày cố định (${Array.isArray(row.fixedDates) ? row.fixedDates.length : 0} kỳ)`
                               : `Mỗi ${value(row.frequencyValue, "—")} ${{ DAY: "ngày", WEEK: "tuần", MONTH: "tháng", YEAR: "năm" }[String(row.frequencyUnit)] ?? ""}${row.maxOccurrences ? ` · Tối đa ${row.maxOccurrences} lần` : ""}`
                             : "Theo kế hoạch định kỳ"}
+                          {tab === "plans" && row.completedVisits != null && (
+                            <div className="ta-progress">
+                              <small>
+                                {Number(row.completedVisits)}
+                                {Number(row.visitLimit) > 0
+                                  ? "/" + row.visitLimit
+                                  : ""}{" "}
+                                kỳ đã thực hiện
+                              </small>
+                              {Number(row.visitLimit) > 0 && (
+                                <>
+                                  <progress
+                                    aria-label="Tiến độ bảo trì"
+                                    value={Number(row.completedVisits)}
+                                    max={Number(row.visitLimit)}
+                                  />
+                                  <small>
+                                    Còn{" "}
+                                    {Math.max(
+                                      0,
+                                      Number(row.visitLimit) -
+                                        Number(row.completedVisits),
+                                    )}{" "}
+                                    kỳ
+                                  </small>
+                                </>
+                              )}
+                            </div>
+                          )}
                         </td>
-                    <td data-label="Ngày đến hạn">
-                      {tab === "plans" && row.hasNextOccurrence === false
-                        ? "Không còn kỳ mới trong thời hạn"
-                        : formatDate(row.nextDueDate ?? row.scheduledDate)}
-                      {tab === "plans" && (
-                        <small>
-                          {row.endDate
-                            ? `Bảo trì đến ${formatDate(row.endDate)}`
-                            : "Bảo trì vĩnh viễn"}
-                        </small>
-                      )}
-                    </td>
-                    <td data-label="Trạng thái">
-                      <Badge status={row.status} />
-                    </td>
-                    <td data-label="Thao tác">
-                      <Link
-                        className="ws-text-link"
-                        to={`${base}/maintenance/${row.id}?kind=${tab === "plans" ? "plan" : "task"}`}
+                        <td data-label="Ngày đến hạn">
+                          {tab === "plans" && row.hasNextOccurrence === false
+                            ? "Không còn kỳ mới trong thời hạn"
+                            : formatDate(row.nextDueDate ?? row.scheduledDate)}
+                          {tab === "plans" && (
+                            <small>
+                              {row.endDate
+                                ? `Bảo trì đến ${formatDate(row.endDate)}`
+                                : "Bảo trì vĩnh viễn"}
+                            </small>
+                          )}
+                        </td>
+                        <td data-label="Trạng thái">
+                          <Badge status={row.status} />
+                        </td>
+                        <td
+                          data-label="Thao tác"
+                          className="maintenance-row-actions"
+                        >
+                          {tab === "plans" && row.status !== "INACTIVE" && (
+                            <MaintenanceAdjustmentButton
+                              planId={String(row.id)}
+                              onSaved={query.refresh}
+                            />
+                          )}
+                          <Link
+                            className="ws-text-link"
+                            to={`${base}/maintenance/${row.id}?kind=${tab === "plans" ? "plan" : "task"}`}
+                          >
+                            Xem chi tiết
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!state.data?.items.length && (
+                <EmptyState
+                  title={
+                    tab === "plans"
+                      ? "Chưa có kế hoạch phù hợp"
+                      : "Chưa có công việc bảo trì phù hợp"
+                  }
+                  description={
+                    tab === "plans"
+                      ? "Kế hoạch giúp theo dõi chu kỳ chăm sóc của từng thiết bị. Khi có kế hoạch được áp dụng, bạn sẽ thấy thông tin tại đây."
+                      : "Công việc bảo trì được sinh theo kỳ của kế hoạch. Đây là các lần thực hiện cụ thể, tách biệt với kế hoạch gốc."
+                  }
+                  action={
+                    canCreate &&
+                    tab === "plans" && (
+                      <button
+                        className="ws-button"
+                        onClick={() => setCreating(true)}
                       >
-                        Xem chi tiết
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!state.data?.items.length && (
-            <EmptyState
-              title={
-                tab === "plans"
-                  ? "Chưa có kế hoạch phù hợp"
-                  : "Chưa có công việc bảo trì phù hợp"
-              }
-              description={
-                tab === "plans"
-                  ? "Kế hoạch giúp theo dõi chu kỳ chăm sóc của từng thiết bị. Khi có kế hoạch được áp dụng, bạn sẽ thấy thông tin tại đây."
-                  : "Công việc bảo trì được sinh theo kỳ của kế hoạch. Đây là các lần thực hiện cụ thể, tách biệt với kế hoạch gốc."
-              }
-              action={
-                canCreate &&
-                tab === "plans" && (
-                  <button
-                    className="ws-button"
-                    onClick={() => setCreating(true)}
-                  >
-                    <Plus size={15} />
-                    Tạo kế hoạch đầu tiên
-                  </button>
-                )
-              }
+                        <Plus size={15} />
+                        Tạo kế hoạch đầu tiên
+                      </button>
+                    )
+                  }
+                />
+              )}
+            </DataState>
+            <Pagination
+              page={query.page}
+              total={state.data?.total}
+              onChange={query.turnPage}
             />
-          )}
-        </DataState>
-        <Pagination
-          page={query.page}
-          total={state.data?.total}
-          onChange={query.turnPage}
-        />
           </>
         )}
       </section>
@@ -1120,14 +1628,29 @@ const historyNames: Record<string, string> = {
   INITIAL_SETUP_LINKED: "Liên kết kế hoạch khi thiết lập dịch vụ",
 };
 const historyChangeFields = new Set([
-  "name", "description", "status", "frequencyValue", "frequencyUnit",
-  "nextDueDate", "endDate", "termMode", "termYears", "anchorDate",
-  "scheduledDate", "lastCompletedAt",
+  "name",
+  "description",
+  "status",
+  "frequencyValue",
+  "frequencyUnit",
+  "nextDueDate",
+  "endDate",
+  "termMode",
+  "termYears",
+  "anchorDate",
+  "scheduledDate",
+  "lastCompletedAt",
+  "checklist",
+  "fixedDates",
 ]);
 export function WorkspaceMaintenanceHistoryPage({
   equipmentId,
+  embedded = false,
+  externalRevision = 0,
 }: {
   equipmentId?: string;
+  embedded?: boolean;
+  externalRevision?: number;
 }) {
   const { profile } = useSession(),
     query = useListQuery(),
@@ -1151,25 +1674,34 @@ export function WorkspaceMaintenanceHistoryPage({
   const state = useWorkspaceData<Page<Row>>(
     "maintenance",
     invalidRange ? null : `/maintenance-history?${params}`,
-    query.revision,
+    query.revision + externalRevision,
   );
   return (
-    <div className="ws-page maintenance-history-page">
-      <PageHeading
-        title={portalHistory ? "Lịch bảo trì" : "Lịch sử bảo trì"}
-        description="Theo dõi từng thay đổi, lần thực hiện và hồ sơ liên quan theo thời gian."
-        actions={
-          <>
-            <Refresh onClick={query.refresh} />
-            {!portalHistory && <Link
-              className="ws-button ws-button--secondary"
-              to={`${base}/maintenance`}
-            >
-              Xem kế hoạch
-            </Link>}
-          </>
-        }
-      />
+    <div
+      className={
+        "ws-page maintenance-history-page" +
+        (embedded ? " maintenance-history-page--embedded" : "")
+      }
+    >
+      {!embedded && (
+        <PageHeading
+          title={portalHistory ? "Lịch bảo trì" : "Lịch sử bảo trì"}
+          description="Theo dõi từng thay đổi, lần thực hiện và hồ sơ liên quan theo thời gian."
+          actions={
+            <>
+              <Refresh onClick={query.refresh} />
+              {!portalHistory && (
+                <Link
+                  className="ws-button ws-button--secondary"
+                  to={`${base}/maintenance`}
+                >
+                  Xem kế hoạch
+                </Link>
+              )}
+            </>
+          }
+        />
+      )}
       {portalHistory && <PortalMaintenanceTabs active="history" />}
       <section className="ws-card maintenance-history-filters">
         <div className="ws-card-header">
@@ -1179,7 +1711,9 @@ export function WorkspaceMaintenanceHistoryPage({
           </div>
         </div>
         <div className="ws-card-body">
-          <div className={`maintenance-history-filter-grid${equipmentId ? " maintenance-history-filter-grid--scoped" : ""}`}>
+          <div
+            className={`maintenance-history-filter-grid${equipmentId ? " maintenance-history-filter-grid--scoped" : ""}`}
+          >
             {!equipmentId && (
               <div className="maintenance-history-equipment">
                 <EntityPicker
@@ -1237,7 +1771,14 @@ export function WorkspaceMaintenanceHistoryPage({
               Lọc theo kế hoạch / công việc
               <ArrowRight size={14} aria-hidden="true" />
             </button>
-            {["equipmentId", "planId", "taskId", "eventType", "from", "to"].some(key => query.params.get(key)) && (
+            {[
+              ...(!equipmentId ? ["equipmentId"] : []),
+              "planId",
+              "taskId",
+              "eventType",
+              "from",
+              "to",
+            ].some((key) => query.params.get(key)) && (
               <button
                 className="ws-button ws-button--secondary"
                 onClick={() =>
@@ -1256,7 +1797,10 @@ export function WorkspaceMaintenanceHistoryPage({
             )}
           </div>
           {advanced && (
-            <div className="ws-form-grid maintenance-history-advanced" id="maintenance-history-advanced">
+            <div
+              className="ws-form-grid maintenance-history-advanced"
+              id="maintenance-history-advanced"
+            >
               <EntityPicker
                 key={`plan:${selectedEquipment}`}
                 label="Kế hoạch"
@@ -1289,7 +1833,7 @@ export function WorkspaceMaintenanceHistoryPage({
       <section className="ws-card maintenance-history-results">
         <div className="ws-card-header">
           <div>
-            <h2>Dòng thời gian bảo trì</h2>
+            <h2>Lịch sử bảo trì thiết bị</h2>
             <p>Mới nhất trước · Thời gian hiển thị theo Việt Nam</p>
           </div>
           <span className="ws-pill">{state.data?.total ?? "—"} hoạt động</span>
@@ -1297,86 +1841,17 @@ export function WorkspaceMaintenanceHistoryPage({
         {!invalidRange && (
           <DataState {...state} retry={query.refresh}>
             {state.data?.items.length ? (
-              <ol className="ws-history maintenance-history-timeline">
-                {state.data.items.map((row, i) => (
-                  <li key={String(row.id ?? i)}>
-                    <div className="maintenance-history-event-heading">
-                      <h3>
-                        {historyNames[String(row.eventType)] ??
-                          "Cập nhật hồ sơ bảo trì"}
-                      </h3>
-                      <time dateTime={String(row.occurredAt ?? row.changedAt ?? row.createdAt ?? "")}>
-                        {formatDate(
-                          row.occurredAt ?? row.changedAt ?? row.createdAt,
-                          true,
-                        )}
-                      </time>
-                    </div>
-                    <p className="maintenance-history-actor">
-                      Người thực hiện:{" "}
-                      {row.actorType === "SYSTEM" ? "Hệ thống" : value(
-                        row.actorName ?? row.createdByName,
-                        "Chưa có tên được công bố",
-                      )}
-                    </p>
-                    {Boolean(
-                      profile?.userType === "CUSTOMER"
-                        ? row.customerNote
-                        : (row.reason ??
-                            row.reasonInternal ??
-                            row.customerNote),
-                    ) && (
-                      <p>
-                        {value(
-                          profile?.userType === "CUSTOMER"
-                            ? row.customerNote
-                            : (row.customerNote ??
-                                row.reason ??
-                                row.reasonInternal),
-                        )}
-                      </p>
-                    )}
-                    <div className="ws-actions maintenance-history-event-links">
-                      {Boolean(row.planId) && (
-                        <Link
-                          className="ws-text-link"
-                          to={`${base}/maintenance/${row.planId}?kind=plan`}
-                        >
-                          Xem kế hoạch
-                          <ArrowRight size={12} />
-                        </Link>
-                      )}
-                      {Boolean(row.taskId) && (
-                        <Link
-                          className="ws-text-link"
-                          to={`${base}/maintenance/${row.taskId}?kind=task`}
-                        >
-                          Xem công việc
-                          <ArrowRight size={12} />
-                        </Link>
-                      )}
-                    </div>
-                    {Object.keys(asRow(row.changes)).some(
-                      (key) => historyChangeFields.has(key),
-                    ) && (
-                      <details className="sd-history-details maintenance-history-changes">
-                        <summary>Thông tin đã thay đổi</summary>
-                        <p className="sd-history-explanation">
-                          So sánh giá trị cũ và giá trị mới của từng thông tin.
-                        </p>
-                        <BusinessChanges
-                          data={Object.fromEntries(
-                            Object.entries(asRow(row.changes)).filter(([key]) => historyChangeFields.has(key)),
-                          )}
-                        />
-                      </details>
-                    )}
-                    {row.completeness === "LEGACY_SUMMARY" && (
-                      <p>Lịch sử cũ chưa có đầy đủ chi tiết.</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
+              <HistoryTable
+                items={state.data.items}
+                label="Bảng lịch sử bảo trì thiết bị"
+                eventLabel={(event) =>
+                  historyNames[String(event)] ?? "Cập nhật hồ sơ bảo trì"
+                }
+                showCustomer={
+                  !equipmentId && profile?.userType === "TENANT_STAFF"
+                }
+                visibleChangeFields={historyChangeFields}
+              />
             ) : (
               <EmptyState
                 title="Chưa có hoạt động phù hợp"
@@ -1408,8 +1883,12 @@ export function WorkspaceRequestsPage() {
     query = useListQuery(),
     customer = profile?.userType === "CUSTOMER";
   const base = customer ? "/portal/requests" : "/app/service-requests";
-  const manager = profile?.userType === 'TENANT_STAFF' && profile.roles.includes('SERVICE_MANAGER');
-  const returnState = manager ? { returnTo: `${base}?${query.params}` } : undefined;
+  const manager =
+    profile?.userType === "TENANT_STAFF" &&
+    profile.roles.includes("SERVICE_MANAGER");
+  const returnState = manager
+    ? { returnTo: `${base}?${query.params}` }
+    : undefined;
   const params = new URLSearchParams({
     page: String(query.page),
     pageSize: "20",
@@ -1429,17 +1908,31 @@ export function WorkspaceRequestsPage() {
     `/service-requests?${params}`,
     query.revision,
   );
-  const canCreate = customer && (profile.roles.includes("CUSTOMER_ADMIN") || profile.roles.includes("CUSTOMER_SITE_MANAGER"));
+  const canCreate =
+    customer &&
+    (profile.roles.includes("CUSTOMER_ADMIN") ||
+      profile.roles.includes("CUSTOMER_SITE_MANAGER"));
   const request = useSupportRequest(query.refresh);
   const createAction = canCreate && (
-    <button type="button" className="ws-button" aria-haspopup="dialog" onClick={() => request.open()}>
+    <button
+      type="button"
+      className="ws-button"
+      aria-haspopup="dialog"
+      onClick={() => request.open()}
+    >
       <Plus size={16} /> Tạo yêu cầu
     </button>
   );
   return (
     <div className="ws-page">
       <PageHeading
-        title={customer ? "Yêu cầu hỗ trợ" : "Yêu cầu dịch vụ"}
+        title={
+          customer
+            ? "Yêu cầu hỗ trợ"
+            : manager
+              ? "Tiếp nhận yêu cầu"
+              : "Yêu cầu dịch vụ"
+        }
         description={
           customer
             ? "Gửi vấn đề của thiết bị và theo dõi phản hồi từ nhà cung cấp tại một nơi."
@@ -1463,25 +1956,34 @@ export function WorkspaceRequestsPage() {
           </span>
         </div>
       )}
-      <section className="ws-card">
+      <section className={manager ? "ws-card sq-directory" : "ws-card"}>
         <div className="ws-tabs" role="group" aria-label="Nhóm yêu cầu">
-          {(manager ? [
-            { name: 'Tất cả', status: '' },
-            { name: 'Cần xử lý', status: 'NEW,REVIEWING,COST_REJECTED' },
-            { name: 'Đã tiếp nhận', status: 'ACCEPTED' },
-            { name: 'Chờ khách hàng', status: 'AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL' },
-            { name: 'Đang thực hiện', status: 'PROCESSING' },
-            { name: 'Chờ xác nhận', status: 'RESOLVED' },
-          ] : [
-            { name: "Tất cả", status: "" },
-            {
-              name: customer ? "Cần bổ sung" : "Mới tiếp nhận",
-              status: customer ? "AWAITING_INFO" : "NEW",
-            },
-            { name: "Chờ duyệt chi phí", status: "AWAITING_CUSTOMER_APPROVAL" },
-            { name: "Đang xử lý", status: "PROCESSING" },
-            { name: "Đã xử lý", status: "RESOLVED" },
-          ]).map((tab) => (
+          {(manager
+            ? [
+                { name: "Tất cả", status: "" },
+                { name: "Cần xử lý", status: "NEW,REVIEWING,COST_REJECTED" },
+                { name: "Đã tiếp nhận", status: "ACCEPTED" },
+                {
+                  name: "Chờ khách hàng",
+                  status: "AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL",
+                },
+                { name: "Đang thực hiện", status: "PROCESSING" },
+                { name: "Chờ xác nhận", status: "RESOLVED" },
+              ]
+            : [
+                { name: "Tất cả", status: "" },
+                {
+                  name: customer ? "Cần bổ sung" : "Mới tiếp nhận",
+                  status: customer ? "AWAITING_INFO" : "NEW",
+                },
+                {
+                  name: "Chờ duyệt chi phí",
+                  status: "AWAITING_CUSTOMER_APPROVAL",
+                },
+                { name: "Đang xử lý", status: "PROCESSING" },
+                { name: "Đã xử lý", status: "RESOLVED" },
+              ]
+          ).map((tab) => (
             <button
               key={tab.name}
 
@@ -1493,12 +1995,16 @@ export function WorkspaceRequestsPage() {
           ))}
         </div>
         <TableToolbar
+          compact={manager}
           query={query.params.get("q") || ""}
           placeholder="Tìm mã hoặc nội dung yêu cầu…"
           onQuery={(q) => query.change({ q })}
           onReset={
-            ["q", "status", "priority", "sort"].some(key => query.params.get(key))
-              ? () => query.change({ q: "", status: "", priority: "", sort: "" })
+            ["q", "status", "priority", "sort"].some((key) =>
+              query.params.get(key),
+            )
+              ? () =>
+                  query.change({ q: "", status: "", priority: "", sort: "" })
               : undefined
           }
         >
@@ -1539,101 +2045,176 @@ export function WorkspaceRequestsPage() {
           </label>
         </TableToolbar>
         <DataState {...state} retry={query.refresh}>
-          <div className="ws-table-wrap">
-            <table className="ws-table ws-request-table">
-              <colgroup>
-                <col /><col /><col /><col /><col /><col /><col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">YÊU CẦU</th>
-                  <th scope="col">{customer ? "THIẾT BỊ / ĐỊA ĐIỂM" : "KHÁCH HÀNG / THIẾT BỊ"}</th>
-                  <th scope="col">ƯU TIÊN</th>
-                  <th scope="col">TRẠNG THÁI</th>
-                  <th scope="col">BÊN XỬ LÝ / BƯỚC TIẾP THEO</th>
-                  <th scope="col">THỜI ĐIỂM GỬI</th>
-                  <th scope="col">THAO TÁC</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.data?.items.map((row) => {
-                  const description = value(row.description, "").replace(/\s+/g, " ").trim();
-                  const title = value(row.title, "Yêu cầu chưa có tiêu đề");
-                  const excerpt = description.length > 140 ? `${description.slice(0, 140).trimEnd()}…` : description;
-                  const [defaultOwner, defaultAction] = requestResponsibility(row.status);
-                  const followUp = asRow(!customer ? row.followUp : null);
-                  const owner = serviceLabels[String(followUp.responsibleRole)] ?? defaultOwner;
-                  const nextAction = value(followUp.nextAction, defaultAction);
-                  const terminal = ["CLOSED", "CANCELLED", "REJECTED"].includes(String(row.status));
-                  return (
-                  <tr key={String(row.id)}>
-                    <td data-label="Yêu cầu">
-                      <Link className="ws-text-link ws-request-number" to={`${base}/${row.id}`} state={returnState}>
-                        {value(row.requestNo)}
-                      </Link>
-                      <strong className="ws-request-title">{title}</strong>
-                      {excerpt && description.toLocaleLowerCase('vi') !== title.trim().toLocaleLowerCase('vi') && <p className="ws-request-description">{excerpt}</p>}
-                      {serviceLabels[String(row.type)] && <small className="ws-request-type">{serviceLabels[String(row.type)]}</small>}
-                    </td>
-                    <td data-label={customer ? "Thiết bị / Địa điểm" : "Khách hàng / Thiết bị"}>
-                      {!customer && (
-                        <div className="ws-request-customer">
-                          <RelatedName
-                            area="organization"
-                            path={
-                              row.customerId
-                                ? `/customers/${row.customerId}`
-                                : null
-                            }
-                            initial={row.customerName}
-                            fallback="Chưa tải được tên khách hàng"
-                          />
-                        </div>
-                      )}
-                      <EquipmentIdentity
-                        equipmentId={row.equipmentId}
-                        showCurrentSite
-                      />
-                    </td>
-                    <td data-label="Ưu tiên">
-                      <PriorityBadge
-                        priority={String(row.priority ?? "NORMAL")}
-                      />
-                    </td>
-                    <td data-label="Trạng thái">
-                      <Badge
-                        status={row.status}
-                        label={
-                          row.status === "ACCEPTED" ? "Đã tiếp nhận" : undefined
-                        }
-                      />
-                      {["PARTIALLY_RESOLVED", "UNRESOLVED"].includes(String(row.resolutionResult)) && <small className="ws-request-result">{serviceLabels[String(row.resolutionResult)]}</small>}
-                    </td>
-                    <td data-label="Bên xử lý / Bước tiếp theo">
-                      <strong className="ws-request-owner">{owner}</strong>
-                      <p className="ws-request-next-action">{nextAction}</p>
-                    </td>
-                    <td data-label="Thời điểm gửi">
-                      <time dateTime={typeof row.createdAt === "string" ? row.createdAt : undefined}>{formatDate(row.createdAt, true)}</time>
-                      {!terminal && <small>{recordAge(row.createdAt)}</small>}
-                    </td>
-                    <td data-label="Thao tác">
-                      <Link
-                        className={manager ? 'ws-text-link' : 'row-icon-action'}
-                        to={`${base}/${row.id}`}
-                        state={returnState}
-                        title={manager ? 'Xử lý yêu cầu' : 'Xem chi tiết'}
-                        aria-label={`${manager ? 'Xử lý' : 'Xem chi tiết'} yêu cầu ${value(row.requestNo)}`}
-                      >
-                        {manager ? 'Xử lý yêu cầu' : <Eye size={17} aria-hidden="true" />}
-                      </Link>
-                    </td>
+          <ServiceQueue
+            enabled={Boolean(manager)}
+            rows={state.data?.items ?? []}
+          >
+            <div className="ws-table-wrap">
+              <table className="ws-table ws-request-table">
+                <colgroup>
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">YÊU CẦU</th>
+                    <th scope="col">
+                      {customer
+                        ? "THIẾT BỊ / ĐỊA ĐIỂM"
+                        : "KHÁCH HÀNG / THIẾT BỊ"}
+                    </th>
+                    <th scope="col">ƯU TIÊN</th>
+                    <th scope="col">TRẠNG THÁI</th>
+                    <th scope="col">BÊN XỬ LÝ / BƯỚC TIẾP THEO</th>
+                    <th scope="col">THỜI ĐIỂM GỬI</th>
+                    <th scope="col">THAO TÁC</th>
                   </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {state.data?.items.map((row) => {
+                    const description = value(row.description, "")
+                      .replace(/\s+/g, " ")
+                      .trim();
+                    const title = value(row.title, "Yêu cầu chưa có tiêu đề");
+                    const excerpt =
+                      description.length > 140
+                        ? `${description.slice(0, 140).trimEnd()}…`
+                        : description;
+                    const [defaultOwner, defaultAction] = requestResponsibility(
+                      row.status,
+                    );
+                    const followUp = asRow(!customer ? row.followUp : null);
+                    const owner =
+                      serviceLabels[String(followUp.responsibleRole)] ??
+                      defaultOwner;
+                    const nextAction = value(
+                      followUp.nextAction,
+                      defaultAction,
+                    );
+                    const terminal = [
+                      "CLOSED",
+                      "CANCELLED",
+                      "REJECTED",
+                    ].includes(String(row.status));
+                    return (
+                      <tr key={String(row.id)}>
+                        <td data-label="Yêu cầu">
+                          <Link
+                            className="ws-text-link ws-request-number"
+                            to={`${base}/${row.id}`}
+                            state={returnState}
+                          >
+                            {value(row.requestNo)}
+                          </Link>
+                          <strong className="ws-request-title">{title}</strong>
+                          {excerpt &&
+                            description.toLocaleLowerCase("vi") !==
+                              title.trim().toLocaleLowerCase("vi") && (
+                              <p className="ws-request-description">
+                                {excerpt}
+                              </p>
+                            )}
+                          {serviceLabels[String(row.type)] && (
+                            <small className="ws-request-type">
+                              {serviceLabels[String(row.type)]}
+                            </small>
+                          )}
+                        </td>
+                        <td
+                          data-label={
+                            customer
+                              ? "Thiết bị / Địa điểm"
+                              : "Khách hàng / Thiết bị"
+                          }
+                        >
+                          {!customer && (
+                            <div className="ws-request-customer">
+                              <RelatedName
+                                area="organization"
+                                path={
+                                  row.customerId
+                                    ? `/customers/${row.customerId}`
+                                    : null
+                                }
+                                initial={row.customerName}
+                                fallback="Chưa tải được tên khách hàng"
+                              />
+                            </div>
+                          )}
+                          <EquipmentIdentity
+                            equipmentId={row.equipmentId}
+                            showCurrentSite
+                          />
+                        </td>
+                        <td data-label="Ưu tiên">
+                          <PriorityBadge
+                            priority={String(row.priority ?? "NORMAL")}
+                          />
+                        </td>
+                        <td data-label="Trạng thái">
+                          <Badge
+                            status={row.status}
+                            label={
+                              row.status === "ACCEPTED"
+                                ? "Đã tiếp nhận"
+                                : undefined
+                            }
+                          />
+                          {["PARTIALLY_RESOLVED", "UNRESOLVED"].includes(
+                            String(row.resolutionResult),
+                          ) && (
+                            <small className="ws-request-result">
+                              {serviceLabels[String(row.resolutionResult)]}
+                            </small>
+                          )}
+                        </td>
+                        <td data-label="Bên xử lý / Bước tiếp theo">
+                          <strong className="ws-request-owner">{owner}</strong>
+                          <p className="ws-request-next-action">{nextAction}</p>
+                        </td>
+                        <td data-label="Thời điểm gửi">
+                          <time
+                            dateTime={
+                              typeof row.createdAt === "string"
+                                ? row.createdAt
+                                : undefined
+                            }
+                          >
+                            {formatDate(row.createdAt, true)}
+                          </time>
+                          {!terminal && (
+                            <small>{recordAge(row.createdAt)}</small>
+                          )}
+                        </td>
+                        <td data-label="Thao tác">
+                          <Link
+                            className={
+                              manager ? "ws-text-link" : "row-icon-action"
+                            }
+                            to={`${base}/${row.id}`}
+                            state={returnState}
+                            title={manager ? "Xử lý yêu cầu" : "Xem chi tiết"}
+                            aria-label={`${manager ? "Xử lý" : "Xem chi tiết"} yêu cầu ${value(row.requestNo)}`}
+                          >
+                            {manager ? (
+                              "Xử lý yêu cầu"
+                            ) : (
+                              <Eye size={17} aria-hidden="true" />
+                            )}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </ServiceQueue>
           {!state.data?.items.length && (
             <EmptyState
               title="Chưa có yêu cầu phù hợp"
@@ -1653,5 +2234,28 @@ export function WorkspaceRequestsPage() {
         />
       </section>
     </div>
+  );
+}
+
+export function WorkspaceMaintenanceHistoryRoute({
+  equipmentId,
+}: {
+  equipmentId?: string;
+}) {
+  const [params] = useSearchParams();
+  const { profile } = useSession();
+  if (equipmentId)
+    return <WorkspaceMaintenanceHistoryPage equipmentId={equipmentId} />;
+  const next = new URLSearchParams(params);
+  next.set("tab", "history");
+  return (
+    <Navigate
+      replace
+      to={
+        (profile?.userType === "CUSTOMER" ? "/portal" : "/app") +
+        "/maintenance?" +
+        next
+      }
+    />
   );
 }

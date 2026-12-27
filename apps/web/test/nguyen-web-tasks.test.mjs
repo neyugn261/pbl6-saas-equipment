@@ -339,7 +339,7 @@ test('the advanced equipment dialog keeps draft dates and location separate unti
   let tree = render()
   assert.deepEqual(lookups, ['/customers/buyer/sites', '/sites/site-1/locations'])
   assert.equal(nodes(tree, node => node.props['aria-label'] === 'Lọc theo khách hàng').length, 0)
-  const [firstDate] = nodes(tree, node => node.type === 'input' && node.props.type === 'date')
+  const [firstDate] = nodes(tree, node => node.type === 'input' && node.props['aria-label'] === 'Ngày mua từ ngày')
   assert.equal(firstDate.props.value, '2026-11-01')
   firstDate.props.onChange({ target: { value: '2026-11-05' } })
   tree = render()

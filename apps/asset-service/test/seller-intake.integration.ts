@@ -28,17 +28,6 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     tenantId,
     userId: actorId,
   });
-  const customer = signTestAccessToken({
-    role: 'CUSTOMER_ADMIN',
-    tenantId,
-    customerId,
-    userId: recipientId,
-  });
-  const outsider = signTestAccessToken({
-    role: 'CUSTOMER_ADMIN',
-    tenantId,
-    customerId: otherCustomer,
-  });
   const foreign = signTestAccessToken({
     role: 'TENANT_ADMIN',
     tenantId: randomUUID(),

@@ -16,9 +16,16 @@ import 'read_widgets.dart';
 import 'workspace_repository.dart';
 import 'report_form.dart';
 import 'job_parts.dart';
+import 'onsite_screen.dart';
 
 class JobReadScreen extends StatefulWidget {
-  const JobReadScreen({super.key, required this.repo, required this.id});
+  const JobReadScreen({
+    super.key,
+    required this.repo,
+    required this.id,
+    this.openQuote = false,
+  });
+  final bool openQuote;
   final WorkspaceRepository repo;
   final String id;
   @override
@@ -42,7 +49,7 @@ class _JobReadScreenState extends State<JobReadScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     workflow = WorkOrderWorkflow(repo, widget.id);
-    unawaited(_refresh());
+    unawaited(_refresh(openQuote: widget.openQuote));
   }
 
   @override
@@ -59,7 +66,7 @@ class _JobReadScreenState extends State<JobReadScreen>
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool openQuote = false}) async {
     await workflow.load();
     try {
       final draft = await repo.records.get(widget.id, 'reportDraft');
@@ -76,7 +83,26 @@ class _JobReadScreenState extends State<JobReadScreen>
         }
       });
     } catch (_) {
-      /* Workflow/store errors remain visible and cannot enable a mutation. */
+      // Keep recovery actions available if the local draft cannot be read.
+      return;
+    }
+    if (!mounted) return;
+    final order = workflow.order;
+    if (openQuote &&
+        _tab == 0 &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        order != null &&
+        order.status == 'IN_PROGRESS' &&
+        order.currentFor(repo.user.id) &&
+        order.data['onsite']?['step'] == 'QUOTE' &&
+        !workflow.loading &&
+        !workflow.busy &&
+        !workflow.uncertain &&
+        repo.write != null) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => VisitScreen(flow: workflow)),
+      );
+      if (mounted && workflow.order == null) await workflow.load();
     }
   }
 
@@ -204,6 +230,7 @@ class _JobReadScreenState extends State<JobReadScreen>
         ),
       const SizedBox(height: 20),
       ChoicePills(
+        wrap: true,
         labels: const [
           'Tổng quan',
           'Hoạt động',

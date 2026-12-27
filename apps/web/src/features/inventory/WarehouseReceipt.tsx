@@ -6,7 +6,7 @@ import { getSessionGeneration, useSession } from "../../auth/session";
 import { ExcelImportReview, type ExcelReviewRow } from "../equipment/ExcelImportReview";
 import { downloadBlob, makeCsv, makeXlsxWorkbook } from "../equipment/spreadsheet";
 import "../equipment/excel-import.css";
-import { ReceiptPositions, positionIssues, type Choice } from "./ReceiptPositions";
+import { ReceiptPositions, type Choice } from "./ReceiptPositions";
 import { InventoryDialog } from "./InventoryDialog";
 import { StockMutation } from "./stock-mutation";
 import { partFieldLabels, priceText } from "./prices";
@@ -232,7 +232,7 @@ export function WarehouseReceipt({
       if (!corrected && parsed.lines.length) {
         const {positions: choices} = await api.inventory<{positions:Choice[]}>(`/warehouses/${warehouse.id}/restocks/options`);
         if (getSessionGeneration() !== generation) return;
-        if (positionIssues(parsed.lines, parsed.rowNumbers, choices).some(Boolean)) {
+        if (ReceiptPositions.positionIssues(parsed.lines, parsed.rowNumbers, choices).some(Boolean)) {
           setPositions({parsed, choices});
           return;
         }

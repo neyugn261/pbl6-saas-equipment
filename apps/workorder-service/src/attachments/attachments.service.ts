@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, UnsupportedMediaTypeException } from '@nestjs/common';
 import type { Principal } from '@pbl6/auth';
 import { createLogger, type PaginationQueryDto } from '@pbl6/service-kit';
 import {
@@ -84,6 +84,21 @@ export class AttachmentsService {
   ) {
     return this.repo.list(p, id.toLowerCase(), type, query);
   }
+  async preview(p: Principal, id: string) {
+    const row = await this.repo.read(p, id.toLowerCase());
+    if (row.mimeType !== 'image/png' && row.mimeType !== 'image/jpeg') {
+      throw new UnsupportedMediaTypeException('Only PNG and JPEG previews are supported');
+    }
+    const bytes = await this.storage.read(row.storageKey);
+    // read() requires a live, verified record. Check stored bytes before rendering inline.
+    verifyBytes(bytes, {
+      sizeBytes: row.sizeBytes!,
+      mimeType: row.mimeType,
+      checksumSha256: row.checksumSha256!,
+    });
+    return { bytes, mimeType: row.mimeType };
+  }
+
   async download(p: Principal, id: string) {
     const row = await this.repo.read(p, id.toLowerCase());
     return this.storage.download(row.storageKey, row.fileName);

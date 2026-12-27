@@ -48,10 +48,10 @@ Hợp đồng ghi nhận thỏa thuận sử dụng PBL6 giữa đơn vị vận
 
 ## Tenant Admin
 
-1. Tại **Bàn làm việc quản trị doanh nghiệp**, mở **Khách cần tài khoản**. Có thể mở cùng chức năng từ trang chi tiết khách hàng.
+1. Tại **Tổng quan doanh nghiệp**, xem bốn chỉ số hiện tại, **Dịch vụ cần chú ý**, **Cần bạn xử lý** và biểu đồ hoạt động. Chọn chi nhánh để xem số liệu vận hành. Hàng chờ quyết định vẫn hiển thị toàn doanh nghiệp và có nhãn riêng. Quản lý tài khoản đại diện từ trang chi tiết khách hàng.
 2. Chọn người liên hệ hoặc nhập đúng email và họ tên của người có quyền nhận bàn giao. Chọn **Mời và gắn tài khoản**. Nếu đã mời nhưng thao tác gắn bị gián đoạn, dùng **Gắn lại tài khoản** hoặc gửi lại cùng email để tìm lại tài khoản đã có.
 3. Tải lại trang tài khoản đại diện để lấy trạng thái mới nhất sau khi khách kích hoạt. Khách có thể phản hồi khi Customer Admin và liên kết với doanh nghiệp khách đều hoạt động. Với lời mời sai địa chỉ, ngừng liên kết/tài khoản sai trong quản trị người dùng rồi mời đúng người.
-4. Hai hàng chờ phân bổ mở riêng danh sách yêu cầu và lệnh chưa có chi nhánh. Danh sách nhân viên chưa có chi nhánh cho gán chi nhánh ngay khi mở nhân viên. Từ bàn làm việc có thể vào quản lý kho.
+4. **Quản trị doanh nghiệp → Ngoại lệ phân bổ** mở riêng yêu cầu và lệnh chưa có chi nhánh. Xem thiết bị, căn cứ đề xuất rồi chọn chi nhánh và ghi lý do. Đây là xử lý ngoại lệ, không phải bước bắt buộc cho mọi yêu cầu. Gán chi nhánh nhân viên tại **Người dùng → Quản lý → Chi nhánh chính**.
 5. Tại **Quản trị doanh nghiệp → Người dùng**, chọn **Thêm nhân viên**. Nhập họ tên, email, chọn vai trò rồi tìm và chọn chi nhánh chính. Nếu tài khoản đã tạo nhưng gán chi nhánh gặp lỗi, thử lại bước gán hoặc mở **Quản lý → Chi nhánh chính** của nhân viên trong danh sách. Với kỹ thuật viên, dùng cùng mục này để tạo hồ sơ kỹ thuật viên trước khi phân công công việc.
 6. Mở **Lời mời nhân viên** trên trang **Người dùng** để xem riêng trạng thái gửi email và kích hoạt tài khoản. Chọn **Thu hồi lời mời** để xóa tài khoản còn chờ và vô hiệu hóa liên kết kích hoạt của thư đã gửi.
 7. Với nhân viên đang hoạt động trong doanh nghiệp, mở **Quản lý → Mật khẩu → Cấp lại mật khẩu**. Servio gửi liên kết và mật khẩu tạm dùng một lần đến email của nhân viên. Trong 30 phút, nhân viên mở liên kết và nhập mật khẩu tạm, mật khẩu mới và xác nhận mật khẩu mới.

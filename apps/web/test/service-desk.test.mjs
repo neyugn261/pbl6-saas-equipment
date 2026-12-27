@@ -499,35 +499,19 @@ function rowFixture() {
   return {tab,h,navigation,mocks}
 }
 
-test('tenant admin opens allocation and branch assignment directly from each complete row', async () => {
-  const {tab,h,navigation,mocks} = rowFixture()
-  const page = (...items) => async () => ({items,total:items.length,pageSize:100})
-  const api = {
-    assetM2:async()=>({accountTasks:[]}), organization:async()=>[], workorders:page(),
-    requestsLive:page({id:'r',requestNo:'SR1',title:'Sửa máy',status:'NEW'}),
-    identity:page({id:'u',email:'a@example.test',fullName:'An',status:'ACTIVE',roles:['TECHNICIAN']}),
-  }
-  const {TenantAdministrationDashboard} = tab.load('routes/AdministrationDashboard.tsx',{
-    ...mocks, '../features/workspace/DeskNavigation':navigation,
-    '../features/workspace/BranchManagement':{Allocation:'allocation',StaffBranchAssignment:'assignment'},
-    '../features/workspace/service-detail-data':{closedCaseStatuses:[]}, '../features/workspace/ServiceDetailUI':{},
-    '../api/client':{api,getViewKey:()=>1}, '../auth/session':{getSessionGeneration:()=>1},
-    '../components/PageTitle':{}, '../components/Badges':{StatusBadge:'badge'},
-    './registration-data':{useDirectory:()=>({value:[]})}, './administration-ui':{},
-    './TenantContracts':{}, './tenant-contract-data':{}, './TenantProvisioning':{},
-    '../features/platform/PlatformPages':{}, '../features/platform/SubscriptionUpgrade':{},
+test('tenant overview links to pending allocation and staff management', () => {
+  const tab = webTab(), h = hooks()
+  const {default:Overview} = tab.load('features/workspace/TenantOverview.tsx', {
+    react:h.react, 'react/jsx-runtime':h.jsx, 'lucide-react':{},
+    'react-router-dom':{Link:'a',useSearchParams:()=>[new URLSearchParams()]},
+    './TenantActivity':{TenantActivity:'activity'}, './tenant-overview.css':{},
+    '../reports/useBranches':{useBranches:()=>({items:[]})},
+    '../../components/PageTitle':{PageTitle:'title'},
+    '../../routes/registration-data':{useDirectory:(_,path)=>({value:path==='/restocks/pending'?[]:{items:[],total:path.includes('unallocated=true')?1:0}})},
   })
-  const render = () => h.render(TenantAdministrationDashboard)
-  render()
-  await settle()
-  const rows = () => nodes(render(),n=>n.props.className==='desk-row')
-  assert.match(text(rows()[0]),/SR1.*Sửa máy/)
-  rows()[0].props.onClick()
-  const popup = nodes(render(),n=>n.type==='allocation')[0]
-  assert.equal(popup.props.row.id,'r')
-  popup.props.close()
-  rows()[1].props.onClick()
-  assert.equal(nodes(render(),n=>n.type==='assignment')[0].props.userId,'u')
+  const links = nodes(h.render(Overview),n=>n.type==='a').map(n=>n.props.to)
+  assert.ok(links.includes('/app/organization/service-branches'))
+  assert.ok(links.includes('/app/organization/users'))
 })
 
 for (const desk of ['technician','dispatcher']) test(desk+' opens a work order from its entire row',()=>{

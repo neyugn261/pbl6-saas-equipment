@@ -1,3 +1,4 @@
+import ServiceQualityPanel from "../ServiceQualityPanel";
 import { InfoQuestions, RequestDescription, RequestInformation } from './RequestInformation';
 import OnsiteSummary from './OnsiteSummary';
 import { useRef, useState } from 'react';
@@ -117,7 +118,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
   const stages = stopped ? ['Tiếp nhận', request?.status === 'CANCELLED' ? 'Đã hủy' : 'Đã từ chối']
     : request?.onsite ? ['Tiếp nhận', 'Thời hạn', 'Phân công', 'Thực hiện', 'Kết quả'] : requestStages;
   const current = stopped ? 1 : step?.stage;
-  return <div className="sd-page sm-request-workspace">
+  return <div className="sd-page sm-request-workspace sq-request">
     <header className="customer-request">
       <div className="customer-request-top">
         <div>
@@ -241,7 +242,9 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
           <aside className="sm-request-aside">
             <ServiceCard title="Thiết bị & khách hàng"><DataState {...data.equipment} retry={() => void refresh()}>
               {equipment && <><Link className="ws-text-link" to={`/app/equipment/${equipment.id}`}>{equipment.displayName || equipment.model?.name || equipment.assetCode}</Link><ServiceFacts items={[
-                { label: 'Mã thiết bị', value: equipment.assetCode }, { label: 'Serial', value: equipment.serialNumber }, { label: 'Model', value: equipment.model?.name ?? 'Chưa ghi nhận' },
+                { label: 'Mã thiết bị', value: equipment.assetCode }, { label: 'Serial', value: equipment.serialNumber },
+                ...(equipment.displayName && equipment.displayName !== equipment.model?.name
+                  ? [{ label: 'Model', value: equipment.model?.name ?? 'Chưa ghi nhận' }] : []),
                 { label: 'Khách hàng', value: <RelatedName area="organization" path={`/customers/${request.customerId}`} initial={equipment.customerDisplay?.name} fallback="Chưa tải được tên khách hàng" /> },
                 { label: 'Địa điểm', value: equipment.siteDisplay?.name || <RelatedName area="organization" path={`/sites/${equipment.customerSiteId}`} fallback="Chưa tải được địa điểm" /> },
                 ...(address ? [{ label: 'Địa chỉ', value: address }] : []), ...(equipment.locationDisplay?.name ? [{ label: 'Vị trí', value: equipment.locationDisplay.name }] : []),
@@ -252,6 +255,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
             </ServiceCard>
           </aside>
         </div>
+        <ServiceQualityPanel key={request.status} requestId={id} />
         <dialog className="sm-request-dialog" ref={dialog} aria-labelledby="sm-request-action-title" onCancel={e => { if (mutation.busy) e.preventDefault(); }}>
           <form className="sm-request-form" onSubmit={e => {
             e.preventDefault();

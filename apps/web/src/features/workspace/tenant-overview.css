@@ -1,0 +1,404 @@
+.tenant-home {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  color: var(--shop-ink);
+}
+.tenant-home-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.tenant-home-header h1 {
+  margin: 0 !important;
+  font-size: clamp(25px, 2.6vw, 36px) !important;
+  line-height: 1.3 !important;
+}
+.tenant-home-header p {
+  margin: 7px 0 0;
+  color: var(--shop-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.tenant-home-controls {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+.tenant-home-controls label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--shop-muted);
+}
+.tenant-home select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 32px 9px 12px;
+  font: inherit;
+  color: var(--shop-ink);
+  background: var(--shop-paper);
+  border: 1px solid var(--shop-line);
+  border-radius: 7px;
+}
+.tenant-home-controls select {
+  width: 220px;
+  font-size: 13px;
+}
+.tenant-home-controls button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+}
+.tenant-home-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.tenant-home-metric {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px 22px;
+  background: var(--shop-paper);
+  border: 1px solid var(--shop-line);
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.tenant-home-metric:hover {
+  border-color: var(--shop-accent);
+  box-shadow: 0 3px 12px #24382f0a;
+}
+.tenant-home-metric:focus-visible {
+  outline: 2px solid var(--shop-accent);
+  outline-offset: 3px;
+}
+.tenant-home-metric > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tenant-home-metric > span svg {
+  color: var(--shop-muted);
+  flex-shrink: 0;
+}
+.tenant-home-metric > strong {
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-home-metric small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--shop-muted);
+}
+.tenant-home-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.tenant-home-panel {
+  background: var(--shop-paper);
+  border: 1px solid var(--shop-line);
+  border-radius: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+.tenant-home-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 19px 22px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.tenant-home-panel h2 {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0 !important;
+  font-weight: 650;
+}
+.tenant-home-panel > header a,
+.tenant-home-panel > footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--shop-accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+.tenant-home-panel > header a:hover,
+.tenant-home-panel > footer a:hover {
+  text-decoration: underline;
+}
+.tenant-home-scope {
+  color: var(--shop-muted);
+  font-size: 11px;
+}
+.tenant-home-attention,
+.tenant-home-decisions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.tenant-home-attention li {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px;
+}
+.tenant-home-attention li + li,
+.tenant-home-decisions li + li {
+  border-top: 1px solid var(--shop-line);
+}
+.tenant-home-attention li > div {
+  min-width: 0;
+}
+.tenant-home-attention li > div > a {
+  color: var(--shop-ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tenant-home-attention li > div > a:hover {
+  color: var(--shop-accent);
+}
+.tenant-home-attention p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--shop-muted);
+  margin: 5px 0;
+}
+.tenant-home-attention small {
+  font-size: 11px;
+  color: var(--shop-muted);
+}
+.tenant-home-open {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--shop-accent);
+  border-radius: 6px;
+}
+.tenant-home-open:hover {
+  background: var(--shop-bg);
+}
+.tenant-home-decisions li > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 19px 22px;
+  color: var(--shop-ink);
+  text-decoration: none;
+  font-size: 13px;
+}
+.tenant-home-decisions li > a:hover {
+  background: var(--shop-bg);
+}
+.tenant-home-decisions span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenant-home-decisions strong {
+  min-width: 26px;
+  text-align: center;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-home-decisions svg {
+  color: var(--shop-muted);
+}
+.tenant-home-decisions li > small {
+  display: block;
+  padding: 0 22px 12px;
+  color: #a33c28;
+}
+.tenant-home-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 22px;
+  color: var(--shop-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.tenant-home-empty svg {
+  color: #538875;
+  flex-shrink: 0;
+}
+.tenant-home-empty p {
+  margin: 0;
+}
+.tenant-home-panel > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px 22px;
+  border-top: 1px solid var(--shop-line);
+}
+.tenant-home-panel > footer > span {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--shop-muted);
+}
+.tenant-home-activity > header p {
+  font-size: 12px;
+  color: var(--shop-muted);
+  margin: 5px 0 0;
+}
+.tenant-home-activity select {
+  font-size: 12px;
+  min-height: 36px;
+}
+.tenant-home-chart {
+  height: 235px;
+  padding: 18px 16px 4px 8px;
+  min-width: 0;
+}
+.tenant-home-chart-state {
+  padding: 36px 22px;
+  font-size: 13px;
+  color: var(--shop-muted);
+}
+.tenant-home-error {
+  font-size: 12px;
+  color: #9a452e;
+  padding: 12px 20px;
+  background: #fff4ee;
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tenant-home-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tenant-overview-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tenant-overview-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tenant-overview-table th,
+.tenant-overview-table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--shop-line);
+}
+@keyframes tenant-home-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tenant-home-spin {
+  animation: tenant-home-rotate 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tenant-home-spin {
+    animation: none;
+  }
+  .tenant-home-metric {
+    transition: none;
+  }
+}
+@media (max-width: 1000px) {
+  .tenant-home-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tenant-home-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .tenant-home {
+    gap: 16px;
+  }
+  .tenant-home-header {
+    gap: 14px;
+  }
+  .tenant-home-controls {
+    width: 100%;
+  }
+  .tenant-home-controls label {
+    flex: 1;
+    min-width: 0;
+  }
+  .tenant-home-controls select {
+    width: 100%;
+  }
+  .tenant-home-controls button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .tenant-home-metrics {
+    gap: 10px;
+  }
+  .tenant-home-metric {
+    padding: 15px 13px;
+    gap: 10px;
+  }
+  .tenant-home-metric > span {
+    font-size: 12px;
+    align-items: start;
+    min-height: 36px;
+  }
+  .tenant-home-metric > span svg {
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+  }
+  .tenant-home-metric > strong {
+    font-size: 27px;
+  }
+  .tenant-home-metric small {
+    font-size: 11px;
+  }
+  .tenant-home-panel > header,
+  .tenant-home-attention li,
+  .tenant-home-decisions li > a,
+  .tenant-home-panel > footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .tenant-home-chart {
+    height: 220px;
+    padding-left: 0;
+    padding-right: 8px;
+  }
+  .tenant-home-activity > header {
+    gap: 10px;
+  }
+}

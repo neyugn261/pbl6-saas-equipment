@@ -113,8 +113,8 @@ export class EmptyActionDto {}
 
 export class ChecklistResultDto {
   @IsUUID() itemId: string;
-  @IsIn(['NOT_DONE', 'DONE', 'NOT_APPLICABLE']) status:
-    'NOT_DONE' | 'DONE' | 'NOT_APPLICABLE';
+  @IsIn(['NOT_DONE', 'DONE', 'PASSED', 'FAILED', 'NOT_APPLICABLE']) status:
+    'NOT_DONE' | 'DONE' | 'PASSED' | 'FAILED' | 'NOT_APPLICABLE';
   @IsString() @MaxLength(2000) note: string;
 }
 export class ChecklistInputDto {
