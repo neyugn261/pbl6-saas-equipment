@@ -91,6 +91,8 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 | Cửa tủ lạnh đóng không kín | Đà Nẵng | Đã giao KT003, 14:00–15:30 ngày kế tiếp |
 | Dàn lạnh đóng tuyết | Đà Nẵng | Đã giao KT004, 19:00–20:30 |
 
+**Ca chờ phân bổ ở Hòa Long.** Tenant Admin nhập máy `MB-HL-04` tại cơ sở `HL-QN` khi chưa xác định chi nhánh bán. Máy và cơ sở đều chưa có chi nhánh phụ trách nên yêu cầu do Customer Admin gửi sẽ vào **Yêu cầu chưa có chi nhánh**. Nếu máy đã được nhập bằng tài khoản quản lý Đà Nẵng ở lần chạy trước, `pnpm demo:seed` giữ nguyên chi nhánh bán và yêu cầu đã phân bổ.
+
 Bảng mô tả bộ seed sạch. Trên dữ liệu cũ, `pnpm demo:seed` giữ tiến độ, chuyển lệnh đang sửa về bước chẩn đoán tại chỗ và giữ nguyên lịch sử đã đóng. Phiếu mới chỉ yêu cầu phần còn thiếu sau khi trừ lượng kỹ thuật viên đang giữ.
 
 WO bảo trì HCM ở CREATED để demo phân công; WO bảo trì Đà Nẵng ở ASSIGNED để demo nhận việc. Mọi ca mới lưu timestamp thực tế của lần chuẩn bị dữ liệu; seed không giả mạo thời điểm người dùng đã thao tác. Ngày bảo hành/dự toán và lịch ban đầu tính theo ngày đầu tiên seed, giữ nguyên khi chạy lại.

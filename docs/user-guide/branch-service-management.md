@@ -37,9 +37,11 @@ Tenant Admin:
 2. **Người dùng → Chi nhánh chính**: gán Service Manager, Inventory Staff, Technician vào A/B.
 3. Trong cùng khối quản trị nhân viên, tạo hồ sơ kỹ thuật viên với mã nhân viên, hoặc cập nhật chi nhánh hồ sơ theo chi nhánh chính mới. Đây là hai bước trên hai service, lỗi bước sau không tạo lại tài khoản/membership đã lưu.
 4. **Khách hàng → Chi tiết → Địa điểm**: lưu chi nhánh tiếp nhận yêu cầu mới.
-5. **Phân bổ dịch vụ** (`/app/organization/service-branches`): xem Request/WO chưa phân bổ hoặc lọc từng chi nhánh. Phân bổ cần lý do; Request kiểm tra `expectedBranchId` để tránh ghi đè quyết định khác.
+5. Mở **Ngoại lệ phân bổ** (`/app/organization/service-branches`) để xem yêu cầu và lệnh chưa phân bổ hoặc lọc theo chi nhánh. Khi phân bổ, nhập lý do. Hệ thống kiểm tra `expectedBranchId` để tránh ghi đè quyết định khác.
 
-Service Manager tạo site mới được mặc định chi nhánh chính nếu đã có. Site thiếu routing vẫn có thể lưu dưới danh mục dùng chung; yêu cầu khách gửi sẽ vào hàng chờ admin. Nhân viên không tự thay routing của site sang chi nhánh khác.
+Khi Service Manager tạo cơ sở, hệ thống mặc định chọn chi nhánh chính của người tạo nếu có. Nhân viên không tự đổi chi nhánh của cơ sở sang chi nhánh khác.
+
+Khi khách gửi yêu cầu, hệ thống ưu tiên chi nhánh phụ trách riêng của thiết bị, tiếp đến là chi nhánh của cơ sở, cuối cùng là chi nhánh bán. Khi cả ba đều trống, Tenant Admin sẽ thấy yêu cầu trong **Yêu cầu chưa có chi nhánh**. Xem [quy tắc phân bổ](../decisions/0036-tenant-admin-service-overview.md).
 
 ## Kịch bản demo gọn
 
