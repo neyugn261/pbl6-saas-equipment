@@ -651,7 +651,7 @@ export class ServiceRequestsService {
           tenantId: scope.tenantId,
           requestNo,
           branchId: routedBranch,
-          onsite: ['REPAIR', 'WARRANTY'].includes(input.type),
+          onsite: true,
           customerId,
           equipmentId: equipment.id,
           requesterId: principal.userId,

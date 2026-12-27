@@ -23,7 +23,7 @@ Sai phiên bản chi phí trả 409 COST_VERSION_CONFLICT. Đã đánh giá khá
 | PUT | /equipment/:id/responsibility | soldBranchId, serviceBranchId nullable, updatedAt, reason. Quyền branch:manage. Giữ nguyên chi nhánh bán đã ghi nhận, chống ghi đè phiên bản. |
 | GET | /equipment/customer-counts | ids tối đa 100, trả equipmentCount và inWarranty theo khách. Staff có equipment:read. |
 
-POST equipment và dữ liệu thiết bị mới trong đăng ký nhận thêm soldBranchId, serviceBranchId tùy chọn. Bulk nhận defaultSoldBranchId và defaultServiceBranchId hoặc giá trị theo dòng. CSV cơ bản hỗ trợ hai cột ID. Workbook nghiệp vụ dùng soldBranchCode, serviceBranchCode. Các mã này phải đối chiếu với chi nhánh trong tenant trước khi ghi.
+POST equipment và dữ liệu thiết bị mới trong đăng ký nhận thêm soldBranchId, serviceBranchId tùy chọn. Bulk nhận defaultSoldBranchId và defaultServiceBranchId hoặc giá trị theo dòng. CSV cơ bản hỗ trợ hai cột ID. Với file 02 trên web, Tenant Admin chọn chi nhánh đại diện đang hoạt động trước khi chọn tệp. Web gửi defaultSoldBranchId cho cả lô khi kiểm tra và xác nhận, bỏ qua mã chi nhánh trong mẫu cũ. Service Manager dùng chi nhánh của tài khoản. Asset kiểm tra chi nhánh thuộc tenant và đang hoạt động khi tạo thiết bị.
 
 GET equipment nhận soldBranchId, serviceBranchId để lọc nơi bán/chỉ định riêng. Bộ lọc serviceBranchId chỉ tìm cấu hình riêng, không suy diễn toàn bộ cơ sở kế thừa. warrantyEndFrom/warrantyEndTo là khoảng ngày hết hạn của bảo hành ACTIVE đã bắt đầu. Backend kiểm tra khoảng ngày hợp lệ.
 

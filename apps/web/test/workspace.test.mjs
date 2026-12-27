@@ -62,10 +62,10 @@ test("all eight roles have a workspace; platform administration and stock mutati
     "Công việc của tôi",
   );
   const combined = roles.navigationFor(["SERVICE_MANAGER", "TECHNICIAN"]);
-  assert.equal(
-    combined.find((item) => item.path === "/app/work-orders").label,
-    "Lệnh công việc",
-  );
+  for (const links of [combined, roles.navigationFor(["SERVICE_MANAGER"])]) {
+    assert.equal(links.some((item) => item.path === "/app/work-orders"), false);
+    assert.equal(links.find((item) => item.path === "/app/service-requests").label, "Quản lý dịch vụ");
+  }
   assert.equal(
     new Set(combined.map((item) => item.path)).size,
     combined.length,
@@ -528,6 +528,25 @@ test("customer maintenance history never renders internal notes and uses inclusi
   const url = new URL(history.path, "http://local");
   assert.equal(url.searchParams.get("from"), "2026-11-01T00:00:00+07:00");
   assert.equal(url.searchParams.get("to"), "2026-11-06T23:59:59.999+07:00");
+
+  for (const recordKind of ["plan", "task"]) {
+    const scoped = {
+      ...props, recordKind,
+      items: [{ ...props.items[0], id: recordKind, taskId: "t1", planId: "p1",
+        context: { planName: "Repeated plan name" } }],
+    };
+    const list = h.render(History, scoped);
+    assert.equal(nodes(list, n => n.type === "th").length, 4);
+    assert.equal(JSON.stringify(list).includes("Repeated plan name"), false);
+    nodes(list, n => n.type === "button")[0].props.onClick();
+    const inspected = h.render(History, scoped);
+    const target = recordKind === "plan" ? "t1?kind=task" : "p1?kind=plan";
+    const links = nodes(inspected, n => n.type === "a").map(n => n.props.to);
+    assert.ok(links.length > 0 && links.every(to => to === "/portal/maintenance/" + target));
+    assert.equal(JSON.stringify(inspected).includes("PRIVATE_"), false);
+    nodes(inspected, n => n.type === "dialog")[0].props.close();
+    assert.equal(nodes(h.render(History, scoped), n => n.type === "dialog").length, 0);
+  }
 });
 
 test('service queue keeps the selected order and filters in the return link without changing the API query', () => {

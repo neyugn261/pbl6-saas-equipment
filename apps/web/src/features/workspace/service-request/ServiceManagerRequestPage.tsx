@@ -7,7 +7,6 @@ import { api } from '../../../api/client';
 import { getSessionGeneration, useSession } from '../../../auth/session';
 import { ArrowLeft, Check, CircleStop } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../../components/Badges';
-import { technicianName } from '../../../display-names';
 import { AttachmentsPanel } from '../../attachments/AttachmentsPanel';
 import type { RequestStatusChange } from '../../../types/domain';
 import { DataState, RelatedName } from '../WorkspaceUI';
@@ -51,7 +50,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
     catch (cause) { if (generation === getSessionGeneration()) setError(mutationError(cause)); }
   }
   const returnPath = typeof entry.state?.returnTo === 'string' ? entry.state.returnTo : '';
-  const back = ['/app/service-requests', '/app/dashboard'].includes(returnPath.split('?')[0]) ? returnPath : '/app/service-requests';
+  const back = ['/app/service-requests', '/app/work-orders', '/app/dashboard'].includes(returnPath.split('?')[0]) ? returnPath : '/app/service-requests';
   const pendingFor = (name: string) => loadDraft(draftKey(profile, `manager-write:${name}:${id}`), { submissionPending: false }).submissionPending;
   const [restoredDispatch] = useState(() => pendingFor('dispatch'));
   const [restoredEstimate] = useState(() => pendingFor('estimate') || loadDraft(draftKey(profile, `estimate:${id}`), { submissionPending: false }).submissionPending);
@@ -94,7 +93,8 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
   const warranty = request?.warrantyCheck?.result ?? data.warranty.data?.result;
   const explicitNone = equipment?.sellerImport?.warrantyStatus === 'NO';
   const address = data.site.data?.address ?? equipment?.siteDisplay?.address;
-  const showDispatch = showDispatchForm(step?.kind, view, dispatchPending);
+  const inlineOrder = (step?.kind === 'working' || step?.kind === 'assign') && !dispatchPending && !estimatePending && !view;
+  const showDispatch = !inlineOrder && showDispatchForm(step?.kind, view, dispatchPending);
   const showEstimate = !showDispatch && (estimatePending || !view && step?.kind === 'estimate');
   const beforeOrder = !order && !request?.activeWorkOrderId;
   const showInfoForm = view === 'info' && (!mutation.pending || mutation.busy);
@@ -123,7 +123,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
       <div className="customer-request-top">
         <div>
           <div className="cr-title">
-            <Link className="ws-text-link" to={back} aria-label="Hàng chờ yêu cầu"><ArrowLeft size={22} /></Link>
+            <Link className="ws-text-link" to={back} aria-label="Quay lại danh sách dịch vụ"><ArrowLeft size={22} /></Link>
             <h1>{request?.title ?? 'Xử lý yêu cầu dịch vụ'}</h1>
             {request && <StatusBadge status={request.status} label={request.status === 'ACCEPTED' ? 'Đã tiếp nhận' : undefined} />}
           </div>
@@ -159,7 +159,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
         {(error || mutation.error) && <p className="sm-request-warning" role="alert">{error || mutation.error}</p>}
         <div className="sm-request-columns customer-overview">
           <div className="sm-request-main">
-            <RequestDescription maintenance={request.type === 'MAINTENANCE'} description={request.description}
+            <RequestDescription description={request.description}
               actions={<div className="sm-description-actions"><PriorityBadge priority={request.priority} />{!request.infoRequest && askInfo}</div>} />
             {(request.infoRequest || showInfoForm) && <RequestInformation requestId={id} info={request.infoRequest}>
               {showInfoForm ? <InfoQuestions busy={mutation.busy} disabled={extrasDisabled}
@@ -187,7 +187,7 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                   </div>
                 </DataState>}
                 {warranty === 'NO_WARRANTY' && <p>{explicitNone ? 'Nguồn bàn giao đã ghi nhận không kèm bảo hành.' : 'Chưa có bản ghi bảo hành. Đối chiếu hồ sơ bàn giao trước khi chọn phương án; thiếu dữ liệu chưa phải kết luận thu phí.'}</p>}
-                {warranty === 'IN_WARRANTY' && !request.coverageAssessment && request.type !== 'MAINTENANCE' && <p>Cần xác minh nguyên nhân sự cố để kết luận phạm vi bảo hành.</p>}
+                {warranty === 'IN_WARRANTY' && !request.coverageAssessment && <p>Cần xác minh nguyên nhân sự cố để kết luận phạm vi bảo hành.</p>}
                 {request.warrantyCheck && data.warranty.error && <p role="alert">Chưa tra cứu được bảo hành hiện tại. Kết quả tiếp nhận được giữ nguyên.</p>}
                 {request.warrantyCheck && data.warranty.data && (data.warranty.data.result !== warranty || data.warranty.data.endDate !== request.warrantyCheck.warrantyEndDate) && <p className="sm-request-warning">Hồ sơ bảo hành hiện tại đã thay đổi: {warrantyLabel(data.warranty.data.result, explicitNone)}. Kết quả tiếp nhận chưa bị ghi đè.</p>}
                 <section className="sm-policy">
@@ -200,24 +200,29 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
               </ServiceCard>
             </section>
             {request.liveEstimate?.status === 'APPROVED' && step.kind !== 'estimate' && <ServiceCard title="Chi phí khách đã chấp thuận"><p>Phiên bản {request.liveEstimate.revisionNo}</p><strong>{formatServiceMoney(request.liveEstimate.totalAmount, request.liveEstimate.currency)}</strong><details><summary>Phạm vi đã thống nhất</summary><p>{request.liveEstimate.notes}</p><ul>{request.liveEstimate.items.map((i, index) => <li key={index}>{i.description} · {i.quantity}</li>)}</ul></details></ServiceCard>}
-            {!showInfoForm && (!waitingInfo || mutation.pending) && <section aria-label="Công việc hiện tại" className="sm-request-current" data-compact={!view && ['review', 'warranty', 'accept'].includes(step.kind)}>
+            {!inlineOrder && !showInfoForm && (!waitingInfo || mutation.pending) && <section aria-label="Công việc hiện tại" className="sm-request-current" data-compact={!view && ['review', 'warranty', 'accept'].includes(step.kind)}>
               <ServiceCard title={showDispatch ? (view === 'inspection' ? 'Điều phối khảo sát' : 'Phân công kỹ thuật viên') : 'Xử lý yêu cầu'}>
                 {request.coverageAssessment && ['accept', 'dispatch', 'estimate'].includes(step.kind) && <p><strong>{request.coverageAssessment.decision === 'COVERED' ? 'Sự cố được bảo hành' : 'Sự cố không thuộc bảo hành'}</strong> · {request.coverageAssessment.reason}</p>}
-                {inspection && step.stage === 1 && <div className="sm-request-warning"><strong>Đã hoàn tất khảo sát {inspection.workOrderNo}</strong><p>{request.resolutionSummary || 'Đọc báo cáo khảo sát trước khi chốt phương án.'}</p><Link to={`/app/work-orders/${inspection.id}`}>Xem báo cáo khảo sát →</Link></div>}
+                {inspection && step.stage === 1 && <div className="sm-request-warning"><strong>Đã hoàn tất khảo sát {inspection.workOrderNo}</strong><p>{request.resolutionSummary || 'Đọc báo cáo khảo sát trước khi chốt phương án.'}</p><a className="ws-text-link" href="#service-orders">Xem lệnh khảo sát</a></div>}
                 {mutation.pending ? <button className="ws-button ws-button--secondary" disabled={mutation.busy} onClick={() => void reconcile()}>Kiểm tra kết quả đã ghi nhận</button> : showDispatch ? <ManagerDispatchStep activityChanged={setChildBusy} key={`${id}:${order?.id ?? (view === 'inspection' ? 'inspection' : 'new')}`} request={request} order={order} inspection={view === 'inspection' || order?.type === 'INSPECTION'} address={address} changed={data.refresh} actions={secondaryActions} /> : showEstimate ? <DataState {...data.estimates} retry={() => void refresh()}>
                   {data.estimates.data && <ManagerEstimateStep activityChanged={setChildBusy} request={request} estimates={data.estimates.data} modelId={equipment?.modelId} equipmentSummary={equipment ? `${equipment.assetCode} · ${equipment.displayName ?? equipment.model?.name ?? equipment.serialNumber}` : undefined} changed={data.refresh} />}
-                </DataState> : step.kind === 'assessment' || view === 'assessment' ? <ManagerAssessmentStep request={request} busy={extrasDisabled} save={body => run('warranty-assessment', body)} /> : ['review', 'warranty', 'accept'].includes(step.kind) ? <button className="ws-button" disabled={extrasDisabled || step.kind === 'review' && (data.warranty.loading || Boolean(data.warranty.error))} onClick={() => void run(step.kind === 'review' ? 'review' : step.kind === 'accept' ? 'accept' : 'warranty-check')}>{mutation.busy ? 'Đang lưu…' : step.action}</button> : step.kind === 'working' && order ? <ManagerOrderSummary order={order} /> : step.kind === 'result' || step.kind === 'finished' ? <>
+                </DataState> : step.kind === 'assessment' || view === 'assessment' ? <ManagerAssessmentStep request={request} busy={extrasDisabled} save={body => run('warranty-assessment', body)} /> : ['review', 'warranty', 'accept'].includes(step.kind) ? <button className="ws-button" disabled={extrasDisabled || step.kind === 'review' && (data.warranty.loading || Boolean(data.warranty.error))} onClick={() => void run(step.kind === 'review' ? 'review' : step.kind === 'accept' ? 'accept' : 'warranty-check')}>{mutation.busy ? 'Đang lưu…' : step.action}</button> : step.kind === 'result' || step.kind === 'finished' ? <>
                   <p><strong>{serviceLabels[request.resolutionResult ?? ''] ?? (step.kind === 'result' ? 'Kết quả đã công bố' : 'Hồ sơ kết thúc')}</strong></p>
                   <p className="sd-prose">{request.resolutionSummary || 'Xem lịch sử để biết lý do và kết quả xử lý.'}</p>
                   {request.resolutionResult === 'PARTIALLY_RESOLVED' && <p className="sm-request-warning">Mới xử lý một phần. Kiểm tra phần còn lại trước khi ghi nhận khách xác nhận.</p>}
                   {request.confirmation && <p>Xác nhận lúc {formatDate(request.confirmation.recordedAt, true)}</p>}
                   <AttachmentsPanel kind="SERVICE_REQUEST_RESULT" requestId={id} />
-                </> : step.kind === 'blocked' ? <>{request.activeWorkOrderId && <Link to={`/app/work-orders/${request.activeWorkOrderId}`}>Mở lệnh đang liên kết</Link>}</> : <p>{step.detail}</p>}
+                </> : <p>{step.detail}</p>}
                 {view && !dispatchPending && !estimatePending && <button className="ws-button ws-button--secondary" disabled={mutation.busy || childBusy} onClick={() => setView('')}>Quay lại phương án hiện tại</button>}
                 {!showDispatch && secondaryActions && <div className="sm-request-actions sm-request-secondary">{secondaryActions}</div>}
               </ServiceCard>
             </section>}
             {request.onsite && (relatedOrders.length > 0 || request.activeWorkOrderId || ['PROCESSING','RESOLVED','CLOSED'].includes(request.status)) && <OnsiteSummary key={data.revision} requestId={request.id} manager embedded />}
+            {ordersError && <p className="sm-request-warning" role="alert">Chưa tải đủ lệnh công việc. <button className="ws-text-link" onClick={() => void refresh()}>Thử lại</button></p>}
+            {(relatedOrders.length > 0 || request.activeWorkOrderId) && <ManagerOrderSummary
+              key={order?.id ?? 'history'} requestId={id} orders={relatedOrders} activeId={order?.id ?? request.activeWorkOrderId}
+              revision={data.revision} changed={() => void refresh()} canCoordinate={inlineOrder && !extrasDisabled}
+            />}
             {request.resolutionResult === 'UNRESOLVED' && !inspection && <ServiceCard title="Lần xử lý trước chưa giải quyết được sự cố"><p className="sd-prose">{request.resolutionSummary}</p><p>Kiểm tra báo cáo trước khi lập phương án tiếp theo.</p></ServiceCard>}
             {step.kind !== 'result' && step.kind !== 'finished' && (relatedOrders.length > 0 || request.activeWorkOrderId || request.resolvedWorkOrderNo) &&
               <AttachmentsPanel kind="SERVICE_REQUEST_RESULT" requestId={id} standalone />}
@@ -225,19 +230,6 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
               <ManagerRequestComments ownUserId={profile?.id} request={request} revision={data.revision} refresh={() => void refresh()} busy={extrasDisabled}
                 post={(content, visibility) => run('comments', { content, visibility })} />
             </ServiceCard>
-            {(relatedOrders.length > 0 || ordersError || request.activeWorkOrderId) && <details className="sm-request-fold" open={!!ordersError}>
-              <summary>Lệnh công việc liên quan</summary>
-              {ordersError && <p role="alert">Chưa tải đủ lệnh công việc. <button className="ws-text-link" onClick={() => void refresh()}>Thử lại</button></p>}
-              <ul className="sm-related-orders">
-                {relatedOrders.map(o => <li key={o.id}>
-                  <Link to={`/app/work-orders/${o.id}`}>{o.workOrderNo}</Link>
-                  <span>{serviceLabels[o.type] ?? o.type}{o.currentTechnicianId && ` · ${technicianName(o.currentTechnicianName, o.currentTechnicianEmployeeCode)}`}</span>
-                  <strong>{serviceLabels[o.status] ?? o.status}</strong>
-                </li>)}
-                {request.activeWorkOrderId && !relatedOrders.some(o => o.id === request.activeWorkOrderId) &&
-                  <li><Link to={`/app/work-orders/${request.activeWorkOrderId}`}>Mở lệnh đang liên kết</Link></li>}
-              </ul>
-            </details>}
           </div>
           <aside className="sm-request-aside">
             <ServiceCard title="Thiết bị & khách hàng"><DataState {...data.equipment} retry={() => void refresh()}>

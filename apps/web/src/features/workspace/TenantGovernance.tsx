@@ -97,7 +97,7 @@ export function BranchReview({ id, active }: { id: string; active: boolean }) {
               key={role}
               className={active && people && !people.length ? "ta-warn" : ""}
             >
-              <small>{roleNames[role]} · chi nhánh chính</small>
+              <small>{roleNames[role]} · cơ sở chính</small>
               <strong>
                 {people
                   ? people.map((m) => m.fullName).join(", ") ||

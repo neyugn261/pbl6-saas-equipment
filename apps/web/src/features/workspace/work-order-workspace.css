@@ -1,0 +1,37 @@
+.wo-detail .sm-request-main > .sd-card:first-child .sd-card-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px;
+}
+.wo-detail .request-overview-description { margin: 0; white-space: pre-wrap; }
+.wo-detail .sd-facts:empty, .wo-detail .sq-report:empty { display: none; }
+.wo-detail .sm-request-history .sd-prose {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.wo-detail > .customer-overview ~ :is(.sd-card, .sd-stack) { margin-top: 16px; }
+.workshop-shell .wo-detail > .sd-card,
+.workshop-shell .wo-detail > .sd-stack .sd-card { border-radius: 12px; }
+.wo-detail .sm-request-main > :is(section, div) { min-width: 0; }
+.wo-embedded { min-width: 0; }
+.wo-embedded > .sd-stack > .sd-stack:empty { display: none; }
+.sm-order-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sm-order-selector select {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--shop-radius);
+  background: var(--shop-paper);
+  color: var(--shop-ink);
+  font: inherit;
+}

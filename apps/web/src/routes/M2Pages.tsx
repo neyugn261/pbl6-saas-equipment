@@ -1,4 +1,4 @@
-import { maintenanceLabel } from "../features/equipment/maintenance-label";
+import { maintenanceLabel, maintenanceHistoryNames, maintenanceHistoryChangeFields } from "../features/equipment/maintenance-label";
 import {
   serviceLabels,
   equipmentLifecycleLabel,
@@ -123,22 +123,7 @@ const historyEventLabel: Record<string, string> = {
   QR_REVOKED: "Thu hồi mã QR",
   PUBLIC_QR_ENABLED: "Bật tra cứu QR công khai",
   PUBLIC_QR_DISABLED: "Tắt tra cứu QR công khai",
-  PLAN_CREATED: "Tạo kế hoạch",
-  PLAN_CREATED_AND_ACTIVATED: "Tạo và kích hoạt kế hoạch",
-  SCHEDULE_PREPARED: "Chuẩn bị lịch (chờ bàn giao)",
-  PLAN_ACTIVATED_ON_HANDOVER: "Kích hoạt kế hoạch sau bàn giao",
-  PLAN_UPDATED: "Cập nhật kế hoạch",
-  PLAN_STATUS_CHANGED: "Đổi trạng thái kế hoạch",
-  INITIAL_SETUP_LINKED: "Liên kết kế hoạch khi thiết lập dịch vụ",
-  EQUIPMENT_SNAPSHOT_UPDATED: "Cập nhật thông tin thiết bị liên quan",
-  EQUIPMENT_SNAPSHOT_REFRESHED: "Đồng bộ thông tin thiết bị liên quan",
-  PLAN_TERM_ENDED: "Kết thúc thời hạn kế hoạch",
-  TASK_GENERATED: "Tạo công việc bảo trì",
-  SCHEDULE_ADVANCED: "Chuyển kỳ bảo trì",
-  REPLACEMENT_REQUESTED: "Yêu cầu lệnh thay thế",
-  WORK_ORDER_CREATED: "Tạo lệnh công việc",
-  WORK_ORDER_CANCELLED: "Hủy lệnh công việc",
-  WORK_ORDER_COMPLETED: "Hoàn tất lệnh công việc",
+  ...maintenanceHistoryNames,
   SERVICE_REQUEST_STATUS_CHANGED: "Đổi trạng thái yêu cầu dịch vụ",
 };
 const eventLabel = (value: unknown) => {
@@ -2690,12 +2675,10 @@ export function RequestDossierExtras({
   equipmentId,
   requestId,
   revision,
-  costsOnly = false,
 }: {
   equipmentId: string;
   requestId: string;
   revision: number;
-  costsOnly?: boolean;
 }) {
   const state = useRemote<Section<Row>>(
     `request-dossier:${equipmentId}:${requestId}:${revision}`,
@@ -2704,78 +2687,70 @@ export function RequestDossierExtras({
   );
   return (
     <ServiceCard
-      title={costsOnly ? "Chi phí bảo trì" : "Quyết định bảo hành và dự toán"}
-      description={
-        costsOnly
-          ? undefined
-          : "Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."
-      }
+      title="Quyết định bảo hành và dự toán"
+      description="Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."
     >
       <Result state={state}>
         {state.value && (
           <Source section={state.value}>
             {(data) => (
               <div className="sd-stack request-policy-summary">
-                {!costsOnly && (
-                  <>
-                    <ServiceFacts
-                      items={[
-                        {
-                          label: "Bảo hành khi xét duyệt",
-                          value:
-                            statusLabel[
-                              String((data.warrantyCheck as Row | null)?.result)
-                            ] ??
-                            asText((data.warrantyCheck as Row | null)?.result),
-                        },
-                        {
-                          label: "Bảo hành theo lịch hiện tại",
-                          value:
-                            statusLabel[
-                              String(
-                                (data.calendarCoverageNow as Row | null)
-                                  ?.result,
-                              )
-                            ] ??
-                            asText(
-                              (data.calendarCoverageNow as Row | null)?.result,
-                            ),
-                        },
-                        {
-                          label: "Đang chờ",
-                          value:
-                            serviceLabels[
-                              String((data.request as Row | null)?.waitingFor)
-                            ] ?? "Không có bước chờ",
-                        },
-                        {
-                          label: "Kết quả",
-                          value:
-                            serviceLabels[
-                              String(
-                                (data.request as Row | null)?.resolutionResult,
-                              )
-                            ] ??
-                            asText(
-                              (data.request as Row | null)?.resolutionResult,
-                            ),
-                        },
-                      ]}
-                    />
-                    <ServiceNotice title="Phân biệt thời hạn và quyết định bảo hành">
-                      Hai giá trị có thể khác nhau vì quyết định yêu cầu được
-                      lưu tại thời điểm xét duyệt.
-                    </ServiceNotice>
-                    <section className="request-policy-result">
-                      <h3>Tóm tắt cho khách hàng</h3>
-                      <p>
-                        {asText(
-                          (data.request as Row | null)?.resolutionSummary,
-                        )}
-                      </p>
-                    </section>
-                  </>
-                )}
+                <ServiceFacts
+                  items={[
+                    {
+                      label: "Bảo hành khi xét duyệt",
+                      value:
+                        statusLabel[
+                          String((data.warrantyCheck as Row | null)?.result)
+                        ] ??
+                        asText((data.warrantyCheck as Row | null)?.result),
+                    },
+                    {
+                      label: "Bảo hành theo lịch hiện tại",
+                      value:
+                        statusLabel[
+                          String(
+                            (data.calendarCoverageNow as Row | null)
+                              ?.result,
+                          )
+                        ] ??
+                        asText(
+                          (data.calendarCoverageNow as Row | null)?.result,
+                        ),
+                    },
+                    {
+                      label: "Đang chờ",
+                      value:
+                        serviceLabels[
+                          String((data.request as Row | null)?.waitingFor)
+                        ] ?? "Không có bước chờ",
+                    },
+                    {
+                      label: "Kết quả",
+                      value:
+                        serviceLabels[
+                          String(
+                            (data.request as Row | null)?.resolutionResult,
+                          )
+                        ] ??
+                        asText(
+                          (data.request as Row | null)?.resolutionResult,
+                        ),
+                    },
+                  ]}
+                />
+                <ServiceNotice title="Phân biệt thời hạn và quyết định bảo hành">
+                  Hai giá trị có thể khác nhau vì quyết định yêu cầu được
+                  lưu tại thời điểm xét duyệt.
+                </ServiceNotice>
+                <section className="request-policy-result">
+                  <h3>Tóm tắt cho khách hàng</h3>
+                  <p>
+                    {asText(
+                      (data.request as Row | null)?.resolutionSummary,
+                    )}
+                  </p>
+                </section>
                 <section className="request-estimate-history">
                   <h3>Các phiên bản dự toán</h3>
                   <Source section={data.estimates as Section<Row[]>}>
@@ -3251,18 +3226,53 @@ export function MaintenancePage() {
   );
 }
 
+function PlanOverview({ plan, equipment }: { plan: Row; equipment?: Row | null }) {
+  const dates = Array.isArray(plan.fixedDates) ? plan.fixedDates.map(String) : [];
+  const hasNext = plan.hasNextOccurrence !== false;
+  const unit = ({ DAY: "ngày", WEEK: "tuần", MONTH: "tháng", YEAR: "năm" } as Record<string, string>)[String(plan.frequencyUnit)];
+  const cycle = dates.length ? `Ngày cố định · ${dates.length} kỳ` : `Mỗi ${plan.frequencyValue} ${unit ?? ""}`;
+  const device = equipment?.displayName ?? (equipment?.model as Row | undefined)?.name ?? equipment?.assetCode;
+  return (
+    <div className="maintenance-overview">
+      <ServiceCard title="Lịch bảo trì">
+        <div className="maintenance-next">
+          <span>Kỳ tiếp theo</span>
+          <strong>{hasNext ? date(plan.nextDueDate) : plan.status === "PAUSED" ? "Tạm dừng" : plan.status === "AWAITING_HANDOVER" ? "Chờ bàn giao" : "Không còn kỳ mới"}</strong>
+        </div>
+        <ServiceFacts items={[
+          { label: "Thiết bị", value: device ? String(device) : "Chưa có thông tin", hint: equipment?.assetCode && equipment.assetCode !== device ? String(equipment.assetCode) : undefined },
+          { label: "Chu kỳ", value: cycle },
+          ...(plan.lastCompletedAt ? [{ label: "Hoàn tất gần nhất", value: date(plan.lastCompletedAt) }] : []),
+          { label: "Ngày kết thúc", value: plan.endDate ? date(plan.endDate) : plan.termMode === "UNLIMITED" ? "Không giới hạn" : "Chưa xác định" },
+        ]}/>
+        {dates.length > 0 && <ol className="maintenance-occurrences" aria-label="Các kỳ bảo trì">
+          {dates.map((day, index) => {
+            const next = hasNext && day === plan.nextDueDate;
+            return <li key={day} aria-current={next ? "date" : undefined}>
+              <span>Kỳ {index + 1}</span>
+              <time dateTime={day}>{date(day)}</time>
+              {next && <small>Tiếp theo</small>}
+            </li>;
+          })}
+        </ol>}
+        <p className="maintenance-schedule-note">Hoàn tất muộn không làm dời kỳ kế tiếp. Điều chỉnh chỉ áp dụng cho các kỳ chưa tạo công việc.</p>
+      </ServiceCard>
+      <MaintenancePolicyDetails record={plan} planOverview />
+    </div>
+  );
+}
+
+const emptyMaintenanceHistoryFilter = { eventType: "", from: "", to: "" };
+
 export function MaintenanceRecordPage() {
   const { id } = useParams();
-  const { search, pathname } = useLocation();
+  const { search, pathname, state: entry } = useLocation();
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
   const [historyPageNo, setHistoryPageNo] = useState(1);
-  const [historyDraft, setHistoryDraft] = useState({
-    eventType: "",
-    from: "",
-    to: "",
-  });
-  const [historyFilter, setHistoryFilter] = useState(historyDraft);
+  const [historyDraft, setHistoryDraft] = useState(emptyMaintenanceHistoryFilter);
+  const [historyFilter, setHistoryFilter] = useState(emptyMaintenanceHistoryFilter);
+  const invalidDates = Boolean(historyDraft.from && historyDraft.to && historyDraft.from > historyDraft.to);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionResult, setActionResult] = useState("");
@@ -3298,12 +3308,12 @@ export function MaintenanceRecordPage() {
   if (historyFilter.eventType)
     historyParams.set("eventType", historyFilter.eventType);
   if (historyFilter.from)
-    historyParams.set("from", new Date(historyFilter.from).toISOString());
+    historyParams.set("from", historyFilter.from + "T00:00:00+07:00");
   if (historyFilter.to)
-    historyParams.set("to", new Date(historyFilter.to).toISOString());
+    historyParams.set("to", historyFilter.to + "T23:59:59.999+07:00");
   const historyPath = `${path}/${kind === "task" ? "journey" : "history"}?${historyParams}`;
-  const history = useRemote<Row | Page<Row>>(`${historyPath}:${revision}`, () =>
-    api.maintenance(historyPath),
+  const history = useRemote<Row | Page<Row> | null>(`${historyPath}:${revision}:${state.value?.id}`, () =>
+    state.value ? api.maintenance(historyPath) : Promise.resolve(null),
   );
   const journey =
     kind === "task" ? (history.value as Row | undefined) : undefined;
@@ -3358,14 +3368,13 @@ export function MaintenanceRecordPage() {
       setBusy(false);
     }
   }
+  const directory = pathname.startsWith("/portal") ? "/portal/maintenance" : "/app/maintenance";
+  const back = typeof entry?.returnTo === "string" && entry.returnTo.split("?")[0] === directory
+    ? entry.returnTo : directory + (kind === "task" ? "?tab=tasks" : "");
   return (
-    <div className="m2-page">
+    <div className={kind === "plan" ? "sd-page maintenance-record" : "m2-page"}>
       <ServiceHeader
-        back={
-          pathname.startsWith("/portal")
-            ? "/portal/maintenance"
-            : "/app/maintenance"
-        }
+        back={back}
         backLabel="Bảo trì định kỳ"
         code={kind === "task" ? "CÔNG VIỆC BẢO TRÌ" : "KẾ HOẠCH BẢO TRÌ"}
         title={maintenanceLabel(
@@ -3376,7 +3385,7 @@ export function MaintenanceRecordPage() {
                 : "Chi tiết kế hoạch bảo trì"),
           ),
         )}
-        description="Theo dõi chu kỳ, kỳ đến hạn và lịch sử thực hiện của thiết bị."
+        description={kind === "task" ? "Theo dõi kỳ đến hạn và lịch sử thực hiện của thiết bị." : undefined}
         status={state.value?.status}
         actions={
           kind === "plan" &&
@@ -3389,25 +3398,22 @@ export function MaintenanceRecordPage() {
           ) : undefined
         }
       />
-      <ServiceNotice
-        title={
-          kind === "plan"
-            ? "Lịch bảo trì giữ ngày gốc"
-            : "Theo dõi công việc đến hạn"
-        }
-      >
-        <p>
-          {kind === "plan"
-            ? "Hoàn thành muộn không làm dời kỳ kế tiếp. Sửa lịch chỉ tác động kỳ chưa sinh; các công việc đã tạo được giữ nguyên."
-            : "Kiểm tra lệnh công việc liên quan để theo dõi phân công, thực hiện và báo cáo. Ngày dự kiến chưa phải lịch hẹn xác nhận."}
-        </p>
-      </ServiceNotice>
-      <ServiceSections
+      {kind === "task" && <ServiceNotice title="Theo dõi công việc đến hạn">
+        <p>Kiểm tra lệnh công việc liên quan để theo dõi phân công, thực hiện và báo cáo. Ngày dự kiến chưa phải lịch hẹn xác nhận.</p>
+      </ServiceNotice>}
+      {state.error ? <div className="ws-error" role="alert">
+        <p>{state.error.startsWith("404") ? "Không tìm thấy hồ sơ trong phạm vi được phép. Hãy kiểm tra chi nhánh phụ trách." : state.error}</p>
+        <Link className="ws-text-link" to={back}>Quay lại danh sách</Link>
+      </div> : <ServiceSections
         items={[
           {
             key: "overview",
-            label: "Thông tin & điều chỉnh",
-            content: (
+            label: kind === "plan" ? "Tổng quan" : "Thông tin công việc",
+            content: kind === "plan" ? (
+              <Result state={state}>
+                {state.value && <PlanOverview plan={state.value} equipment={equipmentLabel.value} />}
+              </Result>
+            ) : (
               <>
                 <Result state={state}>
                   {state.value && (
@@ -3531,11 +3537,12 @@ export function MaintenanceRecordPage() {
             key: "history",
             label: "Lịch sử bảo trì",
             content: (
-              <Card title="Lịch sử">
+              <section className="ws-card maintenance-record-history" aria-label="Lịch sử bảo trì">
                 <form
-                  className="m2-filters"
+                  className="record-history-filters"
                   onSubmit={(event) => {
                     event.preventDefault();
+                    if (invalidDates) return;
                     setHistoryFilter(historyDraft);
                     setHistoryPageNo(1);
                   }}
@@ -3552,7 +3559,7 @@ export function MaintenanceRecordPage() {
                       }
                     >
                       <option value="">Tất cả sự kiện</option>
-                      {Object.entries(historyEventLabel).map(
+                      {Object.entries(maintenanceHistoryNames).map(
                         ([code, label]) => (
                           <option key={code} value={code}>
                             {label}
@@ -3562,9 +3569,9 @@ export function MaintenanceRecordPage() {
                     </select>
                   </label>
                   <label>
-                    Từ
+                    Từ ngày
                     <input
-                      type="datetime-local"
+                      type="date"
                       value={historyDraft.from}
                       onChange={(event) =>
                         setHistoryDraft((current) => ({
@@ -3575,9 +3582,10 @@ export function MaintenanceRecordPage() {
                     />
                   </label>
                   <label>
-                    Đến
+                    Đến ngày
                     <input
-                      type="datetime-local"
+                      type="date"
+                      aria-invalid={invalidDates}
                       value={historyDraft.to}
                       onChange={(event) =>
                         setHistoryDraft((current) => ({
@@ -3587,25 +3595,55 @@ export function MaintenanceRecordPage() {
                       }
                     />
                   </label>
-                  <button type="submit">Áp dụng bộ lọc</button>
+                  <div className="record-history-actions">
+                    <button className="ws-button" type="submit" disabled={invalidDates}>
+                      <SlidersHorizontal size={15} aria-hidden="true" />
+                      Lọc
+                    </button>
+                    <button
+                      className="ws-button ws-button--secondary"
+                      type="button"
+                      onClick={() => {
+                        setHistoryDraft(emptyMaintenanceHistoryFilter);
+                        setHistoryFilter(emptyMaintenanceHistoryFilter);
+                        setHistoryPageNo(1);
+                      }}
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  </div>
+                  {invalidDates && <p role="alert">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
                 </form>
                 <Result state={history}>
-                  {historyPage && (
+                  {historyPage && (historyPage.items.length ? (
                     <>
-                      <HistoryRows items={historyPage.items} />
+                      <HistoryTable
+                        label="Lịch sử bảo trì"
+                        items={historyPage.items}
+                        eventLabel={eventLabel}
+                        recordKind={kind}
+                        visibleChangeFields={maintenanceHistoryChangeFields}
+                      />
                       <Pagination
                         page={historyPageNo}
                         total={historyPage.total}
                         onChange={setHistoryPageNo}
                       />
                     </>
-                  )}
+                  ) : (
+                    <EmptyState
+                      title="Chưa có hoạt động bảo trì"
+                      description={historyFilter.eventType || historyFilter.from || historyFilter.to
+                        ? "Thử đổi khoảng ngày hoặc xóa bộ lọc để xem các hoạt động khác."
+                        : "Các thay đổi của hồ sơ sẽ xuất hiện tại đây."}
+                    />
+                  ))}
                 </Result>
-              </Card>
+              </section>
             ),
           },
         ]}
-      />
+      />}
     </div>
   );
 }

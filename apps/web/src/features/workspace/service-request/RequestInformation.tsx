@@ -6,11 +6,11 @@ import type { RequestDetail } from '../../../types/domain';
 type Info = NonNullable<RequestDetail['infoRequest']>;
 export type InfoAnswer = { itemId: string; answer?: string; files?: File[] };
 
-export function RequestDescription({ maintenance, description, actions }: {
-  maintenance: boolean; description: string; actions?: ReactNode;
+export function RequestDescription({ description, actions }: {
+  description: string; actions?: ReactNode;
 }) {
   return <section className="sd-card request-description">
-    <header><h2>{maintenance ? 'Nội dung bảo trì' : 'Mô tả sự cố'}</h2>{actions}</header>
+    <header><h2>Mô tả sự cố</h2>{actions}</header>
     <div className="sd-card-body">
       <p className="request-overview-description">{description || 'Chưa có mô tả.'}</p>
     </div>

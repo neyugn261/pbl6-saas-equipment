@@ -68,7 +68,7 @@ export default function UserManagement({
   const action = useMutation();
   const tabs = [
     ...(canAssignBranch
-      ? [{ id: "branch", label: "Chi nhánh chính", Icon: Building2 }]
+      ? [{ id: "branch", label: "Cơ sở chính", Icon: Building2 }]
       : []),
     ...(canAssignRoles
       ? [{ id: "roles", label: "Vai trò", Icon: ShieldCheck }]
@@ -212,7 +212,7 @@ export default function UserManagement({
             <h3>Trạng thái tài khoản</h3>
             {canAssignBranch && (
               <Link to={"/app/organization/activity?userId=" + user.id}>
-                Lịch sử vai trò và chi nhánh
+                Lịch sử vai trò và cơ sở
               </Link>
             )}
             {confirming && status === "ACTIVE" && tab === "status" && (

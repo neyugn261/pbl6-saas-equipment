@@ -596,7 +596,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ServiceRequestDetail" }
         "400":
-          description: Invalid request input, including any type other than REPAIR or MAINTENANCE
+          description: Invalid request input. Customer-created requests use REPAIR.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1382,12 +1382,12 @@ components:
       type: string
       description: >
         REPAIR includes faults with unknown cause and potential warranty coverage.
-        MAINTENANCE is on-demand service outside the periodic schedule.
-      enum: [REPAIR, MAINTENANCE]
+        Periodic maintenance starts from a Maintenance Plan and Maintenance Task.
+      enum: [REPAIR]
     Type:
       type: string
       description: Stored classification, including historical warranty and inspection requests.
-      enum: [WARRANTY, REPAIR, MAINTENANCE, INSPECTION]
+      enum: [WARRANTY, REPAIR, INSPECTION]
     Priority:
       type: string
       enum: [LOW, NORMAL, HIGH, URGENT]

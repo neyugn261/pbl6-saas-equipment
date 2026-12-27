@@ -63,10 +63,10 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
     maintenance: async (path) => {
       calls.push(path);
       return path.includes("/history?")
-        ? emptyPage
+        ? overrides.history ?? emptyPage
         : path.includes("/journey?")
           ? {
-              history: emptyPage,
+              history: overrides.history ?? emptyPage,
               replacements: [
                 {
                   requestId: "request-id",
@@ -88,6 +88,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
               frequencyValue: 1,
               frequencyUnit: "MONTH",
               nextDueDate: "2026-12-31",
+              ...overrides.maintenance,
             };
     },
     workorders: async (path) => {
@@ -111,6 +112,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
       useParams: () => ({ id: "record" }),
       useLocation: () => ({
         pathname: "/app/maintenance/record",
+        state: overrides.entry,
         search: `?kind=${kind}`,
       }),
     },
@@ -274,6 +276,58 @@ test("equipment service tables render each row once with a named action and pres
     assert.equal(action.props["aria-label"], action.props.title);
     assert.equal(action.props.to, path);
   }
+});
+
+test("plan overview highlights the next fixed visit and returns to the filtered directory", async () => {
+  const returnTo = "/app/maintenance?status=ACTIVE&page=2";
+  const s = setup("MaintenanceRecordPage", dossier, "plan", {
+    entry: {returnTo}, maintenance: {fixedDates:["2026-09-30","2026-12-31"], endDate:"2027-03-01"},
+  });
+  s.render(); await settle(); s.render(); await settle();
+  const tree = s.render();
+  assert.ok(nodes(tree,n=>n.props.to===returnTo).length);
+  const next=nodes(tree,n=>n.props["aria-current"]==="date");
+  assert.equal(next.length,1);
+  assert.match(text(next),/31\/12\/2026/);
+  assert.match(text(tree), /Ngày cố định.*2.*kỳ/);
+  assert.doesNotMatch(text(tree), /Chưa tạo lệnh công việc|Hạn thực hiện|Đơn vị chu kỳ/);
+  assert.equal(nodes(tree,n=>n.type==="policy" && n.props.planOverview).length,1);
+});
+
+test("maintenance record history filters only maintenance events, validates dates and resets pagination", async () => {
+  const s = setup("MaintenanceRecordPage", dossier, "plan", {
+    history: { ...emptyPage, items: [{ id: "event", eventType: "PLAN_UPDATED" }], total: 24 },
+  });
+  const load = async () => { s.render(); await settle(); return s.render(); };
+  await load();
+  let tree = await load();
+  const table = nodes(tree, n => n.type === "history-table")[0];
+  assert.equal(table.props.recordKind, "plan");
+  assert.equal(table.props.eventLabel("PLAN_UPDATED"), "Cập nhật kế hoạch");
+  const form = () => nodes(s.render(), n => n.props.className === "record-history-filters")[0];
+  assert.doesNotMatch(text(form()), /QR|Đổi địa điểm/);
+  nodes(tree, n => n.type === "pagination")[0].props.onChange(2);
+  await load();
+  const query = () => new URL(s.calls.filter(path => path.includes("/history?")).at(-1), "http://local").searchParams;
+  assert.equal(query().get("page"), "2");
+  nodes(form(), n => n.type === "select")[0].props.onChange({target: {value: "PLAN_UPDATED"}});
+  const setDate = (index, value) => nodes(form(), n => n.type === "input")[index].props.onChange({target: {value}});
+  setDate(0, "2026-12-28");
+  setDate(1, "2026-12-27");
+  assert.equal(nodes(form(), n => n.props.type === "submit")[0].props.disabled, true);
+  form().props.onSubmit({ preventDefault() {} });
+  await load();
+  assert.equal(query().get("page"), "2");
+  setDate(1, "2026-12-28");
+  form().props.onSubmit({ preventDefault() {} });
+  await load();
+  assert.equal(query().get("page"), "1");
+  assert.equal(query().get("eventType"), "PLAN_UPDATED");
+  assert.equal(query().get("from"), "2026-12-28T00:00:00+07:00");
+  assert.equal(query().get("to"), "2026-12-28T23:59:59.999+07:00");
+  nodes(form(), n => n.props.children === "Xóa bộ lọc")[0].props.onClick();
+  await load();
+  assert.equal(query().toString(), "page=1&pageSize=20");
 });
 
 test("maintenance replacement remains pending, links recorded orders and never presents provisional ID as a created order", async () => {

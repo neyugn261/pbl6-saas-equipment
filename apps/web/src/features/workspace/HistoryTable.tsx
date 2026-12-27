@@ -30,12 +30,14 @@ export default function HistoryTable({
   label,
   showCustomer = false,
   visibleChangeFields,
+  recordKind,
 }: {
   items: Row[];
   eventLabel: (event: unknown) => string;
   label: string;
   showCustomer?: boolean;
   visibleChangeFields?: ReadonlySet<string>;
+  recordKind?: "plan" | "task";
 }) {
   const { profile } = useSession();
   const customer = profile?.userType === "CUSTOMER";
@@ -156,12 +158,12 @@ export default function HistoryTable({
       type = text(row.referenceType);
     const planId = text(row.planId) || (type === "MAINTENANCE_PLAN" ? ref : "");
     const taskId = text(row.taskId) || (type === "MAINTENANCE_TASK" ? ref : "");
-    if (taskId)
+    if (taskId && recordKind !== "task")
       result.push({
         to: base + "/maintenance/" + taskId + "?kind=task",
         label: "Xem công việc và kết quả bảo trì",
       });
-    if (planId)
+    if (planId && recordKind !== "plan")
       result.push({
         to: base + "/maintenance/" + planId + "?kind=plan",
         label: "Kế hoạch bảo trì",
@@ -204,12 +206,12 @@ export default function HistoryTable({
           <thead>
             <tr>
               <th scope="col">Thời gian</th>
-              <th scope="col">Thiết bị</th>
+              {!recordKind && <th scope="col">Thiết bị</th>}
               <th scope="col">Hoạt động</th>
               {showCustomer && <th scope="col">Khách hàng / cơ sở</th>}
               <th scope="col">Người thực hiện</th>
-              <th scope="col">Nội dung / lý do</th>
-              <th scope="col">Chi tiết</th>
+              {!recordKind && <th scope="col">Nội dung / lý do</th>}
+              <th scope="col">{recordKind ? "Thao tác" : "Chi tiết"}</th>
             </tr>
           </thead>
           <tbody>
@@ -225,11 +227,11 @@ export default function HistoryTable({
                     <time dateTime={String(occurred ?? "")}>
                       {time(occurred)}
                     </time>
-                    {recorded && String(recorded) !== String(occurred) ? (
+                    {!recordKind && recorded && String(recorded) !== String(occurred) ? (
                       <small>Ghi nhận {time(recorded)}</small>
                     ) : null}
                   </td>
-                  <td>{equipment(row)}</td>
+                  {!recordKind && <td>{equipment(row)}</td>}
                   <td>
                     <strong>
                       {eventLabel(row.eventType ?? row.newStatus ?? row.status)}
@@ -243,20 +245,28 @@ export default function HistoryTable({
                         tally.done && tally.done + " đã thực hiện",
                       ].filter(Boolean).join(" · ")}</small>
                     )}
-                    {text(record(row.context).planName) && (
+                    {!recordKind && text(record(row.context).planName) && (
                       <small>{maintenanceLabel(text(record(row.context).planName))}</small>
+                    )}
+                    {recordKind && note && (
+                      <small className="history-table-note" title={note}>{note}</small>
+                    )}
+                    {recordKind && related[0] && (
+                      <Link className="ws-text-link" to={related[0].to}>
+                        {recordKind === "plan" ? "Xem công việc" : "Xem kế hoạch"}
+                      </Link>
                     )}
                   </td>
                   {showCustomer && <td>{ownership(row)}</td>}
                   <td>{actor(row)}</td>
-                  <td>
+                  {!recordKind && <td>
                     <p className="history-table-note" title={note}>
                       {note || "Không có ghi chú"}
                     </p>
                     {row.completeness === "LEGACY_SUMMARY" && (
                       <small>Dữ liệu cũ chưa đầy đủ</small>
                     )}
-                  </td>
+                  </td>}
                   <td>
                     <div className="history-table-actions">
                       <button
@@ -271,9 +281,9 @@ export default function HistoryTable({
                         }
                       >
                         <Eye size={15} aria-hidden="true" />
-                        Xem
+                        {recordKind ? "Chi tiết" : "Xem"}
                       </button>
-                      {related[0] && <Link to={related[0].to}>Mở hồ sơ</Link>}
+                      {!recordKind && related[0] && <Link to={related[0].to}>Mở hồ sơ</Link>}
                     </div>
                   </td>
                 </tr>

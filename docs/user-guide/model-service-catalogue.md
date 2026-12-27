@@ -14,8 +14,8 @@ Trang **Hãng, loại & model thiết bị** cũ đã được bỏ khỏi menu.
 
 1. Nhập **file 01**, sheet `Model và bảo hành`: hãng → loại → model, mã/phiên bản bảo hành, mốc HANDOVER/PURCHASE, thời hạn và điều kiện. Mỗi model có một dòng. Không có serial, khách hàng hoặc định nghĩa gói bảo trì; bước này chưa tạo thiết bị và chưa tính ngày bảo hành.
 2. Chọn model, bấm **Tạo gói bảo trì** để mở popup: nhập thời hạn, tần suất mỗi N tháng/năm và giá trọn gói cho một thiết bị. Số lần tự tính từ thời hạn và chu kỳ (12 tháng, mỗi 3 tháng là 4 lần); lần đầu sau một chu kỳ kể từ ngày bàn giao. Trong gói, tạo các kế hoạch công việc và checklist, chọn các lần áp dụng; mỗi lần phải thuộc đúng một kế hoạch. Có thể tham khảo luồng xem/lập lịch trên trang Bảo trì.
-3. Nhập **file 02** tại **Thiết bị → Nhập Excel**: khách hàng/cơ sở, hãng/loại/model, serial mới, thông tin bàn giao và mã/phiên bản gói đã chọn. Để trống cả hai trường gói nếu không chọn bảo trì. Model phải có trong file 01 đã nhập; serial không cần nạp trước.
-4. Hệ thống lấy bảo hành theo model, gói/checklist theo model + mã gói + phiên bản. Bản chốt theo thiết bị/lô bảo toàn giá và quyền lợi cũ khi danh mục thay đổi. Không tạo chính sách hay kế hoạch riêng bằng cách gõ lại trên từng thiết bị.
+3. Tại **Thiết bị → Nhập Excel**, Tenant Admin chọn chi nhánh đại diện đang hoạt động trước khi chọn **file 02**. Mỗi file dùng cho một chi nhánh bán. Dữ liệu cần nhập gồm khách hàng/cơ sở, hãng/loại/model, serial mới, thông tin bàn giao và mã/phiên bản gói đã chọn. Để trống cả hai trường gói nếu không chọn bảo trì. Model phải có trong file 01 đã nhập; serial không cần nạp trước.
+4. Hệ thống lấy bảo hành theo model, gói/checklist theo model + mã gói + phiên bản. Bản chốt theo thiết bị/lô bảo toàn giá và quyền lợi cũ khi danh mục thay đổi. Không tạo chính sách hay kế hoạch riêng bằng cách gõ lại trên từng thiết bị. Nhập thiết bị không tạo yêu cầu dịch vụ. Khách hàng gửi yêu cầu riêng khi cần hỗ trợ.
 5. Lịch được sinh theo ngày giao thực tế và kế hoạch trong gói. Nếu thiếu chi nhánh phục vụ hoặc Maintenance tạm gián đoạn, tiếp tục lập lịch cho cả nhóm trong trang Bảo trì.
 
 ## Hai file demo

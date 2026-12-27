@@ -43,6 +43,9 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
+.support-request .m1-request-form .m1-form-fields > label.support-title {
+  grid-column: auto;
+}
 .support-request .m1-form :is(input, select, textarea) {
   width: 100%;
   min-width: 0;

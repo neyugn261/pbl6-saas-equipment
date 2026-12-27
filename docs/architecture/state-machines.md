@@ -251,7 +251,7 @@ on expiry. deliveryMethod null preserves the legacy states. See [ADR 0021](../de
 
 ## ADR 0034 — luồng mặc định cho sửa chữa và bảo hành
 
-Theo [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md), Customer Admin và Site Manager chỉ tạo REPAIR hoặc MAINTENANCE. MAINTENANCE theo yêu cầu giữ luồng độc lập. Các hồ sơ WARRANTY và INSPECTION đã tạo giữ nguyên loại.
+Theo [ADR 0035](../decisions/0035-site-members-and-customer-receipt.md), Customer Admin và Site Manager tạo Service Request cho sự cố hoặc sửa chữa (`REPAIR`). Bảo trì bắt đầu từ Maintenance Plan và Maintenance Task định kỳ, không tạo Service Request `MAINTENANCE`. Các hồ sơ lịch sử `WARRANTY` và `INSPECTION` đã tạo giữ nguyên loại.
 
 SR REPAIR và hồ sơ WARRANTY đi từ NEW → REVIEWING → PROCESSING qua WorkOrderCreated. Kết quả RESOLVED đã nghiệm thu đóng SR. Kết quả khác hoặc hủy riêng WO đưa SR về REVIEWING. Hủy cả yêu cầu đưa về CANCELLED.
 

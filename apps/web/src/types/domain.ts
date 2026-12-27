@@ -119,7 +119,7 @@ export interface RequestRecord {
   requestNo: string;
   customerId: string;
   equipmentId: string;
-  type: "WARRANTY" | "REPAIR" | "MAINTENANCE" | "INSPECTION";
+  type: "WARRANTY" | "REPAIR" | "INSPECTION";
   priority: Priority;
   title: string;
   description: string;

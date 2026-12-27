@@ -186,7 +186,7 @@ quyền mở tiến trình ngoài sandbox nếu môi trường chặn Chromium/C
 - `accounts.json`: invitation/activation/membership/retry N4 thật.
 - `browser.json`, `staff-seller-intake.png`, `workbook-partial.png`,
   `customer-seller-snapshot.png`: browser và ảnh đã kiểm tra trực quan.
-- `mau-nhap-ban-giao.xlsx`: file thật tải từ Web; `load-workbook-2000.xlsx`: fixture tải.
+- `mau-nhap-ban-giao.xlsx` và `load-workbook-2000.xlsx` là bằng chứng kiểm thử phiên bản cũ có sheet Điều khoản dịch vụ. Khi chạy demo hiện tại, tải lại [file 01 và 02 trên ứng dụng](../user-guide/catalogue-demo-walkthrough.md).
 - `load.json`, `load-run.json`: số liệu benchmark cuối, boundary đo ghi rõ.
 - `phieu-ban-giao-*-tat-ca.html`: file thật xuất riêng customer của test, không phải
   thông tin khách hàng thật. Không chứa token/password/DB credential.

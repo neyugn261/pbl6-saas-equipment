@@ -10,8 +10,7 @@ import { StatusBadge } from "../../components/Badges";
 import DirectoryExport from "../../components/DirectoryExport";
 import { serviceLabels } from "./service-detail-data";
 import type { Page } from "../../types/domain";
-import "./tenant-overview.css";
-import "./tenant-branch-detail.css";
+import "../../routes/live-administration.css";
 
 type Row = {
   id: string;
@@ -62,6 +61,7 @@ export default function TenantAttention() {
   return (
     <SetupPage
       title={title}
+      className="portal-org"
       wide
       back={{
         to:
@@ -70,10 +70,10 @@ export default function TenantAttention() {
         label: "Tổng quan doanh nghiệp",
       }}
     >
-      <section className="tenant-branch-detail tenant-attention ws-card">
-        <div className="branch-detail-toolbar tenant-attention-toolbar">
+      <section className="m1-card registration-directory">
+        <div className="ws-toolbar management-toolbar">
           <label>
-            Chi nhánh
+            Cơ sở
             <select
               value={branch}
               disabled={branches.loading || !!branches.error}
@@ -122,7 +122,7 @@ export default function TenantAttention() {
             }
           />
         </div>
-        <p>
+        <p className="ws-card-body">
           {maintenance
             ? "Công việc chưa hoàn tất, có ngày đến hạn trước hôm nay theo giờ Việt Nam."
             : "Mỗi dòng là một phụ tùng tại một kho, theo cùng điều kiện cảnh báo của hệ thống kho."}
@@ -130,7 +130,7 @@ export default function TenantAttention() {
         {(data.error || branches.error) && (
           <p role="alert">{data.error || branches.error}</p>
         )}
-        <div className="tenant-overview-table">
+        <div className="registration-directory__table admin-directory__table" tabIndex={0}>
           <table>
             <thead>
               <tr>

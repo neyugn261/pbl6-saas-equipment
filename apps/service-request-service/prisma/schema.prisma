@@ -30,7 +30,7 @@ model DocumentSequence {
   @@map("document_sequences")
 }
 
-/// type: WARRANTY | REPAIR | MAINTENANCE | INSPECTION.
+/// type: WARRANTY | REPAIR | INSPECTION.
 /// priority: LOW | NORMAL | HIGH | URGENT.
 /// status: NEW | REVIEWING | AWAITING_INFO | AWAITING_CUSTOMER_APPROVAL | ACCEPTED |
 ///         PROCESSING | RESOLVED | CLOSED | REJECTED | CANCELLED | COST_REJECTED.

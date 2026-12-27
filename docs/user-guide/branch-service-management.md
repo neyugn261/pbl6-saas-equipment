@@ -2,6 +2,24 @@
 
 Thiết kế: [ADR 0022](../decisions/0022-branch-service-management.md). Kết quả thực chạy: [nghiệm thu](../testing/branch-service-management.md).
 
+## Quản lý dịch vụ
+
+Với vai trò Service Manager, vào **Dịch vụ kỹ thuật → Quản lý dịch vụ** (`/app/service-requests`). Chọn **Hàng chờ** để xem nhanh từng hồ sơ hoặc **Bảng** để đối chiếu lịch và kỹ thuật viên.
+
+- Tìm theo tiêu đề, mã yêu cầu hoặc mã lệnh, kể cả lệnh cũ. Mỗi yêu cầu có một dòng. Lệnh đang hoạt động được ưu tiên hiển thị.
+- Chọn **Xem hồ sơ** để tiếp nhận, kiểm tra bảo hành, phân công và theo dõi thực hiện. Nếu có nhiều lệnh, dùng mục **Lệnh công việc** trong hồ sơ để xem lại từng lần khảo sát hoặc sửa chữa.
+- **Chờ xác nhận** gồm yêu cầu đã có kết quả đang chờ xác nhận. **Hoàn tất** gồm hồ sơ đã đóng, đã hủy hoặc bị từ chối và lệnh bảo trì đã kết thúc. Xem nhãn trạng thái để phân biệt kết quả.
+- Lệnh bảo trì định kỳ xuất hiện trực tiếp trong danh sách khi phát sinh từ kỳ bảo trì. Dùng **Bảo trì định kỳ** để quản lý kế hoạch và kỳ bảo trì.
+
+## Điều phối bảo trì trên bàn làm việc của Service Manager
+
+1. Mở **Bàn làm việc → Đến hạn bảo trì**. Danh sách gồm lệnh bảo trì chưa hoàn tất của chi nhánh có lịch bắt đầu đến hết hôm nay theo giờ Việt Nam, kể cả lệnh quá hạn.
+2. Lọc **Chờ phân công**, bấm vào dòng của thiết bị để mở **Phân công kỹ thuật viên**.
+3. Chọn kỹ thuật viên cùng chi nhánh, kiểm tra lịch, nhập giờ bắt đầu và kết thúc dự kiến rồi bấm **Xác nhận phân công**.
+4. Quay lại bàn làm việc. Lệnh đã giao chuyển sang **Chờ nhận việc**. Chọn **Tất cả lệnh chưa hoàn tất** để theo dõi các lệnh đang thực hiện.
+
+**Xem tất cả** mở bảng **Quản lý dịch vụ** với cùng bộ lọc ngày đến hạn và trạng thái. Với lô thiết bị cần lập lịch lần đầu, chọn **Lô cần hoàn tất lịch**.
+
 ## Các giai đoạn đã triển khai
 
 | Giai đoạn | Kết quả |
@@ -19,7 +37,7 @@ Thiết kế: [ADR 0022](../decisions/0022-branch-service-management.md). Kết 
 - Tenant Admin quản trị/xem tổng và phân bổ hồ sơ. Các quyền duyệt yêu cầu/xuất kho vẫn theo catalog, không tự cấp toàn bộ nghiệp vụ cho admin.
 - SERVICE_MANAGER có sẵn toàn bộ quyền tiếp nhận và điều phối. DISPATCHER giữ cho tài khoản cũ, không nhận lời mời hay người giữ role mới; muốn chuyển người cũ sang SERVICE_MANAGER thì admin đổi role rõ ràng.
 - Thay site routing ảnh hưởng ca mới; không sửa chi nhánh, thời hạn bảo hành hoặc lịch sử ca đã có. Chưa triển khai điều chuyển ca đang làm hoặc mượn kỹ thuật viên chéo chi nhánh.
-- Maintenance Plan/Task vẫn là cấu hình/lịch dùng chung. WO phát sinh mới được giao về chi nhánh. Khi chưa nhận routing, WO vào hàng chờ; bản routing đầu tiên có thể phân bổ WO maintenance còn CREATED/chưa có assignment. Consumer không gọi HTTP bằng token giả.
+- Danh sách kế hoạch bảo trì của Service Manager chỉ hiện kế hoạch thuộc chi nhánh được giao, cùng phạm vi với xem chi tiết và điều chỉnh. Kế hoạch tạo thủ công bởi Service Manager nhận chi nhánh của người tạo. Tenant Admin xem toàn doanh nghiệp. Khách hàng xem theo quyền doanh nghiệp và cơ sở. WO phát sinh mới được giao về chi nhánh. Khi chưa nhận routing, WO vào hàng chờ; bản routing đầu tiên có thể phân bổ WO maintenance còn CREATED/chưa có assignment. Consumer không gọi HTTP bằng token giả.
 
 ## Cập nhật môi trường
 
@@ -41,7 +59,9 @@ Tenant Admin:
 
 Khi Service Manager tạo cơ sở, hệ thống mặc định chọn chi nhánh chính của người tạo nếu có. Nhân viên không tự đổi chi nhánh của cơ sở sang chi nhánh khác.
 
-Khi khách gửi yêu cầu, hệ thống ưu tiên chi nhánh phụ trách riêng của thiết bị, tiếp đến là chi nhánh của cơ sở, cuối cùng là chi nhánh bán. Khi cả ba đều trống, Tenant Admin sẽ thấy yêu cầu trong **Yêu cầu chưa có chi nhánh**. Xem [quy tắc phân bổ](../decisions/0036-tenant-admin-service-overview.md).
+Khi nhập lô thiết bị bằng file 02, Tenant Admin chọn **Chi nhánh đại diện** đang hoạt động trước khi bấm **Chọn tệp**. Chi nhánh này là chi nhánh bán cho tất cả thiết bị mới trong lô. Nếu có nhiều chi nhánh bán, tách thành từng tệp. Đổi chi nhánh thì chọn lại tệp và kiểm tra lại. Service Manager dùng chi nhánh chính của tài khoản. Mẫu Excel không cần mã chi nhánh và các cột mã chi nhánh ở mẫu cũ sẽ được bỏ qua.
+
+Khi khách gửi yêu cầu, hệ thống ưu tiên chi nhánh phụ trách riêng của thiết bị, tiếp đến là chi nhánh của cơ sở, cuối cùng là chi nhánh bán. Khi cả ba đều trống, Tenant Admin xử lý tại **Quản trị doanh nghiệp → Ngoại lệ phân bổ**. Xem [quy tắc phân bổ](../decisions/0036-tenant-admin-service-overview.md).
 
 ## Kịch bản demo gọn
 

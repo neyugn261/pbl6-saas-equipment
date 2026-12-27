@@ -83,4 +83,12 @@ export class StaffCompanyController {
     const { name } = await this.tenants.get(requireTenantId(user));
     return { name };
   }
+
+  @Get('company/profile')
+  @RequirePermissions('branch:manage')
+  async profile(@CurrentUser() user: Principal) {
+    const { id, code, name, legalName, taxCode, address, email, phone, contactName, status } =
+      await this.tenants.get(requireTenantId(user));
+    return { id, code, name, legalName, taxCode, address, email, phone, contactName, status };
+  }
 }

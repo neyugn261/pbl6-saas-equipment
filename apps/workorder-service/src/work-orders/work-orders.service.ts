@@ -14,7 +14,7 @@ import {
   PatchWorkOrderDto,
   PRIORITIES,
   QuickDispatchDto,
-  WO_TYPES,
+  REQUEST_ORDER_TYPES,
 } from './dto';
 import { WorkOrdersRepository } from './work-orders.repository';
 
@@ -103,10 +103,10 @@ export class WorkOrdersService {
     if (!source || !sameUuid(source.id, serviceRequestId))
       throw missing('SERVICE_REQUEST_NOT_FOUND');
     const effectiveType = inputType ?? (source.onsite ? 'REPAIR' : source.type);
-    if (!WO_TYPES.includes(effectiveType))
+    if (!REQUEST_ORDER_TYPES.includes(effectiveType))
       throw invalid(
         'INVALID_WORK_ORDER_TYPE',
-        `Work Order type must be one of: ${WO_TYPES.join(', ')}`,
+        `Work Order type must be one of: ${REQUEST_ORDER_TYPES.join(', ')}`,
       );
     if (source.onsite) {
       if (!p.permissions.has('service_request:review') || !source.warrantyResult ||
@@ -139,7 +139,7 @@ export class WorkOrdersService {
         'Equipment reference does not match the Service Request',
       );
     if (
-      !WO_TYPES.includes(source.type) ||
+      !REQUEST_ORDER_TYPES.includes(source.type) ||
       !PRIORITIES.includes(source.priority)
     )
       throw invalid(

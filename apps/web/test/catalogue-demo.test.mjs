@@ -82,6 +82,23 @@ test("file 1 demonstrates new taxonomy/models separately from the seeded catalog
     ),
   );
 });
+test("the two demo downloads guide Tenant Admin through a single selling branch and customer submission", () => {
+  const spreadsheet = tab.load("features/equipment/spreadsheet.ts");
+  const download = (book) => new TextDecoder().decode(spreadsheet.makeXlsxWorkbook(book));
+  const catalogue = download(demo.catalogueDemoWorkbook());
+  const handover = download(demo.handoverDemoWorkbook());
+  for (const xml of [catalogue, handover]) {
+    assert.match(xml, /Tenant Admin.*chi nhánh đại diện Đà Nẵng.*chọn file 02/);
+    assert.doesNotMatch(xml, /Service Manager HCM|soldBranchCode|serviceBranchCode|soldBranchId|serviceBranchId/);
+  }
+  assert.match(handover, /một chi nhánh bán/);
+  assert.match(handover, /không tạo yêu cầu dịch vụ/);
+  const unit = demo.handoverDemoWorkbook()[1].rows.find(row => row.assetCode === "NK26-002");
+  assert.equal(unit.sellerHandoverStatus, "PENDING");
+  const site = seed.sites.find(row => row.code === unit.siteCode);
+  assert.equal(site.defaultServicingBranchId, seed.branches.find(row => row.code === "DN").id);
+});
+
 test("file 2 references configured model/package keys and mixes existing and new sites and includes one pending receipt", () => {
   const book = demo.handoverDemoWorkbook(),
     customers = book[0].rows,

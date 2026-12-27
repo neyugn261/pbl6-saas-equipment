@@ -106,12 +106,14 @@ const dashboardPath = "/dashboard";
 const requestsPath = "/app/inventory/requests";
 const unitQuantity = (quantity: string, unit: string) => [quantityText(quantity), unit].filter(Boolean).join(" ");
 
-export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} = {}) {
+export default function InventoryStaffDashboard({admin=false, branchId}: {admin?:boolean; branchId?:string} = {}) {
   const [params, setParams] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
+  const scope = branchId ? "&branchId=" + encodeURIComponent(branchId) : "";
+  const branchParams: Record<string, string> = branchId ? { branchId } : {};
   const warehouses = useWorkspaceData<Page<Warehouse>>(
-    "inventory", admin ? "/warehouses?page=1&pageSize=100" : "/warehouses?page=1&pageSize=1", revision,
+    "inventory", admin ? "/warehouses?page=1&pageSize=100" + scope : "/warehouses?page=1&pageSize=1", revision,
   );
   const warehouse = (admin && warehouses.data?.items.find(w=>w.id===params.get("warehouseId"))) || warehouses.data?.items[0];
   const warehouseId = warehouse ? encodeURIComponent(warehouse.id) : "";
@@ -135,7 +137,7 @@ export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} 
     restock: activeRestocks.data?.length,
   };
   const metrics: DeskMetric[] = groups.map(({ key, label, unit }) => ({
-    key, label, unit, state: key === "restock" ? activeRestocks : desk, count: totals[key], to: dashboardPath+"?tab="+key+(admin ? "&desk=inventory&warehouseId="+warehouseId : ""),
+    key, label, unit, state: key === "restock" ? activeRestocks : desk, count: totals[key], to: dashboardPath+"?tab="+key+(admin ? "&desk=inventory&warehouseId="+warehouseId + scope : ""),
   }));
   const group = groups.find(({ key }) => key === params.get("tab")) ?? groups[0];
   const queue = group.queues.find(({ key }) => key === params.get("queue")) ??
@@ -211,18 +213,18 @@ export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} 
     };
   }) ?? [];
   function openSelection(nextQueue: string, nextPage: number) {
-    setParams({ ...(admin ? {desk:"inventory",warehouseId} : {}), tab: group.key, queue: nextQueue, ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
+    setParams({ ...(admin ? {desk:"inventory",warehouseId,...branchParams} : {}), tab: group.key, queue: nextQueue, ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
   }
   return (
     <div className="ws-page service-desk inventory-staff-desk">
       <header className="page-title-header">
         <div><PageTitle title="Bàn làm việc"/><p>Nhân viên kho · {warehouse?.name ?? "Kho phụ tùng"}</p></div>
-        <div className="desk-actions">{admin && warehouse && <select aria-label="Kho" value={warehouse.id} onChange={e=>setParams({desk:"inventory",warehouseId:e.target.value,tab:group.key})}>{warehouses.data?.items.map(w=><option key={w.id} value={w.id}>{w.name} · {w.code}</option>)}</select>}<button className="ws-button ws-button--secondary" onClick={refresh}><RefreshCw size={16}/>Làm mới</button></div>
+        <div className="desk-actions">{admin && warehouse && <select aria-label="Kho" value={warehouse.id} onChange={e=>setParams({desk:"inventory",...branchParams,warehouseId:e.target.value,tab:group.key})}>{warehouses.data?.items.map(w=><option key={w.id} value={w.id}>{w.name} · {w.code}</option>)}</select>}<button className="ws-button ws-button--secondary" onClick={refresh}><RefreshCw size={16}/>Làm mới</button></div>
       </header>
       <DataState {...warehouses} retry={refresh}>
         {warehouses.data && !warehouse && (
           <ServiceCard title="Kho được phân công">
-            <EmptyState title="Chưa có kho được phân công" description="Liên hệ quản trị viên doanh nghiệp để được phân công kho." />
+            <EmptyState title={admin ? "Chi nhánh chưa có kho" : "Chưa có kho được phân công"} description={admin ? "Chọn chi nhánh khác để xem kho." : "Liên hệ quản trị viên doanh nghiệp để được phân công kho."} />
           </ServiceCard>
         )}
         {warehouse && (

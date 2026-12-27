@@ -84,9 +84,9 @@ async function main() {
   const r = new DemoRuntime({ test: true });
   await seed(["--reset", "--strict"]);
   const before = await snapshot(r.urls);
-  assert.equal(before.identity.users, catalog.users.length + 2 + catalog.administration.staffInvitations.length);
+  assert.equal(before.identity.users, catalog.users.length + 1 + catalog.administration.staffInvitations.length);
   assert.equal(before.organization.customer_sites, 6);
-  assert.equal(before.organization.tenant_contracts, 9);
+  assert.equal(before.organization.tenant_contracts, 10);
   assert.equal(before.organization.tenant_contract_attachments, 1);
   assert.equal(before.asset.equipment_registrations, 12);
   assert.equal(before.workorder.service_reports, 2);

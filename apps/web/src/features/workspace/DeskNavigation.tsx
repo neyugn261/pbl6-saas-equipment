@@ -20,6 +20,7 @@ const metricIcons: Record<string, LucideIcon> = {
   "model-setup": Boxes,
   services: Wrench,
   coordination: Users,
+  "maintenance-due": CalendarDays,
   planning: CalendarDays,
   parts: ClipboardList,
   support: Truck,
@@ -133,7 +134,7 @@ export function DeskNavigation({
     (m) => !m.state.loading && !m.state.error && m.count != null,
   );
   const total = metrics.reduce((sum, m) => sum + (m.count ?? 0), 0);
-  const colors = ["var(--shop-accent)", "#346b65", "#446283", "#896622"];
+  const colors = ["var(--shop-accent)", "#346b65", "#446283", "#896622", "#74518b"];
   let angle = 0;
   const stops = metrics.flatMap((metric, i) => {
     if (!metric.count) return [];

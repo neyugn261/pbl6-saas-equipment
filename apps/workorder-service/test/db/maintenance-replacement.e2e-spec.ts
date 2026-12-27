@@ -329,6 +329,14 @@ describe('Explicit Maintenance replacement — real PostgreSQL and business idem
     reused.payload.replacementWorkOrderId = randomUUID();
     await rejected(reused);
   });
+  it('cannot move a maintenance order to a service request', async () => {
+    const { event } = await fixture();
+    await expect(db.workOrder.update({
+      where: { id: event.payload.previousWorkOrderId },
+      data: { maintenanceTaskId: null, serviceRequestId: randomUUID() },
+    })).rejects.toThrow(/work_orders_maintenance_requires_task/);
+  });
+
   it.each([
     'tenant',
     'task',
@@ -355,7 +363,7 @@ describe('Explicit Maintenance replacement — real PostgreSQL and business idem
     if (name === 'srSource')
       await db.workOrder.update({
         where: { id: event.payload.previousWorkOrderId },
-        data: { maintenanceTaskId: null, serviceRequestId: randomUUID() },
+        data: { type: 'REPAIR', maintenanceTaskId: null, serviceRequestId: randomUUID() },
       });
     await rejected(event);
   });

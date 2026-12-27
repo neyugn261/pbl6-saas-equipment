@@ -18,6 +18,7 @@ test("QR scan offers a scoped sign-in when public lookup is unavailable and keep
     }, { status }));
     const h = hooks();
     const { PublicQrLandingPage } = tab.load("routes/MinhAssetUx.tsx", { './location-order': tab.load('routes/location-order.ts'),
+      "../features/reports/useBranches": { useBranches: () => ({items: []}) },
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": { Link: "link", Navigate: "navigate", useParams: () => ({ token: "sample-token" }) },
@@ -136,6 +137,7 @@ test("an interrupted bulk import survives navigation and retries the original co
       h = hooks();
     const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
     const { BulkHandoverPage } = tab.load("routes/MinhAssetUx.tsx", { './location-order': tab.load('routes/location-order.ts'), "./administration-ui": { AdminDialog: "bulk-dialog" },
+      "../features/reports/useBranches": { useBranches: () => ({items: []}) },
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": { Link: "a", useParams: () => ({}) },

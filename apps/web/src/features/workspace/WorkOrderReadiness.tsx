@@ -65,7 +65,7 @@ export default function WorkOrderReadiness({
         </span>
       </div>
       <div>
-        <small>{order.type === "INSPECTION" ? "Kết quả khảo sát" : "Kết quả sửa chữa"}</small>
+        <small>{order.type === "INSPECTION" ? "Kết quả khảo sát" : order.type === "MAINTENANCE" ? "Kết quả bảo trì" : "Kết quả sửa chữa"}</small>
         <strong>
           {report.loading
             ? "Đang tải kết quả…"
@@ -109,7 +109,7 @@ export default function WorkOrderReadiness({
           </Link>
         )}
       </div>
-      <div className="workshop-readiness-wide">
+      {(partsUnavailable || Boolean(parts?.length)) && <div className="workshop-readiness-wide">
         <small>Đối soát phụ tùng</small>
         <strong>
           {partsUnavailable || !parts
@@ -133,7 +133,7 @@ export default function WorkOrderReadiness({
             rõ kết quả.
           </span>
         )}
-      </div>
+      </div>}
       {order.type === "INSPECTION" && order.status === "COMPLETED" && Boolean(order.serviceRequestId) && (
         <p className="workshop-readiness-wide">Đã hoàn tất khảo sát. Mở yêu cầu liên quan để xem kết quả và lập dự toán khi đủ điều kiện.</p>
       )}

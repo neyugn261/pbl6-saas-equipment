@@ -94,20 +94,3 @@
   width: 100%;
   accent-color: #247b69;
 }
-.tenant-branch-detail .tenant-overview-table {
-  overflow: auto;
-}
-.tenant-branch-detail .tenant-overview-table table {
-  min-width: 850px;
-  table-layout: auto;
-}
-.tenant-branch-detail .tenant-overview-table th {
-  white-space: nowrap;
-}
-.tenant-branch-detail .tenant-overview-table td {
-  min-width: 105px;
-  overflow-wrap: break-word;
-}
-.tenant-branch-detail .tenant-overview-table td:first-child {
-  min-width: 190px;
-}

@@ -96,7 +96,6 @@ import CustomerRepresentative from "./routes/CustomerRepresentative";
 import QrPage from "./routes/QrPage";
 import EstimatePanel from "./routes/EstimatePanel";
 import ServiceQualityPanel from "./features/workspace/ServiceQualityPanel";
-import TenantBranchDetail from "./features/workspace/TenantBranchDetail";
 import TenantAttention from "./features/workspace/TenantAttention";
 import { NotificationInbox } from "./features/notifications/NotificationInbox";
 import { TenantContractDetailPage } from "./routes/TenantContracts";
@@ -264,6 +263,7 @@ const TenantDetailPage = lazy(() =>
     default: module.TenantDetailPage,
   })),
 );
+const TenantBranchDetail = lazy(() => import("./features/workspace/TenantBranchDetail"));
 const BranchesPage = lazy(() =>
   import("./routes/LiveAdministration").then((module) => ({
     default: module.BranchesPage,
@@ -346,7 +346,27 @@ function EquipmentCatalogueRedirect() {
   return <Navigate to={equipmentCatalogueTarget(search, id)} replace />;
 }
 
-const WorkOrderListPage = lazy(() =>
+const ManagerServicesPage = lazy(() => import("./features/workspace/ManagerServicesPage"));
+function WorkOrderListPage() {
+  const { profile } = useSession();
+  const { search } = useLocation();
+  if (!isServiceManager(profile)) return <SeparateWorkOrdersPage />;
+  const params = new URLSearchParams(search);
+  if (params.has("status")) {
+    params.set("orderStatus", params.get("status")!);
+    params.delete("status");
+  }
+  if (params.has("type")) {
+    params.set("orderType", params.get("type")!);
+    params.delete("type");
+  }
+  if (params.get("view") === "list") {
+    params.set("layout", "table");
+    params.delete("view");
+  }
+  return <Navigate replace to={{ pathname: "/app/service-requests", search: params.toString() }} />;
+}
+const SeparateWorkOrdersPage = lazy(() =>
   import("./features/workspace/OperationsPages").then((module) => ({
     default: module.WorkspaceWorkOrdersPage,
   })),
@@ -383,7 +403,6 @@ const actionLabels: Record<string, string> = {
 const requestTypeLabels: Record<string, string> = {
   WARRANTY: "Bảo hành",
   REPAIR: "Sửa chữa",
-  MAINTENANCE: "Bảo trì",
   INSPECTION: "Khảo sát",
 };
 function Problem({ error }: { error: unknown }) {
@@ -676,7 +695,8 @@ function EquipmentPage() {
   );
 }
 function RequestsPage() {
-  return <WorkspaceRequestsPage />;
+  const { profile } = useSession();
+  return isServiceManager(profile) ? <ManagerServicesPage /> : <WorkspaceRequestsPage />;
 }
 function RequestActivity({
   viewerId,
@@ -1131,15 +1151,9 @@ function RequestDetailPage() {
     />
   );
   const customerView = profile?.userType === "CUSTOMER";
-  const maintenance = customerView && current?.type === "MAINTENANCE";
   const overviewTab = useRef<HTMLButtonElement>(null);
   const decisionTab = useRef<HTMLButtonElement>(null);
   const moreActions = useRef<HTMLDetailsElement>(null);
-  const costsOnly =
-    maintenance &&
-    !current?.warrantyCheck &&
-    !current?.coverageAssessment &&
-    !current?.appliedWarrantyPolicy;
   function openAction(action: string) {
     if (moreActions.current) moreActions.current.open = false;
     setPendingAction(action);
@@ -1243,9 +1257,7 @@ function RequestDetailPage() {
             <div className="customer-request-meta">
               <strong>{current.requestNo}</strong>
               <span>
-                {maintenance
-                  ? "Bảo trì theo yêu cầu"
-                  : (requestTypeLabels[current.type] ?? current.type)}
+                {requestTypeLabels[current.type] ?? current.type}
               </span>
               <time dateTime={current.createdAt}>
                 Gửi lúc {formatDate(current.createdAt)}
@@ -1464,7 +1476,6 @@ function RequestDetailPage() {
                     >
                       <div className="sd-stack request-overview-main">
                         <RequestDescription
-                          maintenance={maintenance}
                           description={current.description}
                         />
                         {current.infoRequest && (
@@ -1771,8 +1782,7 @@ function RequestDetailPage() {
                                     ? "Đã phân bổ"
                                     : "Chờ phân bổ",
                                 },
-                                ...(!maintenance &&
-                                current.warrantyCheck?.result
+                                ...(current.warrantyCheck?.result
                                   ? [
                                       {
                                         label: "Bảo hành khi xét duyệt",
@@ -1811,16 +1821,13 @@ function RequestDetailPage() {
                   key: "decision",
                   buttonRef: decisionTab,
                   label: customerView
-                    ? costsOnly
-                      ? "Chi phí"
-                      : "Chi phí & bảo hành"
+                    ? "Chi phí & bảo hành"
                     : intake
                       ? "Hồ sơ & chính sách"
                       : "Bảo hành & dự toán",
                   content: (
                     <div className="sd-stack request-policy-section">
                       <RequestDossierExtras
-                        costsOnly={costsOnly}
                         equipmentId={current.equipmentId}
                         requestId={current.id}
                         revision={version}
@@ -1841,7 +1848,7 @@ function RequestDetailPage() {
                       )}
                       {!intake && (
                         <>
-                          {!costsOnly && assessmentPanel}
+                          {assessmentPanel}
                           {estimatePanel}
                         </>
                       )}
@@ -2283,6 +2290,11 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       path: "/app/inventory/transactions",
       element: <InventoryTransactionsRoute />,
       roles: ["TENANT_ADMIN", "INVENTORY_STAFF"],
+    },
+    {
+      path: "/app/organization/company",
+      element: <PortalCompanyPage />,
+      roles: ["TENANT_ADMIN"],
     },
     {
       path: "/app/organization/service-branches",

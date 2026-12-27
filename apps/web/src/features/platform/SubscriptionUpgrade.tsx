@@ -1,3 +1,4 @@
+import { SetupPage } from "../../routes/registration-shared";
 import { StatusBadge } from "../../components/Badges";
 
 import { useRef, useState } from 'react';
@@ -26,28 +27,68 @@ const labels: Record<string, string> = {
   PENDING: 'Chờ tiếp nhận', PROCESSING: 'Đang trao đổi', APPROVED: 'Đã duyệt · chờ phụ lục', COMPLETED: 'Đã nâng cấp', REJECTED: 'Từ chối', CANCELLED: 'Đã rút',
 };
 const upgradeStatus = (row: Upgrade) => row.status === 'APPROVED' && row.appliedAt ? 'Đã lập phụ lục · chờ hiệu lực' : labels[row.status];
-const dimensions: Record<string, string> = { equipment: 'Thiết bị', users: 'Tài khoản nội bộ', branches: 'Chi nhánh' };
+const dimensions: Record<string, string> = { equipment: 'Thiết bị', users: 'Tài khoản nội bộ', branches: 'Cơ sở' };
 const number = (n: number | null | undefined) => n == null ? 'Chưa có dữ liệu' : n.toLocaleString('vi-VN');
 const reloadButton = (reload: () => void) => <button className="ws-button ws-button--secondary" onClick={reload}>Làm mới</button>;
 
-export function SubscriptionUpgradeNotice() {
-  const data = useDirectory<Overview>('organization', '/subscription');
-  if (!data.value || (!data.value.eligible && !data.value.pending)) return null;
-  return <aside className="subscription-upgrade-notice">
-    <ArrowUpRight size={22} aria-hidden="true" />
-    <div><strong>{data.value.pending ? 'Đề xuất nâng cấp đang được xử lý' : 'Doanh nghiệp đã chạm hạn mức gói dịch vụ'}</strong>
-      <p>{data.value.pending ? upgradeStatus(data.value.pending) :
-        data.value.reached.map(key => dimensions[key]).join(', ') + ' đã đạt hoặc vượt hạn mức.'}</p></div>
-    <Link className="ws-button ws-button--secondary" to="/app/subscription">{data.value.pending ? 'Theo dõi đề xuất' : 'Xem gói nâng cấp'}</Link>
-  </aside>;
-}
-function UsageCards({ row }: { row: UsageRow }) {
-  const stats = [
+function usageStats(row: UsageRow) {
+  return [
     { label: 'Thiết bị', used: row.equipment, limit: row.current?.equipmentLimit },
     { label: 'Tài khoản nội bộ', used: row.users?.total ?? null, limit: row.current?.userLimit },
-    { label: 'Chi nhánh', used: row.branches, limit: row.current?.branchLimit },
+    { label: 'Cơ sở', used: row.branches, limit: row.current?.branchLimit },
   ];
-  return <div className="upgrade-usage-grid">{stats.map(s => {
+}
+
+export function TenantSubscriptionDesk({ revision, retry }: { revision: number; retry: () => void }) {
+  const { value, loading, error } = useDirectory<Overview>('organization', '/subscription', revision);
+  const [copyState, setCopyState] = useState<'ready' | 'copied' | 'manual'>('ready');
+  if (loading) return <p role="status">Đang tải hạn mức thuê bao…</p>;
+  if (error || !value) return <p role="alert">Không tải được hạn mức thuê bao. <button onClick={retry}>Thử lại</button></p>;
+  const { usage, pending, eligible, reached } = value;
+  const { tenant, current, next } = usage;
+  const plan = current ? `Gói ${current.planName} · đến ${endDate(current.endsExclusive)}` : 'Chưa có gói đang hiệu lực';
+  const message = pending ? `Đề xuất lên ${pending.snapshot.target.name} · ${upgradeStatus(pending)}`
+    : !current ? 'Liên hệ quản trị nền tảng để xác minh kỳ thuê bao.'
+    : reached.length ? `${reached.map(key => dimensions[key]).join(', ')} đã đạt hoặc vượt hạn mức. ` +
+      (eligible ? 'Chọn gói phù hợp để gửi đề xuất cho quản trị nền tảng.' : 'Liên hệ quản trị nền tảng để được tư vấn.')
+    : usage.equipment == null || usage.users == null ? 'Chưa đủ số liệu để đối chiếu hạn mức.'
+    : 'Theo dõi mức sử dụng trước khi mở thêm cơ sở hoặc cấp tài khoản.';
+  const summary = [
+    `${tenant.name} (${tenant.code}) · ${plan}`,
+    ...usageStats(usage).map(s => s.label + ': ' + number(s.used) + (s.limit == null ? '' : ' / ' + number(s.limit))),
+    'Ngày đối chiếu: ' + vnDate(value.asOf),
+    pending ? message : 'Nhờ quản trị nền tảng tư vấn về hạn mức và kỳ thuê bao phù hợp.',
+  ].join('\n');
+  async function copySummary() {
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
+  return <section className="subscription-upgrade tenant-subscription" aria-label="Hạn mức và liên hệ nền tảng">
+    <header>
+      <div><h2>{plan}</h2><p>{message}</p>
+        {next && <p>Kỳ tiếp theo · {next.planName} từ {vnDate(next.startsOn)}</p>}
+      </div>
+      <div className="cd-actions">
+        <button type="button" className="ws-button ws-button--secondary" onClick={copySummary}>
+          {copyState === 'copied' ? 'Đã sao chép' : 'Sao chép số liệu'}
+        </button>
+        <Link className="ws-button ws-button--primary" to="/app/subscription">
+          {pending ? 'Theo dõi đề xuất' : eligible ? 'Đề xuất nâng cấp' : 'Xem thuê bao'} <ArrowUpRight size={16}/>
+        </Link>
+      </div>
+    </header>
+    {copyState === 'manual' && <textarea readOnly rows={5} aria-label="Số liệu liên hệ quản trị nền tảng"
+      value={summary} onFocus={e => e.currentTarget.select()} />}
+    <UsageCards row={usage} />
+  </section>;
+}
+
+function UsageCards({ row }: { row: UsageRow }) {
+  return <div className="upgrade-usage-grid">{usageStats(row).map(s => {
     const known = s.used != null && s.limit != null;
     const percent = known ? Math.round(s.used! / s.limit! * 100) : null;
     return <section key={s.label} className="upgrade-usage-card" data-limit={known && s.used! >= s.limit!}>
@@ -57,7 +98,7 @@ function UsageCards({ row }: { row: UsageRow }) {
         aria-valuetext={known ? number(s.used) + ' trên ' + number(s.limit) : 'Chưa có dữ liệu'}>
         <span style={{ width: (percent == null ? 0 : Math.min(100, percent)) + '%' }} />
       </div>
-      <small>{!known ? 'Chưa xác định được mức sử dụng' : s.used! >= s.limit! ? 'Đã chạm hạn mức' : 'Còn ' + number(s.limit! - s.used!)}</small>
+      <small>{!known ? 'Chưa xác định được hạn mức hoặc số liệu' : s.used! > s.limit! ? 'Vượt ' + number(s.used! - s.limit!) + ' so với hạn mức' : s.used === s.limit ? 'Đã chạm hạn mức' : 'Còn ' + number(s.limit! - s.used!)}</small>
     </section>;
   })}</div>;
 }
@@ -76,7 +117,7 @@ function UpgradeQuota({ label, used, limit }: { label: string; used: number | nu
 }
 function PlanSummary({ plan }: { plan: Plan }) {
   return <><strong>{plan.name}</strong><span className="upgrade-plan-price">{money(plan.monthlyPrice)}<small> / tháng</small></span>
-    <ul><li>{number(plan.equipmentLimit)} thiết bị</li><li>{number(plan.userLimit)} tài khoản nội bộ</li><li>{number(plan.branchLimit)} chi nhánh</li></ul></>;
+    <ul><li>{number(plan.equipmentLimit)} thiết bị</li><li>{number(plan.userLimit)} tài khoản nội bộ</li><li>{number(plan.branchLimit)} cơ sở</li></ul></>;
 }
 export function TenantSubscriptionPage() {
   const [revision, refresh] = useState(0), [selected, select] = useState<Plan | null>(null), [success, setSuccess] = useState(false);
@@ -87,7 +128,7 @@ export function TenantSubscriptionPage() {
   const reload = () => refresh(v => v + 1);
   const info = data.value, current = info?.usage.current;
   const basicOrStandard = current && ['BASIC', 'STANDARD'].includes(current.planCode.toUpperCase());
-  return <Screen title="Gói thuê bao của doanh nghiệp" actions={reloadButton(reload)}>
+  return <SetupPage wide className="portal-org" title="Gói thuê bao" actions={reloadButton(reload)}>
     <div className="subscription-upgrade">
       <State {...data} retry={reload} />
       {info && <>
@@ -101,7 +142,7 @@ export function TenantSubscriptionPage() {
         {basicOrStandard && <ServiceCard title="Đề xuất nâng cấp gói">
           {info.pending ? <div className="upgrade-status-message"><strong>{labels[info.pending.status]}</strong>
             <p>Đề xuất lên {info.pending.snapshot.target.name} đã được ghi nhận. Theo dõi phản hồi trong lịch sử bên dưới.</p></div> :
-            !info.reached.length ? <p>Gói hiện tại vẫn còn hạn mức. Bạn có thể gửi đề xuất nâng cấp khi thiết bị, tài khoản nội bộ hoặc chi nhánh chạm hạn mức.</p> :
+            !info.reached.length ? <p>Gói hiện tại vẫn còn hạn mức. Bạn có thể gửi đề xuất nâng cấp khi thiết bị, tài khoản nội bộ hoặc cơ sở chạm hạn mức.</p> :
             !info.targets.length ? <p>Chưa có gói cao hơn phù hợp với mức sử dụng hiện tại. Vui lòng liên hệ quản trị nền tảng để được tư vấn.</p> :
             <><p><strong>{info.reached.map(k => dimensions[k]).join(', ')}</strong> đã đạt hoặc vượt hạn mức. Chọn gói cao hơn để gửi đề xuất.</p>
               <div className="upgrade-plan-grid">{info.targets.map(plan => <article key={plan.id} className="upgrade-plan-card">
@@ -122,7 +163,7 @@ export function TenantSubscriptionPage() {
       <div className="upgrade-success"><CheckCircle2 size={30} /><p>Quản trị nền tảng sẽ tiếp nhận và liên hệ theo thông tin bạn cung cấp.</p>
         <button className="ws-button" onClick={() => setSuccess(false)}>Đã hiểu</button></div>
     </AdminDialog>}
-  </Screen>;
+  </SetupPage>;
 }
 function UpgradeForm({ plan, info, close, done }: { plan: Plan; info: Overview; close: () => void; done: () => void }) {
   const mutation = useMutation(), { profile } = useSession();

@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useDirectory } from "../../routes/registration-data";
@@ -5,19 +6,18 @@ import {
   DirectoryPagination,
   SetupPage,
 } from "../../routes/registration-shared";
-import { ServiceCard, ServiceFacts, ServiceSections } from "./ServiceDetailUI";
+import { ServiceCard, ServiceSections } from "./ServiceDetailUI";
 import { RelatedName } from "./WorkspaceUI";
 import { StatusBadge } from "../../components/Badges";
-import {
-  BranchReview,
-  WarehouseCells,
-  type StaffMember,
-} from "./TenantGovernance";
-import { api } from "../../api/client";
-import { roleNames, type WorkspaceRole } from "./role-workspace";
+import { BranchReview, WarehouseCells } from "./TenantGovernance";
 import { maintenanceLabel } from "../equipment/maintenance-label";
 import type { Page } from "../../types/domain";
-import "./tenant-branch-detail.css";
+import {
+  BranchForm,
+  SiteFacts,
+  UsersPage,
+} from "../../routes/LiveAdministration";
+import TableToolbar from "./TableToolbar";
 type Branch = {
   id: string;
   code: string;
@@ -57,7 +57,9 @@ function BranchRows({
   area,
   path,
   kind,
+  choose,
 }: {
+  choose?: (value: string) => void;
   area:
     | "organization"
     | "assetM2"
@@ -90,24 +92,55 @@ function BranchRows({
       plans: "/app/maintenance/" + x.id,
     })[kind];
   return (
-    <>
-      <div className="branch-detail-toolbar">
-        <label>
-          Tìm kiếm
-          <input
-            type="search"
-            maxLength={100}
-            placeholder="Mã hoặc tên…"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-      </div>
-      {data.error && <p role="alert">{data.error}</p>}
-      <div className="tenant-overview-table">
+    <section
+      className="m1-card registration-directory"
+      aria-label={
+        {
+          sites: "Địa điểm phụ trách",
+          equipment: "Thiết bị",
+          requests: "Yêu cầu dịch vụ",
+          orders: "Lệnh công việc",
+          plans: "Kế hoạch bảo trì",
+          warehouses: "Kho phụ tùng",
+        }[kind]
+      }
+    >
+      <TableToolbar
+        query={q}
+        onQuery={(value) => {
+          setQ(value);
+          setPage(1);
+        }}
+        placeholder="Tìm theo mã hoặc tên…"
+        onReset={() => {
+          setQ("");
+          setPage(1);
+        }}
+      >
+        {choose && (
+          <label>
+            Loại hồ sơ
+            <select
+              value={kind}
+              onChange={(event) => choose(event.target.value)}
+            >
+              <option value="requests">Yêu cầu dịch vụ</option>
+              <option value="orders">Lệnh công việc</option>
+            </select>
+          </label>
+        )}
+      </TableToolbar>
+      {data.error && (
+        <p className="ws-card-body" role="alert">
+          {data.error}
+        </p>
+      )}
+      <div
+        className="registration-directory__table admin-directory__table"
+        role="region"
+        aria-label="Danh sách hồ sơ"
+        tabIndex={0}
+      >
         <table>
           <thead>
             <tr>
@@ -143,22 +176,34 @@ function BranchRows({
                   "Chờ duyệt",
                 ],
               }[kind].map((label) => (
-                <th key={label}>{label}</th>
+                <th scope="col" key={label}>
+                  {label}
+                </th>
               ))}
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col" className="admin-directory__actions">
+                Thao tác
+              </th>
             </tr>
           </thead>
           <tbody>
             {data.value?.items.map((x) => (
               <tr key={x.id}>
                 <td>
-                  <Link to={target(x)}>
+                  <Link className="registration-directory__name" to={target(x)}>
                     {kind === "plans" && x.name
                       ? maintenanceLabel(x.name)
-                      : x.name || x.title || x.assetCode || x.code}
+                      : x.name ||
+                        x.title ||
+                        x.assetCode ||
+                        x.code ||
+                        x.requestNo ||
+                        x.workOrderNo ||
+                        "Xem hồ sơ"}
                   </Link>
-                  <small>{x.code || x.requestNo || x.workOrderNo}</small>
+                  {(x.name || x.title || x.assetCode) && (
+                    <small>{x.code || x.requestNo || x.workOrderNo}</small>
+                  )}
                 </td>
                 {kind === "sites" ? (
                   <>
@@ -256,8 +301,17 @@ function BranchRows({
                 <td>
                   <StatusBadge status={x.status} />
                 </td>
-                <td>
-                  <Link to={target(x)}>Mở hồ sơ</Link>
+                <td className="admin-directory__actions">
+                  <div className="portal-branch-actions">
+                    <Link
+                      className="row-icon-action"
+                      to={target(x)}
+                      title="Xem chi tiết"
+                      aria-label={`Xem chi tiết ${x.name || x.title || x.code || x.requestNo || x.workOrderNo || "hồ sơ"}`}
+                    >
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -277,114 +331,15 @@ function BranchRows({
           </tbody>
         </table>
       </div>
-      <DirectoryPagination
-        page={page}
-        total={data.value?.total ?? 0}
-        label="hồ sơ"
-        onChange={setPage}
-      />
-    </>
-  );
-}
-function Staff({ id }: { id: string }) {
-  const [page, setPage] = useState(1);
-  const [revision, refresh] = useState(0),
-    [error, report] = useState(""),
-    [busy, wait] = useState(false);
-  const people = useDirectory<StaffMember[]>(
-    "organization",
-    "/branches/review/staff",
-    revision,
-  );
-  async function remove(userId: string) {
-    if (
-      !window.confirm(
-        "Gỡ phân công tại chi nhánh này? Tài khoản vẫn được giữ lại.",
-      )
-    )
-      return;
-    wait(true);
-    try {
-      await api.organization("/branches/" + id + "/users/" + userId, {
-        method: "DELETE",
-      });
-      refresh((x) => x + 1);
-      report("");
-    } catch (e) {
-      report(e instanceof Error ? e.message : "Không thể gỡ phân công.");
-    } finally {
-      wait(false);
-    }
-  }
-  const state = useDirectory<
-    { id: string; userId: string; isPrimary: boolean }[]
-  >("organization", `/branches/${id}/users`, revision);
-  return (
-    <>
-      {(error || state.error || people.error) && (
-        <p role="alert">{error || state.error || people.error}</p>
+      {((data.value?.total ?? 0) > 0 || page > 1) && (
+        <DirectoryPagination
+          page={page}
+          total={data.value?.total ?? 0}
+          label="hồ sơ"
+          onChange={setPage}
+        />
       )}
-      <div className="tenant-overview-table">
-        <table>
-          <thead>
-            <tr>
-              <th>Nhân viên</th>
-              <th>Vai trò</th>
-              <th>Phân công chi nhánh</th>
-              <th>Quản lý</th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.value?.slice((page - 1) * 20, page * 20).map((x) => (
-              <tr key={x.id}>
-                <td>
-                  <RelatedName
-                    area="identity"
-                    path={"/users/" + x.userId}
-                    fallback="Chưa tải được tên nhân viên"
-                  />
-                </td>
-                <td>
-                  {people.value
-                    ?.find((m) => m.id === x.userId)
-                    ?.roles.map((r) => roleNames[r as WorkspaceRole] || r)
-                    .join(", ") || "—"}
-                </td>
-                <td>{x.isPrimary ? "Chi nhánh chính" : "Chi nhánh bổ sung"}</td>
-                <td>
-                  <Link to="/app/organization/users">Hồ sơ nhân viên</Link>{" "}
-                  <button
-                    type="button"
-                    className="ws-button ws-button--secondary"
-                    disabled={busy}
-                    onClick={() => remove(x.userId)}
-                  >
-                    Gỡ phân công
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!state.value?.length && (
-              <tr>
-                <td colSpan={4}>
-                  {state.loading
-                    ? "Đang tải…"
-                    : state.error
-                      ? "Chưa tải được dữ liệu."
-                      : "Chưa có nhân viên được gán."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      <DirectoryPagination
-        page={page}
-        total={state.value?.length ?? 0}
-        label="nhân viên"
-        onChange={setPage}
-      />
-    </>
+    </section>
   );
 }
 function BranchServices({ id }: { id: string }) {
@@ -396,51 +351,34 @@ function BranchServices({ id }: { id: string }) {
   function choose(value: string) {
     setKind(value);
     window.history.replaceState(
-      null,
+      window.history.state,
       "",
       "#section=requests" + (value === "orders" ? "&kind=orders" : ""),
     );
   }
   return (
-    <ServiceCard title="Yêu cầu dịch vụ & lệnh xử lý">
-      <div
-        className="branch-service-tabs"
-        role="group"
-        aria-label="Loại hồ sơ dịch vụ"
-      >
-        <button
-          type="button"
-          className="ws-button ws-button--secondary"
-          aria-pressed={kind === "requests"}
-          onClick={() => choose("requests")}
-        >
-          Yêu cầu dịch vụ
-        </button>
-        <button
-          type="button"
-          className="ws-button ws-button--secondary"
-          aria-pressed={kind === "orders"}
-          onClick={() => choose("orders")}
-        >
-          Lệnh công việc
-        </button>
-      </div>
-      <BranchRows
-        key={id + kind}
-        area={kind === "orders" ? "workorders" : "requestsLive"}
-        path={
-          (kind === "orders" ? "/work-orders" : "/service-requests") +
-          "?branchId=" +
-          id
-        }
-        kind={kind === "orders" ? "orders" : "requests"}
-      />
-    </ServiceCard>
+    <BranchRows
+      choose={choose}
+      key={id + kind}
+      area={kind === "orders" ? "workorders" : "requestsLive"}
+      path={
+        (kind === "orders" ? "/work-orders" : "/service-requests") +
+        "?branchId=" +
+        id
+      }
+      kind={kind === "orders" ? "orders" : "requests"}
+    />
   );
 }
 export default function TenantBranchDetail() {
   const { id = "" } = useParams();
-  const state = useDirectory<Branch>("organization", "/branches/" + id);
+  const [revision, refresh] = useState(0);
+  const [editing, setEditing] = useState<string | null>(null);
+  const state = useDirectory<Branch>(
+    "organization",
+    "/branches/" + id,
+    revision,
+  );
   useEffect(() => {
     const redirect = () => {
       const key = new URLSearchParams(window.location.hash.slice(1)).get(
@@ -458,88 +396,98 @@ export default function TenantBranchDetail() {
 
   return (
     <SetupPage
-      title={state.value?.name ?? "Chi tiết chi nhánh"}
+      title={state.value?.name ?? "Chi tiết cơ sở"}
+      className="portal-org portal-branch-page portal-branch-page--detail"
       wide
-      back={{ to: "/app/organization/branches", label: "Danh sách chi nhánh" }}
+      back={{ to: "/app/organization/branches", label: "Về danh sách cơ sở" }}
     >
       {state.error && <p role="alert">{state.error}</p>}
-      {state.loading && <p role="status">Đang tải chi nhánh…</p>}
+      {state.loading && <p role="status">Đang tải cơ sở…</p>}
+      {editing === id && state.value && (
+        <BranchForm
+          row={state.value}
+          close={() => setEditing(null)}
+          saved={() => {
+            setEditing(null);
+            refresh((n) => n + 1);
+          }}
+        />
+      )}
       {state.value && (
-        <div className="tenant-branch-detail">
+        <div className="admin-stack portal-branch-detail">
           <ServiceSections
             key={id}
             items={[
               {
                 key: "overview",
-                label: "Tổng quan",
+                label: "Thông tin cơ sở",
                 content: (
-                  <ServiceCard title={state.value.code}>
-                    <BranchReview
-                      key={id}
-                      id={id}
-                      active={state.value.status === "ACTIVE"}
-                    />
-                    <ServiceFacts
-                      items={[
-                        { label: "Địa chỉ", value: state.value.address },
-                        {
-                          label: "Điện thoại",
-                          value: state.value.phone ?? "Chưa ghi nhận",
-                        },
-                        {
-                          label: "Email",
-                          value: state.value.email ?? "Chưa ghi nhận",
-                        },
-                        {
-                          label: "Trạng thái",
-                          value:
-                            state.value.status === "ACTIVE"
-                              ? "Đang hoạt động"
-                              : "Ngừng hoạt động",
-                        },
-                        {
-                          label: "Ngày tạo",
-                          value: new Date(
-                            state.value.createdAt,
-                          ).toLocaleDateString("vi-VN"),
-                        },
-                      ]}
-                    />
-                    <div className="branch-detail-links">
-                      <Link to={"/app/reports?branchId=" + id}>
+                  <div className="sd-stack">
+                    <SiteFacts site={state.value} onEdit={() => setEditing(id)}>
+                      <dl className="company-contact">
+                        <div>
+                          <dt>Điện thoại</dt>
+                          <dd>{state.value.phone || "Chưa cập nhật"}</dd>
+                        </div>
+                        <div>
+                          <dt>Email</dt>
+                          <dd>{state.value.email || "Chưa cập nhật"}</dd>
+                        </div>
+                        <div>
+                          <dt>Ngày tạo</dt>
+                          <dd>
+                            {new Date(state.value.createdAt).toLocaleDateString(
+                              "vi-VN",
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                    </SiteFacts>
+                    <div className="ws-actions">
+                      <Link
+                        className="ws-button ws-button--secondary"
+                        to={"/app/reports?branchId=" + id}
+                      >
                         Báo cáo dịch vụ
                       </Link>
-                      <Link to={"/app/work-orders?branchId=" + id}>
+                      <Link
+                        className="ws-button ws-button--secondary"
+                        to={"/app/work-orders?branchId=" + id}
+                      >
                         Lệnh công việc
                       </Link>
-                      <Link to={"/app/service-requests?branchId=" + id}>
+                      <Link
+                        className="ws-button ws-button--secondary"
+                        to={"/app/service-requests?branchId=" + id}
+                      >
                         Yêu cầu dịch vụ
                       </Link>
                     </div>
-                  </ServiceCard>
+                    <ServiceCard title="Đội ngũ tại cơ sở">
+                      <BranchReview
+                        key={id}
+                        id={id}
+                        active={state.value.status === "ACTIVE"}
+                      />
+                    </ServiceCard>
+                  </div>
                 ),
               },
               {
                 key: "staff",
-                label: "Nhân viên",
-                content: (
-                  <ServiceCard title="Nhân viên thuộc chi nhánh">
-                    <Staff id={id} />
-                  </ServiceCard>
-                ),
+                label: "Nhân sự",
+                content: <UsersPage key={id} branch={state.value} />,
               },
               {
                 key: "sites",
                 label: "Địa điểm phụ trách",
                 content: (
-                  <ServiceCard title="Cơ sở khách hàng phụ trách">
-                    <BranchRows
-                      key={id + "sites"}
-                      area="organization"
-                      path={`/branches/${id}/sites`}
-                      kind="sites"
-                    />
-                  </ServiceCard>
+                  <BranchRows
+                    key={id + "sites"}
+                    area="organization"
+                    path={`/branches/${id}/sites`}
+                    kind="sites"
+                  />
                 ),
               },
               {
@@ -551,27 +499,23 @@ export default function TenantBranchDetail() {
                 key: "maintenance",
                 label: "Bảo trì",
                 content: (
-                  <ServiceCard title="Kế hoạch bảo trì theo chi nhánh">
-                    <BranchRows
-                      area="maintenance"
-                      path={"/maintenance-plans?branchId=" + id}
-                      kind="plans"
-                    />
-                  </ServiceCard>
+                  <BranchRows
+                    area="maintenance"
+                    path={"/maintenance-plans?branchId=" + id}
+                    kind="plans"
+                  />
                 ),
               },
               {
                 key: "warehouses",
                 label: "Kho phụ tùng",
                 content: (
-                  <ServiceCard title="Kho tại chi nhánh">
-                    <BranchRows
-                      key={id + "warehouses"}
-                      area="inventory"
-                      path={"/warehouses?branchId=" + id}
-                      kind="warehouses"
-                    />
-                  </ServiceCard>
+                  <BranchRows
+                    key={id + "warehouses"}
+                    area="inventory"
+                    path={"/warehouses?branchId=" + id}
+                    kind="warehouses"
+                  />
                 ),
               },
             ]}

@@ -30,7 +30,7 @@ export function resolveRequestStep({ request: r, orders, ordersError, ordersLoad
     if (order.status === 'CREATED' && order.allowedActions.includes('assign')) return { kind: 'assign', stage: inspection ? 1 : 2, title: inspection ? 'Phân công khảo sát' : 'Phân công kỹ thuật viên', detail: 'Lệnh đã được tạo. Chọn người và lịch cho lệnh hiện có.' };
     return { kind: 'working', stage: inspection ? 1 : 3, title: inspection ? 'Theo dõi khảo sát tại máy' : 'Theo dõi công việc', detail: order.status === 'ON_HOLD' ? 'Công việc đang tạm dừng. Xem lý do và xử lý trở ngại trong lệnh.' : 'Kỹ thuật viên tiếp tục nhận việc và cập nhật kết quả trên ứng dụng hiện có.' };
   }
-  if (r.activeWorkOrderId || r.status === 'PROCESSING') return { kind: 'blocked', stage: 3, title: 'Đang đồng bộ lệnh công việc', detail: 'Chưa đủ dữ liệu để tiếp tục. Làm mới hồ sơ hoặc mở lệnh đã liên kết; không tạo lệnh mới.' };
+  if (r.activeWorkOrderId || r.status === 'PROCESSING') return { kind: 'blocked', stage: 3, title: 'Đang đồng bộ lệnh công việc', detail: 'Chưa đủ dữ liệu để tiếp tục. Làm mới hồ sơ trước khi tiếp tục.' };
   if (r.status === 'RESOLVED') return { kind: 'result', stage: 4, title: 'Chờ khách hàng xác nhận kết quả', detail: r.resolutionResult === 'PARTIALLY_RESOLVED' ? 'Công việc mới xử lý một phần. Cần làm rõ phần còn lại với khách hàng.' : 'Khách hàng xem kết quả và xác nhận hoặc yêu cầu xử lý tiếp trên portal.' };
   if (r.onsite && r.status === 'REVIEWING' && r.warrantyCheck) return {
     kind: 'dispatch', stage: 2, title: 'Phân công kiểm tra tại hiện trường',

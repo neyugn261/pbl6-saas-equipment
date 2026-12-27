@@ -504,19 +504,23 @@ async function main() {
     return;
   }
   async function requestFor(eq) {
-    return call(
+    const created = await call(
       "POST",
       S + "/service-requests",
       customerToken,
       {
         equipmentId: eq.id,
-        // This suite exercises independent inspection, acceptance and estimates.
-        type: "MAINTENANCE",
-        title: "On-demand maintenance",
-        description: "Check and service equipment outside the regular schedule",
+        type: "REPAIR",
+        title: "Unexpected noise",
+        description: "Equipment makes a loud noise when starting",
       },
       201,
     );
+    // Use historical, non-onsite repairs for the independent approval and estimate scenarios.
+    await dbs["service-request"].serviceRequest.update({
+      where: { id: created.id }, data: { onsite: false },
+    });
+    return created;
   }
   const srA = await requestFor(eqA),
     srB = await requestFor(eqB),

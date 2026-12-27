@@ -80,8 +80,10 @@ export default function ServiceManagerShell({
     : platform
       ? "Doanh nghiệp sử dụng"
       : "Tra cứu tồn kho";
+  const managerOrder = profile.roles.includes("SERVICE_MANAGER") && location.pathname.startsWith("/app/work-orders");
   const section = navigation.find(
     (item) =>
+      (managerOrder && item.path === "/app/service-requests") ||
       location.pathname === item.path ||
       (location.pathname === '/portal/equipment-history' && item.path === '/portal/equipment') ||
       (platform && location.pathname === "/admin/contracts" && item.path === "/admin/tenants") ||
@@ -184,7 +186,7 @@ export default function ServiceManagerShell({
       </nav>
       {!dashboard && <nav className="workshop-local-nav" aria-label={(platform ? platformGroupNames : groupNames)[activeGroup] ?? activeGroup}>
         {localLinks.map((item) => (
-          <NavLink key={item.path} to={item.path}>
+          <NavLink key={item.path} to={item.path} className={managerOrder && item === section ? "active" : undefined}>
             {item.label}
           </NavLink>
         ))}

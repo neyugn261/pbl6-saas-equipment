@@ -57,7 +57,7 @@ test('catalogue errors export original rejected rows by exact error combination,
   await app.click('Tải Excel · gói bảo trì');
   assert.match(new TextDecoder().decode(await app.downloads[1].blob.arrayBuffer()), />0000<\/t>/);
 });
-function setup(workbook, { loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel], capabilities, existingAssets = [], relocatedAssets = [], waitForAssetResponse, assetChanges, catalogueResolutions } = {}) {
+function setup(workbook, { admin = false, loseContact = false, loseAsset = false, failAssetBeforeCommit = false, conflict = false, models = [activeModel], capabilities, existingAssets = [], relocatedAssets = [], waitForAssetResponse, assetChanges, catalogueResolutions } = {}) {
   const h = hooks(), tab = webTab(async () => { throw Error('Unexpected fetch'); });
   const refs = { customers: [], sites: [], contacts: [], locations: [] }, calls = [], batches = new Map(), downloads = [];
   let currentWorkbook = workbook, lostContact = false, lostAsset = false;
@@ -130,7 +130,11 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
   const spreadsheet = tab.load('features/equipment/spreadsheet.ts');
   const component = tab.load('routes/MinhAssetUx.tsx', { './location-order': tab.load('routes/location-order.ts'), './administration-ui': { AdminDialog: 'bulk-dialog' },
     react: h.react, 'react/jsx-runtime': h.jsx, 'react-router-dom': { Link: 'a', useParams: () => ({}) },
-    '../api/client': { ...tab.client, api }, '../components/Badges': { StatusBadge: 'status-badge' }, '../api/config': tab.config, '../auth/session': tab.session,
+    '../api/client': { ...tab.client, api }, '../components/Badges': { StatusBadge: 'status-badge' }, '../api/config': tab.config,
+    '../auth/session': { ...tab.session, useSession: () => ({profile: {id:'staff', tenantId:'tenant', roles:[admin ? 'TENANT_ADMIN' : 'SERVICE_MANAGER']}}) },
+    '../features/reports/useBranches': {useBranches: enabled => ({items: enabled ? [
+      {id:'a', name:'A', status:'ACTIVE'}, {id:'b', name:'B', status:'ACTIVE'}, {id:'c', name:'C', status:'INACTIVE'},
+    ] : []})},
     './registration-shared': { DirectoryPicker: 'picker', DirectoryPagination: 'page-controls', SetupPage: 'setup-page' },
     './registration-data': { useDirectory: () => ({}), errorText: error => error.message },
     './minh-asset-ux.css': {}, '../display-names': tab.load('display-names.ts'),
@@ -156,6 +160,35 @@ function setup(workbook, { loseContact = false, loseAsset = false, failAssetBefo
   return { refs, calls, batches, downloads, spreadsheet, render, click, inspect, upload, setWorkbook: value => { currentWorkbook = value; } };
 }
 
+test('tenant admin chooses one active branch before upload and switching resets the preview', async () => {
+  const book = fixture();
+  book[equipmentSheet][0].soldBranchCode = 'OLD';
+  book[equipmentSheet][0].serviceBranchCode = 'OTHER';
+  const app = setup(book, { admin: true });
+  const file = () => nodes(app.render(), n => n.type === 'input' && n.props.type === 'file')[0];
+  const picker = () => nodes(app.render(), n => n.type === 'select' && n.props.required)[0];
+  const choose = value => picker().props.onChange({ target: { value } });
+  assert.equal(file().props.disabled, true);
+  assert.deepEqual(nodes(picker(), n => n.type === 'option').map(n => n.props.value), ['', 'a', 'b']);
+  await app.inspect();
+  assert.equal(app.calls.length, 0);
+  choose('a');
+  assert.equal(file().props.disabled, false);
+  await app.inspect();
+  assert.match(JSON.stringify(app.render()), /Xác nhận 2/);
+  choose('b');
+  assert.doesNotMatch(JSON.stringify(app.render()), /book.xlsx|Xác nhận 2/);
+  await app.inspect();
+  await app.click('Xác nhận 2');
+  for (const path of ['/bulk-handovers/preview', '/bulk-handovers']) {
+    const body = app.calls.find(call => call.path === path).options.body;
+    assert.equal(body.defaultSoldBranchId, 'b');
+    assert.ok(body.rows.every(row => !row.soldBranchId && !row.serviceBranchId));
+  }
+  await app.click('Nhập lô tiếp theo');
+  assert.equal(file().props.disabled, true);
+});
+
 test('only the current Excel templates are offered and CSV/legacy workbooks are rejected before API calls', async () => {
   const book = fixture(), app = setup(book);
   const tree = JSON.stringify(app.render());
@@ -165,6 +198,7 @@ test('only the current Excel templates are offered and CSV/legacy workbooks are 
   const xml = new TextDecoder().decode(await app.downloads[0].blob.arrayBuffer());
   assert.match(xml, />000009360001<\/t>/);
   assert.doesNotMatch(xml, /Điều khoản dịch vụ/);
+  assert.doesNotMatch(xml, /soldBranchCode|serviceBranchCode/);
   await app.upload({ name: 'legacy.csv', size: 100 });
   assert.match(JSON.stringify(app.render()), /Chỉ nhận file Excel/);
   assert.equal(app.calls.length, 0);

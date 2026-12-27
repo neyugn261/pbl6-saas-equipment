@@ -155,10 +155,11 @@ export function RequestForm({
       ...legacyDraftFields,
       submissionPending: false,
     },
+    // Never submit the text of an old maintenance draft as a repair.
+    (saved) => saved.type !== "MAINTENANCE",
   );
   const { equipmentId, priority, title } = requestDraft;
-  // A restored draft can still contain WARRANTY or INSPECTION.
-  const type = requestDraft.type === "MAINTENANCE" ? "MAINTENANCE" : "REPAIR";
+  const type = "REPAIR";
   const description = [
     requestDraft.description,
     requestDraft.faultCode && `Mã lỗi: ${requestDraft.faultCode}`,
@@ -308,8 +309,6 @@ export function RequestForm({
     if (key === "categoryId" && value) next.modelId = "";
     applyFilters(next);
   }
-  const setType = (value: string) =>
-    setRequestDraft((old) => ({ ...old, type: value }));
   const setPriority = (value: string) =>
     setRequestDraft((old) => ({ ...old, priority: value }));
   const setTitle = (value: string) =>
@@ -738,18 +737,18 @@ export function RequestForm({
             {selectedEquipment && (
               <section className="m1-card m1-section-card">
                 <div className="m1-section-header">
-                  <h2>2. Nội dung yêu cầu</h2>
+                  <h2>2. Báo sự cố / Sửa chữa</h2>
                 </div>
                 <div className="m1-section-body m1-form-fields">
-                  <label>
-                    Nhu cầu hỗ trợ
-                    <select
-                      value={type}
-                      onChange={(event) => setType(event.target.value)}
-                    >
-                      <option value="REPAIR">Báo sự cố / Sửa chữa</option>
-                      <option value="MAINTENANCE">Bảo trì theo yêu cầu</option>
-                    </select>
+                  <label className="support-title">
+                    Tiêu đề
+                    <input
+                      required
+                      maxLength={200}
+                      placeholder="Ví dụ: Điều hòa không làm lạnh"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                    />
                   </label>
                   <label>
                     Mức ảnh hưởng bạn đang gặp
@@ -771,49 +770,19 @@ export function RequestForm({
                       ))}
                     </select>
                   </label>
-                  <p className="support-need-hint">
-                    {requestDraft.type !== type && (
-                      <strong role="status">
-                        Bản nháp dùng loại cũ. Vui lòng kiểm tra lại nhu cầu hỗ
-                        trợ.{" "}
-                      </strong>
-                    )}
-                    {type === "REPAIR"
-                      ? "Chọn khi máy gặp sự cố, kể cả khi chưa rõ nguyên nhân. Nhà cung cấp sẽ kiểm tra phạm vi bảo hành."
-                      : "Dùng cho vệ sinh, kiểm tra hoặc bảo dưỡng ngoài lịch định kỳ. Yêu cầu này không thay đổi lịch bảo trì."}
-                  </p>
-                  <label>
-                    Tiêu đề
-                    <input
-                      required
-                      maxLength={200}
-                      placeholder={
-                        type === "REPAIR"
-                          ? "Ví dụ: Điều hòa không làm lạnh"
-                          : "Ví dụ: Vệ sinh điều hòa phòng họp"
-                      }
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                    />
-                  </label>
                   <label>
                     Mô tả
                     <textarea
                       required
                       maxLength={10000}
                       rows={5}
-                      placeholder={
-                        type === "REPAIR"
-                          ? "Máy gặp sự cố gì? Bạn có thể ghi thêm mã lỗi, thời điểm xảy ra hoặc người liên hệ nếu cần."
-                          : "Bạn muốn bảo dưỡng những bộ phận nào? Có thể ghi thêm thời gian thuận tiện."
-                      }
+                      placeholder="Máy gặp sự cố gì? Bạn có thể ghi thêm mã lỗi, thời điểm xảy ra hoặc người liên hệ nếu cần."
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
                     />
                   </label>
                   <p>
-                    Bộ phận dịch vụ sẽ xem xét mức ưu tiên xử lý theo ảnh hưởng
-                    thực tế bạn mô tả.
+                    Nhà cung cấp sẽ kiểm tra bảo hành và xác định mức ưu tiên dựa trên mô tả của bạn.
                   </p>
                 </div>
               </section>

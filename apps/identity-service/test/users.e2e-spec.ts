@@ -977,6 +977,25 @@ describe('Identity Users & Internal API (e2e)', () => {
         invitation: expect.objectContaining({ activationDelivery: expect.objectContaining({ status: 'SENT' }) }) }),
       expect.objectContaining({ id: accepted.user.id, status: 'ACTIVE', activatedAt: expect.any(String) }),
     ]));
+    const filtered = async (invitation: string) => {
+      const { body } = await http().get(list).query({ invitation, pageSize: 1 })
+        .set('Authorization', ownAdmin).expect(200);
+      return body;
+    };
+    expect(await filtered('VALID')).toMatchObject({ total: 1, items: [{ id: pending.user.id }] });
+    expect(await filtered('EXPIRED')).toMatchObject({ total: 0 });
+    expect(await filtered('FAILED')).toMatchObject({ total: 0 });
+    await prisma.activationDelivery.updateMany({
+      where: { tokenId: token.id }, data: { lastError: 'Delivery failed' },
+    });
+    expect(await filtered('FAILED')).toMatchObject({ total: 1, items: [{ id: pending.user.id }] });
+    await prisma.accountToken.update({
+      where: { id: token.id },
+      data: { createdAt: new Date(Date.now() - 120_000), expiresAt: new Date(Date.now() - 60_000) },
+    });
+    expect(await filtered('EXPIRED')).toMatchObject({ total: 1, items: [{ id: pending.user.id }] });
+    expect(await filtered('VALID')).toMatchObject({ total: 0 });
+    expect(await filtered('FAILED')).toMatchObject({ total: 0 });
     const path = (id: string) => `/internal/users/${id}/staff-invitation`;
     await http().delete(path(pending.user.id)).set('Authorization', otherAdmin).expect(204);
     expect(await prisma.user.findUnique({ where: { id: pending.user.id } })).toMatchObject({ status: 'INVITED' });

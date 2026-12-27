@@ -418,6 +418,7 @@ export function DirectoryPicker({
   selected,
   onChange,
   onAdd,
+  optionDisabled,
   revision = 0,
   responseShape = 'page',
 }: {
@@ -426,6 +427,7 @@ export function DirectoryPicker({
   path: string | null
   selected: string
   onChange: (id: string) => void
+  optionDisabled?: (row: DirectoryRow) => boolean
   onAdd?: () => void
   revision?: number
   responseShape?: 'page' | 'list'
@@ -497,7 +499,7 @@ export function DirectoryPicker({
           <option value={selected}>Đã chọn · Tên chưa tải được</option>
         )}
         {data?.items.map((row) => (
-          <option key={row.id} value={row.id}>
+          <option key={row.id} value={row.id} disabled={optionDisabled?.(row)}>
             {[
               row.code,
               row.employeeCode,

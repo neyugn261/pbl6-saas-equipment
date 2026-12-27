@@ -90,8 +90,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
         authorization('CUSTOMER_ADMIN', tenantId, customerId),
       );
 
-  // Maintenance still supports the independent approval and estimate endpoints.
-  const createRequest = (title: string, type = 'MAINTENANCE') =>
+  const createRequest = (title: string, type = 'REPAIR') =>
     customerActor().post('/service-requests').send({
       equipmentId,
       type,
@@ -99,7 +98,17 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       description: 'Created by the database-backed e2e test.',
     });
 
-  it.each(['WARRANTY', 'INSPECTION'])('rejects new customer requests of type %s', async type => {
+  // Independent approval and estimate APIs remain available on historical inspections.
+  async function legacyInspection(title: string) {
+    const created = await createRequest(title).expect(201);
+    await prisma.serviceRequest.update({
+      where: { id: created.body.id },
+      data: { type: 'INSPECTION', onsite: false },
+    });
+    return created;
+  }
+
+  it.each(['WARRANTY', 'INSPECTION', 'MAINTENANCE'])('rejects new customer requests of type %s', async type => {
     await createRequest('Unsupported need', type).expect(400);
   });
 
@@ -416,7 +425,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: null,
       endDate: null,
     });
-    const created = await createRequest('M2 hardening estimate').expect(201);
+    const created = await legacyInspection('M2 hardening estimate');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -557,7 +566,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Estimate draft').expect(201);
+    const created = await legacyInspection('Estimate draft');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -712,7 +721,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Concurrent estimate').expect(201);
+    const created = await legacyInspection('Concurrent estimate');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -749,7 +758,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Estimate approval').expect(201);
+    const created = await legacyInspection('Estimate approval');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -828,7 +837,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     inventory.parts.set(partId, part);
     inventory.parts.set(unpricedId, { ...part, id: unpricedId, sku: 'NO-PRICE', standardPrice: null });
     inventory.parts.set(inactiveId, { ...part, id: inactiveId, sku: 'OLD', status: 'INACTIVE' });
-    const created = await createRequest('Catalogue priced estimate').expect(201);
+    const created = await legacyInspection('Catalogue priced estimate');
     const requestId = created.body.id as string;
     await staff().post(`/service-requests/${requestId}/review`).expect(200);
     const estimates = `/service-requests/${requestId}/estimates`;
@@ -968,7 +977,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Legacy estimate').expect(201);
+    const created = await legacyInspection('Legacy estimate');
     await staff().post(`/service-requests/${created.body.id}/review`).expect(200);
     const draft = await staff()
       .post(`/service-requests/${created.body.id}/estimates`)
@@ -990,7 +999,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Estimate revision').expect(201);
+    const created = await legacyInspection('Estimate revision');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -1057,7 +1066,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Expired estimate').expect(201);
+    const created = await legacyInspection('Expired estimate');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -1367,7 +1376,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       warrantyId: randomUUID(),
       endDate: '2026-09-23',
     });
-    const created = await createRequest('Concurrent approval').expect(201);
+    const created = await legacyInspection('Concurrent approval');
     await staff()
       .post(`/service-requests/${created.body.id}/review`)
       .expect(200);
@@ -1481,7 +1490,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('rejects request cancellation while processing for customers', async () => {
-    const created = await createRequest('Cancel active work order').expect(201);
+    const created = await legacyInspection('Cancel active work order');
     await reviewAndAccept(created.body.id);
     await app
       .get(WorkOrderEventsConsumer)
@@ -1496,9 +1505,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('applies WorkOrderCancelled.v2 cancellation intent to a processing request', async () => {
-    const created = await createRequest('Work Order cancellation event').expect(
-      201,
-    );
+    const created = await legacyInspection('Work Order cancellation event');
     await reviewAndAccept(created.body.id);
     const workOrderEvent = workOrderCreated(created.body.id);
     await app.get(WorkOrderEventsConsumer).handle(workOrderEvent);
@@ -1525,9 +1532,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('stores the customer-safe summary from WorkOrderCompleted.v2', async () => {
-    const created = await createRequest('Work Order completion summary').expect(
-      201,
-    );
+    const created = await legacyInspection('Work Order completion summary');
     await reviewAndAccept(created.body.id);
     const workOrderEvent = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
@@ -1575,7 +1580,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('ignores completion from a replaced Work Order', async () => {
-    const created = await createRequest('Replaced Work Order').expect(201);
+    const created = await legacyInspection('Replaced Work Order');
     await reviewAndAccept(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
     const first = workOrderCreated(created.body.id);
@@ -1630,7 +1635,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('durably holds a completion that arrives before WorkOrderCreated', async () => {
-    const created = await createRequest('Out-of-order event').expect(201);
+    const created = await legacyInspection('Out-of-order event');
     await reviewAndAccept(created.body.id);
     const workOrderEvent = workOrderCreated(created.body.id);
     const completion: EventEnvelope<WorkOrderCompletedV2> = {
@@ -1686,7 +1691,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('rejects Work Order events with a mismatched tenant reference', async () => {
-    const created = await createRequest('Mismatched event tenant').expect(201);
+    const created = await legacyInspection('Mismatched event tenant');
     await reviewAndAccept(created.body.id);
     const event = workOrderCreated(created.body.id);
     await expect(
@@ -2003,7 +2008,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-WO-01 deduplicates concurrent Created and Completed deliveries including new event IDs', async () => {
-    const created = await createRequest('Concurrent consumer').expect(201);
+    const created = await legacyInspection('Concurrent consumer');
     await reviewAndAccept(created.body.id);
     const event = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
@@ -2032,7 +2037,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-WO-02 rolls back inbox, status, history and outbox and then retries successfully', async () => {
-    const created = await createRequest('Consumer rollback').expect(201);
+    const created = await legacyInspection('Consumer rollback');
     await reviewAndAccept(created.body.id);
     const event = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
@@ -2071,7 +2076,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   it.each([false, true])(
     'M2-WO-03 keeps early cancellation pending until Created (%s)',
     async (intent) => {
-      const created = await createRequest('Early cancellation').expect(201);
+      const created = await legacyInspection('Early cancellation');
       await reviewAndAccept(created.body.id);
       const event = workOrderCreated(created.body.id);
       const cancel = workOrderCancelled(
@@ -2111,7 +2116,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   );
 
   it('M2-WO-04 ignores stale cancellation while a replacement Work Order is active', async () => {
-    const created = await createRequest('Stale cancellation').expect(201);
+    const created = await legacyInspection('Stale cancellation');
     await reviewAndAccept(created.body.id);
     const old = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
@@ -2135,7 +2140,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-WO-05 refuses unverified legacy PROCESSING rows without committing inbox', async () => {
-    const created = await createRequest('Legacy processing').expect(201);
+    const created = await legacyInspection('Legacy processing');
     await reviewAndAccept(created.body.id);
     await prisma.serviceRequest.update({
       where: { id: created.body.id },
@@ -2225,7 +2230,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-SEC-02 allows own-customer reopen then confirm after a real consumer transition', async () => {
-    const created = await createRequest('Confirm and reopen').expect(201);
+    const created = await legacyInspection('Confirm and reopen');
     await reviewAndAccept(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
     const first = workOrderCreated(created.body.id);
@@ -2274,7 +2279,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-WO-06 matches UUID references without depending on hex letter case', async () => {
-    const created = await createRequest('Case-insensitive UUID').expect(201);
+    const created = await legacyInspection('Case-insensitive UUID');
     await reviewAndAccept(created.body.id);
     const event = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);
@@ -2298,9 +2303,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
   });
 
   it('M2-SEC-03 rejects aggregate mismatch and quarantines foreign references without changing SR', async () => {
-    const created = await createRequest('Event reference validation').expect(
-      201,
-    );
+    const created = await legacyInspection('Event reference validation');
     await reviewAndAccept(created.body.id);
     const event = workOrderCreated(created.body.id);
     const consumer = app.get(WorkOrderEventsConsumer);

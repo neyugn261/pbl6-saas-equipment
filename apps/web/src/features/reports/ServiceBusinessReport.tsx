@@ -684,7 +684,6 @@ export default function ServiceBusinessReport({ initial }: { initial: Scope }) {
                     <option value="">Tất cả dịch vụ</option>
                     <option value="REPAIR">Sửa chữa</option>
                     <option value="WARRANTY">Bảo hành</option>
-                    <option value="MAINTENANCE">Bảo trì</option>
                     <option value="INSPECTION">Khảo sát</option>
                   </select>
                 </label>

@@ -3,7 +3,7 @@ import { api, getViewKey } from "../../api/client";
 import { getSessionGeneration } from "../../auth/session";
 import { errorText } from "../../routes/registration-data";
 import type { Page } from "../../types/domain";
-type Named = { id: string; name: string; status?:string };
+type Named = { id: string; name: string; status?:string; code?:string; address?:string };
 export function useBranches(enabled: boolean, revision: number) {
   const key = [getSessionGeneration(), getViewKey(), enabled, revision].join(
     ":",

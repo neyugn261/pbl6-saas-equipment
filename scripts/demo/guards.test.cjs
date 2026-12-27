@@ -100,8 +100,17 @@ test("business labels have practical codes and fault titles; account emails rema
   assert.equal(new Set(catalog.technicians.map((t) => t.employeeCode)).size, 4);
 });
 
+test("operational staff and invitations use a current role and a primary demo branch", () => {
+  const employees = catalog.users.filter(u => u.userType === "TENANT_STAFF" && u.role !== "TENANT_ADMIN");
+  for (const user of [...employees, ...catalog.administration.staffInvitations]) {
+    assert.ok(["SERVICE_MANAGER", "INVENTORY_STAFF", "TECHNICIAN"].includes(user.role), user.email);
+    assert.ok(catalog.branches.some(branch => branch.id === user.branchId), user.email);
+  }
+  assert.ok(!catalog.administration.staff, "Standalone employees bypass the primary branch seed");
+});
+
 test("each sample site has valid location paths and stable equipment links", () => {
-  const sites = [...catalog.sites, catalog.administration.handoverSite, catalog.administration.unallocatedSite];
+  const sites = [...catalog.sites, catalog.administration.handoverSite, catalog.administration.factorySite];
   const byId = new Map(catalog.locations.map(location => [location.id, location]));
   assert.equal(byId.size, catalog.locations.length);
   for (const site of sites) {

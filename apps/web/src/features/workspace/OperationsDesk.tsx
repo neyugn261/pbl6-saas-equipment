@@ -18,16 +18,18 @@ const groups = {
   COMPLETED: ["Đã hoàn tất", "Tra cứu báo cáo", CircleCheck],
 } as const;
 
-export default function OperationsDesk({desk, admin}: {desk:Scope;admin:boolean}) {
+export default function OperationsDesk({desk, admin, branchId}: {desk:Scope;admin:boolean;branchId?:string}) {
   const [params, setParams] = useSearchParams();
   const [revision, refresh] = useState(0);
   const [search, setSearch] = useState("");
   const technician = desk === 'technician';
+  const branchScope = branchId ? '&branchId=' + encodeURIComponent(branchId) : '';
+  const showFilter = admin && (technician || !branchId);
   const choices = useWorkspaceData<Page<Row>>(technician?'workorders':'organization',
-    admin ? (technician?'/technicians':'/branches')+'?page=1&pageSize=100' : null,revision);
+    showFilter ? (technician?'/technicians':'/branches')+'?page=1&pageSize=100'+branchScope : null,revision);
   const filter = technician ? 'technicianId' : 'branchId';
-  const selected = admin ? params.get(filter) || '' : '';
-  const scope = selected ? '&'+filter+'='+encodeURIComponent(selected) : technician && !admin ? '&mine=true' : '';
+  const selected = showFilter ? params.get(filter) || '' : '';
+  const scope = branchScope + (selected ? '&'+filter+'='+encodeURIComponent(selected) : technician && !admin ? '&mine=true' : '');
   const statuses: (keyof typeof groups)[] = technician
     ? ['ASSIGNED','IN_PROGRESS','ON_HOLD','COMPLETED'] : ['CREATED','ASSIGNED','IN_PROGRESS','ON_HOLD'];
   const active = statuses.find(s=>s===params.get('status')) ?? statuses[0];
@@ -58,19 +60,19 @@ export default function OperationsDesk({desk, admin}: {desk:Scope;admin:boolean}
         <p>{technician ? (admin ? 'Kỹ thuật viên · Theo dõi lệnh theo người phụ trách' : 'Kỹ thuật viên · Lệnh được giao cho tôi') : 'Điều phối viên · Theo dõi phân công và tiến độ'}</p>
       </div>
       <div className="desk-actions">
-        {admin && <select aria-label={technician?'Kỹ thuật viên':'Chi nhánh'} value={selected}
-          onChange={e=>setParams({desk,status:active,[filter]:e.target.value})}>
+        {showFilter && <select aria-label={technician?'Kỹ thuật viên':'Chi nhánh'} value={selected}
+          onChange={e=>setParams({desk,status:active,...(branchId ? {branchId} : {}),[filter]:e.target.value})}>
           <option value="">{technician?'Tất cả kỹ thuật viên':'Tất cả chi nhánh'}</option>
           {choices.data?.items.map(row=><option key={String(row.id)} value={String(row.id)}>{value(row.fullName??row.name)} · {value(row.employeeCode??row.code)}</option>)}
         </select>}
         <button className="ws-button ws-button--secondary" onClick={()=>refresh(v=>v+1)}><RefreshCw size={16}/>Làm mới</button>
-        {!technician && <Link className="ws-button" to="/app/technicians"><Clock size={16}/>Đội ngũ kỹ thuật</Link>}
+        {!technician && <Link className="ws-button" to={'/app/technicians'+branchScope.replace('&','?')}><Clock size={16}/>Đội ngũ kỹ thuật</Link>}
       </div>
     </header>
     {admin && choices.error && <p role="alert">{choices.error}</p>}
     <DeskNavigation metrics={metrics} active={active} links={[
-      ['Lệnh công việc','/app/work-orders?view=list'],['Yêu cầu dịch vụ','/app/service-requests'],
-      ...(!technician ? [['Kỹ thuật viên sẵn sàng','/app/technicians?status=AVAILABLE'] as [string,string]]:[])
+      ['Lệnh công việc','/app/work-orders?view=list'+branchScope],['Yêu cầu dịch vụ','/app/service-requests'+branchScope.replace('&','?')],
+      ...(!technician ? [['Kỹ thuật viên sẵn sàng','/app/technicians?status=AVAILABLE'+branchScope] as [string,string]]:[])
     ]}>
       <ServiceCard title={groups[active][0]} flushBody actions={<div className="desk-actions">
         <input type="search" aria-label="Tìm lệnh" placeholder="Tìm mã hoặc tên lệnh…" value={search} maxLength={100}

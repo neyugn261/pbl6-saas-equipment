@@ -35,8 +35,8 @@ export function StaffBranchPicker({
     <DirectorySearchPicker
       area="organization"
       path="/branches"
-      label="Chi nhánh chính"
-      placeholder="Tìm theo tên hoặc mã chi nhánh…"
+      label="Cơ sở chính"
+      placeholder="Tìm theo tên hoặc mã cơ sở…"
       detail={(branch) => branch.code}
       selected={selected}
       onSelect={onSelect}
@@ -51,7 +51,7 @@ function BranchSelect({
   onChange,
   disabled = false,
   required = false,
-  empty = "Chọn chi nhánh",
+  empty = "Chọn cơ sở",
 }: {
   value: string;
   onChange: (id: string) => void;
@@ -67,11 +67,11 @@ function BranchSelect({
   return (
     <>
       <label className="ws-label">
-        Tìm chi nhánh
+        Tìm cơ sở
         <input
           type="search"
           maxLength={100}
-          placeholder="Tên hoặc mã chi nhánh…"
+          placeholder="Tên hoặc mã cơ sở…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           disabled={disabled}
@@ -79,7 +79,7 @@ function BranchSelect({
       </label>
       <label className="ws-label">
         <span>
-          Chi nhánh
+          Cơ sở
           {required && (
             <span className="admin-required" aria-hidden="true">
               {" "}
@@ -94,10 +94,10 @@ function BranchSelect({
           disabled={disabled || data.loading || !!data.error}
         >
           <option value="">
-            {data.loading ? "Đang tải chi nhánh…" : empty}
+            {data.loading ? "Đang tải cơ sở…" : empty}
           </option>
           {value && !data.value?.items.some((b) => b.id === value) && (
-            <option value={value}>Chi nhánh hiện tại</option>
+            <option value={value}>Cơ sở hiện tại</option>
           )}
           {data.value?.items.map((b) => (
             <option key={b.id} value={b.id}>
@@ -113,7 +113,7 @@ function BranchSelect({
       )}
       {data.value && data.value.total > 100 && (
         <small className="admin-field-hint ws-full">
-          Thu hẹp tên hoặc mã để tìm thêm chi nhánh.
+          Thu hẹp tên hoặc mã để tìm thêm cơ sở.
         </small>
       )}
     </>
@@ -134,7 +134,7 @@ export function BranchScopeNotice() {
       <p className="m1-hint">
         Phạm vi quản trị: toàn doanh nghiệp.{" "}
         <Link to="/app/organization/service-branches">
-          Xem theo chi nhánh và phân bổ hồ sơ
+          Xem theo cơ sở và phân bổ hồ sơ
         </Link>
       </p>
     );
@@ -148,12 +148,12 @@ export function BranchScopeNotice() {
       className="m1-hint"
     >
       {data.loading
-        ? "Đang xác định chi nhánh…"
+        ? "Đang xác định cơ sở…"
         : data.error
-          ? `Không xác định được chi nhánh: ${data.error}`
+          ? `Không xác định được cơ sở: ${data.error}`
           : data.value?.branch
-            ? `Chi nhánh làm việc: ${data.value.branch.name}. Yêu cầu, công việc và kho áp dụng phạm vi chi nhánh; khách hàng, thiết bị và kế hoạch bảo trì dùng chung doanh nghiệp.`
-            : "Chưa có chi nhánh chính đang hoạt động. Liên hệ Tenant Admin để được gán trước khi xử lý dịch vụ."}
+            ? `Cơ sở làm việc: ${data.value.branch.name}. Yêu cầu, công việc và kho áp dụng phạm vi cơ sở; khách hàng, thiết bị và kế hoạch bảo trì dùng chung doanh nghiệp.`
+            : "Chưa có cơ sở chính đang hoạt động. Liên hệ Tenant Admin để được gán trước khi xử lý dịch vụ."}
     </div>
   );
 }
@@ -189,7 +189,7 @@ export function StaffBranchAssignment({
         body: { userId, isPrimary: true },
       });
       if (generation !== getSessionGeneration()) return;
-      setMessage("Đã gán chi nhánh chính.");
+      setMessage("Đã gán cơ sở chính.");
       onSaved?.();
       refresh((v) => v + 1);
     } catch (cause) {
@@ -202,7 +202,7 @@ export function StaffBranchAssignment({
     <section className="m1-card staff-branch-assignment">
       {selected&&current.value?.branch&&current.value.branch.id!==selected.id&&<StaffDuties id={userId}/>}
       <p className="staff-branch-current">
-        Chi nhánh hiện tại
+        Cơ sở hiện tại
         <strong>
           {current.loading
             ? "Đang tải…"
@@ -232,7 +232,7 @@ export function StaffBranchAssignment({
             disabled={!selected || busy || current.loading || !!current.error}
             onClick={() => void save()}
           >
-            {busy ? "Đang lưu…" : "Gán chi nhánh chính"}
+            {busy ? "Đang lưu…" : "Gán cơ sở chính"}
           </button>
         </div>
       </div>
@@ -291,12 +291,12 @@ function TechnicianBranchSetup({
       ) : data.error ? (
         <p role="alert">{data.error}</p>
       ) : row?.branchId === branchId ? (
-        <p role="status">{row.employeeCode} đã thuộc chi nhánh chính.</p>
+        <p role="status">{row.employeeCode} đã thuộc cơ sở chính.</p>
       ) : (
         <>
           <p>
             {row
-              ? "Chi nhánh công tác trên hồ sơ cần được cập nhật theo chi nhánh chính mới."
+              ? "Cơ sở công tác trên hồ sơ cần được cập nhật theo cơ sở chính mới."
               : "Tạo hồ sơ để tài khoản kỹ thuật viên có thể được phân công công việc."}
           </p>
           <div className="ws-actions">
@@ -316,7 +316,7 @@ function TechnicianBranchSetup({
               disabled={busy || (!row && !code.trim())}
               onClick={() => void save()}
             >
-              {row ? "Cập nhật chi nhánh hồ sơ" : "Tạo hồ sơ kỹ thuật viên"}
+              {row ? "Cập nhật cơ sở hồ sơ" : "Tạo hồ sơ kỹ thuật viên"}
             </button>
           </div>
         </>
@@ -357,7 +357,7 @@ export function SiteBranchRouting({
   }
   return (
     <div>
-      <p>Chi nhánh tiếp nhận yêu cầu mới</p>
+      <p>Cơ sở tiếp nhận yêu cầu mới</p>
       <div className="ws-form-grid">
         <BranchSelect
           value={chosen}
@@ -372,7 +372,7 @@ export function SiteBranchRouting({
         disabled={busy || selected === undefined}
         onClick={() => void save()}
       >
-        Lưu chi nhánh phục vụ
+        Lưu cơ sở phục vụ
       </button>
       {error && <p role="alert">{error}</p>}
     </div>
@@ -439,7 +439,7 @@ export function Allocation({
     }
   }
   return (
-    <AdminDialog title="Phân bổ chi nhánh" close={close} busy={busy}>
+    <AdminDialog title="Phân bổ cơ sở" close={close} busy={busy}>
       <p className="admin-dialog-context">
         {[row.requestNo || row.workOrderNo, row.title]
           .filter(Boolean)
@@ -458,7 +458,7 @@ export function Allocation({
             Đề xuất theo thiết bị —{" "}
             {responsibility.value.branches[
               responsibility.value.effectiveBranchId
-            ]?.name ?? "Chi nhánh phụ trách"}
+            ]?.name ?? "Cơ sở phụ trách"}
           </span>
           <button
             type="button"
@@ -472,19 +472,18 @@ export function Allocation({
       )}
       {responsibility.value && !responsibility.value.effectiveBranchId && (
         <p className="admin-field-hint">
-          Thiết bị hoặc địa điểm chưa có chi nhánh phụ trách hợp lệ. Chọn chi
-          nhánh tiếp nhận hồ sơ này.
+          Thiết bị hoặc địa điểm chưa có cơ sở phụ trách hợp lệ. Chọn cơ sở tiếp nhận hồ sơ này.
         </p>
       )}
       {responsibility.error && (
         <p role="alert">
-          Không tải được đề xuất. Bạn vẫn có thể chọn chi nhánh thủ công.
+          Không tải được đề xuất. Bạn vẫn có thể chọn cơ sở thủ công.
         </p>
       )}
       {area === "workorders" && (
         <p className="admin-field-hint">
           Nếu công việc được tạo từ yêu cầu dịch vụ, hãy phân bổ yêu cầu trước
-          rồi chọn cùng chi nhánh.
+          rồi chọn cùng cơ sở.
         </p>
       )}
       <form
@@ -536,7 +535,7 @@ export function Allocation({
               className="ws-button"
               disabled={!branchId || !reason.trim()}
             >
-              {busy ? "Đang phân bổ…" : "Phân bổ chi nhánh"}
+              {busy ? "Đang phân bổ…" : "Phân bổ cơ sở"}
             </button>
           </div>
         </fieldset>
@@ -549,7 +548,7 @@ export function BranchAllocationPage() {
   const [params, setParams] = useSearchParams();
   const area = params.get("queue") === "orders" ? "workorders" : "requestsLive";
   const [filter, setFilter] = useState("unallocated"),
-    [search, setSearch] = useState(""),
+    [search, setSearch] = useState(params.get("q") ?? ""),
     [page, setPage] = useState(1),
     [revision, refresh] = useState(0),
     [allocation, setAllocation] = useState<{
@@ -564,8 +563,9 @@ export function BranchAllocationPage() {
   );
   return (
     <SetupPage
+      className="portal-org"
       title="Ngoại lệ phân bổ dịch vụ"
-      description="Yêu cầu mới tự chuyển đến chi nhánh phụ trách thiết bị hoặc địa điểm. Xử lý tại đây khi hồ sơ chưa có đơn vị tiếp nhận."
+      description="Yêu cầu mới tự chuyển đến cơ sở phụ trách thiết bị hoặc địa điểm. Xử lý tại đây khi hồ sơ chưa có đơn vị tiếp nhận."
       wide
       actions={
         <button
@@ -617,6 +617,7 @@ export function BranchAllocationPage() {
             <select
               value={area}
               onChange={(event) => {
+                setSearch("");
                 setParams(
                   event.target.value === "workorders"
                     ? { queue: "orders" }
@@ -641,13 +642,13 @@ export function BranchAllocationPage() {
               }}
             >
               <option value="unallocated">Chưa phân bổ</option>
-              <option value="branches">Xem theo chi nhánh</option>
+              <option value="branches">Xem theo cơ sở</option>
             </select>
           </label>
           {filter !== "unallocated" && (
             <BranchSelect
               value={filter}
-              empty="Tất cả chi nhánh"
+              empty="Tất cả cơ sở"
               onChange={(id) => {
                 setFilter(id);
                 setPage(1);

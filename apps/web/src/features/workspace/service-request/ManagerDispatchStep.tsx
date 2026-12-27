@@ -18,8 +18,9 @@ export default function ManagerDispatchStep({ request, order, inspection = false
   const mutation = useWorkspaceMutation(`dispatch:${request.id}`);
   const [draft, setDraft] = useFormDraft(`manager-dispatch:${request.id}:${inspection ? 'inspection' : 'repair'}`, {
     technicianId: '', day: '', start: '', end: '', notes: '',
-    type: inspection ? 'INSPECTION' : request.coverageAssessment?.decision === 'COVERED' || request.warrantyCheck?.result === 'IN_WARRANTY' && !request.coverageAssessment ? 'WARRANTY' : request.type === 'MAINTENANCE' ? 'MAINTENANCE' : 'REPAIR',
+    type: inspection ? 'INSPECTION' : request.coverageAssessment?.decision === 'COVERED' || request.warrantyCheck?.result === 'IN_WARRANTY' && !request.coverageAssessment ? 'WARRANTY' : 'REPAIR',
   });
+  const repairType = draft.type === 'WARRANTY' ? 'WARRANTY' : 'REPAIR';
   const [error, setError] = useState('');
   const [created, setCreated] = useState<ManagerOrder>();
   const [checking, setChecking] = useState(false);
@@ -56,7 +57,7 @@ export default function ManagerDispatchStep({ request, order, inspection = false
     const path = current ? `/work-orders/${current.id}/assign` : '/work-orders/quick-dispatch';
     const notes = draft.notes.trim();
     const body = current ? { ...times, ...(notes ? { note: notes } : {}) } : {
-      ...times, serviceRequestId: request.id, type: request.onsite ? 'REPAIR' : inspection ? 'INSPECTION' : draft.type,
+      ...times, serviceRequestId: request.id, type: request.onsite ? 'REPAIR' : inspection ? 'INSPECTION' : repairType,
       description: request.description || '', ...(notes ? { dispatchNotes: notes } : {}),
     };
     const result = await mutation.execute<ManagerOrder>('workorders', path, 'POST', body,
@@ -93,12 +94,11 @@ export default function ManagerDispatchStep({ request, order, inspection = false
     {inspection && <p>Khảo sát để làm rõ nguyên nhân, chưa thực hiện sửa chữa.</p>}
     {current?.status === 'CREATED' && <p>Đã tạo lệnh {current.workOrderNo}. Tiếp tục phân công trên lệnh này.</p>}
     <p className="sm-dispatch-address"><strong>Địa điểm phục vụ</strong> {address || 'Chưa ghi nhận địa chỉ; kiểm tra hồ sơ thiết bị.'}</p>
-    {!request.branchId ? <><p role="status">Cần quản trị viên doanh nghiệp phân bổ chi nhánh trước khi điều phối.</p><div className="sm-request-actions">{actions}</div></> : current && !current.allowedActions.includes('assign') ? <p>Đã có lệnh <Link to={`/app/work-orders/${current.id}`}>{current.workOrderNo}</Link>. Làm mới để xem tiến độ.</p> : <form className="sm-request-form" onSubmit={submitChecked}>
+    {!request.branchId ? <><p role="status">Cần quản trị viên doanh nghiệp phân bổ chi nhánh trước khi điều phối.</p><div className="sm-request-actions">{actions}</div></> : current && !current.allowedActions.includes('assign') ? <p>Đã có lệnh <strong>{current.workOrderNo}</strong>. Làm mới để xem tiến độ.</p> : <form className="sm-request-form" onSubmit={submitChecked}>
       <fieldset disabled={busy || mutation.pending} className="sm-request-fields">
-        {!assign && !inspection && !request.onsite && <label>Loại công việc<select value={draft.type} onChange={e => setDraft(v => ({ ...v, type: e.target.value }))}>
+        {!assign && !inspection && !request.onsite && <label>Loại công việc<select value={repairType} onChange={e => setDraft(v => ({ ...v, type: e.target.value }))}>
           <option value="REPAIR">Sửa chữa</option>
           {(request.warrantyCheck?.result === 'IN_WARRANTY' && request.coverageAssessment?.decision !== 'NOT_COVERED') && <option value="WARRANTY">Bảo hành</option>}
-          <option value="MAINTENANCE">Bảo trì</option>
         </select></label>}
         <div className="sm-request-full sm-dispatch-choice">
           <h3 className="sm-dispatch-title"><span>1</span>Chọn kỹ thuật viên</h3>

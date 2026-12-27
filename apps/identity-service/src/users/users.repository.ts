@@ -114,16 +114,12 @@ export class UsersRepository {
   }
 
   async listTenantAdmins(query: ListUsersDto, tenantId?: string) {
-    const valid = { purpose: 'ACCOUNT_ACTIVATION', usedAt: null, expiresAt: { gt: new Date() } };
     return this.listInvitedAccounts(query, {
       tenantId: tenantId ?? query.tenantId ?? { not: null },
       userType: 'TENANT_STAFF',
       status: query.status,
       roles: { some: { role: { code: 'TENANT_ADMIN' } } },
       ...(query.q?{OR:[{fullName:{contains:query.q,mode:'insensitive'}},{email:{contains:query.q,mode:'insensitive'}}]}:{}),
-      ...(query.invitation ? { AND: [{ status: 'INVITED' }, ...(query.invitation === 'EXPIRED' ? [{ NOT: { accountTokens: { some: valid } } }] : [{
-        accountTokens: { some: { ...valid, ...(query.invitation === 'FAILED' ? { activationDelivery: { lastError: { not: null } } } : {}) } },
-      }])] } : {}),
     });
   }
   async tenantAdminSummary(query: ListUsersDto) {
@@ -143,7 +139,18 @@ export class UsersRepository {
     });
   }
 
-  private async listInvitedAccounts(query: ListUsersDto, where: Prisma.UserWhereInput) {
+  private async listInvitedAccounts(query: ListUsersDto, scope: Prisma.UserWhereInput) {
+    const valid = {
+      purpose: 'ACCOUNT_ACTIVATION',
+      usedAt: null,
+      expiresAt: { gt: new Date() },
+      ...(query.invitation === 'FAILED' ? { activationDelivery: { lastError: { not: null } } } : {}),
+    };
+    const where: Prisma.UserWhereInput = query.invitation
+      ? { AND: [scope, { status: 'INVITED' }, {
+          accountTokens: query.invitation === 'EXPIRED' ? { none: valid } : { some: valid },
+        }] }
+      : scope;
     const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({

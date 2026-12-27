@@ -49,17 +49,16 @@ Minh Phát dùng mã doanh nghiệp `MP`. Đăng nhập bằng email của tài 
 | factory.admin@demo.local | Customer Admin | Cơ khí Hòa Long |
 | factory.user@demo.local | Customer User | Cơ khí Hòa Long |
 | binhminh.admin@demo.local | Customer Admin | Vận tải Bình Minh, đã kích hoạt trong seed mới |
-| service.manager.unassigned@demo.local | Service Manager | Minh Phát, chờ gán chi nhánh |
 | staff.activated@demo.local | Service Manager | HCM, đã kích hoạt từ lời mời mẫu |
 
 `tenant.admin.thanhdat@demo.local` thuộc doanh nghiệp **Thiết bị Thành Đạt** (`TD-TECH`) và có trạng thái **Chờ kích hoạt**, nên chưa dùng để đăng nhập.
 
-Đăng nhập `tenant.admin@demo.local`, rồi mở **Quản trị doanh nghiệp → Người dùng → Lời mời nhân viên**.
+Đăng nhập `tenant.admin@demo.local`, rồi mở **Quản lý doanh nghiệp → Nhân sự → Lời mời nhân viên**.
 
 | Email mẫu | Chi nhánh | Tình huống |
 | --- | --- | --- |
 | `staff.invited@demo.local` | Đà Nẵng | Đã gửi email, đang chờ kích hoạt. Có thể thu hồi để demo. |
-| `staff.activated@demo.local` | Hồ Chí Minh | Đã gửi email, đã kích hoạt. Đăng nhập bằng `SEED_DEMO_PASSWORD`. |
+| `staff.activated@demo.local` | Hồ Chí Minh | Đã kích hoạt, xem trong danh sách nhân viên. Đăng nhập bằng `SEED_DEMO_PASSWORD`. |
 | `staff.expired@demo.local` | Hồ Chí Minh | Lời mời hết hiệu lực, tài khoản vẫn chờ kích hoạt. |
 
 Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏng. Seed không gửi thư thật. `demo:seed` bổ sung các lời mời mẫu trong lần chạy đầu của bộ seed mới và giữ kết quả thu hồi khi chạy lại. `demo:reset` phục hồi cả ba tình huống.
@@ -67,11 +66,11 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 ## Dữ liệu và kịch bản
 
 - 2 chi nhánh, mỗi chi nhánh có đội dịch vụ và kho mẫu. Có thêm 3 tài khoản để demo trạng thái lời mời nhân viên.
-- 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 5 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
-- Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Sáu máy dịch vụ dùng lô `MP-DV-...`, hai máy quản trị dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
+- 3 khách hàng, 6 cơ sở, 30 vị trí, 5 người liên hệ và 8 liên kết tài khoản khách. Cây vị trí mẫu có cả **Tòa nhà → Tầng → Phòng** và **Khu vực → Phòng**. Ở An Phúc, cơ sở HCM có khu kỹ thuật trong tòa nhà, còn cơ sở Đà Nẵng có khu kỹ thuật riêng. Chạy lại seed sẽ bổ sung vị trí mẫu còn thiếu. Cấu trúc đầy đủ theo mẫu có sẵn sau reset.
+- Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Tenant Admin nhập sáu lô dịch vụ `MP-DV-...`, gồm ba lô bán tại TP.HCM và ba lô bán tại Đà Nẵng. Hai máy quản lý doanh nghiệp dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
 - Mỗi model có gói 3T/6T, 12 tháng, giá 1.200.000/600.000 VND. Hai gói `BT-...-DEMO` phục vụ lịch tự động: 12 tháng, 3 tháng/lần, một kế hoạch công việc áp dụng cho cả 4 lần. Lô MP-LO-01 có 2 điều hòa Daikin chọn 6T; MP-LO-02 có 1 điều hòa chọn 3T; MP-LO-03 có 1 tủ lạnh Panasonic có bảo hành, không chọn bảo trì. Cả ba lô này có bảo hành 24 tháng. Các lô dịch vụ `MP-DV-...` ghi mốc quyền lợi lịch sử riêng để giữ các ca còn hạn/hết hạn, không dùng mặc định hiện hành để sửa lịch sử. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 11 yêu cầu dịch vụ, 8 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
+- 10 yêu cầu dịch vụ, 8 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
 - 12 hồ sơ tiếp nhận hoàn tất có thông tin lô. Không tạo thêm hồ sơ bàn giao thủ công của luồng cũ; khách hàng có tài khoản sẵn xem thiết bị đã bàn giao theo bên bán. Chạy lại bộ seed mới không sinh thêm thiết bị, quyền lợi hoặc lịch bảo trì trùng.
 - MinIO có 3 PDF và 3 ảnh PNG đóng dấu DEMO. Ảnh mô phỏng một lần ký báo giá và hai lần ký nghiệm thu độc lập, chỉ dùng trong seed.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
@@ -85,13 +84,14 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 | Tủ lạnh phát tiếng ồn | Đà Nẵng | Yêu cầu mới, máy còn thời hạn bảo hành |
 | Điều hòa khởi động chậm | Đà Nẵng | Chờ ký tại chỗ, 1 cầu chì 25.000 ₫ và công 100.000 ₫. Chưa tạo phiếu kho |
 | Tủ lạnh mất nguồn | Đà Nẵng | Đã ký báo giá 150.000 ₫, cấp 2 cầu chì, trả 1, đã nghiệm thu |
-| Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung | Chưa phân chi nhánh | Quản trị viên chọn chi nhánh xử lý trước khi phân công |
 | Điều hòa báo lỗi cảm biến nhiệt độ | HCM | Đã giao KT001, 19:00–20:30 |
 | Cánh đảo gió không xoay | HCM | Đã giao KT002, 09:00–10:30 ngày kế tiếp |
 | Cửa tủ lạnh đóng không kín | Đà Nẵng | Đã giao KT003, 14:00–15:30 ngày kế tiếp |
 | Dàn lạnh đóng tuyết | Đà Nẵng | Đã giao KT004, 19:00–20:30 |
 
-**Ca chờ phân bổ ở Hòa Long.** Tenant Admin nhập máy `MB-HL-04` tại cơ sở `HL-QN` khi chưa xác định chi nhánh bán. Máy và cơ sở đều chưa có chi nhánh phụ trách nên yêu cầu do Customer Admin gửi sẽ vào **Yêu cầu chưa có chi nhánh**. Nếu máy đã được nhập bằng tài khoản quản lý Đà Nẵng ở lần chạy trước, `pnpm demo:seed` giữ nguyên chi nhánh bán và yêu cầu đã phân bổ.
+**Bàn giao tại Hòa Long.** Máy `MB-HL-04` tại `HL-QN` đã được Tenant Admin nhập cho chi nhánh Đà Nẵng. Seed mới chưa có yêu cầu hay lệnh cho máy này. Đăng nhập `factory.admin@demo.local` để gửi yêu cầu, sau đó dùng `service.manager.dn@demo.local` để tiếp nhận và kiểm tra bảo hành trước khi tạo lệnh. Chạy lại seed giữ nguyên hồ sơ và phân công đã có.
+
+**Thuê bao Minh Phát.** Seed bổ sung kỳ Basic 12 tháng cho hợp đồng demo `PBL6-DEMO-MP` chưa có điều khoản thương mại. Hai chi nhánh vượt hạn mức một chi nhánh của Basic theo danh mục mẫu. Tenant Admin xem mức sử dụng, sao chép số liệu hoặc mở đề xuất nâng cấp từ bàn làm việc. Seed không tự gửi đề xuất. Các kỳ đã cấu hình và giá gói do quản trị nền tảng chỉnh sửa được giữ nguyên.
 
 Bảng mô tả bộ seed sạch. Trên dữ liệu cũ, `pnpm demo:seed` giữ tiến độ, chuyển lệnh đang sửa về bước chẩn đoán tại chỗ và giữ nguyên lịch sử đã đóng. Phiếu mới chỉ yêu cầu phần còn thiếu sau khi trừ lượng kỹ thuật viên đang giữ.
 
@@ -129,7 +129,7 @@ Lệnh reset xóa dữ liệu ứng dụng trong đúng tám `<service>_db`, gi�
 
 ## Kiểm tra
 
-`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 17 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, hàng chờ quản trị, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
+`pnpm test:demo-seed` chạy guard tests và kiểm thử tích hợp trên tám `*_test_db`. Bộ kiểm thử đăng nhập 19 tài khoản, kiểm tra quyền theo chi nhánh và khách hàng, hợp đồng, lời mời, chi nhánh bán và chi nhánh tiếp nhận, tồn kho và báo cáo. Các lần seed lại kiểm tra dữ liệu không bị nhân đôi và các thao tác đã thực hiện được giữ, kể cả thu hồi lời mời nhân viên. Không chạy song song với các bộ kiểm thử dùng TRUNCATE trên cùng DB.
 
 Khi dùng thiết bị Android thật, đặt `MINIO_PUBLIC_ENDPOINT` thành địa chỉ LAN mà điện thoại truy cập được. Seed uploader tự tạo ticket cho origin nội bộ; backend thông thường vẫn ký URL theo `.env` và không sửa host của URL đã ký.
 

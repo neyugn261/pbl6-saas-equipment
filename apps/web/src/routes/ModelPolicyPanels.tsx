@@ -842,10 +842,12 @@ export function WarrantyAssessmentPanel({
 
 export function MaintenancePolicyDetails({
   record,
+  planOverview = false,
 }: {
   record: Record<string, unknown>;
+  planOverview?: boolean;
 }) {
-  if (!record.policyVersionId && !record.completionSummary && !Array.isArray(record.checklist)) return null;
+  if (!planOverview && !record.policyVersionId && !record.completionSummary && !Array.isArray(record.checklist)) return null;
   const items = Array.isArray(record.checklist)
     ? (record.checklist as PolicyItem[])
     : [];
@@ -853,6 +855,29 @@ export function MaintenancePolicyDetails({
     summary?: string;
     checklist?: { itemId: string; title: string; status: string }[];
   } | null;
+  const checklist = (
+    <ol className="mc-list">
+      {(summary?.checklist ?? items.map(item => ({itemId: item.id, title: item.title, status: ""}))).map(row => {
+        const item = items.find(i => i.id === row.itemId);
+        return <li key={row.itemId}>
+          <div><strong>{row.title}</strong>{item?.instructions && <p>{item.instructions}</p>}</div>
+          {row.status && <span className="mc-result" data-result={row.status}>{outcome(row.status)}</span>}
+        </li>;
+      })}
+    </ol>
+  );
+  if (planOverview) return (
+    <ServiceCard title="Nội dung bảo trì" actions={<span className="maintenance-item-count">{items.length} hạng mục</span>}>
+      {typeof record.description === "string" && record.description.trim() && <p className="sd-prose">{record.description}</p>}
+      {record.termMode && typeof record.termMode === "string" ? <p className="maintenance-term-label">
+        {record.termMode === "COMMITMENT" ? "Theo thời hạn gói đã chọn" : maintenanceTermLabel(
+          record.termMode === "YEARS" ? {mode:"YEARS",years:Number(record.termYears)}
+            : {mode:record.termMode as "UNLIMITED" | "WARRANTY_END"},
+        )}
+      </p> : null}
+      {items.length ? checklist : <p>Chưa có hạng mục bảo trì.</p>}
+    </ServiceCard>
+  );
   return (
     <section className="m1-card">
       <h2>Nội dung bảo trì đã áp dụng</h2>
@@ -868,7 +893,7 @@ export function MaintenancePolicyDetails({
             )}
           </p>
           {Boolean(record.endDate) && (
-            <p>Ngày kết thúc: {String(record.endDate)}</p>
+            <p>Ngày kết thúc: {formatDate(record.endDate)}</p>
           )}
           {record.hasNextOccurrence === false && (
             <p>
@@ -883,15 +908,7 @@ export function MaintenancePolicyDetails({
         <p>{summary.summary}</p>
         <CheckProgress statuses={summary.checklist?.map(item => item.status) ?? []} />
       </>}
-      <ol className="mc-list">
-        {(summary?.checklist ?? items.map(item => ({itemId: item.id, title: item.title, status: ""}))).map(row => {
-          const item = items.find(i => i.id === row.itemId);
-          return <li key={row.itemId}>
-            <div><strong>{row.title}</strong>{item && <p>{item.instructions}</p>}</div>
-            {row.status && <span className="mc-result" data-result={row.status}>{outcome(row.status)}</span>}
-          </li>;
-        })}
-      </ol>
+      {checklist}
     </section>
   );
 }

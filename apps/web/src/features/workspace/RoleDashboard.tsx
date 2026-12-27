@@ -1,4 +1,5 @@
 import { useDirectory } from "../../routes/registration-data";
+import BranchDesk from "./BranchDesk";
 import OperationsDesk from "./OperationsDesk";
 import "./staff-desk.css";
 import ServiceManagerDashboard from "./ServiceManagerDashboard";
@@ -12,17 +13,18 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   Building2,
   CheckCircle2,
-  CalendarDays,
   LayoutDashboard,
-  Warehouse,
   ClipboardList,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "../../auth/session";
 import { primaryRole } from "./role-workspace";
 
 type DeskView = readonly [string, string, LucideIcon];
+const tenantViews = [
+  ["admin", "Quản lý doanh nghiệp", LayoutDashboard],
+  ["branches", "Làm việc theo cơ sở", Building2],
+] as const;
 const customerViews = [
   ["admin", "Quản trị khách hàng", LayoutDashboard],
   ["manager", "Quản lý cơ sở", ClipboardList],
@@ -122,50 +124,29 @@ export default function RoleDashboard() {
       </div>
     );
   }
-  const admin = role === "TENANT_ADMIN";
-  const tab = params.get("tab") ?? "";
-  const granted = {
-    admin: "TENANT_ADMIN",
-    manager: "SERVICE_MANAGER",
-    dispatcher: "DISPATCHER",
-    technician: "TECHNICIAN",
-    inventory: "INVENTORY_STAFF",
-  };
-  const views = (
-    [
-      ["admin", "Quản trị doanh nghiệp", LayoutDashboard],
-      ["manager", "Quản lý dịch vụ", ClipboardList],
-      ["dispatcher", "Điều phối viên", CalendarDays],
-      ["technician", "Kỹ thuật viên", Wrench],
-      ["inventory", "Nhân viên kho", Warehouse],
-    ] as const
-  ).filter((v) => profile.roles.includes(granted[v[0]]));
-  const desk = admin
-    ? ["model-setup", "planning", "services", "coordination"].includes(tab) &&
-      profile.roles.includes("SERVICE_MANAGER")
-      ? "manager"
-      : (views.find((v) => v[0] === params.get("desk"))?.[0] ?? "admin")
-    : role === "SERVICE_MANAGER"
-      ? "manager"
-      : role === "INVENTORY_STAFF"
-        ? "inventory"
-        : role === "DISPATCHER"
-          ? "dispatcher"
-          : "technician";
+  if (role === "TENANT_ADMIN") {
+    const branchMode = !!params.get("branchId") ||
+      ["branches", "manager", "inventory", "technician", "dispatcher", "activity"].includes(params.get("desk") ?? "") ||
+      ["model-setup", "planning", "services", "coordination"].includes(params.get("tab") ?? "");
+    return (
+      <div className="staff-desk">
+        <DeskTabs views={tenantViews} desk={branchMode ? "branches" : "admin"} base="/app/dashboard" />
+        {branchMode ? (
+          <BranchDesk roles={profile.roles} />
+        ) : (
+          <TenantAdministrationDashboard />
+        )}
+      </div>
+    );
+  }
   return (
     <div className="staff-desk">
-      {admin && <DeskTabs views={views} desk={desk} base="/app/dashboard" />}
-      {desk === "inventory" ? (
-        <InventoryStaffDashboard
-          key={params.get("warehouseId")}
-          admin={admin}
-        />
-      ) : desk === "manager" ? (
+      {role === "INVENTORY_STAFF" ? (
+        <InventoryStaffDashboard key={params.get("warehouseId")} />
+      ) : role === "SERVICE_MANAGER" ? (
         <ServiceManagerDashboard />
-      ) : desk === "dispatcher" || desk === "technician" ? (
-        <OperationsDesk key={desk} desk={desk} admin={admin} />
       ) : (
-        <TenantAdministrationDashboard key={params.get("queue")} />
+        <OperationsDesk key={role} desk={role === "DISPATCHER" ? "dispatcher" : "technician"} admin={false} />
       )}
     </div>
   );

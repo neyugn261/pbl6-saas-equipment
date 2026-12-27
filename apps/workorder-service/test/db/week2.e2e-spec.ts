@@ -663,6 +663,19 @@ describe('Work Order week 2 — workflows, transactions and SR cancellation', ()
       (await db.technician.findUniqueOrThrow({ where: { id: techId } })).status,
     ).toBe('AVAILABLE');
   });
+  it.each(['/work-orders', '/work-orders/quick-dispatch'])(
+    'rejects maintenance from a service request on %s', async path => {
+      const serviceRequestId = source().id;
+      await request(app.getHttpServer()).post(path).auth(manager, { type: 'bearer' })
+        .send({
+          serviceRequestId, type: 'MAINTENANCE',
+          ...(path.endsWith('quick-dispatch') ? {
+            technicianId: techId, scheduledStart: '2030-03-01T08:00:00Z', scheduledEnd: '2030-03-01T09:00:00Z',
+          } : {}),
+        }).expect(400);
+      expect(await db.workOrder.count({ where: { serviceRequestId } })).toBe(0);
+    },
+  );
   it('rolls back quick dispatch on collision and keeps schedules under management authority', async () => {
     const slot = { technicianId: techId, scheduledStart: '2030-03-01T08:00:00Z', scheduledEnd: '2030-03-01T09:00:00Z' };
     const dispatch = (serviceRequestId: string) => request(app.getHttpServer())

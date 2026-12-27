@@ -484,14 +484,18 @@ module.exports = async function ({
   const tech = await call('POST', W + '/technicians', manager,
     { userId: users.techA.id, branchId: branchA.id, employeeCode: 'TA' }, 201);
   const issue = await call('POST', R, successor, { ...content, equipmentId: eqA.id }, 201);
-  for (const type of ['WARRANTY', 'INSPECTION']) {
+  for (const type of ['WARRANTY', 'INSPECTION', 'MAINTENANCE']) {
     await call('POST', R + '/' + issue.id + '/forward', admin, { ...content, type }, 400);
   }
-  const forwardMaintenance = () => call('POST', R + '/' + issue.id + '/forward', admin,
-    { ...content, type: 'MAINTENANCE', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
-  const [forwarded, repeated] = await Promise.all([forwardMaintenance(), forwardMaintenance()]);
+  const forwardRepair = () => call('POST', R + '/' + issue.id + '/forward', admin,
+    { ...content, type: 'REPAIR', description: 'Người liên hệ: An\nGiờ tiếp cận: 09:00' }, 201);
+  const [forwarded, repeated] = await Promise.all([forwardRepair(), forwardRepair()]);
   assert.ok(forwarded.serviceRequestId);
   assert.equal(repeated.serviceRequestId, forwarded.serviceRequestId);
+  // This fixture exercises independent inspection and inventory permissions on a legacy case.
+  await dbs['service-request'].serviceRequest.update({
+    where: { id: forwarded.serviceRequestId }, data: { type: 'INSPECTION', onsite: false },
+  });
   await call('POST', '/api/service-requests/' + forwarded.serviceRequestId + '/review', manager, {});
   const order = await call('POST', W + '/work-orders', manager, {
     serviceRequestId: forwarded.serviceRequestId, type: 'INSPECTION',

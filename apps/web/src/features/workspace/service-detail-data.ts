@@ -328,7 +328,6 @@ export function customerRequestStep(status: string, type: string) {
   switch (status) {
     case "NEW":
     case "REVIEWING":
-      if (type === "MAINTENANCE") return "Bộ phận dịch vụ sẽ xem xét nội dung bảo trì và trao đổi với bạn về lịch thực hiện.";
       if (type === "INSPECTION") return "Bộ phận dịch vụ sẽ xem xét yêu cầu khảo sát.";
       return "Bộ phận dịch vụ sẽ kiểm tra sự cố và phạm vi bảo hành của thiết bị.";
     case "ACCEPTED":

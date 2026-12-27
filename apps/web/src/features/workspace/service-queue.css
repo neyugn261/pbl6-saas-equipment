@@ -1,5 +1,5 @@
 /* Intake and dispatch share Workshop's surfaces, focus colour and type. */
-.workshop-shell :is(.sq-switch,.sq-line,.sq-next,.sq-location) {
+.workshop-shell :is(.sq-switch,.sq-line,.sq-next) {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -75,17 +75,6 @@
 .sq-facts dt { font-size:12px; color:var(--shop-muted); margin-bottom:5px; }
 .sq-facts dd { margin:0; font-size:14px; line-height:1.55; }
 .sq-facts dd small,.sq-facts dd strong { display:block; }
-.workshop-shell .sq-location { justify-content:flex-start; padding:12px 16px; font-size:13px; background:var(--shop-paper); border:1px solid var(--shop-line); border-top:none; }
-.sq-location a { margin-left:auto; }
-.workshop-shell .sq-order .sd-summary { margin-bottom:0; }
-.workshop-shell .sq-order .sd-summary>div { padding:13px 16px; }
-.workshop-shell .sq-order .sd-progress { margin:14px 0; padding:12px; }
-.workshop-shell .sq-order .sq-fold { border:1px solid var(--shop-line); background:var(--shop-paper); margin:0 0 10px; }
-.workshop-shell .sq-order .sq-fold summary { cursor:pointer; padding:14px 18px; color:var(--shop-ink); font-size:14px; font-weight:600; }
-.sq-fold>summary::marker { color:var(--shop-accent); }
-.sq-order .sd-sections { margin-top:18px; }
-.workshop-shell .sq-order .sd-section-nav { display:flex; flex-wrap:wrap; }
-.workshop-shell .sq-order .sd-section-nav button { white-space:nowrap; flex:1 0 auto; padding:12px; }
 .workshop-shell .sq-request .sm-request-progress { margin-bottom:16px; }
 .workshop-shell .sq-request .sm-request-progress li { padding:12px; }
 .workshop-shell .sq-request .sm-request-progress span { border-radius:var(--shop-radius); }
@@ -106,8 +95,6 @@
   .workshop-shell .sq-switch button { padding:9px; }
   .workshop-shell .sq-next .ws-button { width:100%; justify-content:center; }
   .workshop-shell .sq-request .sm-request-progress li { padding:8px 3px; font-size:11px; line-height:1.4; flex-direction:column; gap:5px; text-align:center; }
-  .workshop-shell .sq-order .sd-section-nav button { flex:1 0 32%; font-size:12px; padding:10px 4px; }
-  .workshop-shell .sq-order .sd-summary>div { padding:10px; }
 }
 .workshop-shell .sq-coverage { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-bottom:16px; font-size:13px; color:var(--shop-muted); }
 .sq-coverage strong { color:var(--shop-ink); }
@@ -119,13 +106,6 @@
   .workshop-shell .sq-directory .sq-filters.ws-button { display:flex; }
   .workshop-shell .sq-directory .sq-filters[aria-expanded=false] ~ label { display:none; }
   .workshop-shell .sq-directory .management-toolbar { display:grid; grid-template-columns:1fr; gap:10px; padding:12px; }
-}
-@media(max-width:600px) {
-  .workshop-shell .sq-order .sd-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .workshop-shell .sq-order .sd-summary > div { min-width:0; overflow-wrap:anywhere; }
-  .workshop-shell .sq-order .sd-progress { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:8px 3px; }
-  .workshop-shell .sq-order .sd-progress li { width:auto; min-width:0; margin:0; padding:0; font-size:11px; gap:5px; text-align:center; }
-  .workshop-shell .sq-order .sd-progress li::after { display:none; }
 }
 
 .sq-report .sq-signatures { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; }

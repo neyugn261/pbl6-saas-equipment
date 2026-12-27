@@ -660,7 +660,7 @@ test("tenant staff creation retries only branch assignment after an invited acco
   nodes(tree, (node) => node.type === "form")[0].props.onSubmit(submit(fields));
   await settle();
   tree = render();
-  assert.match(strings(tree), /Hãy hoàn tất gán chi nhánh/);
+  assert.match(strings(tree), /Hãy hoàn tất gán cơ sở/);
   nodes(tree, (node) => node.type === "form")[0].props.onSubmit(submit({}));
   await settle();
   assert.match(strings(render()), /Đã thêm nhân viên/);
@@ -684,6 +684,13 @@ test("tenant staff creation retries only branch assignment after an invited acco
       body: { userId: "staff", isPrimary: true },
     },
   ]);
+});
+
+test("staff review keeps suspended accounts without a missing-branch filter", () => {
+  const { host, pages } = setup(() => Response.json({ items: [], total: 0 }));
+  const options = nodes(host.render(pages.UsersPage), n => n.type === "option");
+  assert.ok(options.some(n => n.props.value === "suspended"));
+  assert.ok(!options.some(n => n.props.value === "missing"));
 });
 
 test("warehouse shortcut preselects inventory staff only for the current invitation", () => {
@@ -971,6 +978,27 @@ test("customer company page reads only the signed-in company and offers no editi
     "admin@example.com",
   );
   assert.equal(nodes(tree, (n) => n.type === "button").length, 0);
+});
+
+test("tenant admins use the shared company profile and staff-only links", async () => {
+  const calls = [];
+  const { host, pages } = setup((url) => {
+    calls.push(url);
+    return Response.json({
+      id: "tenant-a", code: "TA", name: "Thiết bị An Phúc", status: "ACTIVE",
+      legalName: "Công ty Thiết bị An Phúc", contactName: "Nguyễn An",
+    });
+  });
+  host.render(pages.PortalCompanyPage);
+  await settle();
+  const tree = host.render(pages.PortalCompanyPage);
+  assert.ok(calls[0].endsWith("/staff/me/company/profile"));
+  assert.equal(nodes(tree, n => n.props?.className === "branch-profile").length, 1);
+  assert.match(strings(tree), /Công ty Thiết bị An Phúc/);
+  assert.match(strings(tree), /Nguyễn An/);
+  assert.equal(nodes(tree, n => n.props?.to === "/app/profile").length, 1);
+  assert.equal(nodes(tree, n => n.props?.to === "/app/organization/branches").length, 1);
+  assert.equal(nodes(tree, n => n.props?.to?.startsWith("/portal/")).length, 0);
 });
 
 test("portal site reads use current customer; switching session hides old data immediately", async () => {
@@ -1775,6 +1803,41 @@ test("customer admin can replace the site manager from personnel", async () => {
   )[0];
   assert.equal(invite.props.initial, "a");
   assert.equal(invite.props.personnel[0].id, "m");
+});
+
+test("branch personnel shares the people table, scopes assignments and manages a single employee", async () => {
+  const branch = { id: "b1", name: "Đà Nẵng", status: "ACTIVE" };
+  const calls = [];
+  const { host, pages } = setup((url) => {
+    calls.push(url);
+    if (url.endsWith("/branches/b1/users"))
+      return Response.json([{ userId: "tech", isPrimary: false }]);
+    return Response.json(["tech", "other"].map(id => ({
+      id, fullName: id, email: id + "@example.test", roles: ["TECHNICIAN"],
+      userType: "TENANT_STAFF", status: "ACTIVE",
+    })));
+  });
+  const render = () => host.render(pages.UsersPage, { branch });
+  render();
+  await settle();
+  const table = render();
+  assert.equal(calls.length, 2);
+  assert.ok(calls.some(url => url.endsWith("/branches/review/staff")));
+  assert.match(strings(table), /Cơ sở bổ sung/);
+  assert.doesNotMatch(strings(table), /Gỡ phân công|Hồ sơ nhân viên/);
+  const toolbar = nodes(table, n => n.type === "table-toolbar")[0];
+  assert.match(strings(toolbar.props.actions), /Thêm nhân viên/);
+  const manage = nodes(table, n => n.props?.["aria-label"]?.startsWith("Quản lý "));
+  assert.equal(manage.length, 1);
+  manage[0].props.onClick();
+  const dialog = nodes(render(), n => n.type === "user-management")[0];
+  assert.equal(dialog.props.user.id, "tech");
+  assert.equal(dialog.props.membership.name, branch.name);
+  assert.equal(dialog.props.canAssignBranch, true);
+  dialog.props.close();
+  toolbar.props.onQuery("other");
+  assert.equal(nodes(render(), n => n.type === "user-management").length, 0);
+  assert.match(strings(render()), /Không tìm thấy người dùng/);
 });
 
 test("employee tab leaves manager actions on the site header", async () => {
