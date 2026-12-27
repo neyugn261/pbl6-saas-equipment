@@ -30,7 +30,7 @@ import {
   SignOffDto,
   WorkLogDto,
 } from './workflow.dto';
-import { workOrderView } from './work-orders.repository';
+import { checkTechnicianSchedule, workOrderView } from './work-orders.repository';
 import { assertNoInventoryHold } from '../inventory-reservations/inventory-reservations.repository';
 
 type ActionInput = Partial<
@@ -83,12 +83,12 @@ export class WorkOrderWorkflowService {
             'NOT_A_SERVICE_REQUEST_WORK_ORDER',
             'Only a Service Request Work Order can cancel its request',
           );
-        await this.repo.cancel(
-          context,
-          p.userId,
-          input.reason!,
-          input.cancelServiceRequest ?? false,
-        );
+        if (input.cancelServiceRequest)
+          throw new ForbiddenException({
+            code: 'FORBIDDEN',
+            message: 'Only customers can cancel a service request',
+          });
+        await this.repo.cancel(context, p.userId, input.reason!, false);
         return workOrderView(await this.repo.view(tx, id), p);
       }
       if (action === 'complete' && order.checklist)
@@ -123,6 +123,13 @@ export class WorkOrderWorkflowService {
             'TECHNICIAN_UNAVAILABLE',
             'Technician is OFF_DUTY or INACTIVE',
           );
+        if (input.scheduledStart && !p.permissions.has('work_order:manage'))
+          throw new ForbiddenException('Cần quyền điều chỉnh lịch để thay đổi khung giờ.');
+        const scheduledStart = input.scheduledStart ? new Date(input.scheduledStart) : order.scheduledStart;
+        const scheduledEnd = input.scheduledEnd ? new Date(input.scheduledEnd) : order.scheduledEnd;
+        await checkTechnicianSchedule(tx, order.tenantId, technician.id, scheduledStart, scheduledEnd, id);
+        if (input.scheduledStart)
+          await tx.workOrder.update({ where: { id }, data: { scheduledStart, scheduledEnd } });
         if (assignment)
           await tx.workOrderAssignment.update({
             where: { id: assignment.id },
@@ -155,7 +162,7 @@ export class WorkOrderWorkflowService {
             technicianId: technician.id,
             technicianUserId: technician.userId,
             assignedBy: p.userId,
-            scheduledStart: order.scheduledStart?.toISOString() ?? null,
+            scheduledStart: scheduledStart?.toISOString() ?? null,
           },
         });
       } else if (action === 'accept') {

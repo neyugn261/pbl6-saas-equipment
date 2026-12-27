@@ -92,6 +92,8 @@ test('quick dispatch sends one atomic WO command and locks double submit and ret
   const { render, calls } = dispatchHarness()
   let tree = render()
   nodes(tree, node => node.type === 'picker')[0].props.onChange('technician')
+  nodes(tree, node => node.props.type === 'datetime-local').forEach((field, i) =>
+    field.props.onChange({ target: { value: i ? '2027-01-02T10:00' : '2027-01-02T09:00' } }))
   tree = render()
   const submit = nodes(tree, node => node.type === 'form')[0].props.onSubmit
   const first = submit({ preventDefault() {} }), second = submit({ preventDefault() {} })
@@ -111,6 +113,8 @@ test('quick dispatch retains uncertain outcome after remount and reconciles usin
   first.tab.changeSession()
   let tree = first.render()
   nodes(tree, node => node.type === 'picker')[0].props.onChange('technician')
+  nodes(tree, node => node.props.type === 'datetime-local').forEach((field, i) =>
+    field.props.onChange({ target: { value: i ? '2027-01-02T10:00' : '2027-01-02T09:00' } }))
   tree = first.render()
   await nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
   first.h.unmount()

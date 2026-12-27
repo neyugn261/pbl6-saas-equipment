@@ -71,7 +71,7 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 - Danh mục 14 model thiết bị điện gia dụng (7 loại). Hai model dùng cho các ca dịch vụ nền là điều hòa Daikin và tủ lạnh Panasonic. Tổng cộng 12 thiết bị, tất cả có lô tiếp nhận, ngày bàn giao, lựa chọn bảo hành và bảo trì rõ ràng. Sáu máy dịch vụ dùng lô `MP-DV-...`, hai máy quản trị dùng `MP-QT-...`, bốn máy nhập lô dùng `MP-LO-01/02/03`. Giữ các ca còn bảo hành, hết hạn và không kèm bảo hành để trình diễn.
 - Mỗi model có gói 3T/6T, 12 tháng, giá 1.200.000/600.000 VND. Hai gói `BT-...-DEMO` phục vụ lịch tự động: 12 tháng, 3 tháng/lần, một kế hoạch công việc áp dụng cho cả 4 lần. Lô MP-LO-01 có 2 điều hòa Daikin chọn 6T; MP-LO-02 có 1 điều hòa chọn 3T; MP-LO-03 có 1 tủ lạnh Panasonic có bảo hành, không chọn bảo trì. Cả ba lô này có bảo hành 24 tháng. Các lô dịch vụ `MP-DV-...` ghi mốc quyền lợi lịch sử riêng để giữ các ca còn hạn/hết hạn, không dùng mặc định hiện hành để sửa lịch sử. Tổng cộng 5 máy chọn gói và 7 máy không chọn gói.
 - 3 kỹ năng, 4 hồ sơ Technician, 2 kho, 3 loại phụ tùng và 6 dòng tồn kho.
-- 7 yêu cầu dịch vụ, 4 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
+- 11 yêu cầu dịch vụ, 8 lệnh sửa chữa, 2 lệnh bảo trì, 2 báo cáo hoàn tất, 8 kế hoạch và 2 kỳ bảo trì. Hai ca tính phí dùng báo giá trực tiếp trên lệnh sửa chữa.
 - 12 hồ sơ tiếp nhận hoàn tất có thông tin lô. Không tạo thêm hồ sơ bàn giao thủ công của luồng cũ; khách hàng có tài khoản sẵn xem thiết bị đã bàn giao theo bên bán. Chạy lại bộ seed mới không sinh thêm thiết bị, quyền lợi hoặc lịch bảo trì trùng.
 - MinIO có 3 PDF và 3 ảnh PNG đóng dấu DEMO. Ảnh mô phỏng một lần ký báo giá và hai lần ký nghiệm thu độc lập, chỉ dùng trong seed.
 - Lịch sử, assignment, nhật ký, giao dịch kho và thông báo phát sinh từ luồng xử lý, không giới hạn giả tạo ở 2–3 dòng.
@@ -86,10 +86,20 @@ Trạng thái gửi email của các tài khoản này là dữ liệu mô phỏ
 | Điều hòa khởi động chậm | Đà Nẵng | Chờ ký tại chỗ, 1 cầu chì 25.000 ₫ và công 100.000 ₫. Chưa tạo phiếu kho |
 | Tủ lạnh mất nguồn | Đà Nẵng | Đã ký báo giá 150.000 ₫, cấp 2 cầu chì, trả 1, đã nghiệm thu |
 | Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung | Chưa phân chi nhánh | Quản trị viên chọn chi nhánh xử lý trước khi phân công |
+| Điều hòa báo lỗi cảm biến nhiệt độ | HCM | Đã giao KT001, 19:00–20:30 |
+| Cánh đảo gió không xoay | HCM | Đã giao KT002, 09:00–10:30 ngày kế tiếp |
+| Cửa tủ lạnh đóng không kín | Đà Nẵng | Đã giao KT003, 14:00–15:30 ngày kế tiếp |
+| Dàn lạnh đóng tuyết | Đà Nẵng | Đã giao KT004, 19:00–20:30 |
+
+**Ca chờ phân bổ ở Hòa Long.** Tenant Admin nhập máy `MB-HL-04` tại cơ sở `HL-QN` khi chưa xác định chi nhánh bán. Máy và cơ sở đều chưa có chi nhánh phụ trách nên yêu cầu do Customer Admin gửi sẽ vào **Yêu cầu chưa có chi nhánh**. Nếu máy đã được nhập bằng tài khoản quản lý Đà Nẵng ở lần chạy trước, `pnpm demo:seed` giữ nguyên chi nhánh bán và yêu cầu đã phân bổ.
 
 Bảng mô tả bộ seed sạch. Trên dữ liệu cũ, `pnpm demo:seed` giữ tiến độ, chuyển lệnh đang sửa về bước chẩn đoán tại chỗ và giữ nguyên lịch sử đã đóng. Phiếu mới chỉ yêu cầu phần còn thiếu sau khi trừ lượng kỹ thuật viên đang giữ.
 
 WO bảo trì HCM ở CREATED để demo phân công; WO bảo trì Đà Nẵng ở ASSIGNED để demo nhận việc. Mọi ca mới lưu timestamp thực tế của lần chuẩn bị dữ liệu; seed không giả mạo thời điểm người dùng đã thao tác. Ngày bảo hành/dự toán và lịch ban đầu tính theo ngày đầu tiên seed, giữ nguyên khi chạy lại.
+
+**Xem lịch kỹ thuật viên.** Quản lý dịch vụ HCM mở yêu cầu “Điều hòa không làm mát”, tiếp nhận nếu còn mới và chọn KT001. Bấm ngày có chấm màu để xem danh sách công việc theo giờ Việt Nam. Trong bộ mới, KT001 và KT004 có hai ca trong ngày tạo dữ liệu, từ 14:00 đến 15:30 và từ 19:00 đến 20:30. KT002 và KT003 có ca vào ngày kế tiếp. KT003 còn có ca bảo trì từ 08:00 đến 09:30 vào ngày của kỳ bảo trì.
+
+Chạy lại `pnpm demo:seed` giữ nguyên các ca đã tạo. Với bộ cũ, phần lịch bổ sung giờ cho hai lệnh đang làm chưa có giờ và lệnh bảo trì Đà Nẵng còn mốc mặc định lúc nửa đêm. Nếu khung giờ dự kiến bị trùng, seed tìm ngày tiếp theo còn trống. Lệnh đã đóng, đã hủy hoặc chưa phân công không xuất hiện trên lịch đặt ca.
 
 Tồn sau seed sạch:
 

@@ -17,6 +17,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -32,6 +33,7 @@ import {
   RequirePermissions,
   type Principal,
 } from '@pbl6/auth';
+import { IssuePhotos } from './issue-photos';
 import { ServiceRequestsService } from './service-requests.service';
 import {
   AddCommentDto,
@@ -40,6 +42,8 @@ import {
   ListServiceRequestsDto,
   OptionalReasonDto,
   RequiredReasonDto,
+  SubmitInfoResponseDto,
+  InfoRevisionDto,
   UpdateServiceRequestDto,
 } from './dto';
 
@@ -50,6 +54,7 @@ export class ServiceRequestsController {
   constructor(
     private readonly governanceDb: GovernanceDb,
     private readonly requests: ServiceRequestsService,
+    private readonly photos: IssuePhotos,
   ) {}
 
   @Get('tenant-review/branch/:id')
@@ -157,6 +162,44 @@ export class ServiceRequestsController {
     @Body() body: RequiredReasonDto,
   ) {
     return this.requests.requestInfo(principal, requestId, body.reason);
+  }
+
+  @Get(':requestId/info-photos/:photoId')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @SiteManagerAccess('service_request:read')
+  @RequirePermissions('service_request:read')
+  async infoPhoto(
+    @CurrentUser() principal: Principal,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Param('photoId', ParseUUIDPipe) photoId: string,
+  ) {
+    const photo = await this.requests.getInfoPhoto(principal, requestId, photoId);
+    return this.photos.download(photo.storageKey, photo.mimeType);
+  }
+
+  @Post(':requestId/confirm-info')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('service_request:review')
+  confirmInfo(
+    @CurrentUser() principal: Principal,
+    @Param('requestId', new ParseUUIDPipe()) requestId: string,
+    @Body() body: InfoRevisionDto,
+  ) {
+    return this.requests.confirmInfo(principal, requestId, body.revision);
+  }
+
+  @SiteManagerAccess('service_request:read')
+  @Post(':requestId/info-response')
+  @HttpCode(HttpStatus.OK)
+  @AllowUserTypes('CUSTOMER')
+  @RequirePermissions('service_request:read')
+  submitInfoResponse(
+    @CurrentUser() principal: Principal,
+    @Param('requestId', new ParseUUIDPipe()) requestId: string,
+    @Body() body: SubmitInfoResponseDto,
+  ) {
+    return this.requests.submitInfoResponse(principal, requestId, body.revision, body.answers);
   }
 
   @Post(':requestId/warranty-check')
@@ -294,7 +337,10 @@ export class InternalServiceRequestsController {
     return this.requests.workContext(p, q.ids);
   }
 
-  constructor(private readonly requests: ServiceRequestsService) {}
+  constructor(
+    private readonly requests: ServiceRequestsService,
+    private readonly photos: IssuePhotos,
+  ) {}
 
   @Get(':id')
   @RequirePermissions('service_request:read')
@@ -310,7 +356,10 @@ export class InternalServiceRequestsController {
 @Controller('estimates')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class CostEstimatesController {
-  constructor(private readonly requests: ServiceRequestsService) {}
+  constructor(
+    private readonly requests: ServiceRequestsService,
+    private readonly photos: IssuePhotos,
+  ) {}
 
   @Put(':estimateId')
   @RequirePermissions('cost_estimate:manage')

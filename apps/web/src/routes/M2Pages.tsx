@@ -2140,7 +2140,6 @@ function WorkOrderControls({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [reason, setReason] = useState("");
-  const [cancelRequest, setCancelRequest] = useState(false);
   const [report, setReport, reportDraft] = useFormDraft(`work-report:${id}`, {
     problemDescription: "",
     rootCause: "",
@@ -2245,7 +2244,7 @@ function WorkOrderControls({
       action: "cancel",
       path: "/cancel",
       label: "Hủy Work Order",
-      body: { reason, cancelServiceRequest: cancelRequest },
+      body: { reason, cancelServiceRequest: false },
     },
   ];
   if (
@@ -2470,22 +2469,7 @@ function WorkOrderControls({
           </details>
         </fieldset>
       )}
-      {actions.includes("cancel") && Boolean(order.serviceRequestId) && (
-        <label>
-          <input
-            type="checkbox"
-            checked={cancelRequest}
-            onChange={(event) => setCancelRequest(event.target.checked)}
-          />{" "}
-          Đồng thời hủy Service Request
-        </label>
-      )}
-      {actions.includes("cancel") && !cancelRequest && (
-        <p>
-          Hủy Work Order không tự hủy Service Request; yêu cầu sẽ giữ theo quyết
-          định backend.
-        </p>
-      )}
+      {actions.includes("cancel") && Boolean(order.serviceRequestId) && <p>Hủy lệnh vẫn giữ yêu cầu dịch vụ để điều phối lại.</p>}
       <div className="m1-actions">
         {transitions
           .filter(({ action }) => actions.includes(action))

@@ -24,6 +24,7 @@ export function CustomerRequestProgress({ request, onReply, onEstimate }: {
 }) {
   const { status, type, allowedActions } = request;
   const [current, title] = progress[status];
+  const replied = status === 'AWAITING_INFO' && request.infoRequest?.responded;
   const stopped = status === "REJECTED" || status === "CANCELLED";
   const labels = stopped ? [stages[0], title] : stages;
   return (
@@ -42,11 +43,11 @@ export function CustomerRequestProgress({ request, onReply, onEstimate }: {
       </ol>
       <div className="customer-request-next">
         <div>
-          {!stopped && <strong>{title}</strong>}
-          <p>{customerRequestStep(status, type)}</p>
+          {!stopped && <strong>{replied ? 'Đã gửi thông tin bổ sung' : title}</strong>}
+          <p>{replied ? 'Nhà cung cấp sẽ kiểm tra phản hồi. Bạn vẫn có thể bổ sung thêm.' : customerRequestStep(status, type)}</p>
         </div>
-        {status === "AWAITING_INFO" && allowedActions?.includes("add-comment") &&
-          <button type="button" className="ws-button ws-button--primary" onClick={onReply}>Trả lời ngay</button>}
+        {status === "AWAITING_INFO" && allowedActions?.includes("submit-info") &&
+          <button type="button" className="ws-button ws-button--primary" onClick={onReply}>{replied ? 'Bổ sung thêm' : 'Trả lời ngay'}</button>}
         {status === "AWAITING_CUSTOMER_APPROVAL" &&
           <button type="button" className="ws-button ws-button--primary" onClick={onEstimate}>Xem dự toán</button>}
       </div>

@@ -63,6 +63,8 @@ model ServiceRequest {
   priority                String                       @default("NORMAL") @db.VarChar(20)
   title                   String                       @db.VarChar(200)
   description             String
+  /// Structured customer information request. Each item stores its prompt and answer status.
+  infoRequest             Json?                        @map("info_request")
   status                  String                       @default("NEW") @db.VarChar(40)
   warrantyCheckResult     String?                      @map("warranty_check_result") @db.VarChar(30)
   /// Logical reference to asset_db.warranties.id

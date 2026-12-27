@@ -8,6 +8,7 @@ export default function TableToolbar({
   onQuery,
   placeholder = "Tìm theo tên hoặc mã…",
   children,
+  actions,
   onReset,
 }: {
   compact?: boolean;
@@ -15,6 +16,7 @@ export default function TableToolbar({
   onQuery: (value: string) => void;
   placeholder?: string;
   children?: ReactNode;
+  actions?: ReactNode;
   onReset?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -72,6 +74,7 @@ export default function TableToolbar({
             Xóa bộ lọc
           </button>
         )}
+        {actions}
       </div>
     </form>
   );

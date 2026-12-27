@@ -2,6 +2,7 @@ import type { PolicyCause } from '@pbl6/event-contracts';
 import { PaginationQueryDto } from '@pbl6/service-kit';
 import {
   ArrayMinSize,
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -142,6 +143,38 @@ export class RequiredReasonDto {
   @MinLength(1)
   @MaxLength(2000)
   reason!: string;
+}
+
+export class InfoResponseAnswerDto {
+  @IsUUID()
+  itemId!: string;
+
+  @IsString()
+  @IsOptional()
+  @MinLength(1)
+  @MaxLength(5000)
+  answer?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(3)
+  @IsUUID('4', { each: true })
+  photoIds?: string[];
+}
+
+export class InfoRevisionDto {
+  @IsUUID()
+  revision!: string;
+}
+
+export class SubmitInfoResponseDto extends InfoRevisionDto {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => InfoResponseAnswerDto)
+  answers!: InfoResponseAnswerDto[];
 }
 
 export class OptionalReasonDto {

@@ -71,7 +71,7 @@ Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Ser
 | `platform.admin@pbl6.local`, tại `/platform/login` | **Bàn làm việc nền tảng → Doanh nghiệp chờ kích hoạt** | **Thiết bị Thành Đạt** (`TD-TECH`) có hồ sơ đầy đủ và đại diện đang chờ kích hoạt. Mở tab **Quản trị viên** để xem hoặc gửi lại lời mời. |
 | Cùng tài khoản Platform Admin | **Hợp đồng sắp hết hạn** | `TD-001` còn 21 ngày ở lần seed đầu, có bản gia hạn và PDF đính kèm. `TD-002`, `TD-003` và `TD-004` nằm trong các bộ lọc chưa hiệu lực, hết hạn và chấm dứt. Minh Phát có thêm hợp đồng `PBL6-DEMO-MP`. |
 | `tenant.admin@demo.local` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
-| Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu cần phân bổ** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
+| Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu chưa có chi nhánh** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
 | Cùng tài khoản Tenant Admin | **Người dùng → Lời mời nhân viên** | Xem lời mời đã gửi, đã kích hoạt hoặc hết hiệu lực. Thu hồi lời mời của **Nguyễn Gia Linh** để thử luồng. |
 
 Mật khẩu lấy từ `SEED_DEMO_PASSWORD`. Seed không gửi thư mời hoặc OTP. Để nhận thư khi thao tác trên giao diện, môi trường demo cần cấu hình SMTP và địa chỉ email mà bạn truy cập được. Các hạn hợp đồng, hạn mời và hạn bàn giao được ghi ở lần tạo đầu tiên. Chạy seed lại giữ các mốc này và các thay đổi đã thực hiện.

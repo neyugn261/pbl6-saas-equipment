@@ -222,7 +222,7 @@ paths:
                 file: {type: string, format: binary}
                 qrToken: {type: string, maxLength: 255, pattern: '^[A-Za-z0-9_-]{22,255}$'}
                 equipmentId: {type: string, format: uuid}
-      description: Site managers use their assignment. Members supply a QR token. Customer Admin supplies equipmentId to resolve the site through Asset.
+      description: Site managers use their assignment. Members supply a QR token. Customer Admin supplies equipmentId to resolve the site through Asset. A staged photo can be claimed once by an issue report or a service request information response.
       x-permissions: ['issue_report:create']
       responses:
         '201':
@@ -764,12 +764,91 @@ paths:
     parameters: [{ $ref: "#/components/parameters/RequestId" }]
     post:
       tags: [Transitions]
-      summary: REVIEWING → AWAITING_INFO (reason posted as a CUSTOMER comment)
+      summary: Request information or append questions while AWAITING_INFO
+      description: Each nonempty line of reason is a freeform prompt. Numbering is optional. The current list is limited to 50 items. Questions appear in infoRequest, separate from comments.
       x-permissions: [service_request:review]
       requestBody: { $ref: "#/components/requestBodies/RequiredReason" }
       responses:
         "200": { $ref: "#/components/responses/Request" }
         "409": { $ref: "#/components/responses/InvalidTransition" }
+  /service-requests/{requestId}/info-response:
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    post:
+      tags: [Transitions]
+      summary: Submit partial answers without leaving AWAITING_INFO
+      description: Customer Admin or Site Manager for this site only. Supply the current revision and changed answers. Send text, photoIds from POST /issue-reports/attachments, or both. An item accepts up to three images in total. New images are appended. Omitted values remain unchanged.
+      x-permissions: [service_request:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, answers]
+              properties:
+                revision: { type: string, format: uuid }
+                answers:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [itemId]
+                    anyOf:
+                      - required: [answer]
+                      - required: [photoIds]
+                    properties:
+                      photoIds:
+                        type: array
+                        minItems: 1
+                        maxItems: 3
+                        uniqueItems: true
+                        items: { type: string, format: uuid }
+                      itemId: { type: string, format: uuid }
+                      answer: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        "200": { $ref: "#/components/responses/Request" }
+        "400": { description: Unknown or repeated item, blank or unchanged response }
+        "409": { description: Stale revision or invalid status }
+  /service-requests/{requestId}/info-photos/{photoId}:
+    parameters:
+      - { $ref: "#/components/parameters/RequestId" }
+      - name: photoId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Read a submitted image from an information response
+      description: Requires read access to the request within tenant, branch, customer and site scope. Only linked CUSTOMER images are available.
+      x-permissions: [service_request:read]
+      responses:
+        "200":
+          description: Private image stream
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "404": { description: Request or linked image not found in scope }
+  /service-requests/{requestId}/confirm-info:
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    post:
+      tags: [Transitions]
+      summary: Confirm sufficient information and return to REVIEWING
+      description: The reviewer may confirm with unanswered items. Chat and customer replies never confirm automatically.
+      x-permissions: [service_request:review]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/Request" }
+        "409": { description: Stale revision or invalid status }
   /service-requests/{requestId}/warranty-check:
     parameters: [{ $ref: "#/components/parameters/RequestId" }]
     post:
@@ -813,14 +892,15 @@ paths:
     parameters: [{ $ref: "#/components/parameters/RequestId" }]
     post:
       tags: [Transitions]
-      summary: Cancel (requester side or service_request:review; allowed statuses in state-machines.md)
-      description: Staff may cancel ACCEPTED requests. PROCESSING requests return 409 WORK_ORDER_CANCELLATION_REQUIRED; cancel the active Work Order first.
+      summary: Cancel a request within the customer's scope
+      description: Only customers may cancel in NEW, AWAITING_INFO, AWAITING_CUSTOMER_APPROVAL or COST_REJECTED. PROCESSING returns 409 WORK_ORDER_CANCELLATION_REQUIRED.
+      x-user-types: [CUSTOMER]
       x-permissions: [service_request:read]
       requestBody: { $ref: "#/components/requestBodies/OptionalReason" }
       responses:
         "200": { $ref: "#/components/responses/Request" }
         "403":
-          description: FORBIDDEN — not the requester side and no service_request:review
+          description: FORBIDDEN — only customers may cancel a service request
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -866,8 +946,7 @@ paths:
       summary: Add a comment
       description: |
         CUSTOMER accounts always write `CUSTOMER` comments (visibility ignored).
-        `INTERNAL` needs service_request:comment_internal. A CUSTOMER comment
-        while AWAITING_INFO moves the request back to REVIEWING.
+        `INTERNAL` needs service_request:comment_internal. Comments do not change the request status.
       x-permissions: [service_request:read]
       requestBody:
         required: true
@@ -1415,6 +1494,27 @@ components:
         - $ref: "#/components/schemas/ServiceRequest"
         - type: object
           properties:
+            infoRequest:
+              type: [object, "null"]
+              readOnly: true
+              required: [revision, completedAt, items, responded]
+              properties:
+                revision: { type: string, format: uuid }
+                completedAt: { type: [string, "null"], format: date-time }
+                responded: { type: boolean, description: Customer has responded since the latest questions. }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, prompt, answer]
+                    properties:
+                      id: { type: string, format: uuid }
+                      prompt: { type: string }
+                      answer: { type: [string, "null"] }
+                      photoIds:
+                        type: array
+                        maxItems: 3
+                        items: { type: string, format: uuid }
             nextAction:
               type: [string, "null"]
               readOnly: true
@@ -1446,7 +1546,7 @@ components:
             allowedActions:
               type: array
               description: Actions the caller may perform now (drives the UI buttons)
-              items: { type: string, examples: [review, accept, cancel] }
+              items: { type: string, examples: [review, reject] }
     StatusChange:
       type: object
       required: [kind, id, newStatus, changedAt]

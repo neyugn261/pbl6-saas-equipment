@@ -9,13 +9,13 @@ export function AppliedRequestTerms({ policy, recorded = true }: { policy?: Reco
   return <div className="sm-request-terms">
     {typeof source.name === 'string' && <strong>{source.name}</strong>}
     {typeof source.terms === 'string' && <p className="sd-prose">{source.terms}</p>}
-    {Array.isArray(source.coveredCauses) && <p>Nguyên nhân được bảo hành: {source.coveredCauses.map(c => serviceLabels[String(c)] ?? String(c)).join(', ')}</p>}
+    {Array.isArray(source.coveredCauses) && <p><b>Nguyên nhân được bảo hành</b> {source.coveredCauses.map(c => serviceLabels[String(c)] ?? String(c)).join(', ')}</p>}
     {typeof source.coverage === 'string' && <p>{source.coverage}</p>}
     {typeof source.scope === 'string' && <p>{source.scope}</p>}
-    {typeof source.coveredCauses === 'string' && <p>Nguyên nhân được bảo hành: {source.coveredCauses}</p>}
+    {typeof source.coveredCauses === 'string' && <p><b>Nguyên nhân được bảo hành</b> {source.coveredCauses}</p>}
     {typeof source.customerTerms === 'string' && <p>{source.customerTerms}</p>}
-    {Array.isArray(source.exclusions) && <ul>{source.exclusions.map((e, i) => <li key={i}>{typeof e === 'string' ? e : String(asRow(e).text ?? asRow(e).reason ?? '')}</li>)}</ul>}
-    {typeof source.exclusions === 'string' && <p>Loại trừ: {source.exclusions}</p>}
+    {Array.isArray(source.exclusions) && <div><b>Loại trừ</b><ul>{source.exclusions.map((e, i) => <li key={i}>{typeof e === 'string' ? e : String(asRow(e).text ?? asRow(e).reason ?? '')}</li>)}</ul></div>}
+    {typeof source.exclusions === 'string' && <p><b>Loại trừ</b> {source.exclusions}</p>}
     {typeof source.notes === 'string' && <p>{source.notes}</p>}
     <small>{recorded ? 'Điều khoản lưu cho đúng thiết bị khi tiếp nhận yêu cầu.' : 'Điều khoản hiện tại của thiết bị; chưa ghi nhận quyết định xử lý.'}</small>
   </div>;

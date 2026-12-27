@@ -627,14 +627,14 @@ async function main() {
     "POST",
     W + `/work-orders/${woA.id}/assign`,
     a,
-    { technicianId: technicianB.id },
+    { technicianId: technicianB.id, scheduledStart: '2030-03-15T09:00:00Z', scheduledEnd: '2030-03-15T10:00:00Z' },
     422,
   );
   await call("POST", W + `/work-orders/${woA.id}/assign`, a, {
-    technicianId: technicianA.id,
+    technicianId: technicianA.id, scheduledStart: '2030-03-15T10:00:00Z', scheduledEnd: '2030-03-15T11:00:00Z',
   });
   await call("POST", W + `/work-orders/${woB.id}/assign`, b, {
-    technicianId: technicianB.id,
+    technicianId: technicianB.id, scheduledStart: '2030-03-15T11:00:00Z', scheduledEnd: '2030-03-15T12:00:00Z',
   });
   await call(
     "POST",

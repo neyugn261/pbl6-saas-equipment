@@ -56,7 +56,7 @@ export class WorkOrdersController {
     return this.service.create(p, input);
   }
   @Post('quick-dispatch')
-  @RequirePermissions('work_order:manage')
+  @RequirePermissions('work_order:manage', 'work_order:assign')
   quickDispatch(@CurrentUser() p: Principal, @Body() input: QuickDispatchDto) {
     return this.service.quickDispatch(p, input);
   }

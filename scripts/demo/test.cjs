@@ -59,7 +59,7 @@ async function snapshot(urls) {
       }
       if (name === "workorder")
         result[name].orders = (
-          await db.query("SELECT id, status, onsite FROM work_orders ORDER BY id")
+          await db.query("SELECT id, status, onsite, scheduled_start, scheduled_end FROM work_orders ORDER BY id")
         ).rows;
       if (name === "asset")
         result[name].warranties = (
@@ -95,7 +95,11 @@ async function main() {
   assert.ok(before["service-request"].cases.every(row => row.onsite));
   assert.equal(before["service-request"].cost_estimates, 0);
   const visits = before.workorder.orders.map(row => row.onsite).filter(Boolean);
-  assert.equal(visits.length, 4);
+  const appointments = require('./technician-calendar.cjs').visits;
+  assert.equal(visits.length, 4 + appointments.length);
+  const active = before.workorder.orders.filter(o => ['ASSIGNED', 'IN_PROGRESS'].includes(o.status));
+  assert.equal(active.length, 3 + appointments.length);
+  for (const row of active) assert.ok(row.scheduled_start && row.scheduled_end > row.scheduled_start);
   assert.equal(visits.filter(v => v.ticket).length, 2);
   const quote = visits.find(v => v.step === "QUOTE");
   const fuse = catalog.parts[1];
@@ -103,8 +107,8 @@ async function main() {
   assert.equal(quote.proposal.lines[0].unitPrice, Number(fuse.standardPrice));
   assert.equal(quote.proposal.total, 100000 + Number(fuse.standardPrice));
   assert.ok(!quote.ticket && !quote.proposal.signed);
-  assert.ok(visits.some(v => v.proposal.signed && v.ticket));
-  assert.equal(visits.filter(v => v.proposal.total === 0).length, 2);
+  assert.ok(visits.some(v => v.proposal?.signed && v.ticket));
+  assert.equal(visits.filter(v => v.proposal?.total === 0).length, 2);
   await seed(["--strict"]);
   assert.deepEqual(
     await snapshot(r.urls),

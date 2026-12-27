@@ -34,6 +34,14 @@ const cases = [
     Events.ServiceRequestCreated,
     { ...request, requesterId: id, type: 'REPAIR', priority: 'NORMAL' },
   ],
+  [Events.ServiceRequestInfoUpdated, {
+    serviceRequestId: id, requestNo: 'SR-TEST', customerId: id, customerSiteId: null,
+    branchId: id, authorUserId: id, authorType: 'CUSTOMER',
+  }],
+  [Events.ServiceRequestCommentAdded, {
+    serviceRequestId: id, requestNo: 'SR-TEST', commentId: id, customerId: id, customerSiteId: id,
+    branchId: id, authorUserId: id, authorType: 'TENANT_STAFF',
+  }],
   [
     Events.ServiceRequestStatusChanged,
     {
@@ -109,6 +117,8 @@ describe('Notification source contract readiness', () => {
       'CustomerRepresentativeRequested.v1',
       'ServiceRequestCreated.v1',
       'ServiceRequestBranchAssigned.v1',
+      'ServiceRequestCommentAdded.v1',
+      'ServiceRequestInfoUpdated.v1',
       'ServiceRequestStatusChanged.v1',
       'WorkOrderCreated.v1',
       'WorkOrderAssigned.v1',

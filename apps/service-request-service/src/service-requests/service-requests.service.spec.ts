@@ -35,6 +35,7 @@ function serviceRequest(
   return {
     onsite: false,
     resolutionChecklist: null,
+    infoRequest: null,
     coverageAssessment: null,
     assessmentVersion: 0,
     assessmentRequired: false,
@@ -90,6 +91,7 @@ function publicReportFixture() {
     status: 'RESOLVED' as const,
     resolutionResult: 'RESOLVED' as const,
     resolutionChecklist: null,
+    infoRequest: null,
     resolutionSummary: 'Replaced the failed component.',
     resolvedWorkOrderNo: 'WO-2026-0001',
     resolutionCompletedAt: new Date('2026-11-01T00:00:00.000Z'),
@@ -531,15 +533,22 @@ describe('ServiceRequestsService', () => {
     });
   });
 
-  it('allows staff to cancel an ACCEPTED request', async () => {
-    const accepted = serviceRequest({ status: 'ACCEPTED' });
+  it('forbids tenant cancellation even with review permission', async () => {
+    const service = new ServiceRequestsService({} as PrismaService, new FakeAssetClient(), new FakeInventoryClient());
+    await expect(service.cancel(principal(), REQUEST_ID)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'FORBIDDEN' }),
+    });
+  });
+
+  it('allows customers to cancel a NEW request', async () => {
+    const pending = serviceRequest({ status: 'NEW' });
     const cancelled = serviceRequest({ status: 'CANCELLED' });
     const tx = {
       customerIssueReport: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: REQUEST_ID }]),
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
       serviceRequest: {
-        findFirst: jest.fn().mockResolvedValue(accepted),
+        findFirst: jest.fn().mockResolvedValue(pending),
         update: jest.fn().mockResolvedValue(cancelled),
       },
       requestStatusHistory: { create: jest.fn().mockResolvedValue({}) },
@@ -552,11 +561,11 @@ describe('ServiceRequestsService', () => {
     const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
     await expect(
-      service.cancel(principal(), REQUEST_ID),
+      service.cancel(principal('CUSTOMER'), REQUEST_ID),
     ).resolves.toMatchObject({ status: 'CANCELLED' });
     expect(tx.requestStatusHistory.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        oldStatus: 'ACCEPTED',
+        oldStatus: 'NEW',
         newStatus: 'CANCELLED',
       }),
     });
@@ -580,7 +589,7 @@ describe('ServiceRequestsService', () => {
     } as unknown as PrismaService;
     const service = new ServiceRequestsService(prisma, new FakeAssetClient(), new FakeInventoryClient());
 
-    await expect(service.cancel(principal(), REQUEST_ID)).rejects.toMatchObject(
+    await expect(service.cancel(principal('CUSTOMER'), REQUEST_ID)).rejects.toMatchObject(
       {
         response: expect.objectContaining({
           code: 'WORK_ORDER_CANCELLATION_REQUIRED',

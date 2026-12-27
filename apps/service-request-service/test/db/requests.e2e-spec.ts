@@ -1,3 +1,5 @@
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { ServiceHttpClient } from '@pbl6/service-kit';
 import { FIXTURE_BRANCH } from '@pbl6/testing';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
@@ -192,7 +194,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     await prisma.requestStatusHistory.create({ data: { tenantId: tenantA, requestId: row.id,
       oldStatus: 'PROCESSING', newStatus: 'RESOLVED', changedBy: null, reason: 'PRIVATE DIAGNOSTIC' } });
     const history = await request(app.getHttpServer()).get(`/service-requests/${row.id}/history`)
-      .set('authorization', authorization('CUSTOMER_USER', tenantA, customerA)).expect(200);
+      .set('authorization', authorization('CUSTOMER_ADMIN', tenantA, customerA)).expect(200);
     expect(JSON.stringify(history.body)).not.toContain('PRIVATE DIAGNOSTIC');
     expect(JSON.stringify((await staff().get(`/service-requests/${row.id}/history`).expect(200)).body)).toContain('PRIVATE DIAGNOSTIC');
     await staff().post(`/service-requests/${row.id}/confirm`).expect(200);
@@ -202,12 +204,126 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     expect(detail.followUp).toBeNull();
     expect(detail.confirmation).not.toHaveProperty('customerApproved');
     await request(app.getHttpServer()).get(`/service-requests/${row.id}`)
-      .set('authorization', authorization('CUSTOMER_USER', tenantA, customerB)).expect(404);
+      .set('authorization', authorization('CUSTOMER_ADMIN', tenantA, customerB)).expect(404);
   });
-  const customer = (customerId = customerA, role: RoleCode = 'CUSTOMER_USER') =>
+  const customer = (customerId = customerA, role: RoleCode = 'CUSTOMER_ADMIN') =>
     request
       .agent(app.getHttpServer())
       .set('authorization', authorization(role, tenantA, customerId));
+
+  it('keeps optional replies separate from chat until a reviewer confirms the latest information', async () => {
+    const created = await createRequest('Optional information', 'REPAIR').expect(201);
+    const route = '/service-requests/' + created.body.id;
+    await staff().post(route + '/review').expect(200);
+    await staff().post(route + '/request-info').send({ reason: 'Mã lỗi?\nThời điểm?\nKhung giờ?' }).expect(200);
+    const { infoRequest, allowedActions } = (await customer().get(route).expect(200)).body;
+    expect(allowedActions).toContain('submit-info');
+    expect(infoRequest.items.map((item: { prompt: string }) => item.prompt)).toEqual(['Mã lỗi?', 'Thời điểm?', 'Khung giờ?']);
+    expect((await customer().get(route + '/comments').expect(200)).body).toEqual([]);
+    const { revision, items } = infoRequest;
+    const answer = { itemId: items[0].id, answer: 'E12' };
+    const body = { revision, answers: [answer] };
+    await customer(customerB).post(route + '/info-response').send(body).expect(404);
+    await staff().post(route + '/info-response').send(body).expect(403);
+    await customer().post(route + '/confirm-info').send({ revision }).expect(403);
+    for (const answers of [[], [answer, answer], [{ ...answer, answer: ' ' }], [{ ...answer, itemId: randomUUID() }]]) {
+      await customer().post(route + '/info-response').send({ revision, answers }).expect(400);
+    }
+    await customer().post(route + '/info-response').send(body).expect(200);
+    await customer().post(route + '/info-response').send(body).expect(409);
+    await staff().post(route + '/confirm-info').send({ revision }).expect(409);
+    await staff().post(route + '/request-info').send({ reason: 'Người liên hệ?' }).expect(200);
+    await customer().post(route + '/comments').send({ content: 'Hello' }).expect(201);
+    await staff().post(route + '/comments').send({ content: 'Thanks', visibility: 'CUSTOMER' }).expect(201);
+    expect((await customer().get(route + '/comments').expect(200)).body).toHaveLength(2);
+    const pending = (await staff().get(route).expect(200)).body;
+    expect(pending.status).toBe('AWAITING_INFO');
+    expect(pending.allowedActions).toContain('confirm-info');
+    expect(pending.infoRequest.items).toHaveLength(4);
+    expect(pending.infoRequest.items[0].answer).toBe('E12');
+    expect(pending.infoRequest.items[1].answer).toBeNull();
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: created.body.id, eventType: 'ServiceRequestInfoUpdated' } })).toBe(2);
+    await staff().post(route + '/confirm-info').send({ revision: pending.infoRequest.revision }).expect(200);
+    const confirmed = (await customer().get(route).expect(200)).body;
+    expect(confirmed.status).toBe('REVIEWING');
+    expect(confirmed.infoRequest.completedAt).toBeTruthy();
+    expect(confirmed.allowedActions).not.toContain('submit-info');
+    await customer().post(route + '/info-response').send(body).expect(409);
+    await staff().post(route + '/request-info').send({ reason: 'Vị trí máy?' }).expect(200);
+    const latest = (await customer().get(route).expect(200)).body.infoRequest;
+    expect(latest.items[0].answer).toBe('E12');
+    expect(latest.responded).toBe(false);
+    expect(latest.completedAt).toBeNull();
+    const userId = randomUUID();
+    const assignment = jest.spyOn(ServiceHttpClient.prototype, 'get');
+    try {
+      const siteReply = (customerSiteId: string) => {
+        assignment.mockResolvedValueOnce({ tenantId: tenantA, customerId: customerA, userId, customerSiteId, revision: 1 });
+        const token = signTestAccessToken({ role: 'CUSTOMER_SITE_MANAGER', tenantId: tenantA, customerId: customerA, userId, customerSiteId, assignmentRevision: 1 });
+        return request(app.getHttpServer()).post(route + '/info-response').set('authorization', 'Bearer ' + token)
+          .send({ revision: latest.revision, answers: [{ itemId: latest.items[4].id, answer: 'Tầng 1' }] });
+      };
+      await siteReply(randomUUID()).expect(404);
+      const res = await siteReply(assets.equipment.get(equipmentId)!.customerSiteId!).expect(200);
+      expect(res.body.infoRequest.responded).toBe(true);
+      expect(res.body.infoRequest.items[0].answer).toBe('E12');
+    } finally {
+      assignment.mockRestore();
+    }
+  });
+
+  it('accepts photos without text, transfers staged images once and scopes reads to the request', async () => {
+    const userId = randomUUID();
+    const actor = request.agent(app.getHttpServer()).set('authorization', 'Bearer ' + signTestAccessToken({
+      userId, tenantId: tenantA, customerId: customerA, role: 'CUSTOMER_ADMIN',
+    }));
+    const row = (await createRequest('Photo question', 'REPAIR').expect(201)).body;
+    const route = '/service-requests/' + row.id;
+    await staff().post(route + '/review').expect(200);
+    await staff().post(route + '/request-info').send({ reason: 'Mã lỗi?\nẢnh màn hình?' }).expect(200);
+    const info = (await actor.get(route).expect(200)).body.infoRequest;
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env, MINIO_ENDPOINT: 'storage.test', MINIO_ACCESS_KEY: randomUUID(), MINIO_SECRET_KEY: randomUUID(),
+    });
+    const stored = new Map<string, Uint8Array>();
+    const storage = jest.spyOn(S3Client.prototype, 'send').mockImplementation((async (cmd: unknown) => {
+      if (cmd instanceof PutObjectCommand) stored.set(cmd.input.Key!, cmd.input.Body as Uint8Array);
+      if (cmd instanceof GetObjectCommand) return { Body: { transformToByteArray: async () => stored.get(cmd.input.Key!) } };
+      return {};
+    }) as typeof S3Client.prototype.send);
+    try {
+      const upload = (data: Buffer) => actor.post('/issue-reports/attachments')
+        .field('equipmentId', equipmentId).attach('file', data, 'screen.png');
+      await upload(Buffer.from('not an image')).expect(400);
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=', 'base64');
+      const { id } = (await upload(png).expect(201)).body;
+      const path = route + '/info-photos/' + id;
+      const reply = { itemId: info.items[1].id, photoIds: [id] };
+      const body = { revision: info.revision, answers: [reply] };
+      await actor.get(path).expect(404);
+      await customer().post(route + '/info-response').send(body).expect(400);
+      await actor.post(route + '/info-response').send({ ...body, answers: [reply, { ...reply, itemId: info.items[0].id }] }).expect(400);
+      await actor.post(route + '/info-response').send(body).expect(200);
+      expect(await prisma.issuePhoto.count({ where: { id } })).toBe(0);
+      const sent = (await staff().get(route).expect(200)).body.infoRequest;
+      expect(sent.items[0].photoIds).toEqual([]);
+      expect(sent.items[1]).toMatchObject({ answer: null, photoIds: [id] });
+      await actor.post(route + '/info-response').send({ ...body, revision: sent.revision }).expect(400);
+      await customer(customerB).get(path).expect(404);
+      await staff(tenantB).get(path).expect(404);
+      await staff().get('/service-requests/' + randomUUID() + '/info-photos/' + id).expect(404);
+      expect((await staff().get(path).expect(200)).body).toEqual(png);
+      const more = await actor.post(route + '/info-response').send({
+        revision: sent.revision, answers: [{ itemId: reply.itemId, answer: 'E12' }],
+      }).expect(200);
+      expect(more.body.infoRequest.items[1].photoIds).toEqual([id]);
+      await staff().post(route + '/confirm-info').send({ revision: more.body.infoRequest.revision }).expect(200);
+      await actor.get(path).expect('Content-Type', /image\/png/).expect(200);
+    } finally {
+      storage.mockRestore();
+      env.restore();
+    }
+  });
 
   const workOrderCreated = (
     requestId: string,
@@ -372,7 +488,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
 
     const otherCustomer = await request(app.getHttpServer())
       .get(`/service-requests/${created.body.id}`)
-      .set('authorization', authorization('CUSTOMER_USER', tenantA, customerB))
+      .set('authorization', authorization('CUSTOMER_ADMIN', tenantA, customerB))
       .expect(404);
     expect(otherCustomer.body.code).toBe('NOT_FOUND');
   });
@@ -836,16 +952,12 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }),
     ).toMatchObject({ status: 'ACCEPTED', estimatePartsVersion: 1, estimatePartsEstimateId: draft.body.id });
 
-    // Cancelling the accepted request withdraws the published parts.
-    await staff().post(`/service-requests/${requestId}/cancel`).send({ reason: 'Khách hủy' }).expect(200);
-    const events = await snapshots();
-    expect(events).toHaveLength(2);
-    expect(events[1].payload).toMatchObject({
-      data: { estimateId: draft.body.id, sourceVersion: 2, status: 'WITHDRAWN', lines: [] },
-    });
+    // Tenant cancellation must not withdraw the approved parts.
+    await staff().post(`/service-requests/${requestId}/cancel`).send({ reason: 'Khách hủy' }).expect(403);
+    expect(await snapshots()).toHaveLength(1);
     expect(
       await prisma.serviceRequest.findUniqueOrThrow({ where: { id: requestId } }),
-    ).toMatchObject({ status: 'CANCELLED', estimatePartsVersion: 2, estimatePartsEstimateId: null });
+    ).toMatchObject({ status: 'ACCEPTED', estimatePartsVersion: 1, estimatePartsEstimateId: draft.body.id });
   });
 
   it('requires legacy free-text PART lines to be re-selected before sending', async () => {
@@ -1306,7 +1418,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
 
     const customer = request
       .agent(app.getHttpServer())
-      .set('authorization', authorization('CUSTOMER_USER', tenantA, customerA));
+      .set('authorization', authorization('CUSTOMER_ADMIN', tenantA, customerA));
     const comments = await customer
       .get(`/service-requests/${created.body.id}/comments`)
       .expect(200);
@@ -1326,12 +1438,29 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     expect(JSON.stringify(history.body)).toContain(
       'Customer-visible test note',
     );
+    await customer
+      .post(`/service-requests/${created.body.id}/comments`)
+      .send({ content: 'Customer reply' })
+      .expect(201);
+    const events = await prisma.outboxEvent.findMany({
+      where: { aggregateId: created.body.id, eventType: 'ServiceRequestCommentAdded' },
+    });
+    expect(events).toHaveLength(2);
+    expect(events.map(event => event.payload)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ data: expect.objectContaining({
+        authorType: 'TENANT_STAFF', customerId: customerA,
+        customerSiteId: assets.equipment.get(equipmentId)?.customerSiteId,
+      }) }),
+      expect.objectContaining({ data: expect.objectContaining({
+        authorType: 'CUSTOMER', customerId: customerA, serviceRequestId: created.body.id,
+      }) }),
+    ]));
+    expect(JSON.stringify(events)).not.toMatch(/test note|Customer reply/);
   });
 
   it('ignores WorkOrderCreated received after the request was cancelled', async () => {
     const created = await createRequest('Cancel before work order').expect(201);
-    await reviewAndAccept(created.body.id);
-    await staff()
+    await customer(customerA, 'CUSTOMER_ADMIN')
       .post(`/service-requests/${created.body.id}/cancel`)
       .send({})
       .expect(200);
@@ -1351,14 +1480,14 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
     ).toBe(0);
   });
 
-  it('rejects request cancellation while processing and directs staff to cancel the work order', async () => {
+  it('rejects request cancellation while processing for customers', async () => {
     const created = await createRequest('Cancel active work order').expect(201);
     await reviewAndAccept(created.body.id);
     await app
       .get(WorkOrderEventsConsumer)
       .handle(workOrderCreated(created.body.id));
 
-    const response = await staff()
+    const response = await customer(customerA, 'CUSTOMER_ADMIN')
       .post(`/service-requests/${created.body.id}/cancel`)
       .send({})
       .expect(409);
@@ -1428,7 +1557,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
 
     const customerResponse = await request(app.getHttpServer())
       .get(`/service-requests/${created.body.id}`)
-      .set('authorization', authorization('CUSTOMER_USER', tenantA, customerA))
+      .set('authorization', authorization('CUSTOMER_ADMIN', tenantA, customerA))
       .expect(200);
     expect(customerResponse.body).toMatchObject({
       status: 'RESOLVED',
@@ -2075,7 +2204,7 @@ describe('Service Requests (e2e, service_request_test_db)', () => {
       .expect(200);
     expect(list.body).toMatchObject({ items: [], total: 0 });
     await staff(tenantB).post(`/estimates/${estimateId}/send`).expect(404);
-    await customer().post(`/estimates/${estimateId}/approve`).expect(403);
+    await customer(customerA, 'CUSTOMER_USER').post(`/estimates/${estimateId}/approve`).expect(403);
     for (const action of ['approve', 'reject']) {
       const hidden = await customer(customerA, 'CUSTOMER_ADMIN')
         .post(`/estimates/${estimateId}/${action}`)

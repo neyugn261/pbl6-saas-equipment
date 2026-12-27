@@ -24,7 +24,7 @@ type Signature = { id: string; label: string; signer: string; date: string }
 type Props = { title?: string; refreshKey?: number } & (
   | { kind: 'WORK_ORDER'; workOrderId: string; signatures?: Signature[] }
   | { kind: 'SERVICE_REPORT'; workOrderId: string }
-  | { kind: 'SERVICE_REQUEST_RESULT'; requestId: string }
+  | { kind: 'SERVICE_REQUEST_RESULT'; requestId: string; standalone?: boolean }
 )
 
 const maxBytes = 10 * 1024 * 1024
@@ -392,6 +392,24 @@ export function AttachmentsPanel(props: Props) {
     setErrorGeneration(getSessionGeneration())
   }
 
+  if (isRequestResult) {
+    if (listLoading || (!listState.error && !rows.length && page === 1)) return null
+    return <section className={props.standalone ? 'sd-card request-result-attachments' : 'request-result-attachments'} aria-label="Tệp kết quả dịch vụ">
+      <h3>Tệp kết quả dịch vụ</h3>
+      {error && errorGeneration === sessionGeneration && <p role="alert">{error}</p>}
+      {listState.error ? <p role="alert">{listState.error} <button type="button" onClick={() => setRevision(value => value + 1)}>Thử lại</button></p>
+        : <ul>{rows.map(row => <li key={row.id}>
+          <span>{row.fileName}<small>{row.mimeType.split('/')[1]?.toUpperCase()} · {Math.ceil(row.sizeBytes / 1024)} KB</small></span>
+          <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={() => void download(row.id)}>Tải xuống</button>
+        </li>)}</ul>}
+      {(page > 1 || total > 20) && <div className="registration-pagination">
+        <button disabled={page <= 1 || busy} onClick={() => setPage(value => value - 1)}>Trước</button>
+        <span>Trang {page} · {total} tệp</span>
+        <button disabled={page * 20 >= total || busy} onClick={() => setPage(value => value + 1)}>Sau</button>
+      </div>}
+    </section>
+  }
+
   const editor = (
     <div className="m2-editor">
       {canManage && (
@@ -448,7 +466,7 @@ export function AttachmentsPanel(props: Props) {
               Tải xuống
             </button>
           )}
-          {props.kind !== 'SERVICE_REQUEST_RESULT' && canManage && (
+          {canManage && (
             <>
               <button
                 disabled={busy}
@@ -462,7 +480,7 @@ export function AttachmentsPanel(props: Props) {
               </button>
             </>
           )}
-          {props.kind !== 'SERVICE_REQUEST_RESULT' && (canManage || row.uploadedBy === profile?.id) && (
+          {(canManage || row.uploadedBy === profile?.id) && (
             <button
               disabled={busy}
               onClick={() => {

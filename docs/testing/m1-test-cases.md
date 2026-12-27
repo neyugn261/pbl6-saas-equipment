@@ -31,8 +31,8 @@ Email demo xem README gốc; mật khẩu lấy từ `SEED_DEMO_PASSWORD` cục 
 | SR-01 | Customer User, thiết bị của DEMO-CUST-01 | Chọn thiết bị, tạo SR | 201, `NEW`, `requestNo` duy nhất, customerId lấy từ token. |
 | SR-02 | Service Manager, thiết bị cùng tenant | Tạo SR thay khách hàng | 201, `NEW`, customerId đúng thiết bị, warranty snapshot và checker chưa được ghi. |
 | SR-03 | Service Manager, SR `NEW` | `review` | `REVIEWING`; kiểm tra và lưu snapshot bảo hành cùng transition, thêm history và event. |
-| SR-04 | Service Manager, SR `REVIEWING` | `request-info` với reason | `AWAITING_INFO`; comment CUSTOMER hiện cho khách. |
-| SR-05 | Customer User cùng customer, SR `AWAITING_INFO` | Gửi comment CUSTOMER | `REVIEWING`. |
+| SR-04 | Service Manager, SR `REVIEWING` | Gửi ba câu hỏi tự nhập | `AWAITING_INFO`, ba mục riêng, không có bình luận tự tạo. |
+| SR-05 | Customer Admin hoặc Site Manager đúng cơ sở | Trả lời một mục, gửi bình luận, quản lý xác nhận đã đủ | Chỉ `confirm-info` chuyển về `REVIEWING`. Xác nhận phiên bản cũ trả 409. |
 | SR-06 | Service Manager, SR `REVIEWING` | `warranty-check` | Kiểm tra lại; trạng thái giữ nguyên và snapshot `IN_WARRANTY`/`OUT_OF_WARRANTY`/`NO_WARRANTY` đúng Asset. |
 | SR-07 | Service Manager, chưa có snapshot | `accept` | 422 `WARRANTY_CHECK_REQUIRED`; không đổi trạng thái. |
 | SR-07a | Service Manager, snapshot `IN_WARRANTY` | `accept` | `ACCEPTED`. |
@@ -66,7 +66,8 @@ Mỗi dòng là một cạnh của `docs/architecture/state-machines.md`; tạo 
 | — | create | NEW | SR-01/02 | M1 |
 | NEW | review + initial warranty check | REVIEWING | SR-03/27 | M1 |
 | REVIEWING | request-info | AWAITING_INFO | SR-04 | M1 |
-| AWAITING_INFO | customer comment | REVIEWING | SR-05 | M1 |
+| AWAITING_INFO | info-response, comment | AWAITING_INFO | SR-05 | M1 |
+| AWAITING_INFO | confirm-info | REVIEWING | SR-05 | M1 |
 | REVIEWING | accept (in warranty) | ACCEPTED | SR-07 | M1 |
 | REVIEWING | send estimate | AWAITING_CUSTOMER_APPROVAL | SR-21 | M2 |
 | AWAITING_CUSTOMER_APPROVAL | approve estimate | ACCEPTED | SR-22 | M2 |

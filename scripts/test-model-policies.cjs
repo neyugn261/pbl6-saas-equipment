@@ -778,7 +778,7 @@ async function main() {
     201,
   );
   await call("POST", W + `/work-orders/${order.id}/assign`, manager, {
-    technicianId: technician.id,
+    technicianId: technician.id, scheduledStart: '2030-03-15T09:00:00Z', scheduledEnd: '2030-03-15T10:00:00Z',
   });
   await call("POST", W + `/work-orders/${order.id}/accept`, tech, {});
   await call("POST", W + `/work-orders/${order.id}/start`, tech, {});
@@ -1655,7 +1655,7 @@ async function main() {
       },
     });
     await call("POST", W + `/work-orders/${mobileOrder.id}/assign`, manager, {
-      technicianId: technician.id,
+      technicianId: technician.id, scheduledStart: '2030-03-15T10:00:00Z', scheduledEnd: '2030-03-15T11:00:00Z',
     });
     const { spawn } = require("node:child_process");
     const child = spawn(
@@ -1700,7 +1700,7 @@ async function main() {
     where: { tenantId, maintenanceTaskId: anniversaryTasks[0].id },
   });
   await call("POST", W + `/work-orders/${cancelled.id}/assign`, manager, {
-    technicianId: technician.id,
+    technicianId: technician.id, scheduledStart: '2030-03-15T11:00:00Z', scheduledEnd: '2030-03-15T12:00:00Z',
   });
   await call("POST", W + `/work-orders/${cancelled.id}/accept`, tech, {});
   const checkItem = cancelled.checklist[0];

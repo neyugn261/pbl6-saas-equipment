@@ -9,7 +9,7 @@ module.exports = async function run(ctx) {
   const checks = [];
   const srState = (id) => dbs['service-request'].serviceRequest.findUniqueOrThrow({ where: { id } });
   async function finish(wo, manager, technician, technicianToken, result, reason) {
-    await call('POST', `${W}/work-orders/${wo.id}/assign`, manager, { technicianId: technician.id });
+    await call('POST', `${W}/work-orders/${wo.id}/assign`, manager, { technicianId: technician.id, scheduledStart: '2030-03-15T09:00:00Z', scheduledEnd: '2030-03-15T10:00:00Z' });
     await call('POST', `${W}/work-orders/${wo.id}/accept`, technicianToken, {});
     await call('POST', `${W}/work-orders/${wo.id}/start`, technicianToken, {});
     await call('POST', `${W}/work-orders/${wo.id}/complete`, technicianToken, {

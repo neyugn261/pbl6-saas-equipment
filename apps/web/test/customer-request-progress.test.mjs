@@ -18,7 +18,8 @@ function progress(status, type, allowedActions = []) {
 for (const type of ['REPAIR','MAINTENANCE']) {
   test(type+' shows only relevant actions while waiting',()=>{
     assert.equal(progress('AWAITING_INFO',type).buttons.length,0)
-    assert.equal(progress('AWAITING_INFO',type,['add-comment']).buttons[0].props.onClick(),'reply')
+    assert.equal(progress('AWAITING_INFO',type,['add-comment']).buttons.length,0)
+    assert.equal(progress('AWAITING_INFO',type,['submit-info']).buttons[0].props.onClick(),'reply')
     assert.equal(progress('AWAITING_CUSTOMER_APPROVAL',type).buttons[0].props.onClick(),'estimate')
     assert.equal(progress('NEW',type,['add-comment']).buttons.length,0)
   })

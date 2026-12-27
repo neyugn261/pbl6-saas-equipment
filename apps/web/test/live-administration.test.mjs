@@ -930,10 +930,13 @@ test("customer company page reads only the signed-in company and offers no editi
         name: "An Phúc",
         code: "AP",
         status: "ACTIVE",
+        email: "ADMIN@example.com",
       });
     },
     {
       id: "admin",
+      fullName: "Nguyễn Văn An",
+      email: "admin@example.com",
       customerId: "customer-a",
       roles: ["CUSTOMER_ADMIN"],
       userType: "CUSTOMER",
@@ -951,9 +954,21 @@ test("customer company page reads only the signed-in company and offers no editi
     nodes(profile, (n) => n.type === "h2")[0].props.children,
     "An Phúc",
   );
-  assert.deepEqual(
-    nodes(profile, (n) => n.type === "dd").map((n) => n.props.children),
-    ["AP", "Chưa cập nhật", "Chưa cập nhật", "Chưa cập nhật", "Chưa cập nhật"],
+  assert.equal(nodes(profile, (n) => n.type === "dd")[0].props.children, "AP");
+  assert.equal(nodes(profile, (n) => n.type === "dl").length, 1);
+  assert.equal(
+    nodes(profile, (n) => n.props?.to === "/portal/locations").length,
+    1,
+  );
+  assert.equal(
+    nodes(tree, (n) => n.props?.className === "portal-manager-name")[0].props
+      .children,
+    "Nguyễn Văn An",
+  );
+  assert.equal(
+    nodes(tree, (n) => n.props?.className === "portal-manager-email")[0].props
+      .children,
+    "admin@example.com",
   );
   assert.equal(nodes(tree, (n) => n.type === "button").length, 0);
 });
@@ -1016,6 +1031,38 @@ test("site detail keeps the manager in one place and moves site fields into the 
   assert.match(fields, /AP-DN/);
   assert.match(fields, /124 Hải Phòng/);
   assert.match(fields, /Chỉnh sửa thông tin/);
+});
+
+test("site directory combines the status dropdown with search and resets both", async () => {
+  const { host, pages } = setup(
+    () =>
+      Response.json([
+        { id: "a", name: "Site A", status: "ACTIVE" },
+        { id: "b", name: "Site B", status: "INACTIVE" },
+        { id: "c", name: "Site C", status: "INACTIVE" },
+      ]),
+    {
+      customerId: "customer-a",
+      roles: ["CUSTOMER_ADMIN"],
+      userType: "CUSTOMER",
+    },
+  );
+  const render = () => host.render(pages.PortalLocationsPage);
+  render();
+  await settle();
+  const toolbar = nodes(render(), (n) => n.type === "table-toolbar")[0];
+  const rows = () =>
+    nodes(render(), (n) => n.type === "tbody")[0].props.children.map(
+      (row) => row.props.site.name,
+    );
+  nodes(toolbar, (n) => n.type === "select")[0].props.onChange({
+    target: { value: "INACTIVE" },
+  });
+  assert.deepEqual(rows(), ["Site B", "Site C"]);
+  toolbar.props.onQuery("Site B");
+  assert.deepEqual(rows(), ["Site B"]);
+  toolbar.props.onReset();
+  assert.deepEqual(rows(), ["Site A", "Site B", "Site C"]);
 });
 
 test("customer without membership makes no customer-directory request", async () => {
@@ -1183,9 +1230,15 @@ test("users page opens one management panel for authorized accounts and refreshe
     (n) => n.type === "button" && n.props.children === "Tạm khóa",
   )[0].props.onClick();
   await settle();
-  assert.equal(calls.some(c => c.options.method === "POST" && c.url.endsWith("/status")), false);
+  assert.equal(
+    calls.some((c) => c.options.method === "POST" && c.url.endsWith("/status")),
+    false,
+  );
   const confirmation = panel.host.render(UserManagement, dialog.props);
-  nodes(confirmation, n => n.type === "button" && n.props.children === "Tiếp tục khóa")[0].props.onClick();
+  nodes(
+    confirmation,
+    (n) => n.type === "button" && n.props.children === "Tiếp tục khóa",
+  )[0].props.onClick();
   await settle();
   const post = calls.find(
     (c) => c.options.method === "POST" && c.url.endsWith("/status"),
@@ -1739,6 +1792,7 @@ test("employee tab leaves manager actions on the site header", async () => {
   host.render(pages.UsersPage, { site });
   await settle();
   const tree = host.render(pages.UsersPage, { site });
-  assert.match(strings(tree), /Mời nhân viên/);
+  const toolbar = nodes(tree, (n) => n.type === "table-toolbar")[0];
+  assert.match(strings(toolbar.props.actions), /Mời nhân viên/);
   assert.doesNotMatch(strings(tree), /Gán quản lý/);
 });

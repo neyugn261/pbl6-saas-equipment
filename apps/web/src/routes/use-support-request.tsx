@@ -5,7 +5,7 @@ import type { Issue } from "./SiteIssues";
 
 export function useSupportRequest(refresh?: () => void, equipmentId?: string) {
   const [active, setActive] = useState<{ issue: Issue | null } | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ id: string; fromIssue: boolean } | null>(null);
 
   function open(issue: Issue | null = null) {
     setCreated(null);
@@ -21,7 +21,7 @@ export function useSupportRequest(refresh?: () => void, equipmentId?: string) {
           close: () => setActive(null),
           created: (id) => {
             setActive(null);
-            setCreated(id);
+            setCreated({ id, fromIssue: !!active.issue });
             refresh?.();
           },
         }}
@@ -30,9 +30,9 @@ export function useSupportRequest(refresh?: () => void, equipmentId?: string) {
   ) : created ? (
     <p role="status" className="support-success">
       Đã gửi yêu cầu hỗ trợ.{" "}
-      <Link className="ws-text-link" to={"/portal/requests/" + created}>
+      {!created.fromIssue && <Link className="ws-text-link" to={"/portal/requests/" + created.id}>
         Xem yêu cầu
-      </Link>
+      </Link>}
       <button
         type="button"
         aria-label="Đóng thông báo"

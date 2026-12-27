@@ -319,15 +319,17 @@ export function NotificationBell({ href }: { href: string }) {
     window.addEventListener(changedEvent, onChanged)
     window.addEventListener('focus', update)
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') update()
-    }, 30_000)
+      if (document.visibilityState !== 'visible') return
+      update()
+      if (open) setRevision(value => value + 1)
+    }, platformUserId ? 30_000 : 10_000)
     return () => {
       active = false
       window.removeEventListener(changedEvent, onChanged)
       window.removeEventListener('focus', update)
       window.clearInterval(timer)
     }
-  }, [countKey, platformUserId, seenAt, storageKey])
+  }, [countKey, platformUserId, seenAt, storageKey, open])
 
   useEffect(() => {
     if (!open) return

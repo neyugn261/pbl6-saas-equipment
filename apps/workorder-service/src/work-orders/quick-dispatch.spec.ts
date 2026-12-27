@@ -31,13 +31,13 @@ function createPrincipal(): Principal {
 }
 
 describe('QuickDispatchDto validation', () => {
-  it('validates a minimal valid QuickDispatchDto', async () => {
+  it('requires a complete schedule', async () => {
     const dto = plainToInstance(QuickDispatchDto, {
       serviceRequestId: REQUEST_ID,
       technicianId: TECH_ID,
     });
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors.map(e => e.property).sort()).toEqual(['scheduledEnd', 'scheduledStart']);
   });
 
   it('validates a complete valid QuickDispatchDto', async () => {
@@ -164,6 +164,8 @@ describe('WorkOrdersService.quickDispatch', () => {
     );
 
     const input: QuickDispatchDto = {
+      scheduledStart: '2026-06-01T08:00:00.000Z',
+      scheduledEnd: '2026-06-01T12:00:00.000Z',
       serviceRequestId: REQUEST_ID,
       technicianId: TECH_ID,
       dispatchNotes: 'Inspect immediately',
@@ -189,6 +191,8 @@ describe('WorkOrdersService.quickDispatch', () => {
     );
 
     const input: QuickDispatchDto = {
+      scheduledStart: '2026-06-01T08:00:00.000Z',
+      scheduledEnd: '2026-06-01T12:00:00.000Z',
       serviceRequestId: REQUEST_ID,
       technicianId: TECH_ID,
     };
@@ -216,6 +220,8 @@ describe('WorkOrdersService.quickDispatch', () => {
     );
 
     const input: QuickDispatchDto = {
+      scheduledStart: '2026-06-01T08:00:00.000Z',
+      scheduledEnd: '2026-06-01T12:00:00.000Z',
       serviceRequestId: REQUEST_ID,
       technicianId: TECH_ID,
     };

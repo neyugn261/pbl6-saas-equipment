@@ -26,7 +26,7 @@ export const WO_STATUSES = [
 ];
 export const WO_TYPES = ['REPAIR', 'WARRANTY', 'MAINTENANCE', 'INSPECTION'];
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
-const DATE_TIME_ZONE = /T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+export const DATE_TIME_ZONE = /T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 export class CreateWorkOrderDto {
   @IsUUID() serviceRequestId: string;
   @ValidateIf((_o, v) => v !== undefined)
@@ -61,14 +61,12 @@ export class QuickDispatchDto {
   title?: string;
   @ValidateIf((_o, v) => v !== undefined) @IsString() description?: string;
   @ValidateIf((_o, v) => v !== undefined) @IsIn(PRIORITIES) priority?: string;
-  @ValidateIf((_o, v) => v !== undefined)
   @IsISO8601({ strict: true })
   @Matches(DATE_TIME_ZONE)
-  scheduledStart?: string;
-  @ValidateIf((_o, v) => v !== undefined)
+  scheduledStart: string;
   @IsISO8601({ strict: true })
   @Matches(DATE_TIME_ZONE)
-  scheduledEnd?: string;
+  scheduledEnd: string;
   @IsOptional()
   @IsString()
   @MaxLength(2000)

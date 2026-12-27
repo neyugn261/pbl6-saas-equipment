@@ -129,6 +129,12 @@ export interface RequestRecord {
 export interface RequestDetail extends RequestRecord {
   onsite?: boolean;
   branchId?: string | null;
+  infoRequest?: {
+    revision: string;
+    responded: boolean;
+    completedAt: string | null;
+    items: { id: string; prompt: string; answer: string | null; photoIds?: string[] }[];
+  } | null;
   resolutionChecklist?:
     { itemId: string; title: string; status: string }[] | null;
   assessmentRequired?: boolean;

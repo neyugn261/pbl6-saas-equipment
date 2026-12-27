@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { RequestStatus } from "../../types/domain";
 import { api, ApiError, getViewKey } from "../../api/client";
 import { getSessionGeneration } from "../../auth/session";
 
@@ -101,6 +102,21 @@ export const statusNames: Record<string, string> = {
   SUSPENDED: "Tạm khóa",
   DISABLED: "Đã vô hiệu hóa",
 };
+export const requestStatuses: RequestStatus[] = [
+  "NEW",
+  "REVIEWING",
+  "AWAITING_INFO",
+  "AWAITING_CUSTOMER_APPROVAL",
+  "ACCEPTED",
+  "PROCESSING",
+  "RESOLVED",
+  "CLOSED",
+  "REJECTED",
+  "COST_REJECTED",
+  "CANCELLED",
+];
+export const requestStatusLabels: Record<string, string> = { ...statusNames, ACCEPTED: "Đã tiếp nhận" };
+
 export function useWorkspaceData<T>(
   area: Area,
   path: string | null,

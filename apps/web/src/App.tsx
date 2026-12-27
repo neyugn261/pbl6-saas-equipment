@@ -64,6 +64,12 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { CustomerRequestProgress } from "./features/workspace/CustomerRequestProgress";
+import {
+  RequestDescription,
+  RequestInformation,
+  type InfoAnswer,
+} from "./features/workspace/service-request/RequestInformation";
+import { RequestCommentList } from "./features/workspace/service-request/RequestCommentList";
 import { RelatedName } from "./features/workspace/WorkspaceUI";
 import {
   Boxes,
@@ -697,9 +703,6 @@ function RequestActivity({
         : api.requestsLive(`/service-requests/${id}/comments`),
     `comments-${id}-${version}`,
   );
-  const visibleComments = viewerId
-    ? comments.value?.filter((item) => item.visibility === "CUSTOMER")
-    : comments.value;
   return (
     <div
       className={`m1-activity${mode !== "all" ? ` m1-activity--${mode}` : ""}`}
@@ -767,40 +770,12 @@ function RequestActivity({
             <Loading />
           ) : comments.error ? (
             <Problem error={comments.error} />
-          ) : !visibleComments?.length ? (
-            <p className="request-conversation-empty">
-              Chưa có bình luận. Trao đổi về yêu cầu tại đây.
-            </p>
           ) : (
-            <ul className="request-comment-list">
-              {visibleComments.map((item) => (
-                <li
-                  className="request-comment"
-                  data-own={
-                    viewerId ? item.authorUserId === viewerId : undefined
-                  }
-                  key={item.id}
-                >
-                  <div className="request-comment-meta">
-                    <span
-                      className={`request-comment-scope${item.visibility === "INTERNAL" ? " request-comment-scope--internal" : ""}`}
-                    >
-                      {viewerId
-                        ? item.authorUserId === viewerId
-                          ? "Bạn"
-                          : "Phản hồi"
-                        : item.visibility === "INTERNAL"
-                          ? "Trao đổi nội bộ"
-                          : "Khách hàng thấy"}
-                    </span>
-                    <time dateTime={item.createdAt}>
-                      <DateText value={item.createdAt} />
-                    </time>
-                  </div>
-                  <p className="request-comment-content">{item.content}</p>
-                </li>
-              ))}
-            </ul>
+            <RequestCommentList
+              comments={comments.value ?? []}
+              viewerId={viewerId}
+              emptyLabel="Chưa có bình luận. Trao đổi về yêu cầu tại đây."
+            />
           )}
         </section>
       )}
@@ -815,6 +790,7 @@ function RequestDetailRoute() {
     <RequestDetailPage />
   );
 }
+
 function RequestDetailPage() {
   const entry = useLocation();
   const { id } = useParams();
@@ -852,6 +828,7 @@ function RequestDetailPage() {
   const [visibility, setVisibility] = useState<"CUSTOMER" | "INTERNAL">(
     "CUSTOMER",
   );
+  const [infoSubmitting, setInfoSubmitting] = useState(false);
   const currentOverride =
     override?.generation === sessionGeneration ? override.value : null;
   const current =
@@ -1064,6 +1041,48 @@ function RequestDetailPage() {
       setBusy(false);
     }
   }
+  async function submitInfoResponse(replies: InfoAnswer[]) {
+    if (
+      !current?.infoRequest ||
+      infoSubmitting ||
+      getSessionGeneration() !== sessionGeneration
+    )
+      return;
+    setInfoSubmitting(true);
+    setError(null);
+    try {
+      const answers = [];
+      for (const { files, ...reply } of replies) {
+        const photoIds = [];
+        for (const file of files ?? []) {
+          if (getSessionGeneration() !== sessionGeneration) return;
+          const form = new FormData();
+          form.set("file", file);
+          form.set("equipmentId", current.equipmentId);
+          const staged = await api.requestsLive<{ id: string }>(
+            "/service-requests/issue-reports/attachments",
+            {
+              method: "POST",
+              body: form,
+            },
+          );
+          photoIds.push(staged.id);
+        }
+        answers.push(photoIds.length ? { ...reply, photoIds } : reply);
+      }
+      if (getSessionGeneration() !== sessionGeneration) return;
+      await api.requestsLive(`/service-requests/${current.id}/info-response`, {
+        method: "POST",
+        body: { answers, revision: current.infoRequest.revision },
+      });
+      if (getSessionGeneration() === sessionGeneration) await refreshRequest();
+    } catch (cause) {
+      if (getSessionGeneration() === sessionGeneration) throw cause;
+    } finally {
+      if (getSessionGeneration() === sessionGeneration)
+        setInfoSubmitting(false);
+    }
+  }
   const actions = [
     "review",
     "request-info",
@@ -1169,10 +1188,7 @@ function RequestDetailPage() {
         </button>
       )}
       {current.allowedActions
-        ?.filter(
-          (action) =>
-            actions.includes(action) && !(customerView && action === "cancel"),
-        )
+        ?.filter((action) => actions.includes(action) && action !== "cancel")
         .map((action) => (
           <button
             id={`request-${action}`}
@@ -1242,9 +1258,14 @@ function RequestDetailPage() {
           request={current}
           onReply={() => {
             overviewTab.current?.click();
-            requestAnimationFrame(() =>
-              document.getElementById("request-comment-content")?.focus(),
-            );
+            requestAnimationFrame(() => {
+              const panel = document.querySelector(".customer-info-request");
+              (
+                panel?.querySelector<HTMLTextAreaElement>(
+                  "textarea:placeholder-shown",
+                ) ?? panel?.querySelector("textarea")
+              )?.focus();
+            });
           }}
           onEstimate={() => {
             decisionTab.current?.click();
@@ -1329,7 +1350,6 @@ function RequestDetailPage() {
                   <p>Đọc lệnh liên quan và xác định phương án xử lý tiếp.</p>
                 </section>
               )}
-            <ServiceQualityPanel requestId={current.id} />
             {error ? <Problem error={error} /> : null}
             {intake && (
               <section
@@ -1443,15 +1463,68 @@ function RequestDetailPage() {
                       }
                     >
                       <div className="sd-stack request-overview-main">
-                        <ServiceCard
-                          title={
-                            maintenance ? "Nội dung bảo trì" : "Mô tả sự cố"
-                          }
-                        >
-                          <p className="request-overview-description">
-                            {current.description || "Chưa có mô tả."}
-                          </p>
-                        </ServiceCard>
+                        <RequestDescription
+                          maintenance={maintenance}
+                          description={current.description}
+                        />
+                        {current.infoRequest && (
+                          <RequestInformation
+                            key={current.id + current.infoRequest.revision}
+                            requestId={current.id}
+                            info={current.infoRequest}
+                            busy={infoSubmitting || busy}
+                            onSubmit={
+                              customerView &&
+                              current.allowedActions.includes("submit-info")
+                                ? submitInfoResponse
+                                : undefined
+                            }
+                          />
+                        )}
+                        {current.resolutionSummary ||
+                        current.resolutionResult ? (
+                          <ServiceCard title="Kết quả dịch vụ">
+                            <p className="request-overview-description">
+                              {current.resolutionSummary ||
+                                "Chưa có tóm tắt kết quả."}
+                            </p>
+                            <ServiceFacts
+                              items={[
+                                {
+                                  label: "Kết quả",
+                                  value:
+                                    serviceLabels[
+                                      current.resolutionResult ?? ""
+                                    ] ?? "Chưa ghi nhận",
+                                },
+                                {
+                                  label: customerView
+                                    ? "Mã phiếu dịch vụ"
+                                    : "Lệnh công việc",
+                                  value:
+                                    current.resolvedWorkOrderNo ||
+                                    "Chưa ghi nhận",
+                                },
+                                {
+                                  label: "Hoàn thành lúc",
+                                  value: formatDate(
+                                    current.resolutionCompletedAt,
+                                  ),
+                                },
+                              ]}
+                            />
+                            <AttachmentsPanel
+                              kind="SERVICE_REQUEST_RESULT"
+                              requestId={current.id}
+                            />
+                          </ServiceCard>
+                        ) : (
+                          <AttachmentsPanel
+                            kind="SERVICE_REQUEST_RESULT"
+                            requestId={current.id}
+                            standalone
+                          />
+                        )}
                         <ServiceCard
                           title="Trao đổi"
                           description={
@@ -1461,6 +1534,7 @@ function RequestDetailPage() {
                           }
                         >
                           <RequestActivity
+                            key={entry.key}
                             id={current.id}
                             version={version}
                             viewerId={customerView ? profile.id : undefined}
@@ -1489,7 +1563,11 @@ function RequestDetailPage() {
                                 onChange={(event) =>
                                   setComment(event.target.value)
                                 }
-                                placeholder="Nhập nội dung trao đổi về yêu cầu…"
+                                placeholder={
+                                  customerView
+                                    ? "Nhập phản hồi gửi nhà cung cấp…"
+                                    : "Nhập nội dung trao đổi về yêu cầu…"
+                                }
                               />
                               <div className="request-comment-toolbar">
                                 {profile?.userType !== "CUSTOMER" &&
@@ -1522,6 +1600,11 @@ function RequestDetailPage() {
                                     </label>
                                   )}
                                 <button
+                                  className={
+                                    customerView
+                                      ? "ws-button ws-button--primary"
+                                      : undefined
+                                  }
                                   type="submit"
                                   disabled={busy || !comment.trim()}
                                 >
@@ -1536,56 +1619,17 @@ function RequestDetailPage() {
                                 id="request-comment-visibility-help"
                                 className="request-comment-help"
                               >
-                                {profile?.userType !== "CUSTOMER" &&
-                                visibility === "INTERNAL"
-                                  ? "Chỉ nhân viên có quyền truy cập yêu cầu thấy bình luận này."
-                                  : "Khách hàng và nhân viên có quyền truy cập yêu cầu thấy bình luận này."}
+                                {customerView
+                                  ? "Người có quyền xem yêu cầu sẽ thấy phản hồi này."
+                                  : visibility === "INTERNAL"
+                                    ? "Chỉ nhân viên có quyền truy cập yêu cầu thấy bình luận này."
+                                    : "Khách hàng và nhân viên có quyền truy cập yêu cầu thấy bình luận này."}
                               </p>
                             </form>
                           ) : (
                             <p>Chỉ xem trao đổi theo quyền hiện tại.</p>
                           )}
                         </ServiceCard>
-                        {(current.resolutionSummary ||
-                          current.resolutionResult) && (
-                          <ServiceCard title="Kết quả dịch vụ">
-                            <p className="request-overview-description">
-                              {current.resolutionSummary ||
-                                "Chưa có tóm tắt kết quả."}
-                            </p>
-                            <ServiceFacts
-                              items={[
-                                {
-                                  label: "Kết quả",
-                                  value:
-                                    serviceLabels[
-                                      current.resolutionResult ?? ""
-                                    ] ?? "Chưa ghi nhận",
-                                },
-                                {
-                                  label: customerView
-                                    ? "Mã phiếu dịch vụ"
-                                    : "Lệnh công việc",
-                                  value:
-                                    current.resolvedWorkOrderNo ||
-                                    "Chưa ghi nhận",
-                                },
-                                {
-                                  label: "Hoàn thành lúc",
-                                  value: formatDate(
-                                    current.resolutionCompletedAt,
-                                  ),
-                                },
-                              ]}
-                            />
-                          </ServiceCard>
-                        )}
-                        <div className="request-result-attachments">
-                          <AttachmentsPanel
-                            kind="SERVICE_REQUEST_RESULT"
-                            requestId={current.id}
-                          />
-                        </div>
                       </div>
                       <aside
                         className="sd-stack request-overview-aside"
@@ -1822,6 +1866,7 @@ function RequestDetailPage() {
                 },
               ]}
             />
+            <ServiceQualityPanel key={current.status} requestId={current.id} />
             <dialog
               ref={actionDialog}
               aria-labelledby="request-action-title"

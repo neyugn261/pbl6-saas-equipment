@@ -32,6 +32,8 @@ export const NOTIFICATION_BUSINESS_EVENTS = [
   Events.CustomerRepresentativeRequested,
   Events.ServiceRequestCreated,
   Events.ServiceRequestBranchAssigned,
+  Events.ServiceRequestCommentAdded,
+  Events.ServiceRequestInfoUpdated,
   Events.ServiceRequestStatusChanged,
   Events.WorkOrderCreated,
   Events.WorkOrderAssigned,
@@ -207,6 +209,50 @@ export class NotificationEventsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async handle(envelope: EventEnvelope): Promise<void> {
+    if (isEvent(envelope, Events.ServiceRequestCommentAdded) || isEvent(envelope, Events.ServiceRequestInfoUpdated)) {
+      const isInfo = isEvent(envelope, Events.ServiceRequestInfoUpdated);
+      const { tenantId, eventId, eventType, payload } = envelope;
+      const { serviceRequestId, customerId, customerSiteId, branchId, requestNo, authorUserId } = payload;
+      if (!tenantId || envelope.aggregateId !== serviceRequestId) throw new Error('Invalid request comment event');
+      const toCustomer = payload.authorType === 'TENANT_STAFF';
+      await this.prisma.$transaction(async tx => {
+        const receipt = await tx.processedEvent.createMany({
+          data: [{ eventId, eventType, consumer: NOTIFICATION_BUSINESS_CONSUMER }],
+          skipDuplicates: true,
+        });
+        if (!receipt.count) return;
+        const users = await tx.recipientSnapshot.findMany({
+          where: {
+            tenantId, accountStatus: 'ACTIVE', userId: { not: authorUserId },
+            ...(toCustomer ? {
+              userType: 'CUSTOMER', customerId, membershipStatus: 'ACTIVE',
+              OR: [
+                { roleCodes: { array_contains: ['CUSTOMER_ADMIN'] } },
+                ...(customerSiteId ? [{ customerSiteId, roleCodes: { array_contains: ['CUSTOMER_SITE_MANAGER'] } }] : []),
+              ],
+            } : {
+              userType: 'TENANT_STAFF',
+              roleCodes: { array_contains: [branchId ? 'SERVICE_MANAGER' : 'TENANT_ADMIN'] },
+            }),
+          },
+        });
+        if (!users.length) throw new Error('Waiting for request comment recipients');
+        for (const user of users) {
+          if (!this.canReadNotifications(user)) continue;
+          await tx.notification.create({ data: {
+            tenantId, userId: user.userId, sourceEventId: eventId,
+            ...(toCustomer ? { customerId, customerSiteId } : { branchId }),
+            channel: 'IN_APP', type: eventType, status: 'SENT', sentAt: new Date(),
+            title: isInfo ? 'Thông tin bổ sung cho yêu cầu ' + requestNo : 'Tin nhắn mới về yêu cầu ' + requestNo,
+            content: isInfo
+              ? (toCustomer ? 'Nhà cung cấp cần thêm thông tin. Mở yêu cầu để xem các mục mới.' : 'Khách hàng đã bổ sung thông tin. Mở yêu cầu để kiểm tra.')
+              : toCustomer ? 'Nhà cung cấp vừa gửi phản hồi.' : 'Khách hàng vừa gửi phản hồi.',
+            payload: { resourceType: 'SERVICE_REQUEST', resourceId: serviceRequestId },
+          } });
+        }
+      });
+      return;
+    }
     if (isEvent(envelope, Events.CustomerSiteCreated)) {
       const { tenantId, eventId, eventType, payload } = envelope;
       if (!tenantId || envelope.aggregateId !== payload.siteId) throw new Error('Invalid customer site');

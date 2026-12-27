@@ -70,11 +70,7 @@ export default function QuickDispatch({
     event.preventDefault();
     if (lock.current || uncertain || order) return;
     if (
-      Boolean(start) !== Boolean(end) ||
-      (start &&
-        (end <= start ||
-          !Number.isFinite(new Date(start).getTime()) ||
-          !Number.isFinite(new Date(end).getTime())))
+      !start || !end || !(new Date(end) > new Date(start))
     ) {
       setError(
         "Chọn đủ giờ bắt đầu và kết thúc; giờ kết thúc phải sau giờ bắt đầu.",
@@ -95,12 +91,8 @@ export default function QuickDispatch({
           body: {
             serviceRequestId: requestId,
             technicianId,
-            ...(start
-              ? {
-                  scheduledStart: new Date(start).toISOString(),
-                  scheduledEnd: new Date(end).toISOString(),
-                }
-              : {}),
+            scheduledStart: new Date(start).toISOString(),
+            scheduledEnd: new Date(end).toISOString(),
           },
         },
       );
@@ -177,7 +169,7 @@ export default function QuickDispatch({
               <label>
                 Bắt đầu
                 <input
-                  type="datetime-local"
+                  required type="datetime-local"
                   value={start}
                   onChange={(event) => setStart(event.target.value)}
                 />
@@ -185,7 +177,7 @@ export default function QuickDispatch({
               <label>
                 Kết thúc
                 <input
-                  type="datetime-local"
+                  required type="datetime-local"
                   value={end}
                   onChange={(event) => setEnd(event.target.value)}
                 />

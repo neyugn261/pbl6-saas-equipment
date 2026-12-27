@@ -392,6 +392,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /work-orders/quick-dispatch:
+    post:
+      tags: [Work orders]
+      summary: Create and assign a scheduled work order in one transaction
+      x-permissions: [work_order:manage, work_order:assign]
+      x-user-types: [TENANT_STAFF]
+      x-events: [WorkOrderCreated.v1, WorkOrderAssigned.v1]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [serviceRequestId, technicianId, scheduledStart, scheduledEnd]
+              properties:
+                serviceRequestId: { type: string, format: uuid }
+                technicianId: { type: string, format: uuid }
+                type: { $ref: '#/components/schemas/WorkOrderType' }
+                priority: { $ref: '#/components/schemas/Priority' }
+                title: { type: string, maxLength: 200 }
+                description: { type: string }
+                scheduledStart: { type: string, format: date-time }
+                scheduledEnd: { type: string, format: date-time }
+                dispatchNotes: { type: string, maxLength: 2000 }
+      responses:
+        '201': { $ref: '#/components/responses/WorkOrder' }
+        '400': { description: Missing or malformed schedule }
+        '409': { description: ACTIVE_WORK_ORDER_EXISTS or TECHNICIAN_SCHEDULE_CONFLICT }
+        '422': { description: Invalid time range or technician }
   /work-orders/{workOrderId}:
     parameters: [{ $ref: '#/components/parameters/WorkOrderId' }]
     get:
@@ -409,6 +439,7 @@ paths:
     patch:
       tags: [Work orders]
       summary: Update title, description, priority or schedule (non-terminal only)
+      description: Assigned work requires a complete interval. Overlap returns 409 TECHNICIAN_SCHEDULE_CONFLICT.
       x-permissions: [work_order:manage]
       x-user-types: [TENANT_STAFF]
       requestBody:
@@ -423,7 +454,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkOrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '409': { description: INVALID_STATE_TRANSITION or TECHNICIAN_SCHEDULE_CONFLICT }
+        '422': { description: INVALID_SCHEDULE }
   /work-orders/{workOrderId}/assign:
     parameters: [{ $ref: '#/components/parameters/WorkOrderId' }]
     post:
@@ -434,6 +466,9 @@ paths:
         reassign marks the previous assignment REMOVED (`unassigned_at`) in the
         same transaction; when that assignment was ACCEPTED, the previous
         technician's status is recomputed (D11). Writes `WorkOrderAssigned`.
+        Requires a complete schedule on the order or both times in the body.
+        Supplying times requires work_order:manage. The server locks the technician
+        and rejects overlap with other current assignments. Adjacent slots are valid.
       x-permissions: [work_order:assign]
       x-user-types: [TENANT_STAFF]
       x-events: [WorkOrderAssigned.v1]
@@ -447,13 +482,15 @@ paths:
               required: [technicianId]
               properties:
                 technicianId: { type: string, format: uuid }
+                scheduledStart: { type: string, format: date-time }
+                scheduledEnd: { type: string, format: date-time }
                 note: { type: string, maxLength: 2000 }
       responses:
         '200': { $ref: '#/components/responses/WorkOrder' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '409': { description: INVALID_STATE_TRANSITION or TECHNICIAN_SCHEDULE_CONFLICT }
         '422':
-          description: TECHNICIAN_NOT_FOUND or TECHNICIAN_UNAVAILABLE (OFF_DUTY / INACTIVE)
+          description: INVALID_SCHEDULE or TECHNICIAN_NOT_FOUND or TECHNICIAN_UNAVAILABLE (OFF_DUTY / INACTIVE)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -561,10 +598,8 @@ paths:
       description: |
         The active assignment becomes REMOVED and the technician's status is
         recomputed (D11). Writes `WorkOrderCancelled.v2`. For a Work Order of a
-        Service Request, `cancelServiceRequest` decides what happens to the
-        request (ADR 0008 D4a): true → CANCELLED (the only way to cancel a
-        PROCESSING request), false → back to ACCEPTED so a new Work Order can
-        be created. Maintenance releases the task (ADR 0002).
+        Service Request, staff cancellation preserves the request for reassignment.
+        Maintenance releases the task (ADR 0002).
       x-permissions: [work_order:manage]
       x-user-types: [TENANT_STAFF]
       x-events: [WorkOrderCancelled.v2]
@@ -581,10 +616,13 @@ paths:
                 cancelServiceRequest:
                   type: boolean
                   default: false
-                  description: Also cancel the Service Request. Only for a Work Order of a Service Request.
+                  const: false
+                  description: Staff may only cancel the Work Order and must preserve the Service Request.
       responses:
         '200': { $ref: '#/components/responses/WorkOrder' }
         '409': { $ref: '#/components/responses/InvalidTransition' }
+        '403':
+          description: Staff cannot cancel the linked Service Request.
         '422':
           description: NOT_A_SERVICE_REQUEST_WORK_ORDER — `cancelServiceRequest` true on a Work Order of a Maintenance Task
           content:

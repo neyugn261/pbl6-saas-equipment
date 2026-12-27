@@ -20,16 +20,17 @@ Chọn thẻ cơ sở theo tên, mã và địa chỉ trên bàn Quản lý cơ 
 
 Customer Admin chuyển giữa hai bàn ở đầu trang. **Quản trị khách hàng** hiển thị công việc toàn doanh nghiệp và dự toán cần duyệt. Chọn **Quản lý cơ sở** rồi chọn cơ sở để làm việc như Site Manager. Khi Site Manager xác nhận nhận máy, Customer Admin nhận thông báo kèm liên kết tới thiết bị.
 
-Hai bàn quản lý mặc định mở **Báo lỗi cần xử lý**. Bàn Quản lý cơ sở hiển thị ba thẻ theo cơ sở. Bàn Quản trị khách hàng hiển thị thêm **Dự toán chờ duyệt** và tổng hợp toàn doanh nghiệp.
+Hai bàn quản lý mặc định mở **Báo lỗi cần xử lý**. Bàn Quản lý cơ sở hiển thị bốn thẻ theo cơ sở. Bàn Quản trị khách hàng hiển thị thêm **Dự toán chờ duyệt** và tổng hợp toàn doanh nghiệp.
 
 | Thẻ | Việc cần làm |
 |---|---|
 | Báo lỗi cần xử lý | Kiểm tra sự cố **Chờ xác minh** hoặc quyết định cách xử lý cho báo lỗi **Chờ xử lý nội bộ**. Chọn **Xem tất cả** để xem cả hai nhóm, rồi lọc riêng từng trạng thái nếu cần. |
 | Cần bổ sung thông tin | Mở yêu cầu và trả lời nhà cung cấp. |
 | Thiết bị chờ nhận | Đối chiếu số sê-ri và vị trí trước khi xác nhận nhận máy. |
+| Yêu cầu đã gửi | Chọn **Tất cả trạng thái** hoặc lọc theo trạng thái như **Đang xử lý**. Số trên thẻ là tổng yêu cầu đã gửi. **Xem tất cả** giữ bộ lọc và phạm vi cơ sở. |
 | Dự toán chờ duyệt | Customer Admin xem và phản hồi dự toán của nhà cung cấp. |
 
-Dùng **Chọn thiết bị báo lỗi** hoặc **Tạo yêu cầu hỗ trợ** để báo sự cố mới. Trong **Truy cập nhanh**, chọn **Yêu cầu dịch vụ** để theo dõi yêu cầu đã gửi, **Báo lỗi nội bộ** hoặc **Báo lỗi cơ sở** để xem tiến độ và lịch sử, **Lịch bảo trì** để xem kế hoạch và công việc định kỳ.
+Dùng **Chọn thiết bị báo lỗi** hoặc **Tạo yêu cầu hỗ trợ** để báo sự cố mới. Trong **Truy cập nhanh**, chọn **Báo lỗi nội bộ** hoặc **Báo lỗi cơ sở** để xem tiến độ và lịch sử, **Lịch bảo trì** để xem kế hoạch và công việc định kỳ.
 
 Customer User vẫn theo dõi báo lỗi của mình trên bàn làm việc và quét QR trên máy để gửi báo lỗi.
 
@@ -95,6 +96,16 @@ Trong ô **Mô tả**, nêu triệu chứng và ảnh hưởng đến việc s�
 
 ## Theo dõi yêu cầu chính thức
 
-Khi có mục **Cần bổ sung thông tin**, mở yêu cầu và đọc câu hỏi trong **Trao đổi**. Trả lời bằng bình luận để bên dịch vụ tiếp tục xem xét. Ví dụ, cho biết máy mất nguồn từ lúc nào hoặc bộ phận nào cần vệ sinh. Bạn không cần nhập lại hồ sơ khách hàng hay thông tin thiết bị đã có.
+Chỉ phía khách hàng có thể hủy yêu cầu dịch vụ. Khi hồ sơ có nút **Hủy yêu cầu**, khách hàng có thể hủy ở trạng thái Mới, Chờ bổ sung, Chờ khách hàng duyệt hoặc Từ chối báo giá. Nhà cung cấp có thể từ chối tiếp nhận và phải nêu lý do. Khi nhà cung cấp hủy lệnh công việc, yêu cầu dịch vụ vẫn được giữ để điều phối lại.
+
+Khi có mục **Cần bổ sung thông tin**, mở yêu cầu và chọn **Trả lời ngay**. Trong phần **Thông tin bổ sung**, trả lời những câu bạn biết rồi chọn **Gửi thông tin bổ sung**. Ví dụ, bạn có thể gửi mã lỗi trước và để trống thời điểm xảy ra lỗi. Bạn có thể cập nhật thêm trong lúc nhà cung cấp xem xét.
+
+Chọn **Thêm ảnh** ngay dưới câu hỏi để gửi ảnh, kèm chữ nếu cần. Mỗi mục nhận tối đa 3 ảnh JPG hoặc PNG, mỗi ảnh tối đa 5 MiB. Bấm vào ảnh để xem lớn hoặc bấm dấu × để bỏ ảnh trước khi gửi. Ảnh đã gửi được giữ lại khi bạn cập nhật câu trả lời.
+
+**Tệp kết quả dịch vụ** chỉ xuất hiện khi nhà cung cấp đã công bố tệp để tải xuống.
+
+Nhà cung cấp sẽ xác nhận khi đã đủ thông tin để tiếp tục xử lý. Tin nhắn trong **Trao đổi** không thay đổi trạng thái hồ sơ.
+
+Khi nhà cung cấp gửi phản hồi trong **Trao đổi**, Customer Admin và quản lý cơ sở đặt máy nhận thông báo trên biểu tượng chuông. Chọn thông báo để mở yêu cầu. Nhập nội dung rồi chọn **Gửi phản hồi** để báo cho phía nhà cung cấp. Ghi chú nội bộ của nhà cung cấp không xuất hiện trong trao đổi hay thông báo của khách hàng.
 
 Customer Admin hoặc Site Manager mở **Yêu cầu hỗ trợ** (`/portal/requests`), theo dõi trạng thái, bổ sung thông tin và kiểm tra kết quả đã công bố. Với sửa chữa hoặc bảo hành có phí, đại diện tại chỗ xem và ký hoặc từ chối phương án của kỹ thuật viên. Chỉ Customer Admin phản hồi dự toán trên portal. Tệp nội bộ và dữ liệu kho không hiển thị cho khách hàng.

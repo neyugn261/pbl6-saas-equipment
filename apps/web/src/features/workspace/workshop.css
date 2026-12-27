@@ -1151,6 +1151,9 @@ body:has(.workshop-shell) {
   margin: 0;
   list-style: none;
 }
+.workshop-shell .request-conversation-list { display: grid; gap: 12px; }
+.workshop-shell .request-comment-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 2px; color: var(--shop-muted); font-size: 12px; }
+.workshop-shell .request-comment-filter select { min-height: 38px; padding: 8px 10px; border: 1px solid var(--shop-line); border-radius: 8px; background: var(--shop-paper); color: var(--shop-ink); font: inherit; }
 .workshop-shell .request-conversation .request-comment {
   min-width: 0;
   margin: 0;
@@ -1270,7 +1273,6 @@ body:has(.workshop-shell) {
 .request-policy-section > :is(.sd-card, .m1-card),
 .request-intake-panels > div > :is(.sd-card, .m1-card),
 .request-overview .sd-stack > .sd-card,
-.request-result-attachments > .m1-card { margin: 0; }
 .workshop-shell .request-overview-description {
   margin: 0;
   color: var(--shop-ink);
@@ -1295,10 +1297,16 @@ body:has(.workshop-shell) {
 .workshop-shell .request-overview-aside .m1-equipment-link small { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--shop-accent); font-size: 12px; }
 .request-overview-aside .m1-equipment-link small > svg { flex: none; }
 .request-overview-aside .m1-equipment-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.request-result-attachments { min-width: 0; }
-.request-result-attachments .m1-section-body { overflow-wrap: anywhere; }
 .request-overview .m2-linked-list > li > span { min-width: 0; overflow-wrap: anywhere; }
-.request-result-attachments .m2-linked-list > li > span:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+.request-result-attachments { min-width: 0; border-top: 1px solid var(--shop-line); margin-top: 16px; padding-top: 16px; }
+.request-result-attachments:only-child, .request-result-attachments.sd-card { margin: 0; }
+.request-result-attachments.sd-card { padding: 16px 20px; }
+.request-result-attachments h3 { margin: 0; font-size: 14px; }
+.request-result-attachments ul { list-style: none; margin: 0; padding: 0; }
+.request-result-attachments li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.request-result-attachments li span { overflow-wrap: anywhere; }
+.request-result-attachments li small { display: block; color: var(--shop-muted); margin-top: 4px; }
+.request-result-attachments li button { flex-shrink: 0; }
 .request-policy-summary > .sd-notice { margin: 0; }
 .workshop-shell .request-policy-summary h3 {
   margin: 0 0 12px;

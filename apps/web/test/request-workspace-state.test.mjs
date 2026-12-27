@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { webTab } from './helpers/web-tab.mjs';
 
 const tab = webTab(async () => {});
-const { resolveRequestStep: resolve, warrantyLabel, requestStages } = tab.load('features/workspace/service-request/request-workspace-state.ts');
+const { resolveRequestStep: resolve, showDispatchForm, warrantyLabel, requestStages } = tab.load('features/workspace/service-request/request-workspace-state.ts');
 const { isServiceManager } = tab.load('features/workspace/service-request/workspace-types.ts');
 const request = (overrides = {}) => ({ id: 'sr', status: 'REVIEWING', allowedActions: [], warrantyCheck: { result: 'IN_WARRANTY' }, ...overrides });
 const step = (r, options = {}) => resolve({ request: request(r), orders: [], ...options });
@@ -75,4 +75,21 @@ test('onsite repair dispatches before coverage, without skipping the order check
   assert.equal(step(onsite).kind, 'dispatch');
   assert.equal(step(onsite, { ordersLoading: true }).kind, 'blocked');
   assert.equal(step({ ...onsite, warrantyCheck: null, allowedActions: ['warranty-check'] }).kind, 'warranty');
+});
+
+test('onsite dispatch yields to the information form unless reconciling a submission', () => {
+  const next = step({ onsite: true, allowedActions: ['request-info', 'warranty-check', 'reject'] });
+  assert.equal(next.kind, 'dispatch');
+  assert.equal(showDispatchForm(next.kind, '', false), true);
+  assert.equal(showDispatchForm(next.kind, 'info', false), false);
+  assert.equal(showDispatchForm(next.kind, 'info', true), true);
+  assert.equal(showDispatchForm('assessment', 'inspection', false), true);
+});
+
+test('pending information blocks assignment even with a restored dispatch draft or order', () => {
+  const pending = step({ status: 'AWAITING_INFO', onsite: true, infoRequest: { items: [{ answer: 'E12' }] } },
+    { orders: [{ status: 'CREATED', allowedActions: ['assign'] }] });
+  assert.equal(pending.kind, 'waiting-info');
+  assert.equal(showDispatchForm(pending.kind, 'inspection', true), false);
+  assert.equal(step({ status: 'REVIEWING', onsite: true }).kind, 'dispatch');
 });
