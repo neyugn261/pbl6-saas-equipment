@@ -113,7 +113,7 @@ function verifyReceptionEquipment(items) {
     ...catalog.equipment.map((row) => row.assetCode),
     ...require("./batch-commitments.cjs").fixtures.map((row) => row.assetCode),
     catalog.administration.handoverAssetCode,
-    catalog.administration.unallocatedAssetCode,
+    catalog.administration.factoryAssetCode,
   ];
   for (const code of codes) {
     const row = items.find((row) => row.assetCode === code);

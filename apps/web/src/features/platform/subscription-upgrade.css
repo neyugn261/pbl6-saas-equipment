@@ -120,3 +120,15 @@
  .upgrade-review-content > .upgrade-stage { padding:15px; }
  .upgrade-stage .ws-actions > .ws-button { flex:1 1 180px; justify-content:center; }
 }
+
+.tenant-subscription.subscription-upgrade { gap: 14px; }
+.tenant-subscription > header {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.tenant-subscription > header > div:first-child { flex: 1 1 360px; min-width: 0; }
+.tenant-subscription h2 { margin: 0; font-size: 18px; }
+.tenant-subscription p { margin: 4px 0 0; font-size: 14px; }
+.tenant-subscription textarea { padding: 12px; font: inherit; }
+.tenant-subscription .upgrade-usage-card { gap: 8px; padding: 16px 20px; }
+.tenant-subscription .upgrade-usage-card strong { font-size: 24px; }

@@ -290,9 +290,12 @@ describe('Maintenance Task to WO — real PostgreSQL, contract events; no upstre
         employeeCode: 'MAINT-TECH',
       },
     });
-    await action(row.id, 'assign', manager, { technicianId: tech.id }).expect(
-      200,
-    );
+    const start = Date.now() + 3600000;
+    await action(row.id, 'assign', manager, {
+      technicianId: tech.id,
+      scheduledStart: new Date(start).toISOString(),
+      scheduledEnd: new Date(start + 3600000).toISOString(),
+    }).expect(200);
     await action(row.id, 'accept', technician).expect(200);
     await action(row.id, 'start', technician).expect(200);
     await action(row.id, 'complete', technician, {

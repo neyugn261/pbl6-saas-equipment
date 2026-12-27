@@ -18,7 +18,6 @@ const catalog = require('../../../../scripts/demo/catalog.cjs') as {
   administration: {
     vendor: { id: string; code: string };
     invitation: { email: string; fullName: string; phone: string };
-    staff: DemoUser;
     staffInvitations: {
       email: string;
       fullName: string;
@@ -46,7 +45,7 @@ export async function seedDevData(
     create: { ...DEMO_TENANT, status: 'ACTIVE' },
     update: {},
   });
-  const { vendor, invitation, staff } = catalog.administration;
+  const { vendor, invitation } = catalog.administration;
   await prisma.tenantDirectory.upsert({
     where: { tenantId: vendor.id },
     create: { tenantId: vendor.id, code: vendor.code, status: 'ACTIVE' },
@@ -55,7 +54,7 @@ export async function seedDevData(
   const roles = new Map(
     (await prisma.role.findMany()).map((role) => [role.code, role.id]),
   );
-  for (const demo of [...catalog.users, staff]) {
+  for (const demo of catalog.users) {
     const tenantId =
       demo.userType === 'PLATFORM_STAFF' ? null : DEMO_TENANT.tenantId;
     await prisma.$transaction(async (tx) => {

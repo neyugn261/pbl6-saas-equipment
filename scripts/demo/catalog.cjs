@@ -20,12 +20,6 @@ const administration = {
     fullName: "Đỗ Thanh Hà",
     phone: "0901 000 018",
   },
-  staff: {
-    email: "service.manager.unassigned@demo.local",
-    fullName: "Trần Ngọc Hân",
-    userType: "TENANT_STAFF",
-    role: "SERVICE_MANAGER",
-  },
   staffInvitations: [
     { email: "staff.invited@demo.local", fullName: "Nguyễn Gia Linh", role: "TECHNICIAN", branchId: id(302), status: "INVITED", deliveryStatus: "SENT" },
     { email: "staff.activated@demo.local", fullName: "Trần Minh Khoa", role: "SERVICE_MANAGER", branchId: id(301), status: "ACTIVE", deliveryStatus: "SENT" },
@@ -54,17 +48,17 @@ const administration = {
     email: "binhminh.admin@demo.local",
     phone: "0901 000 015",
   },
-  unallocatedSite: {
+  factorySite: {
     id: id(406),
     customerId: id(102),
     code: "HL-QN",
     name: "Xưởng lắp ráp Hòa Long",
     address: "Khu công nghiệp Điện Nam, Đà Nẵng",
-    defaultServicingBranchId: null,
+    defaultServicingBranchId: id(302),
   },
   handoverAssetCode: "MB-BM-01",
-  unallocatedAssetCode: "MB-HL-04",
-  unallocatedTitle: "Tủ lạnh tại xưởng Hòa Long cần kiểm tra độ rung",
+  factoryAssetCode: "MB-HL-04",
+  factorySoldBranchId: id(302),
   contracts: [
     { number: "TD-001", starts: -365, ends: -15, renewalEnds: 21 },
     { number: "TD-002", starts: 15, ends: 380 },
@@ -196,7 +190,7 @@ const sites = [
     defaultServicingBranchId: id(301),
   },
 ];
-const locations = [...sites, administration.handoverSite, administration.unallocatedSite].flatMap((site, i) => {
+const locations = [...sites, administration.handoverSite, administration.factorySite].flatMap((site, i) => {
   const buildingId = id(551 + i * 3);
   const floorId = id(552 + i * 3);
   const areaId = id(501 + i * 2);
@@ -257,18 +251,19 @@ const models = [applianceModels[4], applianceModels[2]].map((model, index) => ({
   category: model.categoryName, categoryCode: model.categoryCode, modelCode: model.modelCode, name: model.modelName,
 }));
 const equipment = [
-  [1101, 1001, 101, 401, 502, "US-100-001", "CURRENT"],
-  [1102, 1001, 101, 402, 504, "US-100-002", "EXPIRED"],
-  [1103, 1002, 102, 403, 506, "PUMP-200-001", "NONE"],
-  [1104, 1002, 102, 404, 508, "PUMP-200-002", "CURRENT"],
-  [1105, 1001, 101, 401, 502, "US-100-003", "CURRENT"],
-  [1106, 1002, 102, 403, 506, "PUMP-200-003", "CURRENT"],
-].map(([suffix, model, customer, site, location, serialNumber, warranty]) => ({
+  [1101, 1001, 101, 401, 502, 301, "US-100-001", "CURRENT"],
+  [1102, 1001, 101, 402, 504, 302, "US-100-002", "EXPIRED"],
+  [1103, 1002, 102, 403, 506, 302, "PUMP-200-001", "NONE"],
+  [1104, 1002, 102, 404, 508, 301, "PUMP-200-002", "CURRENT"],
+  [1105, 1001, 101, 401, 502, 301, "US-100-003", "CURRENT"],
+  [1106, 1002, 102, 403, 506, 302, "PUMP-200-003", "CURRENT"],
+].map(([suffix, model, customer, site, location, seller, serialNumber, warranty]) => ({
   id: id(suffix),
   modelId: id(model),
   customerId: id(customer),
   customerSiteId: id(site),
   locationId: id(location),
+  soldBranchId: id(seller),
   assetCode: (model === 1001 ? "SA-" : "MB-") + serialNumber.slice(-3),
   serialNumber,
   warranty,

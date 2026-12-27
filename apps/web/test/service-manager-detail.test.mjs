@@ -3,17 +3,18 @@ import assert from "node:assert/strict";
 import { hooks, nodes, webTab } from "./helpers/web-tab.mjs";
 import { detailUI, expand } from "./helpers/service-detail.mjs";
 
-function setup(order, mutation = async () => ({})) {
+function setup(order, mutation = async () => ({}), sources = {}) {
   const calls = [],
     h = hooks(),
     tab = webTab(async () => {
       throw new Error("Unexpected fetch");
     });
   const data = tab.load("features/workspace/service-detail-data.ts");
+  tab.session.useSession = () => ({profile:{id:"manager",userType:"TENANT_STAFF",roles:["SERVICE_MANAGER"]}});
   const module = tab.load("features/workspace/ServiceManagerWorkOrder.tsx", {
     react: h.react,
     "react/jsx-runtime": h.jsx,
-    "react-router-dom": { Link: "a", useParams: () => ({ id: "order" }) },
+    "react-router-dom": { Link: "a", Navigate:"redirect", useLocation:()=>({state:{returnTo:"/app/dashboard?tab=maintenance"}}), useParams: () => ({ id: "order" }) },
     "lucide-react": {
       CalendarDays: "icon",
       CircleAlert: "icon",
@@ -47,25 +48,26 @@ function setup(order, mutation = async () => ({})) {
         "../../api/client": tab.client,
         "../../auth/session": tab.session,
       }),
-      useWorkspaceData: () => ({
-        data: {
-          items: [
-            {
-              id: "technician",
-              fullName: "Nguyễn A",
-              employeeCode: "T01",
-              status: "AVAILABLE",
-            },
-          ],
-          total: 1,
-        },
-        loading: false,
+      useWorkspaceData: (area, path) => ({
+        data: area === "workorders" ? order : area === "inventory" ? sources.parts ?? [] :
+          path?.endsWith("/work-orders/order") ? {status:"AVAILABLE",data:sources} : {assetCode:"SA-003"},
+        loading:false,
       }),
     },
     "./ServiceDetailUI": detailUI(tab, h),
     "./WorkOrderReadiness": { default: "readiness", WorkOrderLocation: "work-location" },
-    "./TechnicianSchedule": { default: "technician-schedule" },
+    "../../components/Badges": { PriorityBadge: "priority" },
+    "../../routes/registration-shared": { DirectoryPicker: "picker" },
+    "./service-request/DispatchCalendar": { DispatchCalendar: "calendar" },
+    "./service-request/dispatch-calendar": tab.load("features/workspace/service-request/dispatch-calendar.ts"),
+    "./service-request/use-dispatch-calendar": {
+      useDispatchCalendar: (tech, exclude, selection) => ({
+        ...selection, tech, exclude, now: Date.now(), valid: !!tech && !sources.conflict,
+      }),
+    },
     "./service-detail-data": data,
+    "./service-request/service-request-workspace.css": {},
+    "./work-order-workspace.css": {},
   });
   let refreshes = 0;
   return {
@@ -74,6 +76,7 @@ function setup(order, mutation = async () => ({})) {
     data,
     h,
     refreshes: () => refreshes,
+    page: (props) => h.render(module.default, props),
     render: () =>
       h.render(module.ManagerOrderActions, {
         order,
@@ -82,10 +85,24 @@ function setup(order, mutation = async () => ({})) {
       }),
   };
 }
+test("linked work opens inside its request and keeps the dashboard return location",()=>{
+  const s=setup({...editable,equipmentId:"e",workOrderNo:"WO-123"});
+  const redirect=nodes(s.page(),n=>n.type==="redirect")[0];
+  assert.equal(redirect.props.to.pathname,"/app/service-requests/request");
+  assert.equal(redirect.props.to.search,"?order=order");
+  assert.equal(redirect.props.state.returnTo,"/app/dashboard?tab=maintenance");
+  const embedded={embeddedId:"order",requestId:"request"};
+  const page=s.page(embedded);
+  assert.equal(nodes(page,n=>n.type==="redirect" || n.type==="header" || n.props.title==="Thiết bị & khách hàng").length,0);
+  assert.equal(nodes(page,n=>n.type?.name==="ManagerOrderActions").length,1);
+  const previous=s.page({...embedded,readOnly:true});
+  assert.equal(nodes(previous,n=>n.type?.name==="ManagerOrderActions").length,0);
+  assert.equal(nodes(s.page({...embedded,requestId:"other"}),n=>n.props.role==="alert").length,1);
+});
 const prevent = { preventDefault() {} };
 const editable = {
-  scheduledStart: "2027-01-01T01:00:00.000Z",
-  scheduledEnd: "2027-01-01T02:00:00.000Z",
+  scheduledStart: "2099-01-01T01:00:00.000Z",
+  scheduledEnd: "2099-01-01T02:00:00.000Z",
   status: "CREATED",
   allowedActions: ["assign", "update", "cancel"],
   serviceRequestId: "request",
@@ -97,9 +114,7 @@ test("Service Manager actions submit one intent on a double click and retain ser
   });
   const s = setup(editable, () => pending);
   let tree = s.render();
-  nodes(tree, (n) => n.type === "select")[0].props.onChange({
-    target: { value: "technician" },
-  });
+  nodes(tree, (n) => n.type === "picker")[0].props.onChange("technician");
   tree = s.render();
   const form = nodes(tree, (n) => n.type === "form")[0];
   const first = form.props.onSubmit(prevent);
@@ -115,14 +130,34 @@ test("Service Manager actions submit one intent on a double click and retain ser
   const readonly = setup({ status: "COMPLETED", allowedActions: [] });
   assert.equal(nodes(readonly.render(), (n) => n.type === "form").length, 0);
 });
+test("manager can schedule a due maintenance order without a service request", async () => {
+  const s = setup({
+    ...editable, type: "MAINTENANCE", maintenanceTaskId: "task", serviceRequestId: null,
+    scheduledStart: "2099-12-27T17:00:00Z", scheduledEnd: null,
+  });
+  const submit = () => nodes(s.render(), n => n.type === "form")[0].props.onSubmit(prevent);
+  nodes(s.render(), n => n.type === "picker")[0].props.onChange("technician");
+  await submit();
+  assert.equal(s.calls.length, 0);
+  const calendar = nodes(s.render(), n => n.type === "calendar")[0];
+  assert.equal(calendar.props.state.exclude, "order");
+  assert.equal(calendar.props.state.start, "");
+  calendar.props.change({day:"2099-12-28",start:"2099-12-28T08:00",end:"2099-12-28T09:30"});
+  await submit();
+  assert.equal(s.calls.length, 1);
+  assert.equal(s.calls[0].path, "/work-orders/order/assign");
+  assert.equal(s.calls[0].options.body.technicianId, "technician");
+  assert.equal(s.calls[0].options.body.scheduledStart, "2099-12-28T01:00:00.000Z");
+  assert.equal(s.calls[0].options.body.scheduledEnd, "2099-12-28T02:30:00.000Z");
+  assert.equal(s.refreshes(), 1);
+});
+
 test("unknown write result blocks replay and never reports saved", async () => {
   const s = setup(editable, async () => {
     throw new TypeError("Connection lost");
   });
   let tree = s.render();
-  nodes(tree, (n) => n.type === "select")[0].props.onChange({
-    target: { value: "technician" },
-  });
+  nodes(tree, (n) => n.type === "picker")[0].props.onChange("technician");
   tree = s.render();
   await nodes(tree, (n) => n.type === "form")[0].props.onSubmit(prevent);
   tree = s.render();
@@ -132,29 +167,20 @@ test("unknown write result blocks replay and never reports saved", async () => {
   assert.equal(JSON.stringify(tree).includes("Đã lưu thay đổi."), false);
 });
 test("Vietnam schedule input is converted to UTC with a complete valid interval", async () => {
-  const s = setup(editable);
-  let tree = s.render();
-  nodes(
-    tree,
-    (n) => n.type === "button" && n.props.children === "Điều chỉnh lịch",
-  )[0].props.onClick();
-  tree = s.render();
-  const inputs = nodes(
-    tree,
-    (n) => n.type === "input" && n.props.type === "datetime-local",
-  );
-  inputs[0].props.onChange({ target: { value: "2026-11-07T09:00" } });
-  inputs[1].props.onChange({ target: { value: "2026-11-07T10:30" } });
-  tree = s.render();
+  const s = setup({...editable,currentTechnicianId:"tech",status:"ASSIGNED"});
+  const calendar = nodes(s.render(), n => n.type === "calendar")[0];
+  assert.equal(calendar.props.state.tech,"tech");
+  calendar.props.change({day:"2099-11-07",start:"2099-11-07T09:00",end:"2099-11-07T10:30"});
+  const tree = s.render();
   await nodes(tree, (n) => n.type === "form")[0].props.onSubmit(prevent);
   assert.equal(s.calls[0].options.method, "PATCH");
   assert.equal(
     s.calls[0].options.body.scheduledStart,
-    "2026-11-07T02:00:00.000Z",
+    "2099-11-07T02:00:00.000Z",
   );
   assert.equal(
     s.calls[0].options.body.scheduledEnd,
-    "2026-11-07T03:30:00.000Z",
+    "2099-11-07T03:30:00.000Z",
   );
 });
 test("cancellation requires a reason and preserves the Service Request by default", async () => {
@@ -184,9 +210,7 @@ test("old session cannot submit actions or refresh a new session after a late su
   });
   const s = setup(editable, () => pending);
   let tree = s.render();
-  nodes(tree, (n) => n.type === "select")[0].props.onChange({
-    target: { value: "technician" },
-  });
+  nodes(tree, (n) => n.type === "picker")[0].props.onChange("technician");
   tree = s.render();
   const action = nodes(tree, (n) => n.type === "form")[0].props.onSubmit(
     prevent,
@@ -323,4 +347,45 @@ test("money display keeps exact decimal strings; completed and cancelled guidanc
       .workOrderNextStep({ status: "CANCELLED" })[1]
       .includes("Xem lý do hủy"),
   );
+});
+
+test("work order uses the request layout and actual available history without premature sections", () => {
+  const s = setup({...editable, equipmentId:"eq",type:"MAINTENANCE",serviceRequestId:null, scheduledEnd:null},
+    undefined,{history:{status:"AVAILABLE",data:[{newStatus:"CREATED"}]},assignments:{status:"AVAILABLE",data:[]}});
+  const page=s.page();
+  const classes = nodes(page,n=>n.props.className).map(n=>n.props.className);
+  assert.ok(classes.includes("customer-request"));
+  assert.ok(classes.includes("sm-request-columns customer-overview"));
+  assert.ok(classes.includes("sm-request-aside"));
+  assert.equal(nodes(page,n=>n.props.to === "/app/dashboard?tab=maintenance").length,1);
+  assert.equal(nodes(page,n=>n.props.title==="Lịch sử xử lý").length,1);
+  assert.equal(nodes(page,n=>n.props.title==="Lịch sử phân công").length,0);
+  assert.equal(nodes(page,n=>["order-execution","order-parts","order-report"].includes(n.props.id)).length,0);
+  assert.equal(nodes(page,n=>n.props["aria-label"]==="Điều phối và lịch thực hiện").length,0);
+});
+test("a technician is selected before showing the shared calendar and a conflict blocks assignment",async()=>{
+  const s=setup({...editable,branchId:"hcm"},undefined,{conflict:true});
+  const tree=s.render();
+  const picker=nodes(tree,n=>n.type==="picker")[0];
+  assert.equal(picker.props.path,"/technicians?branchId=hcm");
+  assert.equal(picker.props.optionDisabled({status:"OFF_DUTY"}),true);
+  assert.equal(nodes(tree,n=>n.type==="calendar").length,0);
+  picker.props.onChange("tech");
+  const selected=s.render();
+  assert.equal(nodes(selected,n=>n.type==="calendar").length,1);
+  assert.equal(nodes(selected,n=>n.props.type==="submit")[0].props.disabled,true);
+  await nodes(selected,n=>n.type==="form")[0].props.onSubmit(prevent);
+  assert.equal(s.calls.length,0);
+});
+test("completed work shows available results and assignment history without an empty parts list",()=>{
+  const s=setup({status:"COMPLETED",equipmentId:"eq",allowedActions:[]},undefined,{
+    report:{status:"AVAILABLE",data:{result:"RESOLVED"}},
+    assignments:{status:"AVAILABLE",data:[{technicianId:"t"}]},
+    history:{status:"NOT_FOUND",data:null}
+  });
+  const tree=s.page();
+  assert.equal(nodes(tree,n=>n.props.id==="order-report").length,1);
+  assert.equal(nodes(tree,n=>n.props.title==="Lịch sử phân công").length,1);
+  assert.equal(nodes(tree,n=>n.props.title==="Lịch sử xử lý").length,0);
+  assert.equal(nodes(tree,n=>n.props.id==="order-parts").length,0);
 });

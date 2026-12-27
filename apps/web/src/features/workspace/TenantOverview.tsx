@@ -1,433 +1,168 @@
-import { maintenanceLabel } from "../equipment/maintenance-label";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { TenantActivity, type ActivityData } from "./TenantActivity";
-import { useBranches } from "../reports/useBranches";
 import {
-  ArrowRight,
-  CheckCircle2,
-  ClipboardList,
-  Wrench,
-  CalendarClock,
-  Package,
-  RefreshCw,
+  ArrowRight, Building2, ChevronRight, Mail, History, MapPin,
+  Inbox, Layers, Package, RefreshCw, Users,
 } from "lucide-react";
 import { useDirectory } from "../../routes/registration-data";
 import { PageTitle } from "../../components/PageTitle";
+import { StaffInvitationDialog } from "../../routes/StaffInvitations";
+import { InvitationState, type TenantAdmin } from "../../routes/TenantProvisioning";
+import { TenantSubscriptionDesk } from "../platform/SubscriptionUpgrade";
 import type { Page } from "../../types/domain";
-import "./tenant-overview.css";
-
-type Case = {
-  id: string;
-  title: string;
-  requestNo?: string;
-  workOrderNo?: string;
-  branchId?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-};
-type Task = {
-  id: string;
-  equipmentId: string | null;
-  instructionTitle?: string;
-  scheduledDate: string;
-  status: string;
-  workOrderId?: string | null;
-};
-type Maintenance = { overdueOpenTaskCount: number; attentionPreview: Task[] };
+import { Badge } from "./WorkspaceUI";
+import "./customer-dashboard.css";
 
 type Restock = {
   code: string;
   warehouseId: string;
-  warehouse: { name: string; branchId: string };
+  warehouse: { name: string };
 };
-const openRequests =
-  "NEW,REVIEWING,AWAITING_INFO,AWAITING_CUSTOMER_APPROVAL,ACCEPTED,PROCESSING,COST_REJECTED";
-const openOrders = "CREATED,ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD";
-function today() {
-  return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
-}
-function age(value?: string) {
-  if (!value) return "Mở hồ sơ để xem tiến độ";
-  const hours = Math.max(
-    0,
-    Math.floor((Date.now() - Date.parse(value)) / 3600000),
-  );
-  return hours < 24
-    ? `Đã mở ${hours} giờ`
-    : `Đã mở ${Math.floor(hours / 24)} ngày`;
-}
-function count(value?: number) {
-  return value == null ? "—" : value.toLocaleString("vi-VN");
-}
+const pageSize = 5;
+const groups = ["invitations", "restock"];
+const invitationFilters = [
+  ["", "Tất cả trạng thái"],
+  ["VALID", "Còn hiệu lực"],
+  ["EXPIRED", "Hết hiệu lực"],
+  ["FAILED", "Gửi email lỗi"],
+] as const;
+const invitationPath = "/users/staff-invitations?status=INVITED&";
+const links = [
+  [Building2, "Thông tin doanh nghiệp", "/app/organization/company"],
+  [MapPin, "Cơ sở", "/app/organization/branches"],
+  [Users, "Nhân sự", "/app/organization/users"],
+  [History, "Nhật ký hoạt động", "/app/organization/activity"],
+  [Layers, "Gói thuê bao", "/app/subscription"],
+] as const;
 
 export default function TenantOverview() {
   const [revision, refresh] = useState(0);
+  const [selected, select] = useState<TenantAdmin | null>(null);
+  const [message, setMessage] = useState("");
+  const reload = () => refresh(v => v + 1);
   const [params, setParams] = useSearchParams();
-  const branch = params.get("branchId") ?? "";
-  const months = ["1", "3", "6", "12"].includes(params.get("months") ?? "")
-    ? params.get("months")!
-    : "1";
-  function setFilter(key: string, value: string) {
-    setParams((old) => {
-      const next = new URLSearchParams(old);
-      if (value) next.set(key, value);
-      else next.delete(key);
-      return next;
+  const isRestock = params.get("queue") === "restock";
+  const index = isRestock ? 1 : 0;
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const filter = isRestock ? "" : invitationFilters.find(([key]) => key === params.get("invitation"))?.[0] ?? "";
+  const paging = isRestock ? "pageSize=1" : `pageSize=${pageSize}&page=${page}`;
+  function go(i: number, next = 1, status: "" | "VALID" | "EXPIRED" | "FAILED" = filter as "" | "VALID" | "EXPIRED" | "FAILED") {
+    setMessage("");
+    setParams({
+      queue: groups[i],
+      ...(i === 0 && status ? { invitation: status } : {}),
+      ...(next > 1 ? { page: String(next) } : {}),
     });
   }
-  const branches = useBranches(true, revision);
-  const scope = branch ? "&branchId=" + encodeURIComponent(branch) : "";
-  const requests = useDirectory<Page<Case>>(
-    "requestsLive",
-    "/service-requests?pageSize=1&status=" + openRequests + scope,
-    revision,
+  const invitations = useDirectory<Page<TenantAdmin>>(
+    "identity", invitationPath + paging + (filter ? "&invitation=" + filter : ""), revision,
   );
-  const orders = useDirectory<Page<Case>>(
-    "workorders",
-    "/work-orders?pageSize=1&status=" + openOrders + scope,
-    revision,
+  const unfiltered = useDirectory<Page<TenantAdmin>>(
+    "identity", filter ? invitationPath + "pageSize=1" : null, revision,
   );
-  const maintenance = useDirectory<Maintenance>(
-    "maintenance",
-    "/maintenance-summary" + (branch ? "?branchId=" + branch : ""),
-    revision,
-  );
-  const stock = useDirectory<Page<unknown>>(
-    "inventory",
-    "/stocks?lowStock=true&pageSize=1" + scope,
-    revision,
-  );
-  const unresolved = useDirectory<Page<Case>>(
-    "requestsLive",
-    "/service-requests?pageSize=5&sort=createdAt&followUp=UNRESOLVED" + scope,
-    revision,
-  );
-  const partial = useDirectory<Page<Case>>(
-    "requestsLive",
-    "/service-requests?pageSize=5&sort=createdAt&followUp=PARTIALLY_RESOLVED" +
-      scope,
-    revision,
-  );
-  const held = useDirectory<Page<Case>>(
-    "workorders",
-    "/work-orders?pageSize=5&sort=createdAt&status=ON_HOLD" + scope,
-    revision,
-  );
-  const unallocated = useDirectory<Page<Case>>(
-    "requestsLive",
-    "/service-requests?unallocated=true&pageSize=1&status=" + openRequests,
-    revision,
-  );
-  const unallocatedOrders = useDirectory<Page<Case>>(
-    "workorders",
-    "/work-orders?unallocated=true&pageSize=1&status=" + openOrders,
-    revision,
-  );
-  const restocks = useDirectory<Restock[]>(
-    "inventory",
-    "/restocks/pending",
-    revision,
-  );
-  const end = today();
-  // Date construction uses UTC to avoid dependence on the browser's local timezone.
-  const year = Number(end.slice(0, 4)),
-    month = Number(end.slice(5, 7));
-  const first = new Date(Date.UTC(year, month - Number(months), 1));
-  const from = first.toISOString().slice(0, 10);
-  const range = new URLSearchParams({
-    from: from + "T00:00:00+07:00",
-    to: new Date(Date.parse(end + "T00:00:00+07:00") + 86400000).toISOString(),
-    ...(branch ? { branchId: branch } : {}),
-  });
-  const analytics = useDirectory<ActivityData>(
-    "workorders",
-    "/reports/work-orders/summary?" + range,
-    revision,
-  );
-  const reportLink =
-    "/app/reports?" +
-    new URLSearchParams({
-      from,
-      to: end,
-      ...(branch ? { branchId: branch } : {}),
-    });
+  const allInvitations = filter ? unfiltered : invitations;
+  const restocks = useDirectory<Restock[]>("inventory", "/restocks/pending", revision);
   const metrics = [
     {
-      label: "Yêu cầu đang mở",
-      value: requests.value?.total,
-      state: requests,
-      icon: ClipboardList,
-      to:
-        "/app/service-requests?" +
-        new URLSearchParams({
-          status: openRequests,
-          ...(branch ? { branchId: branch } : {}),
-        }),
+      label: "Lời mời chưa kích hoạt", icon: Mail,
+      hint: "Kiểm tra lời mời hết hạn, gửi lại hoặc thu hồi khi cần.",
+      state: allInvitations, value: allInvitations.value?.total,
     },
     {
-      label: "Công việc chưa hoàn tất",
-      value: orders.value?.total,
-      state: orders,
-      icon: Wrench,
-      to:
-        "/app/work-orders?" +
-        new URLSearchParams({
-          status: openOrders,
-          ...(branch ? { branchId: branch } : {}),
-        }),
-    },
-    {
-      label: "Bảo trì quá hạn",
-      value: maintenance.value?.overdueOpenTaskCount,
-      state: maintenance,
-      icon: CalendarClock,
-      to: "/app/organization/attention?kind=maintenance" + scope,
-    },
-    {
-      label: "Dòng tồn dưới định mức",
-      value: stock.value?.total,
-      state: stock,
-      icon: Package,
-      to: "/app/organization/attention?kind=stock" + scope,
+      label: "Đề xuất kho chờ duyệt", icon: Package,
+      hint: "Mở kho để xem và duyệt từng đề xuất bổ sung phụ tùng.",
+      state: restocks, value: restocks.value?.length,
     },
   ];
-  const attention = [
-    ...(unresolved.value?.items ?? []).map((x) => ({
-      id: "r" + x.id,
-      title: x.title,
-      code: x.requestNo,
-      reason: "Chưa khắc phục được sự cố",
-      age: age(x.createdAt),
-      to: "/app/service-requests/" + x.id,
-      date: x.createdAt ?? "",
-    })),
-    ...(partial.value?.items ?? []).map((x) => ({
-      id: "p" + x.id,
-      title: x.title,
-      code: x.requestNo,
-      reason: "Cần xử lý phần còn lại",
-      age: age(x.createdAt),
-      to: "/app/service-requests/" + x.id,
-      date: x.createdAt ?? "",
-    })),
-    ...(held.value?.items ?? []).map((x) => ({
-      id: "w" + x.id,
-      title: x.title,
-      code: x.workOrderNo,
-      reason: "Công việc đang tạm dừng",
-      age: age(x.createdAt),
-      to: "/app/work-orders/" + x.id,
-      date: x.createdAt ?? "",
-    })),
-    ...(maintenance.value?.attentionPreview ?? [])
-      .filter(
-        (x) =>
-          x.scheduledDate < end &&
-          ["PENDING", "FAILED", "WORK_ORDER_CREATED"].includes(x.status),
-      )
-      .map((x) => ({
-        id: "m" + x.id,
-        title: maintenanceLabel(x.instructionTitle || "Bảo trì chưa hoàn thành"),
-        code: "",
-        reason: "Đã đến hạn " + x.scheduledDate.split("-").reverse().join("/"),
-        age: "Cần quản lý dịch vụ kiểm tra",
-        to: x.workOrderId
-          ? "/app/work-orders/" + x.workOrderId
-          : x.equipmentId
-            ? "/app/equipment/" + x.equipmentId + "/maintenance-tasks"
-            : "/app/maintenance",
-        date: x.scheduledDate,
-      })),
-  ]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 5);
-  const attentionStates = [unresolved, partial, held, maintenance];
-  const queues = [
-    {
-      key: "request",
-      label: "Yêu cầu chưa có chi nhánh",
-      count: unallocated.value?.total,
-      state: unallocated,
-      to: "/app/organization/service-branches",
-    },
-    {
-      key: "order",
-      label: "Lệnh chưa có chi nhánh",
-      count: unallocatedOrders.value?.total,
-      state: unallocatedOrders,
-      to: "/app/organization/service-branches?queue=orders",
-    },
-    {
-      key: "restock",
-      label: "Đề xuất kho chờ duyệt",
-      count: restocks.value?.length,
-      state: restocks,
-      to: restocks.value?.length
-        ? "/app/inventory/warehouses/" +
-          restocks.value[0].warehouseId +
-          "?tab=restock"
-        : "/app/inventory/warehouses",
-    },
-  ];
-  const activeQueues = queues.filter(
-    (q) => q.state.loading || q.state.error || (q.count ?? 0) > 0,
-  );
-  const loading = metrics.some((m) => m.state.loading) || analytics.loading;
+  const active = metrics[index];
+  const list = isRestock ? restocks : invitations;
+  const stockRows = restocks.value?.slice((page - 1) * pageSize, page * pageSize);
+  const rowCount = isRestock ? stockRows?.length : invitations.value?.items.length;
+  const total = isRestock ? restocks.value?.length : invitations.value?.total;
+  const pages = Math.ceil((total ?? 0) / pageSize);
   return (
-    <div className="tenant-home">
-      <header className="tenant-home-header">
+    <section className="customer-desk">
+      <header>
         <div>
-          <PageTitle title="Tổng quan doanh nghiệp" />
-          <p>Tình hình dịch vụ và những việc cần quan tâm.</p>
+          <PageTitle title="Bàn làm việc" />
+          <p>Quản lý doanh nghiệp · Toàn doanh nghiệp</p>
         </div>
-        <div className="tenant-home-controls">
-          <label>
-            <span>Phạm vi dịch vụ</span>
-            <select
-              value={branch}
-              disabled={branches.loading || !!branches.error}
-              onChange={(e) => setFilter("branchId", e.target.value)}
-            >
-              <option value="">Toàn doanh nghiệp</option>
-              {branches.items.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="ws-button ws-button--secondary"
-            disabled={loading}
-            onClick={() => refresh((v) => v + 1)}
-          >
-            <RefreshCw
-              size={16}
-              className={loading ? "tenant-home-spin" : undefined}
-            />
-            Làm mới
-          </button>
-        </div>
+        <button className="ws-button ws-button--secondary" onClick={reload}>
+          <RefreshCw size={16} /> Làm mới
+        </button>
       </header>
-      {branches.error && (
-        <p className="tenant-home-error" role="alert">
-          Chưa tải được danh sách chi nhánh. Hãy làm mới để thử lại.
-        </p>
-      )}
-      <section className="tenant-home-metrics" aria-label="Tình hình hiện tại">
-        {metrics.map(({ label, value, state, icon: Icon, to }) => (
-          <Link className="tenant-home-metric" key={label} to={to}>
-            <span>
-              <Icon size={18} />
-              {label}
-            </span>
-            <strong>
-              {state.loading ? "…" : state.error ? "—" : count(value)}
-            </strong>
-            <small>
-              {state.error ? "Chưa tải được dữ liệu" : "Xem danh sách"}
-              <ArrowRight size={14} />
-            </small>
-          </Link>
+      <TenantSubscriptionDesk key={revision} revision={revision} retry={reload} />
+      {selected && <StaffInvitationDialog
+        account={selected}
+        close={() => select(null)}
+        done={action => {
+          select(null);
+          if (page > 1 && rowCount === 1 && (action === "revoked" || filter === "EXPIRED" || filter === "FAILED"))
+            go(0, page - 1);
+          setMessage(action === "revoked"
+            ? "Đã thu hồi lời mời của " + selected.fullName + "."
+            : "Đã xếp hàng gửi lời mời mới đến " + selected.email + ".");
+          reload();
+        }}
+      />}
+      <div className="cd-queues cd-queues--pair" role="group" aria-label="Chọn nhóm công việc">
+        {metrics.map(({ label, value, state, icon: Icon, hint }, i) => (
+          <button type="button" key={label} title={hint} aria-pressed={index === i}
+            aria-controls="tenant-list" onClick={() => go(i)}>
+            <Icon size={19} />
+            <span>{label}</span>
+            <strong>{state.loading ? "…" : state.error ? "Lỗi tải" : value?.toLocaleString("vi-VN") ?? "…"}</strong>
+          </button>
         ))}
-      </section>
-      <div className="tenant-home-work">
-        <section className="tenant-home-panel" aria-label="Dịch vụ cần chú ý">
-          <header>
-            <h2>Dịch vụ cần chú ý</h2>
-          </header>
-          {attentionStates.some((x) => x.error) && (
-            <p className="tenant-home-error" role="alert">
-              Một phần dữ liệu chưa tải được. Dùng nút Làm mới để thử lại.
-            </p>
-          )}
-          {attention.length ? (
-            <ul className="tenant-home-attention">
-              {attention.map((x) => (
-                <li key={x.id}>
-                  <div>
-                    <Link to={x.to}>{x.title}</Link>
-                    <p>
-                      {x.code && <span>{x.code} · </span>}
-                      {x.reason}
-                    </p>
-                    <small>{x.age}</small>
-                  </div>
-                  <Link
-                    className="tenant-home-open"
-                    to={x.to}
-                    aria-label={"Xem hồ sơ " + x.title}
-                  >
-                    <ArrowRight size={18} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="tenant-home-empty">
-              <CheckCircle2 size={25} />
-              <p>
-                {attentionStates.some((x) => x.loading)
-                  ? "Đang kiểm tra công việc…"
-                  : attentionStates.some((x) => x.error)
-                    ? "Chưa đủ dữ liệu để tổng hợp."
-                    : "Chưa có dịch vụ cần chú ý."}
-              </p>
-            </div>
-          )}
-        </section>
-        <section className="tenant-home-panel" aria-label="Cần bạn xử lý">
-          <header>
-            <h2>Cần bạn xử lý</h2>
-            <span className="tenant-home-scope">Toàn doanh nghiệp</span>
-          </header>
-          {activeQueues.length ? (
-            <ul className="tenant-home-decisions">
-              {activeQueues.map((q) => (
-                <li key={q.key}>
-                  <Link to={q.to}>
-                    <span>{q.label}</span>
-                    <strong>
-                      {q.state.loading
-                        ? "…"
-                        : q.state.error
-                          ? "—"
-                          : count(q.count)}
-                    </strong>
-                    <ArrowRight size={16} />
-                  </Link>
-                  {q.state.error && (
-                    <small role="alert">Chưa tải được hàng chờ.</small>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="tenant-home-empty">
-              <CheckCircle2 size={25} />
-              <p>Không có việc đang chờ bạn xử lý.</p>
-            </div>
-          )}
-          <footer>
-            <Link to="/app/organization/users">Quản lý nhân viên</Link>
-            <Link to="/app/organization/branches">Quản lý chi nhánh</Link>
-          </footer>
-        </section>
       </div>
-      <TenantActivity
-        key={branch}
-        branches={branches.items}
-        branch={branch}
-        data={analytics.value}
-        loading={analytics.loading || branches.loading}
-        error={analytics.error}
-        from={from}
-        to={end}
-        months={months}
-        onPeriod={(v) => setFilter("months", v)}
-        reportLink={reportLink}
-      />
-    </div>
+      <div className="cd-body">
+        <section className="cd-panel" id="tenant-list" aria-busy={list.loading}>
+          <header className="cd-list-header">
+            <div><h2>{active.label}</h2><p>{active.hint}</p></div>
+            {isRestock ? (
+              <Link to="/app/inventory/warehouses">Danh sách kho <ArrowRight size={15} /></Link>
+            ) : (
+              <select className="cd-request-status" aria-label="Trạng thái lời mời"
+                value={filter} onChange={event => go(0, 1, event.target.value as "" | "VALID" | "EXPIRED" | "FAILED")}>
+                {invitationFilters.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            )}
+          </header>
+          {message && !isRestock && <div className="cd-feedback" role="status">{message}</div>}
+          {list.loading && <p role="status">Đang tải danh sách…</p>}
+          {list.error && <p role="alert">Không tải được danh sách. <button onClick={reload}>Thử lại</button></p>}
+          {rowCount === 0 && <div className="cd-empty">
+            <Inbox size={32} />
+            <p>{page > 1 ? "Trang này không còn dữ liệu." : filter ? "Không có lời mời ở trạng thái này." : "Chưa có hồ sơ trong nhóm này."}</p>
+            {page > 1 && <button onClick={() => go(index)}>Về trang đầu</button>}
+          </div>}
+          {isRestock ? stockRows?.map(item => (
+            <Link className="cd-row" key={item.warehouseId + item.code}
+              to={"/app/inventory/warehouses/" + item.warehouseId + "?tab=restock"}>
+              <div><small>{item.code}</small><strong>{item.warehouse.name}</strong></div>
+              <Badge status="PENDING" label="Chờ duyệt" /><ChevronRight size={17} />
+            </Link>
+          )) : invitations.value?.items.map(account => (
+            <button type="button" className="cd-row" key={account.id}
+              aria-haspopup="dialog" onClick={() => select(account)}>
+              <span><small>{account.email}</small><strong>{account.fullName}</strong></span>
+              <InvitationState account={account} /><ChevronRight size={17} />
+            </button>
+          ))}
+          {pages > 1 && page <= pages && <footer>
+            <button disabled={page === 1} onClick={() => go(index, page - 1)}>Trước</button>
+            Trang {page} / {pages}
+            <button disabled={page === pages} onClick={() => go(index, page + 1)}>Sau</button>
+          </footer>}
+        </section>
+        <aside className="cd-panel">
+          <h2>Truy cập nhanh</h2>
+          {links.map(([Icon, label, to]) => (
+            <Link key={to} to={to}><Icon size={17} />{label}<ArrowRight size={15} /></Link>
+          ))}
+        </aside>
+      </div>
+    </section>
   );
 }

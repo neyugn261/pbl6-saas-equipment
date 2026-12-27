@@ -23,7 +23,7 @@ import "./tenant-log.css";
 
 const groups: Record<string, string> = {
   staff: "Nhân sự",
-  branch: "Chi nhánh",
+  branch: "Cơ sở",
   equipment: "Thiết bị",
   policy: "Chính sách",
   stock: "Kho phụ tùng",
@@ -31,21 +31,21 @@ const groups: Record<string, string> = {
 };
 const titles: Record<string, string> = {
   STAFF_INVITED: "Mời nhân viên",
-  STAFF_BRANCH: "Gán chi nhánh chính",
+  STAFF_BRANCH: "Gán cơ sở chính",
   STAFF_REMOVE: "Gỡ phân công",
   STAFF_ROLES: "Thay đổi vai trò",
   STAFF_STATUS: "Đổi trạng thái tài khoản",
   STAFF_RESEND: "Gửi lại lời mời",
-  BRANCH_CREATED: "Tạo chi nhánh",
-  BRANCH_UPDATED: "Chỉnh sửa chi nhánh",
-  BRANCH_REMOVED: "Xóa chi nhánh",
-  BRANCH_STATUS: "Đổi trạng thái chi nhánh",
+  BRANCH_CREATED: "Tạo cơ sở",
+  BRANCH_UPDATED: "Chỉnh sửa cơ sở",
+  BRANCH_REMOVED: "Xóa cơ sở",
+  BRANCH_STATUS: "Đổi trạng thái cơ sở",
   SITE_TRANSFER: "Chuyển địa điểm phục vụ",
   EQUIPMENT_REGISTERED: "Đăng ký thiết bị",
   EQUIPMENT_MOVED: "Di chuyển thiết bị",
   EQUIPMENT_STATUS_CHANGED: "Đổi trạng thái máy",
   EQUIPMENT_DETAILS_UPDATED: "Sửa thông tin thiết bị",
-  EQUIPMENT_RESPONSIBILITY_CHANGED: "Đổi chi nhánh phụ trách",
+  EQUIPMENT_RESPONSIBILITY_CHANGED: "Đổi cơ sở phụ trách",
   EQUIPMENT_WARRANTY_ADDED: "Bổ sung bảo hành",
   EQUIPMENT_WARRANTY_VOIDED: "Hủy bảo hành",
   MODEL_CREATED: "Tạo model",
@@ -98,7 +98,7 @@ const fields: Record<string, string> = {
   phone: "Điện thoại",
   code: "Mã",
   sku: "Mã phụ tùng",
-  branchId: "Chi nhánh",
+  branchId: "Cơ sở",
   roles: "Vai trò",
   status: "Trạng thái",
   count: "Số địa điểm",
@@ -109,8 +109,8 @@ const fields: Record<string, string> = {
   standardPrice: "Giá niêm yết",
   unit: "Đơn vị",
   isDefault: "Mặc định",
-  soldBranchId: "Chi nhánh bán",
-  serviceBranchId: "Chi nhánh phục vụ",
+  soldBranchId: "Cơ sở bán",
+  serviceBranchId: "Cơ sở phục vụ",
   customerSiteId: "Cơ sở",
   locationId: "Vị trí",
   displayName: "Tên máy",
@@ -244,7 +244,7 @@ function Detail({ row: r, close }: { row: Entry; close: () => void }) {
           {[
             ["Người thực hiện", r.actorName],
             ["Thời gian", stamp(r.occurredAt)],
-            ["Chi nhánh", r.branchName || "Chưa ghi nhận"],
+            ["Cơ sở", r.branchName || "Chưa ghi nhận"],
           ].map(([key, v]) => (
             <div key={key}>
               <dt>{key}</dt>
@@ -390,7 +390,7 @@ function Log({ user }: { user: string | null }) {
         "Nhóm",
         "Hành động",
         "Đối tượng",
-        "Chi nhánh",
+        "Cơ sở",
         "Chi tiết thay đổi",
         "Lý do",
       ];
@@ -444,6 +444,7 @@ function Log({ user }: { user: string | null }) {
   return (
     <SetupPage
       title="Nhật ký hoạt động"
+      className="portal-org"
       wide
       actions={
         <>
@@ -466,7 +467,7 @@ function Log({ user }: { user: string | null }) {
         </>
       }
     >
-      <section className="activity-log">
+      <section className="activity-log m1-card registration-directory">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -563,12 +564,12 @@ function Log({ user }: { user: string | null }) {
                 </select>
               </label>
               <label>
-                Chi nhánh
+                Cơ sở
                 <select
                   value={draft.branchId}
                   onChange={(e) => set("branchId", e.target.value)}
                 >
-                  <option value="">Tất cả chi nhánh</option>
+                  <option value="">Tất cả cơ sở</option>
                   {branches.items.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -659,7 +660,7 @@ function Log({ user }: { user: string | null }) {
             {data.missing.join(", ")}.
           </p>
         )}
-        <div className="activity-scroll">
+        <div className="activity-scroll registration-directory__table admin-directory__table" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -668,7 +669,7 @@ function Log({ user }: { user: string | null }) {
                   "Người thực hiện",
                   "Hành động",
                   "Đối tượng",
-                  "Chi nhánh",
+                  "Cơ sở",
                   "",
                 ].map((h) => (
                   <th key={h}>{h}</th>

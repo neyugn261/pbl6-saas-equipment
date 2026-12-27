@@ -2,7 +2,7 @@ import { maintenanceLabel } from "../equipment/maintenance-label";
 import { useState } from "react";
 import MaintenanceAdjustmentButton from './MaintenanceAdjustmentButton';
 import { Link } from "react-router-dom";
-import { CalendarDays, CheckCircle2, Info, Layers, Wrench } from "lucide-react";
+import { CheckCircle2, Info } from "lucide-react";
 import { api } from "../../api/client";
 import { useSession } from "../../auth/session";
 import type { Page } from "../../types/domain";
@@ -12,6 +12,7 @@ import {
   DataState,
   EmptyState,
 } from "./WorkspaceUI";
+import TableToolbar from "./TableToolbar";
 import {
   asRow,
   formatDate,
@@ -364,38 +365,22 @@ export function MaintenancePlanBuilderModal({
 
   return (
     <div
+      className="maintenance-plan-overlay"
       role="dialog"
       aria-modal="true"
       aria-label={`Lập & chốt lịch bảo trì (${targets.length} thiết bị)`}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 60,
-        backgroundColor: "rgba(15, 23, 42, 0.55)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-      }}
     >
       <div
-        className="ws-card"
-        style={{
-          width: "100%",
-          maxWidth: 820,
-          maxHeight: "90vh",
-          overflowY: "auto",
-          padding: 20,
-          backgroundColor: "#fff",
-        }}
+        className="ws-card maintenance-plan-dialog sm-request-workspace"
       >
-        <div className="ws-toolbar" style={{ marginBottom: 12 }}>
+        <div className="ws-card-header maintenance-plan-dialog__header">
           <div>
-            <h2 style={{ margin: 0 }}>
+            <h2 className="maintenance-plan-dialog__title">
               Lập & chốt lịch bảo trì ({targets.length} thiết bị)
             </h2>
-            <p style={{ margin: "4px 0 0", color: "var(--muted)" }}>
-              Kiểm tra kỹ ngày hiệu lực, chu kỳ hoặc danh sách ngày cố định trước khi chốt lịch.
+            <p className="maintenance-plan-dialog__description">
+              Thực hiện theo từng bước như khi tiếp nhận yêu cầu dịch vụ. Bạn có
+              thể xem trước từng serial trước khi chốt.
             </p>
           </div>
           <button
@@ -407,7 +392,7 @@ export function MaintenancePlanBuilderModal({
             Đóng
           </button>
         </div>
-        <div className="ws-stack">
+        <div className="sm-dispatch maintenance-plan-form">
         {first && (
           <div className="ws-help">
             <Info size={16} />
@@ -425,6 +410,7 @@ export function MaintenancePlanBuilderModal({
         )}
 
         {first?.batchCode && <p className="ws-help">Số lần tính cho mỗi thiết bị. Lịch được ánh xạ từ cam kết của lô; chỉ bổ sung thông tin còn thiếu cho cả nhóm. Hệ thống tính theo ngày hiệu lực của từng serial.</p>}
+        <h3 className="sm-dispatch-title"><span>1</span>Phạm vi và thông tin kế hoạch</h3>
         <div className="ws-form-grid">
           <label>
             Chi nhánh phụ trách *
@@ -520,6 +506,7 @@ export function MaintenancePlanBuilderModal({
           </label>}
         </div>
 
+        <h3 className="sm-dispatch-title"><span>2</span>Chu kỳ và ngày thực hiện</h3>
         {frozenPackage ? <p className="ws-help">Gói {first.packageCode} · phiên bản {first.packageRevision}. Chu kỳ, giá và công việc từng kỳ được lấy từ gói đã chốt. Chọn chi nhánh rồi xem trước để hoàn tất cho cả nhóm.</p> : scheduleMode === "RECURRING" ? (
           <div className="ws-form-grid">
             <label>
@@ -632,6 +619,7 @@ export function MaintenancePlanBuilderModal({
           </label>
         )}
 
+        {!frozenPackage && <h3 className="sm-dispatch-title"><span>3</span>Checklist cho kỹ thuật viên</h3>}
         {!frozenPackage && <div className="ws-stack">
           <div className="ws-toolbar">
             <strong>Checklist công việc ({checklist.length})</strong>
@@ -648,7 +636,7 @@ export function MaintenancePlanBuilderModal({
             </button>
           </div>
           {checklist.map((item, idx) => (
-            <div key={item.id} className="ws-card" style={{ padding: 12 }}>
+            <div key={item.id} className="ws-card maintenance-plan-checklist-item">
               <div className="ws-form-grid">
                 <label>
                   Công việc #{idx + 1} *
@@ -689,9 +677,9 @@ export function MaintenancePlanBuilderModal({
                   </select>
                 </label>
               </div>
-              <div className="ws-toolbar" style={{ marginTop: 8 }}>
+              <div className="ws-toolbar maintenance-plan-checklist-instructions">
                 <input
-                  style={{ flex: 1 }}
+                  className="maintenance-plan-checklist-input"
                   placeholder="Hướng dẫn thực hiện cho KTV"
                   maxLength={2000}
                   value={item.instructions}
@@ -731,8 +719,9 @@ export function MaintenancePlanBuilderModal({
         )}
 
         {preview && (
-          <div className="ws-card" style={{ padding: 12 }}>
-            <h4>Kết quả xem trước theo từng serial</h4>
+          <div className="ws-card maintenance-plan-preview">
+            <h3 className="sm-dispatch-title"><span>{frozenPackage ? 3 : 4}</span>Xem trước và kiểm tra kết quả</h3>
+            <p className="ws-help">Kiểm tra ngày dự kiến, trạng thái bàn giao và lỗi từng thiết bị trước khi chốt.</p>
             <div className="ws-table-wrap">
               <table className="ws-table">
                 <thead>
@@ -808,10 +797,12 @@ export function MaintenancePlanBuilderModal({
 }
 
 export function MaintenancePlanningPanel({
+  initialBranchId = "",
   initialSearch = "",
   initialPlanningState = "",
   onCommitted,
 }: {
+  initialBranchId?: string;
   initialSearch?: string;
   initialPlanningState?: string;
   onCommitted?: () => void;
@@ -819,7 +810,7 @@ export function MaintenancePlanningPanel({
   const { profile } = useSession();
   const [revision, setRevision] = useState(0);
   const [planningState, setPlanningState] = useState<string>(initialPlanningState);
-  const [branchFilter, setBranchFilter] = useState<string>("");
+  const [branchFilter, setBranchFilter] = useState<string>(initialBranchId);
   const [search, setSearch] = useState<string>(initialSearch);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -850,7 +841,6 @@ export function MaintenancePlanningPanel({
   );
 
   const items = queueState.data?.items ?? [];
-  const counts = queueState.data?.counts;
   const selectable = items.filter((item) => item.planningState === "WAITING_PLANNING");
 
   function toggleSelect(equipmentId: string) {
@@ -863,49 +853,6 @@ export function MaintenancePlanningPanel({
 
   return (
     <div className="ws-stack">
-      <div className="ws-stats">
-        <div className="ws-stat">
-          <div className="ws-stat-top">
-            Có gói chưa lập
-            <span className="ws-stat-icon">
-              <Wrench size={17} />
-            </span>
-          </div>
-          <strong>{counts?.waitingPlanning ?? "—"}</strong>
-          <small>Sẵn sàng lập lịch từ cam kết</small>
-        </div>
-        <div className="ws-stat">
-          <div className="ws-stat-top">
-            Đã chuẩn bị (Chờ bàn giao)
-            <span className="ws-stat-icon">
-              <CalendarDays size={17} />
-            </span>
-          </div>
-          <strong>{counts?.prepared ?? "—"}</strong>
-          <small>Tự kích hoạt khi bàn giao hoàn tất</small>
-        </div>
-        <div className="ws-stat">
-          <div className="ws-stat-top">
-            Thiếu dữ liệu cam kết
-            <span className="ws-stat-icon">
-              <Info size={17} />
-            </span>
-          </div>
-          <strong>{counts?.missingCommitment ?? "—"}</strong>
-          <small>Cần đối chiếu quyền lợi ở Asset</small>
-        </div>
-        <div className="ws-stat ws-stat--green">
-          <div className="ws-stat-top">
-            Đang chạy
-            <span className="ws-stat-icon">
-              <Layers size={17} />
-            </span>
-          </div>
-          <strong>{counts?.active ?? "—"}</strong>
-          <small>Kế hoạch đang hoạt động</small>
-        </div>
-      </div>
-
       {notice && (
         <p className="ws-help" role="status">
           <CheckCircle2 size={17} />
@@ -913,63 +860,74 @@ export function MaintenancePlanningPanel({
         </p>
       )}
 
-      <div className="ws-toolbar">
-        <input
-          type="search"
-          placeholder="Tìm mã TS, serial, chứng từ…"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-        <select
-          aria-label="Lọc trạng thái lập lịch"
-          value={planningState}
-          onChange={(e) => {
-            setPlanningState(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">Cần xử lý (Chờ lập / Chuẩn bị / Thiếu cam kết)</option>
-          <option value="WAITING_PLANNING">Có gói chưa lập</option>
-          <option value="PREPARED">Đã chuẩn bị (Chờ bàn giao)</option>
-          <option value="MISSING_COMMITMENT">Thiếu dữ liệu cam kết</option>
-          <option value="ACTIVE">Đang chạy</option>
-          <option value="ALL">Tất cả (gồm Không có gói)</option>
-        </select>
-        {profile?.roles.includes("TENANT_ADMIN") && (
-          <select
-            aria-label="Lọc chi nhánh phụ trách"
-            value={branchFilter}
-            onChange={(e) => {
-              setBranchFilter(e.target.value);
+      <div className="ws-tabs" role="group" aria-label="Trạng thái lập lịch">
+        {[
+          ["", "Tất cả"],
+          ["WAITING_PLANNING", "Cần lập lịch"],
+          ["PREPARED", "Chờ bàn giao"],
+          ["MISSING_COMMITMENT", "Thiếu cam kết"],
+          ["ACTIVE", "Đang chạy"],
+        ].map(([key, label]) => (
+          <button
+            key={key || "all"}
+            type="button"
+            aria-pressed={planningState === key}
+            onClick={() => {
+              setPlanningState(key);
               setPage(1);
             }}
           >
-            <option value="">Tất cả chi nhánh</option>
-            {(branchesState.data?.items ?? []).map((b) => (
-              <option key={String(b.id)} value={String(b.id)}>
-                {value(b.code)} · {value(b.name)}
-              </option>
-            ))}
-          </select>
-        )}
-        {canManage && !queueState.data?.groups && selectedIds.length > 0 && (
+            {label}
+          </button>
+        ))}
+      </div>
+      <TableToolbar
+        query={search}
+        placeholder="Tìm mã thiết bị, serial hoặc chứng từ…"
+        onQuery={(next) => {
+          setSearch(next);
+          setPage(1);
+        }}
+        onReset={search || planningState || branchFilter ? () => {
+          setSearch("");
+          setPlanningState("");
+          setBranchFilter("");
+          setPage(1);
+        } : undefined}
+        actions={canManage && !queueState.data?.groups && selectedIds.length > 0 ? (
           <button
             type="button"
             className="ws-button"
             onClick={() => {
-              const chosen = items.filter((item) =>
-                selectedIds.includes(item.equipmentId),
-              );
+              const chosen = items.filter((item) => selectedIds.includes(item.equipmentId));
               if (chosen.length > 0) setBuilderTargets(chosen);
             }}
           >
             Lập & chốt lịch ({selectedIds.length} máy)
           </button>
+        ) : undefined}
+      >
+        {profile?.roles.includes("TENANT_ADMIN") && (
+          <label>
+            Chi nhánh phụ trách
+            <select
+              aria-label="Lọc chi nhánh phụ trách"
+              value={branchFilter}
+              onChange={(e) => {
+                setBranchFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Tất cả chi nhánh</option>
+              {(branchesState.data?.items ?? []).map((b) => (
+                <option key={String(b.id)} value={String(b.id)}>
+                  {value(b.code)} · {value(b.name)}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-      </div>
+      </TableToolbar>
 
       <DataState {...queueState} retry={() => setRevision((v) => v + 1)}>
         {queueState.data?.groups ? <BatchPlanningGroups groups={queueState.data.groups} canManage={canManage} open={setBuilderTargets} /> : <div className="ws-table-wrap">

@@ -45,7 +45,7 @@ export class ServiceBusinessQuery extends PaginationQueryDto {
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
   @IsOptional()
-  @IsIn(['REPAIR', 'WARRANTY', 'INSPECTION', 'MAINTENANCE', 'incidents'])
+  @IsIn(['REPAIR', 'WARRANTY', 'INSPECTION', 'incidents'])
   serviceType?: string;
   @IsOptional()
   @IsIn(['created', 'approved', 'internal', 'rating', 'feedback', 'number'])

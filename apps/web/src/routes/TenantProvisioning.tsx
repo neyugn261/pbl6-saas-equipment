@@ -61,6 +61,18 @@ export function InvitationExpiry({ account }: { account: TenantAdmin }) {
     ? <small>Lời mời hết hiệu lực</small> : null
 }
 
+export function InvitationState({ account }: { account: TenantAdmin }) {
+  const invitation = account.invitation
+  const expired = !invitation || invitationHasEnded(invitation)
+  const failed = !expired && !!invitation.activationDelivery?.lastError
+  return <span className="tenant-invitation-status">
+    <strong data-warning={expired || failed}>
+      {expired ? 'Hết hiệu lực' : failed ? 'Gửi email lỗi' : 'Còn hiệu lực'}
+    </strong>
+    {invitation && <small>Hạn {new Date(invitation.expiresAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small>}
+  </span>
+}
+
 export function ActivationLink({ token }: { token?: string }) {
   return token
     ? <a href={`/activate#token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer">Mở link kích hoạt (dev/test)</a>

@@ -85,7 +85,7 @@ export class PlansService {
   ) {}
   async list(p: Principal, q: ListPlansDto) {
     if (q.branchId) assertBranchAccess(p, q.branchId);
-    const { items, total } = await this.repo.list(dataScope(p), q);
+    const { items, total } = await this.repo.list(branchDataScope(p), q);
     return toPage(items.map(row=>({...planResponse(row), completedVisits:row._count.tasks, visitLimit:row.maxOccurrences ?? row.commitment?.maintenanceCount ?? null})), total, q);
   }
   async create(p: Principal, input: CreatePlanDto) {
@@ -94,6 +94,7 @@ export class PlansService {
         code: 'VALIDATION_FAILED',
         message: 'Plan name cannot be blank',
       });
+    const scope = branchDataScope(p);
     const ref = await this.asset.equipment(input.equipmentId, p);
     if (!ref || !sameId(ref.id, input.equipmentId) || !ref.customerId)
       throw invalid(
@@ -118,8 +119,8 @@ export class PlansService {
     try {
       return planResponse(
         await this.repo.create(
-          dataScope(p).tenantId,
-          input,
+          scope.tenantId,
+          { ...input, branchId: scope.branchId },
           ref,
           undefined,
           p.userId,

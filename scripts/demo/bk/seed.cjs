@@ -1157,7 +1157,7 @@ async function scenarios(equipment) {
         {
           title,
           description,
-          type: n === 25 ? "MAINTENANCE" : "REPAIR",
+          type: "REPAIR",
           priority: n === 22 ? "HIGH" : "NORMAL",
         },
         [200, 201],

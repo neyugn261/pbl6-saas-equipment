@@ -22,7 +22,7 @@ const administration = catalog.administration as {
   contracts: { number: string; starts: number; ends: number; renewalEnds?: number; terminated?: boolean }[];
   customer: object;
   handoverSite: object;
-  unallocatedSite: object;
+  factorySite: object;
   contact: object;
 };
 export const DEMO_TENANT: { id: string; code: string; name: string } =
@@ -201,7 +201,7 @@ export async function seedDemoData(
       create: { ...customer, tenantId },
       update: {},
     });
-  for (const site of [...catalog.sites, administration.handoverSite, administration.unallocatedSite])
+  for (const site of [...catalog.sites, administration.handoverSite, administration.factorySite])
     await prisma.$transaction(async (tx) => {
       const existing = await tx.customerSite.findUnique({
         where: { id: site.id },

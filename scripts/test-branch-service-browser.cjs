@@ -70,7 +70,7 @@ module.exports = async function runBranchBrowser(fixture) {
     }
     const manager = await login(fixture.managerEmail);
     await manager.page
-      .getByText("Chi nhánh làm việc:", { exact: false })
+      .getByText("Cơ sở làm việc:", { exact: false })
       .waitFor();
     assert.match(await manager.page.locator("main").innerText(), /Chi nhánh B/);
     await manager.page.goto(
@@ -90,16 +90,15 @@ module.exports = async function runBranchBrowser(fixture) {
     await admin.page
       .getByRole("row")
       .filter({ hasText: fixture.unassignedEmail })
-      .getByRole("button", { name: "Chi nhánh chính", exact: true })
+      .getByRole("button", { name: /^Quản lý / })
+      .click();
+    await admin.page.getByRole("combobox", { name: "Cơ sở chính" }).fill("Chi nhánh B");
+    await admin.page.getByRole("option", { name: /Chi nhánh B/ }).click();
+    await admin.page
+      .getByRole("button", { name: "Gán cơ sở chính", exact: true })
       .click();
     await admin.page
-      .getByRole("combobox", { name: "Chi nhánh", exact: true })
-      .selectOption(fixture.branchId);
-    await admin.page
-      .getByRole("button", { name: "Gán chi nhánh chính", exact: true })
-      .click();
-    await admin.page
-      .getByText("Đã gán chi nhánh chính.", { exact: false })
+      .getByText("Đã gán cơ sở chính.", { exact: false })
       .waitFor();
     await admin.page.screenshot({
       path: path.join(output, "admin-primary-branch.png"),
@@ -108,17 +107,18 @@ module.exports = async function runBranchBrowser(fixture) {
     checks.push("Admin assigns a primary branch through live Organization API");
     await admin.page.goto(origin + "/app/organization/service-branches");
     const row = admin.page
-      .locator("article")
+      .getByRole("row")
       .filter({ hasText: fixture.queueRequestNo });
-    await row.waitFor();
-    await row
-      .getByRole("combobox", { name: "Chi nhánh", exact: true })
+    await row.getByRole("button", { name: "Phân bổ", exact: true }).click();
+    const allocation = admin.page.getByRole("dialog");
+    await allocation
+      .getByRole("combobox", { name: "Cơ sở", exact: true })
       .selectOption(fixture.branchId);
-    await row
+    await allocation
       .getByRole("textbox", { name: "Lý do phân bổ", exact: true })
       .fill("Browser acceptance allocation");
-    await row
-      .getByRole("button", { name: "Phân bổ chi nhánh", exact: true })
+    await allocation
+      .getByRole("button", { name: "Phân bổ cơ sở", exact: true })
       .click();
     await row.waitFor({ state: "detached" });
     await admin.page.screenshot({

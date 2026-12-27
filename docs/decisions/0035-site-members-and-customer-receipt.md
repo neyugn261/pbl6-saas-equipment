@@ -27,16 +27,15 @@ Organization xác định thành viên và quản lý theo cơ sở. Identity cu
 
 ## Nhu cầu hỗ trợ khi tạo Service Request
 
-Customer Admin và Site Manager chọn một nhu cầu khi tạo trực tiếp hoặc chuyển báo lỗi. Hai API kiểm tra cùng danh sách giá trị.
+Customer Admin và Site Manager tạo trực tiếp hoặc chuyển báo lỗi thành Service Request `REPAIR`. Bảo trì được tạo và theo dõi qua Maintenance Plan và Maintenance Task định kỳ.
 
 | Nhu cầu | Giá trị gửi | Cách xử lý |
 |---|---|---|
 | Báo sự cố / Sửa chữa | `REPAIR` | Mặc định trên portal. Áp dụng cả khi chưa biết nguyên nhân hoặc máy còn bảo hành. Quản lý tiếp nhận, kiểm tra thời hạn và điều phối lệnh sửa chữa theo [ADR 0034](0034-onsite-service.md). Kỹ thuật viên chẩn đoán trước khi xác định phạm vi bảo hành và chi phí. |
-| Bảo trì theo yêu cầu | `MAINTENANCE` | Vệ sinh, kiểm tra hoặc bảo dưỡng ngoài lịch. Xử lý theo quy trình độc lập. Tạo yêu cầu không tự tạo hay thay đổi Maintenance Plan hoặc Maintenance Task. |
 
-API trả HTTP 400 nếu gửi `WARRANTY`, `INSPECTION` hoặc loại khác ngoài hai giá trị trên. Bảo hành được đánh giá theo chính sách và chẩn đoán. Khảo sát độc lập vẫn là lựa chọn nghiệp vụ của nhà cung cấp khi đủ điều kiện. Giữ nguyên phân loại và lịch sử hồ sơ đã tạo, kể cả các ca bảo hành và khảo sát cũ. Không thay đổi loại Work Order.
+API trả HTTP 400 nếu gửi loại khác `REPAIR` khi tạo yêu cầu khách hàng. Bảo hành được đánh giá theo chính sách và chẩn đoán. Khảo sát độc lập vẫn là lựa chọn nghiệp vụ của nhà cung cấp khi đủ điều kiện. Giữ nguyên lịch sử sửa chữa, bảo hành và khảo sát. Không thay đổi loại Work Order bảo trì định kỳ.
 
-Bản nháp cũ có loại không còn được phép sẽ hiển thị **Báo sự cố / Sửa chữa** kèm nhắc kiểm tra lại. Khách hàng có thể đổi nhu cầu trước khi gửi.
+Biểu mẫu bỏ qua bản nháp bảo trì cũ để tránh gửi nhầm thành yêu cầu sửa chữa. Khi nâng cấp, Service Request xóa hồ sơ bảo trì ngoài lịch và dữ liệu phụ thuộc trong cùng cơ sở dữ liệu. Báo lỗi gốc và ảnh được giữ lại để xác minh lại. Nếu có lệnh hoặc tệp liên quan, cần đối soát với dịch vụ sở hữu trước khi xóa. Work Order chỉ nhận lệnh bảo trì có nguồn là kỳ bảo trì.
 
 ## Các API qua Gateway
 

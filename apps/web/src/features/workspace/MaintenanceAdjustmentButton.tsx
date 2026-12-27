@@ -50,7 +50,9 @@ export default function MaintenanceAdjustmentButton({
   equipmentId,
   planId,
   onSaved,
+  compact = false,
 }: {
+  compact?: boolean;
   equipmentId?: string;
   planId?: string;
   onSaved?: () => void;
@@ -65,10 +67,17 @@ export default function MaintenanceAdjustmentButton({
     <>
       <button
         type="button"
-        className="ws-button ws-button--secondary"
+        className={
+          compact
+            ? "ws-button ws-button--secondary maintenance-adjust-trigger"
+            : "ws-button ws-button--secondary"
+        }
+        aria-haspopup="dialog"
+        title="Điều chỉnh lịch và nội dung bảo trì"
         onClick={() => setOpen(true)}
       >
-        <CalendarDays size={16} aria-hidden="true" /> Điều chỉnh lịch & nội dung
+        <CalendarDays size={compact ? 14 : 16} aria-hidden="true" />
+        {compact ? "Điều chỉnh" : "Điều chỉnh lịch & nội dung"}
       </button>
       {open && (
         <AdjustmentDialog
@@ -85,6 +94,11 @@ export default function MaintenanceAdjustmentButton({
     </>
   );
 }
+function adjustmentError(message: string) {
+  return message.startsWith("404")
+    ? "Không tìm thấy kế hoạch trong phạm vi được phép. Hãy kiểm tra chi nhánh phụ trách hoặc làm mới danh sách."
+    : message;
+}
 function AdjustmentDialog({
   equipmentId,
   planId,
@@ -99,6 +113,7 @@ function AdjustmentDialog({
   const [page, setPage] = useState(1),
     [selected, choose] = useState(""),
     [busy, setBusy] = useState(false);
+  const [revision, reload] = useState(0);
   const plans = useDirectory<Page<Plan>>(
     "maintenance",
     !planId && equipmentId
@@ -109,6 +124,7 @@ function AdjustmentDialog({
             pageSize: "20",
           })
       : null,
+    revision,
   );
   const id =
     planId ||
@@ -118,11 +134,12 @@ function AdjustmentDialog({
   const context = useDirectory<{ plan: Plan; generatedDates: string[] }>(
     "maintenance",
     id ? "/maintenance-plans/" + id + "/adjustment-context" : null,
+    revision,
   );
   const loading = plans.loading || context.loading;
   return (
     <AdminDialog
-      title="Điều chỉnh bảo trì thiết bị"
+      title="Điều chỉnh kế hoạch bảo trì"
       close={close}
       busy={busy}
       className="maintenance-adjust-dialog"
@@ -178,9 +195,18 @@ function AdjustmentDialog({
         {loading ? (
           <p role="status">Đang tải cấu hình bảo trì…</p>
         ) : plans.error || context.error ? (
-          <p className="management-editor-error" role="alert">
-            {plans.error || context.error}
-          </p>
+          <div className="maintenance-adjust-error">
+            <p className="management-editor-error" role="alert">
+              {adjustmentError(plans.error || context.error)}
+            </p>
+            <button
+              className="ws-button ws-button--secondary"
+              type="button"
+              onClick={() => reload((v) => v + 1)}
+            >
+              Thử lại
+            </button>
+          </div>
         ) : context.value ? (
           context.value.plan.status === "INACTIVE" ? (
             <p>
@@ -288,7 +314,8 @@ function AdjustmentForm({
       });
       if (generation === getSessionGeneration()) onSaved();
     } catch (e) {
-      if (generation === getSessionGeneration()) setError(errorText(e));
+      if (generation === getSessionGeneration())
+        setError(adjustmentError(errorText(e)));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -296,239 +323,288 @@ function AdjustmentForm({
     }
   }
   return (
-    <form onSubmit={save} className="maintenance-adjust-form">
-      <fieldset disabled={busy} className="management-editor-fields">
+    <form
+      onSubmit={save}
+      className="maintenance-adjust-form"
+      onInvalidCapture={(event) => {
+        const panel = (event.target as HTMLElement).closest("details");
+        if (panel) panel.open = true;
+      }}
+    >
+      <div className="management-editor-fields maintenance-adjust-layout">
         <p className="maintenance-adjust-summary">
-          Giữ gói, số lần và thời hạn đã cam kết
+          Thay đổi chỉ áp dụng cho các kỳ chưa tạo công việc. Giữ nguyên số lần
+          và thời hạn đã cam kết
           {plan.endDate
             ? " đến " + plan.endDate.split("-").reverse().join("/")
             : ""}
-          . Công việc đã sinh giữ nguyên ngày, checklist và kết quả. Nội dung
-          mới chỉ dùng cho các kỳ chưa sinh.
+          .
         </p>
+        <div className="maintenance-adjust-columns">
+          <section
+            className="maintenance-adjust-info"
+            aria-label="Thông tin và lịch bảo trì"
+          >
+            <fieldset disabled={busy} className="management-editor-fields">
+              <label>
+                Tên kế hoạch
+                <input
+                  required
+                  maxLength={200}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label>
+                Nội dung thực hiện
+                <textarea
+                  rows={2}
+                  maxLength={10000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Phạm vi công việc, lưu ý vận hành trong gói hiện có"
+                />
+              </label>
+              {fixed ? (
+                <fieldset className="management-editor-fields maintenance-adjust-dates">
+                  <legend>Lịch bảo trì · {dates.length} kỳ</legend>
+                  {dates.map((date, index) => (
+                    <label className="maintenance-fixed-date" key={index}>
+                      <span>
+                        Kỳ {index + 1}
+                        {generatedDates.includes(
+                          (plan.fixedDates ?? [])[index],
+                        ) && <small>Đã tạo việc</small>}
+                      </span>
+                      <input
+                        aria-label={"Ngày bảo trì lần " + (index + 1)}
+                        type="date"
+                        required
+                        min={
+                          generatedDates.includes(
+                            (plan.fixedDates ?? [])[index],
+                          ) ||
+                          (date === (plan.fixedDates ?? [])[index] &&
+                            date < today)
+                            ? undefined
+                            : today
+                        }
+                        max={plan.endDate ?? undefined}
+                        value={date}
+                        disabled={generatedDates.includes(
+                          (plan.fixedDates ?? [])[index],
+                        )}
+                        onChange={(e) =>
+                          setDates((old) =>
+                            old.map((x, i) =>
+                              i === index ? e.target.value : x,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              ) : (
+                <div className="management-editor-grid maintenance-adjust-cycle">
+                  <label>
+                    Chu kỳ đang áp dụng
+                    <select
+                      disabled={!!(plan.commitmentId || plan.policyVersionId)}
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value)}
+                    >
+                      <option value="DAY">Ngày</option>
+                      <option value="WEEK">Tuần</option>
+                      <option value="MONTH">Tháng</option>
+                      <option value="YEAR">Năm</option>
+                    </select>
+                  </label>
+                  <label>
+                    Số chu kỳ
+                    <input
+                      disabled={!!(plan.commitmentId || plan.policyVersionId)}
+                      type="number"
+                      min={1}
+                      max={10000}
+                      required
+                      value={frequency}
+                      onChange={(e) => setFrequency(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Ngày đến hạn tiếp theo
+                    <input
+                      type="date"
+                      required
+                      min={
+                        nextDate === plan.nextDueDate && nextDate < today
+                          ? undefined
+                          : today
+                      }
+                      max={plan.endDate ?? undefined}
+                      value={nextDate}
+                      onChange={(e) => setNextDate(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+              <label>
+                Lý do điều chỉnh
+                <textarea
+                  required
+                  rows={2}
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Lý do được lưu trong lịch sử bảo trì"
+                />
+              </label>
+            </fieldset>
+          </section>
+          <section
+            className="maintenance-adjust-items"
+            aria-label="Nội dung checklist bảo trì"
+          >
+            <fieldset disabled={busy} className="management-editor-fields">
+              <h3>Hạng mục bảo trì ({checklist.length})</h3>
+              {checklist.map((item, index) => (
+                <details
+                  className="maintenance-checklist-item"
+                  key={item.id}
+                  open={
+                    !plan.checklist?.some((original) => original.id === item.id)
+                  }
+                >
+                  <summary>
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <strong>{item.title || "Hạng mục mới"}</strong>
+                    <small>{actions[item.action] ?? item.action}</small>
+                  </summary>
+                  <div className="maintenance-checklist-editor">
+                    <div className="management-editor-grid">
+                      <label>
+                        Công việc {index + 1}
+                        <input
+                          required
+                          maxLength={200}
+                          value={item.title}
+                          onChange={(e) =>
+                            update(index, { title: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Loại thao tác
+                        <select
+                          value={item.action}
+                          onChange={(e) =>
+                            update(index, { action: e.target.value })
+                          }
+                        >
+                          {Object.entries(actions).map(([code, label]) => (
+                            <option key={code} value={code}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <label>
+                      Hướng dẫn
+                      <textarea
+                        rows={2}
+                        maxLength={2000}
+                        value={item.instructions ?? ""}
+                        onChange={(e) =>
+                          update(index, { instructions: e.target.value })
+                        }
+                      />
+                    </label>
+                    <div className="maintenance-checklist-flags">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={item.required}
+                          onChange={(e) =>
+                            update(index, { required: e.target.checked })
+                          }
+                        />
+                        Bắt buộc thực hiện
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={item.allowNotApplicable}
+                          onChange={(e) =>
+                            update(index, {
+                              allowNotApplicable: e.target.checked,
+                            })
+                          }
+                        />
+                        Cho phép ghi không áp dụng
+                      </label>
+                      <button
+                        type="button"
+                        className="ws-button ws-button--secondary"
+                        onClick={() =>
+                          setChecklist((old) =>
+                            old.filter((_, i) => i !== index),
+                          )
+                        }
+                      >
+                        <Trash2 size={14} />
+                        Xóa mục
+                      </button>
+                    </div>
+                  </div>
+                </details>
+              ))}
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                disabled={checklist.length >= 60}
+                onClick={() =>
+                  setChecklist((old) => [
+                    ...old,
+                    {
+                      id: crypto.randomUUID(),
+                      title: "",
+                      action: "INSPECT",
+                      instructions: "",
+                      required: true,
+                      allowNotApplicable: false,
+                    },
+                  ])
+                }
+              >
+                <Plus size={14} />
+                Thêm công việc
+              </button>
+            </fieldset>
+          </section>
+        </div>
+      </div>
+      <footer className="maintenance-adjust-footer">
         {error && (
           <p className="management-editor-error" role="alert">
             {error}
           </p>
         )}
-        <label>
-          Tên kế hoạch
-          <input
-            required
-            maxLength={200}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label>
-          Nội dung thực hiện
-          <textarea
-            rows={3}
-            maxLength={10000}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Phạm vi công việc, lưu ý vận hành trong gói hiện có"
-          />
-        </label>
-        {fixed ? (
-          <fieldset className="management-editor-fields">
-            <legend>Các ngày bảo trì đã chốt</legend>
-            {dates.map((date, index) => (
-              <label className="maintenance-fixed-date" key={index}>
-                <span>Lần {index + 1}</span>
-                <input
-                  aria-label={"Ngày bảo trì lần " + (index + 1)}
-                  type="date"
-                  required
-                  min={
-                    generatedDates.includes((plan.fixedDates ?? [])[index]) ||
-                    (date === (plan.fixedDates ?? [])[index] && date < today)
-                      ? undefined
-                      : today
-                  }
-                  max={plan.endDate ?? undefined}
-                  value={date}
-                  disabled={generatedDates.includes(
-                    (plan.fixedDates ?? [])[index],
-                  )}
-                  onChange={(e) =>
-                    setDates((old) =>
-                      old.map((x, i) => (i === index ? e.target.value : x)),
-                    )
-                  }
-                />
-                {generatedDates.includes((plan.fixedDates ?? [])[index]) && (
-                  <small>Đã sinh việc</small>
-                )}
-              </label>
-            ))}
-          </fieldset>
-        ) : (
-          <div className="management-editor-grid">
-            <label>
-              Chu kỳ đang áp dụng
-              <select
-                disabled={!!(plan.commitmentId || plan.policyVersionId)}
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-              >
-                <option value="DAY">Ngày</option>
-                <option value="WEEK">Tuần</option>
-                <option value="MONTH">Tháng</option>
-                <option value="YEAR">Năm</option>
-              </select>
-            </label>
-            <label>
-              Số chu kỳ
-              <input
-                disabled={!!(plan.commitmentId || plan.policyVersionId)}
-                type="number"
-                min={1}
-                max={10000}
-                required
-                value={frequency}
-                onChange={(e) => setFrequency(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Ngày đến hạn tiếp theo
-              <input
-                type="date"
-                required
-                min={
-                  nextDate === plan.nextDueDate && nextDate < today
-                    ? undefined
-                    : today
-                }
-                max={plan.endDate ?? undefined}
-                value={nextDate}
-                onChange={(e) => setNextDate(e.target.value)}
-              />
-            </label>
-          </div>
-        )}
-        <section
-          className="management-editor-fields"
-          aria-label="Nội dung checklist bảo trì"
-        >
-          <h3>Checklist cho kỳ chưa sinh</h3>
-          {checklist.map((item, index) => (
-            <div className="maintenance-checklist-item" key={item.id}>
-              <div className="management-editor-grid">
-                <label>
-                  Công việc {index + 1}
-                  <input
-                    required
-                    maxLength={200}
-                    value={item.title}
-                    onChange={(e) => update(index, { title: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Loại thao tác
-                  <select
-                    value={item.action}
-                    onChange={(e) => update(index, { action: e.target.value })}
-                  >
-                    {Object.entries(actions).map(([code, label]) => (
-                      <option key={code} value={code}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label>
-                Hướng dẫn
-                <textarea
-                  rows={2}
-                  maxLength={2000}
-                  value={item.instructions ?? ""}
-                  onChange={(e) =>
-                    update(index, { instructions: e.target.value })
-                  }
-                />
-              </label>
-              <div className="maintenance-checklist-flags">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={item.required}
-                    onChange={(e) =>
-                      update(index, { required: e.target.checked })
-                    }
-                  />
-                  Bắt buộc thực hiện
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={item.allowNotApplicable}
-                    onChange={(e) =>
-                      update(index, { allowNotApplicable: e.target.checked })
-                    }
-                  />
-                  Cho phép ghi không áp dụng
-                </label>
-                <button
-                  type="button"
-                  className="ws-button ws-button--secondary"
-                  onClick={() =>
-                    setChecklist((old) => old.filter((_, i) => i !== index))
-                  }
-                >
-                  <Trash2 size={14} />
-                  Xóa mục
-                </button>
-              </div>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="ws-button ws-button--secondary"
-            disabled={checklist.length >= 100}
-            onClick={() =>
-              setChecklist((old) => [
-                ...old,
-                {
-                  id: crypto.randomUUID(),
-                  title: "",
-                  action: "INSPECT",
-                  instructions: "",
-                  required: true,
-                  allowNotApplicable: false,
-                },
-              ])
-            }
-          >
-            <Plus size={14} />
-            Thêm công việc
-          </button>
-        </section>
-        <label>
-          Lý do điều chỉnh
-          <textarea
-            required
-            rows={2}
-            maxLength={1000}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Lý do được lưu trong lịch sử bảo trì"
-          />
-        </label>
         <div className="management-editor-actions">
           <button
             type="button"
+            disabled={busy}
             className="ws-button ws-button--secondary"
             onClick={close}
           >
             Hủy
           </button>
-          <button className="ws-button">
+          <button type="submit" disabled={busy} className="ws-button">
             {busy ? "Đang lưu…" : "Lưu điều chỉnh"}
           </button>
         </div>
-      </fieldset>
+      </footer>
     </form>
   );
 }

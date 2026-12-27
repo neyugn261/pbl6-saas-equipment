@@ -69,7 +69,7 @@ export class PlansRepository {
           }
         : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
-      ...(q.branchId ? { branchId: q.branchId } : {}),
+      branchId: scope.branchId ?? q.branchId,
       ...(q.status ? { status: q.status } : {}),
       ...(q.q ? { name: { contains: q.q, mode: 'insensitive' as const } } : {}),
     };
@@ -97,7 +97,7 @@ export class PlansRepository {
   }
   create(
     tenantId: string,
-    input: CreatePlanDto,
+    input: CreatePlanDto & { branchId?: string },
     equipment: EquipmentRef,
     fixtureId?: string,
     actorId?: string,
@@ -180,6 +180,7 @@ export class PlansRepository {
           ...setup,
           ...term,
           tenantId,
+          branchId: input.branchId,
           equipmentId: equipment.id,
           customerId: snapshot.customerId,
           customerSiteId: snapshot.customerSiteId,

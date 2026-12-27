@@ -2,7 +2,7 @@ import { maintenanceLabel } from "../equipment/maintenance-label";
 import { serviceLabels } from "./service-detail-data";
 import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Info, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, CircleStop, Info, RefreshCw } from "lucide-react";
 import { PageTitle } from "../../components/PageTitle";
 import { Badge } from "./WorkspaceUI";
 import { hideTechnicalIds } from "../../display-names";
@@ -199,36 +199,21 @@ export function RefreshButton({
   );
 }
 export function ServiceProgress({ status }: { status: unknown }) {
-  const steps = [
-    ["CREATED", "Tạo lệnh"],
-    ["ASSIGNED", "Phân công"],
-    ["ACCEPTED", "Nhận việc"],
-    ["IN_PROGRESS", "Thực hiện"],
-    ["COMPLETED", "Hoàn tất"],
-  ];
-  const key =
-    status === "TRAVELLING"
-      ? "ACCEPTED"
-      : status === "ON_HOLD"
-        ? "IN_PROGRESS"
-        : status;
-  const current = steps.findIndex(([code]) => code === key);
-  return (
-    <ol className="sd-progress" aria-label="Tiến trình công việc">
-      {steps.map(([code, label], i) => (
-        <li
-          key={code}
-          data-state={
-            i < current ? "done" : i === current ? "current" : "pending"
-          }
-          aria-current={i === current ? "step" : undefined}
-        >
-          <span>{i < current ? "✓" : i + 1}</span>
-          {label}
-        </li>
-      ))}
-    </ol>
-  );
+  const cancelled = status === "CANCELLED";
+  const steps = cancelled ? ["Tạo lệnh", "Đã hủy"] :
+    ["Tạo lệnh", "Phân công", "Nhận việc", "Thực hiện", "Hoàn tất"];
+  const current = ({ CREATED: 1, ASSIGNED: 2, ACCEPTED: 3, TRAVELLING: 3,
+    IN_PROGRESS: 3, ON_HOLD: 3, COMPLETED: 4, CANCELLED: 1 } as Record<string,number>)[String(status)] ?? 0;
+  return <ol className="cr-progress" aria-label="Tiến trình công việc">
+    {steps.map((label, index) => {
+      const done = index < current || status === "COMPLETED";
+      return <li key={label} data-state={done ? "done" : cancelled ? "stopped" : index === current ? "current" : "pending"}
+        aria-current={index === current ? "step" : undefined}>
+        <span aria-hidden="true">{done ? <Check size={15}/> : cancelled ? <CircleStop size={15}/> : index + 1}</span>
+        {label}
+      </li>
+    })}
+  </ol>;
 }
 export function ServiceLink({
   to,

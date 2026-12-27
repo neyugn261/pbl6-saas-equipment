@@ -109,7 +109,7 @@ export function TenantActivity({
     .map((b) => ({
       ...b,
       name: b.branchId
-        ? (names.get(b.branchId) ?? "Chi nhánh · " + b.branchId.slice(-6))
+        ? (names.get(b.branchId) ?? "Cơ sở · " + b.branchId.slice(-6))
         : "Chưa phân bổ",
     }));
   const pages = Math.ceil(rows.length / 5),
@@ -149,7 +149,7 @@ export function TenantActivity({
           <p>
             {date(from)} – {date(to)} ·{" "}
             {branch
-              ? (names.get(branch) ?? "Chi nhánh đã chọn")
+              ? (names.get(branch) ?? "Cơ sở đã chọn")
               : "Toàn doanh nghiệp"}
           </p>
         </div>
@@ -157,7 +157,7 @@ export function TenantActivity({
           <div role="group" aria-label="Chế độ biểu đồ">
             <button aria-pressed={byBranch} onClick={() => setChoice("branch")}>
               <ChartBar size={16} />
-              Theo chi nhánh
+              Theo cơ sở
             </button>
             <button aria-pressed={!byBranch} onClick={() => setChoice("time")}>
               <ChartNoAxesCombined size={16} />

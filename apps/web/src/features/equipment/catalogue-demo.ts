@@ -105,7 +105,7 @@ export function catalogueDemoWorkbook(): WorkbookSheet[] {
     {
       Bước: "3",
       "Nội dung":
-        "Sau khi có đủ gói, nhập file 02 tại Thiết bị. File 01 không tạo gói, serial hoặc tài khoản khách hàng.",
+        "Sau khi có đủ gói, Tenant Admin mở Thiết bị → Nhập Excel, chọn chi nhánh đại diện Đà Nẵng rồi chọn file 02. File 01 không tạo gói, serial hoặc tài khoản khách hàng.",
     },
   ];
   return sheets;
@@ -168,17 +168,22 @@ export function handoverDemoWorkbook(): WorkbookSheet[] {
     {
       Bước: "2",
       "Nội dung":
-        "Đăng nhập Service Manager HCM, Thiết bị > Nhập Excel, kiểm tra rồi xác nhận. Kỳ vọng 3 máy An Phúc và 3 máy Minh Châu. Tạo AP-CT, MC-HCM và MC-DN nếu chưa có.",
+        "Tenant Admin mở Thiết bị → Nhập Excel. Chọn chi nhánh đại diện Đà Nẵng đang hoạt động trước khi chọn file 02. Mỗi file chỉ dùng cho một chi nhánh bán.",
     },
     {
       Bước: "3",
       "Nội dung":
-        "Customer Admin kiểm tra mã thiết bị NK26-002 và xác nhận nhận thiết bị đang chờ bàn giao.",
+        "Kiểm tra 3 máy An Phúc và 3 máy Minh Châu rồi xác nhận nhập. Mã siteCode chỉ cơ sở khách hàng. Không điền mã chi nhánh bán vào từng dòng.",
     },
     {
       Bước: "4",
       "Nội dung":
-        "Tenant Admin mời người đại diện Minh Châu một lần cho cả hai cơ sở. Customer Admin có thể phân công người phụ trách sau.",
+        "Kiểm tra chi nhánh phụ trách của từng máy. Nhập thiết bị không tạo yêu cầu dịch vụ. Nếu Minh Châu chưa có người đại diện, Tenant Admin mời một lần cho cả hai cơ sở.",
+    },
+    {
+      Bước: "5",
+      "Nội dung":
+        "Customer Admin An Phúc xác nhận đã nhận máy NK26-002 tại AP-DN. Khi khách gửi yêu cầu, kiểm tra chi nhánh Đà Nẵng tiếp nhận. Quản lý dịch vụ xem xét trước khi tạo lệnh và phân công kỹ thuật viên.",
     },
     {
       Bước: "Lưu ý",

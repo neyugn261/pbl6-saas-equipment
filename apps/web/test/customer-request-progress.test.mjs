@@ -15,7 +15,7 @@ function progress(status, type, allowedActions = []) {
   return {steps:nodes(tree,n=>n.type==='li'), buttons:nodes(tree,n=>n.type==='button')}
 }
 
-for (const type of ['REPAIR','MAINTENANCE']) {
+for (const type of ['REPAIR','WARRANTY']) {
   test(type+' shows only relevant actions while waiting',()=>{
     assert.equal(progress('AWAITING_INFO',type).buttons.length,0)
     assert.equal(progress('AWAITING_INFO',type,['add-comment']).buttons.length,0)

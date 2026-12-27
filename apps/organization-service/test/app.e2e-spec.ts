@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { configureApp } from '@pbl6/service-kit';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { signTestAccessToken } from '@pbl6/testing';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -15,6 +16,13 @@ describe('organization-service bootstrap (e2e)', () => {
   let app: INestApplication<App>;
   const database = { up: true };
   const fakePrisma = {
+    tenant: {
+      findFirst: async ({ where }: { where: { id: string } }) => ({
+        id: where.id, code: 'AP', name: 'An Phúc', status: 'ACTIVE', taxCode: '123456',
+        address: 'Đà Nẵng', phone: null, email: null, contactName: null, legalName: null,
+        plan: 'BASIC', createdAt: new Date(), updatedAt: new Date(),
+      }),
+    },
     $connect: async () => undefined,
     $disconnect: async () => undefined,
     $queryRawUnsafe: async () => {
@@ -35,6 +43,20 @@ describe('organization-service bootstrap (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('limits company details to the administrator of the current tenant', async () => {
+    const tenantId = '00000000-0000-4000-8000-000000000001';
+    const company = (role: 'TENANT_ADMIN' | 'SERVICE_MANAGER', path = '/staff/me/company/profile') =>
+      request(app.getHttpServer()).get(path)
+        .set('authorization', 'Bearer ' + signTestAccessToken({ role, tenantId }));
+    await company('SERVICE_MANAGER', '/staff/me/company').expect(200, { name: 'An Phúc' });
+    await company('SERVICE_MANAGER').expect(403);
+    const response = await company('TENANT_ADMIN',
+      '/staff/me/company/profile?tenantId=00000000-0000-4000-8000-000000000002').expect(200);
+    expect(response.body).toMatchObject({ id: tenantId, code: 'AP', taxCode: '123456', address: 'Đà Nẵng' });
+    expect(response.body).not.toHaveProperty('plan');
+    expect(response.body).not.toHaveProperty('createdAt');
   });
 
   it('reports the database in /health without a token', async () => {

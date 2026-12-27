@@ -514,26 +514,28 @@ test("popup sends a request without navigating and uses the shared modal", async
   assert.equal(s.navigations.length,0);
 });
 
-test("support needs only offer repair and on-demand maintenance, including restored drafts", async () => {
-  for (const prior of ["WARRANTY", "INSPECTION", "REPAIR", "MAINTENANCE"]) {
+test("support requests always use repair, including restored drafts", async () => {
+  for (const prior of ["WARRANTY", "INSPECTION", "REPAIR"]) {
     const s = requestFixture(undefined, {type:prior,title:"Máy lạnh",description:"Kiểm tra máy"});
-    const label = nodes(s.render(), n=>n.type==="label" && n.props.children[0]?.trim?.()==="Nhu cầu hỗ trợ")[0];
-    const select = nodes(label, n=>n.type==="select")[0];
-    assert.deepEqual(nodes(select,n=>n.type==="option").map(n=>n.props.value),["REPAIR","MAINTENANCE"]);
-    const expected = prior==="MAINTENANCE" ? prior : "REPAIR";
-    assert.equal(select.props.value,expected);
+    assert.ok(nodes(s.render(), n=>n.type==="h2" && n.props.children==="2. Báo sự cố / Sửa chữa").length);
+    assert.equal(nodes(s.render(), n=>n.type==="option" && n.props.value==="MAINTENANCE").length,0);
     await nodes(s.render(),n=>n.type==="form")[0].props.onSubmit({preventDefault(){}});
-    assert.equal(s.calls[0].options.body.type,expected);
+    assert.equal(s.calls[0].options.body.type,"REPAIR");
   }
 });
 
-test("forwarding an issue uses the selected support need and the original equipment",async()=>{
+test("an old maintenance draft cannot be submitted as a repair", async () => {
+  const s = requestFixture(undefined, {type:"MAINTENANCE", title:"Vệ sinh", description:"Vệ sinh máy"});
+  assert.equal(nodes(s.render(),n=>n.type==="textarea")[0].props.value,"");
+  await nodes(s.render(),n=>n.type==="form")[0].props.onSubmit({preventDefault(){}});
+  assert.equal(s.calls.length,0);
+});
+
+test("forwarding an issue uses repair and the original equipment",async()=>{
   const s=requestFixture({issue:{id:"issue-1",equipmentId:"eq-1",title:"Kiểm tra máy",description:"Vệ sinh máy"}});
-  const need=nodes(s.render(),n=>n.type==="select" && n.props.value==="REPAIR")[0];
-  need.props.onChange({target:{value:"MAINTENANCE"}});
   await nodes(s.render(),n=>n.type==="form")[0].props.onSubmit({preventDefault(){}});
   assert.equal(s.calls[0].path,"/service-requests/issue-reports/issue-1/forward");
-  assert.equal(s.calls[0].options.body.type,"MAINTENANCE");
+  assert.equal(s.calls[0].options.body.type,"REPAIR");
   assert.equal(s.calls[0].options.body.equipmentId,undefined);
 });
 

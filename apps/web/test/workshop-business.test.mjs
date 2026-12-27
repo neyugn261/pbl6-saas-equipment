@@ -304,6 +304,7 @@ test("dashboard keeps staff desks separate from customer work", () => {
       "lucide-react": {},
       "../../auth/session": session,
       "./OperationsDesk": { default: "OperationsDesk" },
+      "./BranchDesk": { __esModule: true, default: "branch-desk" },
       "./staff-desk.css": {},
       "./ServiceManagerDashboard": { default: "ServiceManagerDashboard" },
       "./InventoryStaffDashboard": { default: "InventoryStaffDashboard" },
@@ -321,7 +322,10 @@ test("dashboard keeps staff desks separate from customer work", () => {
     profile: { roles: ["TENANT_ADMIN"], userType: "TENANT_STAFF" },
   });
   const admin = Dashboard();
-  assert.equal(tabs(admin).length, 1);
+  assert.deepEqual(tabs(admin).map(n=>n.props.to), ["/app/dashboard", "/app/dashboard?desk=branches"]);
+  params.set("desk", "branches");
+  assert.equal(nodes(Dashboard(), n=>n.type==="branch-desk").length,1);
+  params.delete("desk");
   assert.equal(
     nodes(admin, (n) => n.type === "tenant-admin-dashboard").length,
     1,

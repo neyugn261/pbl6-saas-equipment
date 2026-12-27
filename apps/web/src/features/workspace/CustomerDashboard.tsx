@@ -36,7 +36,7 @@ function issue(label: string, icon: LucideIcon, status?: Issue['displayStatus'])
 const processing = issue('Đang xử lý', Wrench, 'PROCESSING');
 const completed = issue('Đã hoàn thành', CheckCircle2, 'COMPLETED');
 const requestTypes: Record<string, string> = {
-  REPAIR: 'Báo sự cố / Sửa chữa', MAINTENANCE: 'Bảo trì theo yêu cầu',
+  REPAIR: 'Báo sự cố / Sửa chữa',
   WARRANTY: 'Bảo hành', INSPECTION: 'Khảo sát',
 };
 const pending: Queue = {
@@ -170,7 +170,6 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
       </div>
       <div className="cd-actions">
         <button type="button" onClick={refresh} className="ws-button ws-button--secondary"><RefreshCw size={16}/> Làm mới</button>
-        {(admin || manager) && <Link className="ws-button ws-button--secondary" to={devices}><Boxes size={17}/> Chọn thiết bị báo lỗi</Link>}
         {admin || manager ? <button type="button" className="ws-button ws-button--primary" aria-haspopup="dialog" onClick={() => request.open()}><Plus size={17}/> Tạo yêu cầu hỗ trợ</button>
           : <Link className="ws-button ws-button--primary" to={devices}><Boxes size={17}/> Xem thiết bị</Link>}
       </div>

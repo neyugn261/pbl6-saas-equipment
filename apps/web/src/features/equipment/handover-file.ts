@@ -19,8 +19,6 @@ export const customerSiteColumns = [
   "customerAdminEmail",
 ];
 export const equipmentColumns = [
-  "soldBranchCode",
-  "serviceBranchCode",
   "batchCode",
   "documentNo",
   "documentDate",
@@ -93,7 +91,7 @@ export function serviceCatalogueWorkbook(sample = false): WorkbookSheet[] {
         {
           Bước: "3",
           "Nội dung":
-            "Sau khi tạo gói, dùng file 02 để nhập thiết bị đã bàn giao, khách hàng và mã/phiên bản gói đã chọn.",
+            "Sau khi tạo gói, Tenant Admin chọn chi nhánh đại diện đang hoạt động trước khi chọn file 02 để nhập thiết bị.",
         },
         {
           Bước: "Lưu ý",
@@ -116,7 +114,7 @@ export function serviceHandoverWorkbook(): WorkbookSheet[] {
         {
           Bước: "1",
           "Nội dung":
-            "Nhập file 01 để có model và bảo hành; tạo gói bảo trì trên trang Chính sách và gói dịch vụ trước khi nhập thiết bị.",
+            "Nhập file 01 và tạo gói bảo trì trước khi nhập thiết bị. Tenant Admin chọn chi nhánh đại diện đang hoạt động trên màn hình trước khi chọn file 02. Mỗi file chỉ dùng cho một chi nhánh bán.",
         },
         {
           Bước: "2",
@@ -132,6 +130,11 @@ export function serviceHandoverWorkbook(): WorkbookSheet[] {
           Bước: "Vị trí",
           "Nội dung":
             "Bàn giao tại cơ sở cần locationCode và vị trí lắp đặt. Để tạo cây vị trí, ghi locationPath dạng BUILDING|A|Tòa A>ROOM|P101|Phòng 101.",
+        },
+        {
+          Bước: "Sau khi nhập",
+          "Nội dung":
+            "Kiểm tra khách hàng, cơ sở sử dụng và chi nhánh phụ trách. Nhập thiết bị không tạo yêu cầu dịch vụ. Khách hàng có thể gửi yêu cầu trực tiếp hoặc chuyển báo lỗi cho nhà cung cấp.",
         },
       ],
     },

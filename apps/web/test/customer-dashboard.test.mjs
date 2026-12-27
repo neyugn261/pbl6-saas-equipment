@@ -26,7 +26,7 @@ function desk(role, fail = false, siteId) {
       calls.push({area,path,revision})
       if (fail && path.includes('issue-reports')) return {error:'offline'}
       if(path.includes('status=AWAITING_INFO')) return {value:{total:2,
-        items:['REPAIR','MAINTENANCE'].map(type=>({id:type,equipmentId:'eq-'+type,type,status:'AWAITING_INFO',createdAt:'2026-12-25',requestNo:type}))}}
+        items:['REPAIR','WARRANTY'].map(type=>({id:type,equipmentId:'eq-'+type,type,status:'AWAITING_INFO',createdAt:'2026-12-25',requestNo:type}))}}
       const row = path.includes('pendingReceipt=true') ? {id:'eq',assetCode:'M 01',displayName:'Máy bơm'}
         : path.includes('issue-reports') ? {id:'i',reportCode:'I',displayStatus:'PENDING'}
         : {id:'sr',requestNo:'SR'}
@@ -38,6 +38,15 @@ function desk(role, fail = false, siteId) {
   const pick = i => nodes(render(),n=>n.props['aria-controls']==='cd-list')[i].props.onClick()
   return {render,calls,links,pick,equipmentCalls,send:()=>created()}
 }
+
+test('admin and site desks keep equipment in quick access and open support from one button', () => {
+  for (const [role, siteId] of [['CUSTOMER_ADMIN'], ['CUSTOMER_ADMIN', 'site-a'], ['CUSTOMER_SITE_MANAGER']]) {
+    const { render } = desk(role, false, siteId)
+    const tree = render()
+    assert.doesNotMatch(JSON.stringify(tree), /Chọn thiết bị báo lỗi/)
+    assert.equal(nodes(tree, n => n.props['aria-haspopup'] === 'dialog' && JSON.stringify(n.props.children).includes('Tạo yêu cầu hỗ trợ')).length, 1)
+  }
+})
 
 test('admin opens the correct issue, request, pending receipt and equipment list',()=>{
   const {links,calls,pick,render} = desk('CUSTOMER_ADMIN')
@@ -135,14 +144,12 @@ test('sent requests can be filtered by status without changing the total card',(
   assert.ok(calls.some(c=>c.path.includes('/service-requests?status=PROCESSING&page=1&pageSize=5')))
 })
 
-test('customer guidance distinguishes maintenance from repair and follows status',()=>{
+test('customer guidance keeps repair requests focused on diagnosis and warranty',()=>{
   const {customerRequestStep}=webTab().load('features/workspace/service-detail-data.ts')
   for(const status of ['NEW','REVIEWING']){
     assert.match(customerRequestStep(status,'REPAIR'),/bảo hành/)
-    assert.match(customerRequestStep(status,'MAINTENANCE'),/bảo trì/)
-    assert.doesNotMatch(customerRequestStep(status,'MAINTENANCE'),/bảo hành/)
   }
-  assert.match(customerRequestStep('AWAITING_INFO','MAINTENANCE'),/Bổ sung/)
+  assert.match(customerRequestStep('AWAITING_INFO','REPAIR'),/Bổ sung/)
 })
 
 test('requests show equipment identity and current installation, keeping the link on lookup failure',()=>{
@@ -153,7 +160,7 @@ test('requests show equipment identity and current installation, keeping the lin
     assert.equal(rows.length,2)
     const texts=rows.map(n=>nodes(n.type(n.props),el=>el.type==='small').map(el=>el.props.children).flat().join(''))
     assert.ok(texts.every(t=>fail ? t.includes('Chưa tải được') : t.includes('Máy bơm · NK26-003') && t.includes('An Phúc · Tầng 1 › Phòng 101')))
-    assert.deepEqual(equipmentCalls.filter(c=>c.area==='assetM2').map(c=>c.path),['/equipment/eq-REPAIR','/equipment/eq-MAINTENANCE'])
+    assert.deepEqual(equipmentCalls.filter(c=>c.area==='assetM2').map(c=>c.path),['/equipment/eq-REPAIR','/equipment/eq-WARRANTY'])
     assert.ok(links().includes('/portal/requests/REPAIR'))
   }
 })

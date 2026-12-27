@@ -36,13 +36,13 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const REQUEST_TYPES = [
   'WARRANTY',
   'REPAIR',
-  'MAINTENANCE',
   'INSPECTION',
 ] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 
-// Keep all historical request types readable. Only these needs can be submitted.
-export const CUSTOMER_REQUEST_TYPES = ['REPAIR', 'MAINTENANCE'] as const satisfies readonly RequestType[];
+// Customer requests are for incidents and repairs. Periodic maintenance starts
+// from a Maintenance Plan/Task and is never created as a Service Request.
+export const CUSTOMER_REQUEST_TYPES = ['REPAIR'] as const satisfies readonly RequestType[];
 export type CustomerRequestType = (typeof CUSTOMER_REQUEST_TYPES)[number];
 
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;

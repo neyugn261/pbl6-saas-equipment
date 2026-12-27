@@ -350,7 +350,7 @@ paths:
         The request is read from Service Request (`GET /internal/service-requests/{id}`).
         REPAIR and WARRANTY requests require REVIEWING, a warranty check and
         service_request:review. Both start a REPAIR order before diagnosis.
-        Independent MAINTENANCE requests require ACCEPTED. Independent
+        MAINTENANCE orders originate only from periodic Maintenance Tasks. Independent
         INSPECTION orders allow REVIEWING or ACCEPTED.
         `equipmentId`, `customerId`, `type` (or overridden in body), and defaults
         for `priority` and `title` are copied from it (read after taking the
@@ -1138,11 +1138,9 @@ components:
       properties:
         serviceRequestId: { type: string, format: uuid }
         type:
-          $ref: '#/components/schemas/WorkOrderType'
-          description: |
-            Optional. If omitted, defaults to the Service Request's type.
-            Allows explicitly creating an INSPECTION work order for diagnostic/assessment
-            purposes even when the underlying request is a REPAIR or WARRANTY case.
+          type: string
+          enum: [REPAIR, WARRANTY, INSPECTION]
+          description: Onsite requests require REPAIR. Independent inspections require REVIEWING or ACCEPTED.
         title: { type: string, maxLength: 200, description: 'Default: the request title (Service Request reference)' }
         description: { type: string }
         priority: { $ref: '#/components/schemas/Priority' }

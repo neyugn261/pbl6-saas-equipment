@@ -553,6 +553,10 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+        - name: invitation
+          in: query
+          description: Only unactivated invitations. VALID has an unused unexpired link. EXPIRED has no valid link. FAILED is the subset of VALID with a delivery error.
+          schema: { type: string, enum: [VALID, EXPIRED, FAILED] }
       responses:
         '200':
           description: Page of employees with the latest invitation status

@@ -1,53 +1,40 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { technicianName } from "../../../display-names";
-import { Badge, DataState } from "../WorkspaceUI";
-import { ServiceFacts } from "../ServiceDetailUI";
-import { formatDate, useWorkspaceData, type Row } from "../workspace-data";
-import { serviceLabels, workOrderNextStep } from "../service-detail-data";
+import { useLocation, useSearchParams } from "react-router-dom";
+import ServiceManagerWorkOrder from "../ServiceManagerWorkOrder";
+import { statusNames } from "../workspace-data";
+import { serviceLabels } from "../service-detail-data";
 import type { ManagerOrder } from "./workspace-types";
 
-export default function ManagerOrderSummary({ order }: { order: ManagerOrder }) {
-  const [revision, setRevision] = useState(0);
-  const state = useWorkspaceData<Row[]>("workorders", `/work-orders/${order.id}/history`, revision);
-  const last = state.data?.at(-1);
-  const reason = String(last?.reason ?? "");
-  return (
-    <div>
-      <div className="sq-line">
-        <strong>
-          {order.workOrderNo} · {workOrderNextStep(order)[0]}
-        </strong>
-        <Badge status={order.status} />
-      </div>
-      <ServiceFacts
-        items={[
-          { label: "Loại công việc", value: serviceLabels[order.type] ?? order.type },
-          {
-            label: "Kỹ thuật viên",
-            value: order.currentTechnicianId
-              ? technicianName(order.currentTechnicianName, order.currentTechnicianEmployeeCode)
-              : "Chưa phân công",
-          },
-          {
-            label: "Lịch dự kiến",
-            value: order.scheduledStart
-              ? [order.scheduledStart, order.scheduledEnd]
-                  .filter(Boolean)
-                  .map((t) => formatDate(t, true))
-                  .join(" – ")
-              : "Chưa lên lịch",
-          },
-        ]}
-      />
-      {["ON_HOLD", "CREATED"].includes(order.status) && (
-        <DataState {...state} retry={() => setRevision((v) => v + 1)}>
-          {reason && <p className="sm-request-warning">Lý do cập nhật gần nhất: {reason}</p>}
-        </DataState>
-      )}
-      <Link className="ws-button" to={`/app/work-orders/${order.id}`}>
-        Mở lệnh công việc →
-      </Link>
-    </div>
-  );
+type Props = {
+  requestId: string;
+  orders: ManagerOrder[];
+  activeId?: string | null;
+  revision: number;
+  changed: () => void;
+  canCoordinate: boolean;
+};
+
+export default function ManagerOrderSummary({
+  requestId, orders, activeId, revision, changed, canCoordinate,
+}: Props) {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const selected = orders.find(order => order.id === params.get("order"));
+  const id = selected?.id ?? activeId ?? orders[0]?.id;
+  if (!id) return null;
+  return <section id="service-orders" className="sd-stack" aria-label="Lệnh công việc">
+    {orders.length > 1 && <label className="sm-order-selector">
+      Lệnh công việc
+      <select value={id} onChange={event => {
+        const next = new URLSearchParams(params);
+        next.set("order",event.target.value);
+        setParams(next,{replace:true,state:location.state,preventScrollReset:true});
+      }}>
+        {orders.map(o => <option key={o.id} value={o.id}>
+          {o.workOrderNo} · {serviceLabels[o.type] ?? o.type} · {statusNames[o.status] ?? o.status}
+        </option>)}
+      </select>
+    </label>}
+    <ServiceManagerWorkOrder key={id+":"+revision} embeddedId={id} requestId={requestId}
+      readOnly={!canCoordinate || id !== activeId} changed={changed} />
+  </section>;
 }

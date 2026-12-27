@@ -48,12 +48,20 @@ Hợp đồng ghi nhận thỏa thuận sử dụng PBL6 giữa đơn vị vận
 
 ## Tenant Admin
 
-1. Tại **Tổng quan doanh nghiệp**, xem bốn chỉ số hiện tại, **Dịch vụ cần chú ý**, **Cần bạn xử lý** và biểu đồ hoạt động. Chọn chi nhánh để xem số liệu vận hành. Hàng chờ quyết định vẫn hiển thị toàn doanh nghiệp và có nhãn riêng. Quản lý tài khoản đại diện từ trang chi tiết khách hàng.
+Trong **Quản lý doanh nghiệp**, chọn **Thông tin doanh nghiệp** để xem hồ sơ quản trị viên, mã doanh nghiệp, mã số thuế, địa chỉ và thông tin liên hệ. **Xem danh sách** mở mục **Cơ sở**. Cơ sở ở đây là đơn vị nội bộ của nhà cung cấp (Branch). Địa điểm khách hàng do cơ sở phụ trách vẫn được quản lý riêng.
+
+Trong **Cơ sở**, chọn tên cơ sở rồi mở **Nhân sự**. Tìm theo họ tên hoặc email, lọc theo trạng thái và vai trò. Nút **Quản lý** mở hồ sơ nhân viên ngay tại bảng. Để gỡ phân công, chọn **Trạng thái → Gỡ khỏi cơ sở** và xác nhận. Thao tác này giữ lại tài khoản và vai trò. Trong **Yêu cầu dịch vụ**, dùng bộ lọc **Loại hồ sơ** để chuyển giữa yêu cầu và lệnh công việc.
+
+1. Tại **Bàn làm việc → Quản lý doanh nghiệp**, xem thời hạn gói, số thiết bị, tài khoản nội bộ và cơ sở so với hạn mức. **Sao chép số liệu** chuẩn bị nội dung để liên hệ quản trị nền tảng. Khi đủ điều kiện, chọn **Đề xuất nâng cấp**, chọn gói rồi xác nhận gửi. Dùng **Theo dõi đề xuất** để xem phản hồi.
+   - Trong **Lời mời chưa kích hoạt**, lọc theo **Còn hiệu lực**, **Hết hiệu lực** hoặc **Gửi email lỗi**. Một liên kết còn hiệu lực vẫn có thể gặp lỗi gửi email. Bấm vào từng dòng để xem người nhận, thời hạn và tình trạng gửi. **Mời lại** vô hiệu hóa liên kết cũ và xếp hàng gửi liên kết mới. **Thu hồi** yêu cầu xác nhận trước khi xóa tài khoản chờ kích hoạt.
+   - Mở **Đề xuất kho chờ duyệt** để xem từng kho và xử lý đề xuất bổ sung phụ tùng.
+   - Chọn **Làm việc theo cơ sở**, chọn một cơ sở đang hoạt động rồi chuyển giữa **Quản lý dịch vụ**, **Kỹ thuật viên**, **Nhân viên kho** và **Hoạt động**. Tài khoản điều phối cũ có thêm bàn điều phối. Đổi cơ sở sẽ đặt lại bộ lọc nhân viên, kho và số trang.
+   - Quyền thao tác vẫn theo vai trò được cấp. Danh mục model dùng chung toàn doanh nghiệp. Quản lý tài khoản đại diện từ trang chi tiết khách hàng.
 2. Chọn người liên hệ hoặc nhập đúng email và họ tên của người có quyền nhận bàn giao. Chọn **Mời và gắn tài khoản**. Nếu đã mời nhưng thao tác gắn bị gián đoạn, dùng **Gắn lại tài khoản** hoặc gửi lại cùng email để tìm lại tài khoản đã có.
 3. Tải lại trang tài khoản đại diện để lấy trạng thái mới nhất sau khi khách kích hoạt. Khách có thể phản hồi khi Customer Admin và liên kết với doanh nghiệp khách đều hoạt động. Với lời mời sai địa chỉ, ngừng liên kết/tài khoản sai trong quản trị người dùng rồi mời đúng người.
-4. **Quản trị doanh nghiệp → Ngoại lệ phân bổ** mở riêng yêu cầu và lệnh chưa có chi nhánh. Xem thiết bị, căn cứ đề xuất rồi chọn chi nhánh và ghi lý do. Đây là xử lý ngoại lệ, không phải bước bắt buộc cho mọi yêu cầu. Gán chi nhánh nhân viên tại **Người dùng → Quản lý → Chi nhánh chính**.
-5. Tại **Quản trị doanh nghiệp → Người dùng**, chọn **Thêm nhân viên**. Nhập họ tên, email, chọn vai trò rồi tìm và chọn chi nhánh chính. Nếu tài khoản đã tạo nhưng gán chi nhánh gặp lỗi, thử lại bước gán hoặc mở **Quản lý → Chi nhánh chính** của nhân viên trong danh sách. Với kỹ thuật viên, dùng cùng mục này để tạo hồ sơ kỹ thuật viên trước khi phân công công việc.
-6. Mở **Lời mời nhân viên** trên trang **Người dùng** để xem riêng trạng thái gửi email và kích hoạt tài khoản. Chọn **Thu hồi lời mời** để xóa tài khoản còn chờ và vô hiệu hóa liên kết kích hoạt của thư đã gửi.
+4. **Quản lý doanh nghiệp → Cơ sở → Ngoại lệ phân bổ** mở riêng yêu cầu và lệnh chưa có cơ sở. Xem thiết bị, căn cứ đề xuất rồi chọn cơ sở và ghi lý do. Đây là xử lý ngoại lệ, không phải bước bắt buộc cho mọi yêu cầu. Gán cơ sở nhân viên tại **Nhân sự → Quản lý → Cơ sở chính**.
+5. Tại **Quản lý doanh nghiệp → Nhân sự**, chọn **Thêm nhân viên**. Nhập họ tên, email, chọn vai trò rồi tìm và chọn cơ sở chính. Nếu tài khoản đã tạo nhưng gán cơ sở gặp lỗi, thử lại bước gán hoặc mở **Quản lý → Cơ sở chính** của nhân viên trong danh sách. Với kỹ thuật viên, dùng cùng mục này để tạo hồ sơ kỹ thuật viên trước khi phân công công việc.
+6. Mở **Lời mời nhân viên** trên trang **Nhân sự** để xem riêng trạng thái gửi email và kích hoạt tài khoản. Chọn **Thu hồi lời mời** để xóa tài khoản còn chờ và vô hiệu hóa liên kết kích hoạt của thư đã gửi.
 7. Với nhân viên đang hoạt động trong doanh nghiệp, mở **Quản lý → Mật khẩu → Cấp lại mật khẩu**. Servio gửi liên kết và mật khẩu tạm dùng một lần đến email của nhân viên. Trong 30 phút, nhân viên mở liên kết và nhập mật khẩu tạm, mật khẩu mới và xác nhận mật khẩu mới.
 
 Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Servio trên toàn hệ thống. Địa chỉ được so sánh không phân biệt chữ hoa và chữ thường. Tại màn hình đăng nhập, chọn **Quên mật khẩu** và nhập email để nhận mã xác nhận qua thư. Mở liên kết trong thư hoặc nhập mã xác nhận ngay trên trang để đặt mật khẩu mới.
@@ -70,9 +78,10 @@ Mỗi địa chỉ email đăng nhập được dùng cho một tài khoản Ser
 |---|---|---|
 | `platform.admin@pbl6.local`, tại `/platform/login` | **Bàn làm việc nền tảng → Doanh nghiệp chờ kích hoạt** | **Thiết bị Thành Đạt** (`TD-TECH`) có hồ sơ đầy đủ và đại diện đang chờ kích hoạt. Mở tab **Quản trị viên** để xem hoặc gửi lại lời mời. |
 | Cùng tài khoản Platform Admin | **Hợp đồng sắp hết hạn** | `TD-001` còn 21 ngày ở lần seed đầu, có bản gia hạn và PDF đính kèm. `TD-002`, `TD-003` và `TD-004` nằm trong các bộ lọc chưa hiệu lực, hết hạn và chấm dứt. Minh Phát có thêm hợp đồng `PBL6-DEMO-MP`. |
-| `tenant.admin@demo.local` | **Khách cần tài khoản** | **Vận tải Bình Minh** có máy `MB-BM-01` đang chờ bàn giao và chưa có Customer Admin. Chọn người liên hệ **Phan Ngọc Thảo** để thử mời và gắn tài khoản. |
-| Cùng tài khoản Tenant Admin | **Nhân viên chưa gán chi nhánh** hoặc **Yêu cầu chưa có chi nhánh** | Gán chi nhánh cho **Trần Ngọc Hân** hoặc phân bổ yêu cầu kiểm tra độ rung ở **Xưởng lắp ráp Hòa Long**. |
-| Cùng tài khoản Tenant Admin | **Người dùng → Lời mời nhân viên** | Xem lời mời đã gửi, đã kích hoạt hoặc hết hiệu lực. Thu hồi lời mời của **Nguyễn Gia Linh** để thử luồng. |
+| `tenant.admin@demo.local` | **Thiết bị → MB-BM-01** | Máy đã bàn giao cho **Vận tải Bình Minh**. Người đại diện **Phan Ngọc Thảo** đã kích hoạt tài khoản. |
+| Cùng tài khoản Tenant Admin | **Thiết bị → MB-HL-04** | Xưởng Hòa Long thuộc chi nhánh Đà Nẵng. Sau khi nhập máy, chưa có yêu cầu hay lệnh. Dùng `factory.admin@demo.local` để gửi yêu cầu rồi kiểm tra bằng `service.manager.dn@demo.local`. |
+| Cùng tài khoản Tenant Admin | **Quản lý doanh nghiệp → Gói thuê bao → Đề xuất nâng cấp** | Đối chiếu 2 cơ sở với hạn mức 1 của Basic. Chọn Standard để mở biểu mẫu liên hệ quản trị nền tảng. |
+| Cùng tài khoản Tenant Admin | **Nhân sự → Lời mời nhân viên** | Kiểm tra lời mời còn hiệu lực và hết hiệu lực. Tài khoản đã kích hoạt có trong danh sách nhân viên. Thu hồi lời mời của **Nguyễn Gia Linh** để thử luồng. |
 
 Mật khẩu lấy từ `SEED_DEMO_PASSWORD`. Seed không gửi thư mời hoặc OTP. Để nhận thư khi thao tác trên giao diện, môi trường demo cần cấu hình SMTP và địa chỉ email mà bạn truy cập được. Các hạn hợp đồng, hạn mời và hạn bàn giao được ghi ở lần tạo đầu tiên. Chạy seed lại giữ các mốc này và các thay đổi đã thực hiện.
 

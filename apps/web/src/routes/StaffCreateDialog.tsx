@@ -65,11 +65,11 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
         <div className="admin-stack">
           <p className="admin-dialog-context" role="status">
             <strong>{invitation.user.email}</strong> đang chờ kích hoạt.
-            Chi nhánh <strong>{branchName}</strong>.
+            Cơ sở <strong>{branchName}</strong>.
           </p>
           <ActivationLink token={invitation.activationToken} />
           {!customerSite && role === 'INVENTORY_STAFF' && (
-            <p className="admin-dialog-context">Sau khi nhân viên kích hoạt tài khoản, vào danh sách kho và chọn “Phân công thủ kho” hoặc “Thay đổi thủ kho” tại kho của chi nhánh này.</p>
+            <p className="admin-dialog-context">Sau khi nhân viên kích hoạt tài khoản, vào danh sách kho và chọn “Phân công thủ kho” hoặc “Thay đổi thủ kho” tại kho của cơ sở này.</p>
           )}
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button" disabled={action.busy} onClick={close}>Xong</button>
@@ -85,7 +85,7 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
         }}>
           <Feedback action={action} />
           {invitation && <p className="admin-dialog-context" role="status">
-            Đã tạo tài khoản <strong>{invitation.user.email}</strong>. Hãy hoàn tất gán chi nhánh{customerSite ? '.' : ' chính ở dưới. Bạn cũng có thể gán chi nhánh từ danh sách người dùng.'}
+            Đã tạo tài khoản <strong>{invitation.user.email}</strong>. Hãy hoàn tất gán cơ sở{customerSite ? '.' : ' chính ở dưới. Bạn cũng có thể gán cơ sở từ danh sách nhân sự.'}
           </p>}
           <fieldset disabled={action.busy || Boolean(invitation)} className="ws-form-grid">
             <Field name="fullName" label="Họ tên" required max={150} />
@@ -98,8 +98,8 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
               </select>
             </label>}
           </fieldset>
-          {customerSite ? <p className="admin-dialog-context">Chi nhánh <strong>{customerSite.name}</strong></p> : <fieldset disabled={action.busy}>
-            {loadingBranch ? <p role="status">Đang tải chi nhánh…</p> :
+          {customerSite ? <p className="admin-dialog-context">Cơ sở <strong>{customerSite.name}</strong></p> : <fieldset disabled={action.busy}>
+            {loadingBranch ? <p role="status">Đang tải cơ sở…</p> :
               <StaffBranchPicker selected={branch} onSelect={selectBranch} disabled={action.busy} />}
           </fieldset>}
           <div className="ws-form-actions admin-form-actions">
@@ -107,7 +107,7 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
               {invitation ? 'Về danh sách' : 'Hủy'}
             </button>
             <button type="submit" className="ws-button" disabled={!branchId || action.busy}>
-              {action.busy ? 'Đang lưu…' : invitation ? 'Gán chi nhánh' : customerSite ? 'Gửi lời mời' : 'Thêm nhân viên'}
+              {action.busy ? 'Đang lưu…' : invitation ? 'Gán cơ sở' : customerSite ? 'Gửi lời mời' : 'Thêm nhân viên'}
             </button>
           </div>
         </form>

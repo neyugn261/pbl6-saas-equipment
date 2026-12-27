@@ -14,7 +14,6 @@ const { refreshOwnedLabels, logs: seedLogs } = require("./labels.cjs");
 const { seedAdministrationCases, seedStaffInvitationBranches, verifyAdministrationCases } = require("./vendor-administration.cjs");
 const loginAccounts = [
   ...catalog.users,
-  catalog.administration.staff,
   ...catalog.administration.staffInvitations.filter((row) => row.status === "ACTIVE"),
 ];
 const staffInvitationsKey = "administration:staff-invitations";
@@ -112,7 +111,7 @@ async function seed(options = {}) {
       r.save();
     }
     console.log("2/6 Equipment, QR and imported batch commitments");
-    process.env.ASSET_SEED_ACTOR_ID = sessions.get('service.manager@demo.local').user.id;
+    process.env.ASSET_SEED_ACTOR_ID = sessions.get('tenant.admin@demo.local').user.id;
     await ownerSeed("asset", "exec", "prisma", "db", "seed");
     await repairDemoSnapshots(r.dbs);
     await refreshCases(r.dbs, r.state.cases);
@@ -513,7 +512,7 @@ async function seed(options = {}) {
     console.log(
       "6/6 Verify tenant, branch, customer, inventory and notifications",
     );
-    await seedAdministrationCases(r, admin, token("factory.admin@demo.local"), manager("DN"));
+    await seedAdministrationCases(r, admin, manager("DN"));
     const hospitalToken = token("customer.admin@demo.local");
     const [hospitalAssets, siteManagers] = await Promise.all([
       api("GET", A + "/equipment?pageSize=100", hospitalToken),
@@ -617,7 +616,7 @@ async function verify(r, sessions, strict = false) {
     branches: 2,
     customers: 3,
     equipment: 12,
-    requests: 7 + visits.length,
+    requests: catalog.cases.length + visits.length,
     workOrders: 6 + visits.length,
     technicians: 4,
     parts: 3,
@@ -669,6 +668,15 @@ async function verify(r, sessions, strict = false) {
   }
   if (strict) {
     await verifyAdministrationCases(r, get("platform.admin@pbl6.local"), admin);
+    const branchIds = new Set(branches.items.filter(b => b.status === "ACTIVE").map(b => b.id));
+    for (const item of [...requests.items, ...orders.items])
+      assert.ok(branchIds.has(item.branchId), "Demo request or order without an active branch: " + item.id);
+    const factoryUnit = equipment.items.find(row => row.assetCode === catalog.administration.factoryAssetCode);
+    assert.ok(factoryUnit);
+    assert.ok(!requests.items.some(row => row.equipmentId === factoryUnit.id), "Factory handover must not create a request");
+    const routing = await api("GET", A + "/equipment/" + factoryUnit.id + "/responsibility", admin);
+    assert.equal(routing.soldBranchId, catalog.administration.factorySoldBranchId);
+    assert.equal(routing.effectiveBranchId, catalog.administration.factorySite.defaultServicingBranchId);
     for (const visit of visits) {
       const tech = catalog.technicians.find(t => t.employeeCode === visit.code);
       const entry = r.state.calendar.visits[visit.code];

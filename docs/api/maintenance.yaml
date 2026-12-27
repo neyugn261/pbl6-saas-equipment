@@ -18,13 +18,18 @@ paths:
   /maintenance-plans:
     get:
       tags: [Plans]
-      summary: List plans in the caller's tenant/customer scope
+      summary: List maintenance plans within the caller's branch or customer scope
       x-permissions: [maintenance:read]
       x-user-types: [TENANT_STAFF, CUSTOMER]
-      description: Customer Admin sees plans of their own customer. Site Manager sees only plans and tasks at the assigned site.
+      description: |
+        Service Managers see plans assigned to their own branch, including when no
+        branch filter is supplied. Tenant Admin can view all plans in the tenant.
+        Customer Admin sees plans of their own customer. Site Manager sees only plans and tasks at the assigned site.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - { name: branchId, in: query, description: Restrict results to an accessible branch, schema: { type: string, format: uuid } }
+        - { name: q, in: query, description: Case-insensitive plan name search, schema: { type: string, maxLength: 100 } }
         - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - name: equipmentId
           in: query
@@ -34,19 +39,21 @@ paths:
           schema: { $ref: "#/components/schemas/PlanStatus" }
       responses:
         "200":
-          description: Page of plans
+          description: Page of plans and total count for the same scope
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlanPage" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Plans]
       summary: Create a plan for an Equipment reference
       description: |
         Validate Equipment through Asset with the forwarded user token and
         correlation id; derive tenant/customer/site from the scoped EquipmentRef.
+        Manual plans created by a Service Manager inherit the authenticated branch.
         The caller cannot supply snapshot IDs. RETIRED equipment is ineligible.
         The plan follows later Equipment moves as defined by ADR 0007.
       x-permissions: [maintenance:manage]

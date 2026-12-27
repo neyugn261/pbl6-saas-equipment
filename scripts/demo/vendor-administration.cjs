@@ -5,7 +5,6 @@ const { fixtureId } = require('./reception-fixtures.cjs');
 const A = "/api/assets";
 const O = "/api/organization";
 const I = "/api/identity";
-const S = "/api/service-requests";
 
 async function seedStaffInvitationBranches(runtime, admin) {
   for (const fixture of fixtures.staffInvitations) {
@@ -20,11 +19,11 @@ async function seedStaffInvitationBranches(runtime, admin) {
   }
 }
 
-async function seedAdministrationCases(runtime, admin, customer, receivingActor) {
+async function seedAdministrationCases(runtime, admin, receivingActor) {
   assert.ok(receivingActor, "Missing Service Manager session for demo equipment handovers");
   const api = (...args) => runtime.api(...args);
   const model = models.find((row) => row.modelCode === models[1].modelCode);
-  async function equipment(assetCode, site, importer) {
+  async function equipment(assetCode, site, importer, defaultSoldBranchId) {
     const matches = await api("GET", `${A}/equipment?q=${assetCode}`, admin);
     const existing = matches.items.find((row) => row.assetCode === assetCode);
     if (existing) {
@@ -43,6 +42,7 @@ async function seedAdministrationCases(runtime, admin, customer, receivingActor)
       }] }, 201);
     const handoverDate = dateOffset(runtime.state.date, -30);
     const received = await api('POST', `${A}/bulk-handovers`, importer, {
+      ...(defaultSoldBranchId ? { defaultSoldBranchId } : {}),
       customerId: site.customerId, customerSiteId: site.id, deliveryMethod: 'CUSTOMER_SITE', rows: [{
         assetCode, serialNumber: `SN-${assetCode}`, displayName: `Tủ lạnh ${assetCode}`, modelId: model.id,
         purchaseDate: dateOffset(runtime.state.date, -35), handoverDate, installationDate: handoverDate, commissionedDate: handoverDate,
@@ -64,20 +64,18 @@ async function seedAdministrationCases(runtime, admin, customer, receivingActor)
     runtime.save();
   }
 
-  const requestKey = "administration:unallocated-request";
-  if (!runtime.state.markers[requestKey]) {
-    // A branch manager's branch becomes the seller and would route this request (ADR 0036).
-    const unit = await equipment(fixtures.unallocatedAssetCode, fixtures.unallocatedSite, admin);
-    const matches = await api("GET", `${S}?q=${encodeURIComponent(fixtures.unallocatedTitle)}`, admin);
-    if (!matches.items.some((row) => row.equipmentId === unit.id && row.title === fixtures.unallocatedTitle))
-      await api("POST", S, customer, {
-        equipmentId: unit.id,
-        type: "REPAIR",
-        priority: "NORMAL",
-        title: fixtures.unallocatedTitle,
-        description: "Tủ lạnh rung khi vận hành. Xưởng chưa được phân bổ chi nhánh phục vụ.",
-      }, 201);
-    runtime.state.markers[requestKey] = true;
+  const factoryKey = "administration:factory-handover";
+  if (!runtime.state.markers[factoryKey]) {
+    const sitePath = `${O}/sites/${fixtures.factorySite.id}`;
+    const site = await api("GET", sitePath, admin);
+    if (!site.defaultServicingBranchId)
+      await api("PATCH", sitePath, admin, {
+        defaultServicingBranchId: fixtures.factorySite.defaultServicingBranchId,
+      });
+    // Keep the equipment available for the customer to submit the first request.
+    const unit = await equipment(fixtures.factoryAssetCode, fixtures.factorySite, admin, fixtures.factorySoldBranchId);
+    assert.equal(unit.sellerImport?.handoverStatus, 'DELIVERED');
+    runtime.state.markers[factoryKey] = true;
     runtime.save();
   }
 }
@@ -124,16 +122,10 @@ async function verifyAdministrationCases(runtime, platform, admin) {
   const contacts = await api("GET", `${O}/customers/${fixtures.customer.id}/contacts`, admin);
   assert.ok(contacts.some((row) => row.email === fixtures.contact.email));
 
-  const staff = await api("GET", `${I}/users?q=${encodeURIComponent(fixtures.staff.email)}`, admin);
-  const member = staff.items.find((row) => row.email === fixtures.staff.email);
-  assert.equal(member?.status, "ACTIVE");
-  const branch = await api("GET", `${O}/staff/${member.id}/branch`, admin);
-  assert.equal(branch.branch, null);
-  const unallocated = await api("GET", `${S}?unallocated=true`, admin);
-  assert.ok(
-    unallocated.items.some((row) => row.title === fixtures.unallocatedTitle && row.branchId === null),
-    `${fixtures.unallocatedAssetCode}: expected an unallocated request. Check the equipment, site and selling branches.`,
-  );
+  const subscription = await api("GET", O + "/subscription", admin);
+  assert.equal(subscription.usage.current?.planCode, "BASIC");
+  assert.ok(subscription.reached.includes("branches"));
+  assert.equal(subscription.eligible, true);
 }
 
 module.exports = { seedAdministrationCases, seedStaffInvitationBranches, verifyAdministrationCases };

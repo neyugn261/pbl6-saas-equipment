@@ -10,6 +10,15 @@ const {
 const {
   validMaintenancePackage,
 } = require("../../apps/asset-service/node_modules/@pbl6/event-contracts");
+test("six historical lots have an explicit selling branch matching the demo cases", () => {
+  for (const unit of catalog.equipment) {
+    const seller = catalog.branches.find(branch => branch.id === unit.soldBranchId);
+    const request = catalog.cases.find(row => row.equipmentId === unit.id);
+    assert.ok(seller && request, unit.assetCode);
+    assert.equal(seller.code, request.branch, unit.assetCode);
+  }
+});
+
 test("all six service-case devices have explicit lot, dates, warranty and package choices while preserving warranty demo cases", () => {
   const rows = catalog.equipment.map((row) => receptionFor(row, "2026-12-12"));
   assert.equal(new Set(rows.map((row) => row.commitment.batchCode)).size, 6);

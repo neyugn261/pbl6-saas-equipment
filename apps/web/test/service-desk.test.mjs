@@ -124,6 +124,8 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
   assert.ok(nodes(tree,n=>n.props.to?.endsWith("&code=DXBS-3")).length);
 
   params = new URLSearchParams("desk=inventory&tab=parts&queue=return");
+  tree = h.render(InventoryDesk, {admin:true, branchId:"b"});
+  assert.ok(nodes(tree,n=>n.type==="a" && n.props.to.includes("warehouseId=warehouse-1&branchId=b")).length);
   tree = h.render(InventoryDesk, {admin:true});
   assert.equal(reads.at(-1).filter.get("warehouseId"), warehouse.id);
   assert.equal(nodes(tree,n=>n.props.className==="service-desk-metric")[2].props.to,
@@ -145,6 +147,7 @@ function setup(env = {}) {
     role = "SERVICE_MANAGER",
     fail = false;
   const calls = [];
+  const maintenance = [];
   const serviceTotals = { review: 0, accepted: 0, dispatch: 0, hold: 0, results: 0 };
   const model = {
     id: "model-1",
@@ -173,7 +176,8 @@ function setup(env = {}) {
   const mod = tab.load("features/workspace/ServiceManagerDashboard.tsx", {
     react: h.react,
     "react/jsx-runtime": { ...h.jsx, jsx, jsxs: jsx },
-    "react-router-dom": { Link: "a", useSearchParams: () => [params] },
+    "react-router-dom": { Link: "a", useSearchParams: () => [params, next => { params = next; }] },
+    "./service-request/dispatch-calendar": tab.load("features/workspace/service-request/dispatch-calendar.ts", {}, { Date: class extends Date { static now() { return Date.parse("2026-12-27T18:00:00Z"); } } }),
     "lucide-react": {
       ArrowRight: "arrow",
       RefreshCw: "refresh",
@@ -204,7 +208,7 @@ function setup(env = {}) {
         if (fail) return { loading: false, error: "Chưa tải được dữ liệu" };
         return {
           loading: false,
-          data: path.includes("/setup-queue")
+          data: path.includes("type=MAINTENANCE") ? { items: maintenance, total: maintenance.length } : path.includes("/setup-queue")
             ? { items: [model, { ...model, id: "model-2", name: "Máy điều hòa", equipmentCount: 5 }], total: 2 }
             : path.includes("/planning-queue")
               ? {
@@ -247,6 +251,7 @@ function setup(env = {}) {
     calls,
     model,
     serviceTotals,
+    maintenance,
     render: () => h.render(mod.default),
     models: () => h.render(mod.ModelSetupQueue, { revision: 0, refresh() {} }),
     services: (component) => h.render(component.type, component.props),
@@ -309,14 +314,14 @@ test("dashboard notification deep link selects model setup and avoids the legacy
   assert.equal(nodes(tree, (n) => n.props.className === "service-desk-tabs").length, 1);
   assert.deepEqual(
     metrics.map((n) => n.props.to),
-    ["/dashboard?tab=model-setup", "/dashboard?tab=services", "/dashboard?tab=coordination", "/dashboard?tab=planning"],
+    ["/dashboard?tab=model-setup", "/dashboard?tab=services", "/dashboard?tab=coordination", "/dashboard?tab=maintenance-due", "/dashboard?tab=planning"],
   );
   assert.equal(metrics[0].props["aria-current"], "page");
   assert.deepEqual(
     metrics.map(
       (n) => nodes(n, (child) => child.type === "strong")[0].props.children,
     ),
-    [2, 0, 0, 2],
+    [2, 0, 0, 0, 2],
   );
   assert.equal(metrics[0].props["data-pending"], "true");
   assert.equal(metrics[1].props["data-pending"], undefined);
@@ -450,6 +455,39 @@ test("service queue lists requests and opens their current workflow", () => {
   assert.ok(nodes(tree, (n) => n.type === "option").every((option) => text(option).endsWith("(—)")));
 });
 
+test("maintenance due uses the Vietnam day, opens a work order and keeps filters on return", () => {
+  const f = setup();
+  f.setTab("maintenance-due");
+  f.maintenance.push(
+    { id: "wo1", workOrderNo: "WO-1", title: "Bảo trì điều hòa SA-003", status: "CREATED", scheduledStart: "2026-12-27T17:00:00Z" },
+    { id: "wo2", workOrderNo: "WO-2", title: "Bảo trì tủ lạnh MB-001", status: "ASSIGNED", currentAssignment: { technicianEmployeeCode: "KT003" } },
+  );
+  const dashboard = f.render();
+  const metric = nodes(dashboard, n => n.props.className === "service-desk-metric" && n.props.to.endsWith("tab=maintenance-due"))[0];
+  assert.match(text(metric), /Đến hạn bảo trì2/);
+  const component = nodes(dashboard, n => n.type?.name === "MaintenanceDueQueue")[0];
+  const query = () => new URLSearchParams(f.calls.at(-1).path.split("?")[1]);
+  let tree = f.services(component);
+  assert.equal(query().get("scheduledTo"), "2026-12-28T23:59:59.999+07:00");
+  assert.equal(query().get("type"), "MAINTENANCE");
+  assert.equal(query().get("status"), "CREATED,ASSIGNED,ACCEPTED,TRAVELLING,IN_PROGRESS,ON_HOLD");
+  assert.equal(query().get("sort"), "scheduledStart");
+  assert.match(text(tree), /SA-003.*Phân công kỹ thuật viên.*MB-001.*KT003/);
+  nodes(tree, n => n.type === "select")[0].props.onChange({ target: {value: "CREATED"} });
+  f.maintenance.pop();
+  tree = f.services(component);
+  assert.equal(query().get("status"), "CREATED");
+  const row = nodes(tree, n => n.props.className === "desk-row")[0];
+  assert.equal(row.props.to, "/app/work-orders/wo1");
+  assert.equal(row.props.state.returnTo, "/app/dashboard?tab=maintenance-due&dueStatus=CREATED");
+  assert.match(tree.props.actions.props.to, /view=list&type=MAINTENANCE&status=CREATED&scheduledTo=/);
+  const scoped = f.h.render(f.mod.default, { branchId: "dn" });
+  tree = f.services(nodes(scoped, n => n.type?.name === "MaintenanceDueQueue")[0]);
+  assert.equal(query().get("branchId"), "dn");
+  assert.match(tree.props.actions.props.to, /branchId=dn/);
+  assert.doesNotMatch(text(tree), /Phân công kỹ thuật viên/);
+});
+
 test("planning summary counts actual groups and load failures are not displayed as zero", () => {
   const f = setup();
   Object.assign(f.serviceTotals, {
@@ -499,19 +537,170 @@ function rowFixture() {
   return {tab,h,navigation,mocks}
 }
 
-test('tenant overview links to pending allocation and staff management', () => {
+test('tenant subscription shows limits, copies the tenant summary and follows upgrade status', async () => {
   const tab = webTab(), h = hooks()
+  const usage = {
+    tenant: {code:'MP', name:'Minh Phát'},
+    current: {planName:'Basic', endsExclusive:'2027-01-01', equipmentLimit:500, userLimit:10, branchLimit:1},
+    equipment:12, users:{total:12}, branches:2,
+  }
+  const value = {usage, eligible:true, pending:null, reached:['users','branches'], asOf:'2026-12-28'}
+  let copied
+  const clipboard = {writeText: async data=>{copied=data}}
+  const {TenantSubscriptionDesk} = tab.load('features/platform/SubscriptionUpgrade.tsx', {
+    react:h.react, 'react/jsx-runtime':h.jsx, 'lucide-react':{}, 'react-router-dom':{Link:'a'},
+    '../../components/Badges':{}, '../../api/client':{}, '../../auth/session':{},
+    '../../routes/administration-ui':{}, '../../routes/administration-form':{},
+    '../workspace/ServiceDetailUI':{}, './subscription-upgrade.css':{}, '../../routes/registration-shared':{},
+    './platform-data':tab.load('features/platform/platform-data.ts'),
+    '../../routes/registration-data':{useDirectory:(area,path)=>{
+      assert.equal(area,'organization')
+      assert.equal(path,'/subscription')
+      return {value}
+    }},
+  }, {navigator:{clipboard}})
+  const render = () => h.render(TenantSubscriptionDesk,{revision:0,retry(){}})
+  const tree = render()
+  const cards = nodes(tree, n=>n.type?.name==='UsageCards')[0]
+  const meters = nodes(cards.type(cards.props), n=>n.props.role==='progressbar')
+  assert.deepEqual(meters.map(n=>n.props['aria-valuenow']),[2,100,100])
+  assert.match(text(tree),/Đề xuất nâng cấp/)
+  assert.equal(nodes(tree,n=>n.type==='a')[0].props.to,'/app/subscription')
+  await nodes(tree,n=>n.type==='button')[0].props.onClick()
+  assert.match(copied,/Minh Phát \(MP\).*31\/12\/2026/)
+  assert.match(copied,/Tài khoản nội bộ: 12 \/ 10/)
+  clipboard.writeText = async () => { throw new Error('Permission denied') }
+  await nodes(render(),n=>n.type==='button')[0].props.onClick()
+  assert.equal(nodes(render(),n=>n.type==='textarea')[0].props.value,copied)
+  value.pending={status:'PROCESSING',snapshot:{target:{name:'Standard'}}}
+  value.eligible=false
+  assert.match(text(render()),/Standard.*Đang trao đổi.*Theo dõi đề xuất/)
+  value.pending=null
+  usage.current=null
+  assert.match(text(render()),/Chưa có gói đang hiệu lực/)
+})
+
+test('tenant admin manages outstanding invitations and restocks without fetching unallocated cases', () => {
+  const tab = webTab(), h = hooks()
+  let params = new URLSearchParams('page=2')
+  const paths = []
   const {default:Overview} = tab.load('features/workspace/TenantOverview.tsx', {
     react:h.react, 'react/jsx-runtime':h.jsx, 'lucide-react':{},
-    'react-router-dom':{Link:'a',useSearchParams:()=>[new URLSearchParams()]},
-    './TenantActivity':{TenantActivity:'activity'}, './tenant-overview.css':{},
-    '../reports/useBranches':{useBranches:()=>({items:[]})},
+    'react-router-dom':{Link:'a',useSearchParams:()=>[params, next => { params = new URLSearchParams(next) }]},
+    './WorkspaceUI':{Badge:'badge'}, './customer-dashboard.css':{},
+    '../../routes/StaffInvitations':{StaffInvitationDialog:'staff-invitation'},
+    '../../routes/TenantProvisioning':{InvitationState:'invitation-state'},
+    '../platform/SubscriptionUpgrade':{TenantSubscriptionDesk:'subscription'},
     '../../components/PageTitle':{PageTitle:'title'},
-    '../../routes/registration-data':{useDirectory:(_,path)=>({value:path==='/restocks/pending'?[]:{items:[],total:path.includes('unallocated=true')?1:0}})},
+    '../../routes/registration-data':{useDirectory:(_,path)=>{
+      if (!path) return {value:null}
+      paths.push(path)
+      if (path==='/restocks/pending') return {value:[{code:'K1',warehouseId:'k',warehouse:{name:'Kho A'}}]}
+      if (path.includes('invitation=EXPIRED')) return {value:{items:[{id:'u2',fullName:'Mai',email:'mai@example.test'}],total:1}}
+      return {value:{items:[{id:'u1',fullName:'Lê An',email:'test@example.test'}],total:6}}
+    }},
   })
-  const links = nodes(h.render(Overview),n=>n.type==='a').map(n=>n.props.to)
-  assert.ok(links.includes('/app/organization/service-branches'))
+  const initial = h.render(Overview)
+  const links = nodes(initial,n=>n.type==='a').map(n=>n.props.to)
+  assert.ok(!links.includes('/app/organization/service-branches'))
+  assert.equal(nodes(initial,n=>n.type==='subscription').length,1)
   assert.ok(links.includes('/app/organization/users'))
+  assert.ok(links.includes('/app/organization/company'))
+  assert.equal(paths.length,2)
+  assert.ok(paths[0].startsWith('/users/staff-invitations?status=INVITED&'))
+  assert.equal(paths[1],'/restocks/pending')
+  assert.equal(nodes(h.render(Overview), n=>n.props['aria-controls']==='tenant-list').length,2)
+  const choose = i => nodes(h.render(Overview), n=>n.props['aria-controls']==='tenant-list')[i].props.onClick()
+  choose(0)
+  assert.equal(params.has('page'),false)
+  const invitations = h.render(Overview)
+  assert.doesNotMatch(text(invitations),/Quản lý lời mời/)
+  assert.deepEqual(nodes(invitations,n=>n.type==='option').map(n=>n.props.value),['','VALID','EXPIRED','FAILED'])
+  nodes(invitations,n=>n.type==='button' && text(n)==='Sau')[0].props.onClick()
+  assert.equal(params.get('page'),'2')
+  nodes(h.render(Overview),n=>n.type==='select')[0].props.onChange({target:{value:'EXPIRED'}})
+  assert.equal(params.has('page'),false)
+  const filtered=h.render(Overview)
+  assert.ok(paths.some(p=>p.includes('page=1&invitation=EXPIRED')))
+  assert.match(text(nodes(filtered,n=>n.props['aria-controls']==='tenant-list')[0]),/6/)
+  nodes(filtered,n=>n.props['aria-haspopup']==='dialog')[0].props.onClick()
+  const dialog=nodes(h.render(Overview),n=>n.type==='staff-invitation')[0]
+  assert.equal(dialog.props.account.id,'u2')
+  dialog.props.done('resent')
+  assert.match(text(h.render(Overview)),/Đã xếp hàng gửi lời mời mới đến mai@example.test/)
+  assert.equal(params.get('invitation'),'EXPIRED')
+  choose(1)
+  const stock = h.render(Overview)
+  assert.equal(nodes(stock,n=>n.props.className==='cd-row')[0].props.to,'/app/inventory/warehouses/k?tab=restock')
+})
+
+test('invitation dialog resends only to the selected employee and requires confirmation to revoke', async () => {
+  const tab=webTab(), h=hooks(), calls=[], results=[]
+  const {StaffInvitationDialog}=tab.load('routes/StaffInvitations.tsx',{
+    react:h.react, 'react/jsx-runtime':h.jsx,'lucide-react':{},
+    '../api/client':{api:{identity:async (path,options)=>calls.push([path,options.method])}},
+    '../components/Badges':{}, './registration-shared':{}, './registration-data':{},
+    './administration-ui':{AdminDialog:'dialog',AccountIdentity:'identity',Feedback:'feedback'},
+    './administration-form':{useMutation:()=>({busy:false,run:task=>task()})},
+    './TenantProvisioning':{CancelInvitationDialog:'confirm',InvitationState:'status',InvitationDelivery:'delivery'},
+  })
+  const account={id:'u2',email:'mai@example.test',fullName:'Mai',status:'INVITED'}
+  const render=()=>h.render(StaffInvitationDialog,{account,done:action=>results.push(action),close(){}})
+  const click=label=>nodes(render(),n=>n.type==='button' && text(n)===label)[0].props.onClick()
+  click('Thu hồi')
+  const confirm=render()
+  assert.equal(confirm.type,'confirm')
+  assert.equal(confirm.props.area,'organization')
+  assert.equal(confirm.props.path,'/staff-invitations/u2')
+  assert.equal(confirm.props.admin.id,'u2')
+  confirm.props.close()
+  assert.equal(results.length,0)
+  click('Mời lại')
+  await settle()
+  assert.deepEqual(calls,[['/users/staff-invitations/u2/resend','POST']])
+  assert.deepEqual(results,['resent'])
+  click('Thu hồi')
+  render().props.onRemoved()
+  assert.deepEqual(results,['resent','revoked'])
+})
+
+test('branch desks require a valid active branch and reset warehouse on switch', () => {
+  const tab=webTab(), h=hooks()
+  let params=new URLSearchParams('desk=branches')
+  const {default:Desk}=tab.load('features/workspace/BranchDesk.tsx',{
+    react:h.react,'react/jsx-runtime':h.jsx,'lucide-react':{},
+    'react-router-dom':{Link:'a',useSearchParams:()=>[params,next=>{params=new URLSearchParams(next)}]},
+    '../reports/useBranches':{useBranches:()=>({items:[{id:'a',name:'A'},{id:'b',name:'B'},{id:'c',status:'INACTIVE'}]})},
+    '../../routes/registration-data':{},'./TenantActivity':{},
+    './ServiceManagerDashboard':{__esModule:true,default:'manager'},
+    './InventoryStaffDashboard':{__esModule:true,default:'inventory'},
+    './OperationsDesk':{__esModule:true,default:'operations'},
+  })
+  const render=()=>h.render(Desk,{roles:['TENANT_ADMIN']})
+  for(const id of ['', 'c', 'unknown']){
+    if(id) params.set('branchId',id)
+    assert.equal(nodes(render(),n=>n.props.branchId).length,0)
+  }
+  nodes(render(),n=>n.type==='button')[0].props.onClick()
+  assert.equal(nodes(render(),n=>n.type==='manager')[0].props.branchId,'a')
+  assert.ok(nodes(render(),n=>n.type==='a').every(n=>n.props.to.includes('branchId=a') && !n.props.to.includes('dispatcher')))
+  params=new URLSearchParams('desk=inventory&warehouseId=k&page=3&branchId=a')
+  nodes(render(),n=>n.type==='button')[1].props.onClick()
+  assert.equal(params.toString(),'desk=inventory&branchId=b')
+  assert.equal(nodes(render(),n=>n.type==='inventory')[0].props.branchId,'b')
+})
+
+test('service desk scopes counts, lists and navigation to the selected branch',()=>{
+  const f=setup()
+  f.setTab('services')
+  const tree=f.h.render(f.mod.default,{branchId:'b'})
+  const list=f.services(nodes(tree,n=>n.type?.name==='ServiceQueue')[0])
+  const paths=f.calls.map(c=>c.path).filter(p=>p && !p.includes('setup-queue'))
+  assert.equal(paths.length,8)
+  assert.equal(paths.filter(p=>p.includes('type=MAINTENANCE')).length,1)
+  assert.ok(paths.every(p=>p.includes('branchId=b')))
+  assert.ok(nodes(tree,n=>n.type==='a' && n.props.to.includes('tab=planning&branchId=b')).length)
+  assert.ok(nodes(list,n=>n.props.state?.returnTo?.includes('branchId=b')).length)
 })
 
 for (const desk of ['technician','dispatcher']) test(desk+' opens a work order from its entire row',()=>{

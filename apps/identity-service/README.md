@@ -146,7 +146,7 @@ pnpm test:e2e          # API + event-handler tests on IDENTITY_TEST_DATABASE_URL
 pnpm lint && pnpm typecheck
 ```
 
-Demo seed creates 14 active accounts, no Dispatcher/Invited account: one Platform Admin, one Tenant Admin, two Service Managers, two Inventory Staff, four Technicians, and four customer accounts for two customers. Password comes from `SEED_DEMO_PASSWORD`. Reruns preserve existing passwords/status/roles. The seed restores the eight fixed RBAC roles after a development reset and publishes recipient snapshots for newly created accounts. [Full account table](../../docs/user-guide/demo-data.md).
+The development seed creates 18 active accounts (one Platform Admin, one Tenant Admin, eight branch employees and eight customer accounts) and one pending Tenant Admin invitation for TD-TECH. The full demo adds three staff invitations with primary branches, including one activated account. No new Dispatcher is assigned. Password comes from `SEED_DEMO_PASSWORD`. Reruns preserve existing passwords/status/roles. The seed restores the eight fixed RBAC roles after a development reset and publishes recipient snapshots for newly created accounts. [Full account table](../../docs/user-guide/demo-data.md).
 
 ## User management (M1)
 

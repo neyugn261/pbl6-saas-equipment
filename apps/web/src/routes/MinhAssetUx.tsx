@@ -6,6 +6,7 @@ import { bases } from "../api/config";
 import { getSessionGeneration, useSession } from "../auth/session";
 import { DirectoryPagination, SetupPage } from "./registration-shared";
 import { useDirectory, errorText } from "./registration-data";
+import { useBranches } from "../features/reports/useBranches";
 import { StatusBadge } from "../components/Badges";
 import { AdminDialog } from "./administration-ui";
 import type { Page } from "../types/domain";
@@ -386,15 +387,17 @@ export function BulkHandoverPage(props: BulkHandoverProps) {
     <BulkHandoverForm
       key={`${getSessionGeneration()}:${profile?.id}`}
       storageKey={`pbl6.registration.bulk.${profile?.tenantId}.${profile?.id}`}
+      needsBranch={profile?.roles.includes("TENANT_ADMIN") ?? false}
       {...props}
     />
   );
 }
 function BulkHandoverForm({
   storageKey,
+  needsBranch,
   close,
   onImported,
-}: BulkHandoverProps & { storageKey: string }) {
+}: BulkHandoverProps & { storageKey: string; needsBranch: boolean }) {
   const generation = getSessionGeneration();
   const formId = useId();
   const pending = useRef(false);
@@ -474,7 +477,11 @@ function BulkHandoverForm({
       setExporting(false);
     }
   }
-  const [unrouted, setUnrouted] = useState<string[]>([]);
+  const [branchId, setBranchId] = useState("");
+  const [branchRevision, reloadBranches] = useState(0);
+  const branches = useBranches(needsBranch, branchRevision);
+  const activeBranches = branches.items.filter(branch => branch.status === "ACTIVE");
+  const canChooseFile = !needsBranch || activeBranches.some(branch => branch.id === branchId);
   const [preparedWorkbookRows, setPreparedWorkbookRows] = useState<
     PreparedWorkbookRow[] | null
   >(null);
@@ -1067,22 +1074,6 @@ function BulkHandoverForm({
               : "NEW",
       });
     }
-    setUnrouted([
-      ...new Set(
-        prepared
-          .filter(
-            (item) =>
-              !item.errors.length &&
-              !siteByCode.get(
-                keyOf(
-                  textField(item.source, "customerCode"),
-                  textField(item.source, "siteCode"),
-                ),
-              )?.defaultServicingBranchId,
-          )
-          .map((item) => textField(item.source, "siteCode")),
-      ),
-    ]);
     setPreparedWorkbookRows(prepared);
     const rows = prepared.map((row) => {
       const issues = row.errors.map((message) => {
@@ -1527,36 +1518,6 @@ function BulkHandoverForm({
         row,
       ]),
     );
-    const branchRefs: { id: string; code: string; status: string }[] = [];
-    const needsBranchLookup = resolved.some(
-      (item) =>
-        textField(item.source, "soldBranchCode").trim() ||
-        textField(item.source, "serviceBranchCode").trim(),
-    );
-    for (let page = 1; needsBranchLookup; page++) {
-      const result = await api.organization<{
-        items: { id: string; code: string; status: string }[];
-        total: number;
-      }>(`/branches?page=${page}&pageSize=100`);
-      branchRefs.push(...result.items);
-      if (branchRefs.length >= result.total || !result.items.length) break;
-    }
-    const branchId = (row: Record<string, string>, key: string) => {
-      const code = textField(row, key).trim();
-      if (!code) return undefined;
-      const match = branchRefs.find(
-        (b) =>
-          b.code.toLowerCase() === code.toLowerCase() && b.status === "ACTIVE",
-      );
-      if (!match)
-        throw new Error(
-          key +
-            ": chi nhánh không tồn tại hoặc đã ngừng hoạt động (" +
-            code +
-            ").",
-        );
-      return match.id;
-    };
     const rows = resolved.map((item) => {
       const source = item.source;
       const customerCode = textField(source, "customerCode"),
@@ -1580,8 +1541,6 @@ function BulkHandoverForm({
         customerId: customer.id,
         customerSiteId: site.id,
         ...(location?.id ? { locationId: location.id } : {}),
-        soldBranchId: branchId(source, "soldBranchCode"),
-        serviceBranchId: branchId(source, "serviceBranchCode"),
         assetCode: textField(source, "assetCode"),
         serialNumber: textField(source, "serialNumber"),
         deliveryMethod: textField(source, "deliveryMethod").toUpperCase(),
@@ -1650,19 +1609,25 @@ function BulkHandoverForm({
     return {
       allowPartial: true,
       requireLocation: true,
+      ...(needsBranch ? { defaultSoldBranchId: branchId } : {}),
       customerId: first.customerId,
       customerSiteId: first.customerSiteId,
       deliveryMethod: first.deliveryMethod,
       rows: resolvedByBackend.rows,
     };
   }
-  async function readFile(file: File) {
-    const readId = ++fileRead.current;
+  function resetFile() {
+    fileRead.current++;
     setBusinessWorkbook(null);
     setImportFileName("");
     createdOrganization.current = emptyOrganizationChanges();
     setOrganizationBeforeSubmit(emptyOrganizationChanges());
     invalidate();
+  }
+  async function readFile(file: File) {
+    if (!canChooseFile || busy || locked) return;
+    resetFile();
+    const readId = fileRead.current;
     if (file.size > 5000000) {
       setError("Chọn tệp không quá 5 MB.");
       return;
@@ -1693,7 +1658,7 @@ function BulkHandoverForm({
   }
   async function check(event: FormEvent) {
     event.preventDefault();
-    if (!businessWorkbook || busy || locked) return;
+    if (!canChooseFile || !businessWorkbook || busy || locked) return;
     setOperation("check");
     setError("");
     setPreview(null);
@@ -1709,7 +1674,7 @@ function BulkHandoverForm({
   }
   async function submit() {
     if (pending.current || getSessionGeneration() !== generation) return;
-    if (!command && (!businessWorkbook || !preparedWorkbookRows)) return;
+    if (!command && (!canChooseFile || !businessWorkbook || !preparedWorkbookRows)) return;
     const hadCommand = !!command;
     pending.current = true;
     setOperation("submit");
@@ -2122,15 +2087,38 @@ function BulkHandoverForm({
               tạo hồ sơ còn thiếu. Quản trị viên khách hàng đại diện cho các cơ
               sở và có thể phân công quản lý sau.
             </p>
-            {preview && unrouted.length > 0 && (
-              <p role="status">
-                Chờ phân bổ chi nhánh phục vụ: {unrouted.join(", ")}. Có thể
-                nhập thiết bị trước khi phân bổ.
-              </p>
+            {needsBranch && (
+              <div className="excel-import-branch">
+                <label htmlFor={formId + "-branch"}>Chi nhánh đại diện</label>
+                <select
+                  id={formId + "-branch"}
+                  required
+                  value={branchId}
+                  disabled={branches.loading || !activeBranches.length}
+                  onChange={event => {
+                    resetFile();
+                    setBranchId(event.target.value);
+                  }}
+                >
+                  <option value="">{branches.loading ? "Đang tải chi nhánh…" : "Chọn chi nhánh đại diện"}</option>
+                  {activeBranches.map(branch => (
+                    <option key={branch.id} value={branch.id}>{[branch.code, branch.name].filter(Boolean).join(" · ")}</option>
+                  ))}
+                </select>
+                {!branches.loading && (branches.error || !activeBranches.length) ? (
+                  <p role="alert">
+                    {branches.error ? "Không tải được danh sách chi nhánh." : "Chưa có chi nhánh đang hoạt động."}{" "}
+                    <button type="button" className="ws-text-link" onClick={() => reloadBranches(v => v + 1)}>Tải lại</button>
+                  </p>
+                ) : (
+                  <small>Chi nhánh này được ghi nhận là chi nhánh bán cho mọi thiết bị mới trong lô. Nếu đổi chi nhánh, bạn cần chọn lại tệp.</small>
+                )}
+              </div>
             )}
             <label className="excel-import-file">
               <input
                 type="file"
+                disabled={!canChooseFile}
                 aria-label="Chọn file Excel thiết bị"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={(event) => {
@@ -2152,7 +2140,7 @@ function BulkHandoverForm({
                 <small>
                   {importFileName
                     ? `${businessWorkbook?.["Thiết bị bàn giao"]?.length ?? 0} dòng thiết bị`
-                    : "Tối đa 5 MB và 2.000 dòng"}
+                    : canChooseFile ? "Tối đa 5 MB và 2.000 dòng" : "Chọn chi nhánh đại diện trước khi chọn tệp"}
                 </small>
               </span>
             </label>
@@ -2400,13 +2388,9 @@ function BulkHandoverForm({
           onClick={() => {
             setResult(null);
             setLocked(false);
-            setPreview(null);
             setCommand(null);
-            setPreparedWorkbookRows(null);
-            setBusinessWorkbook(null);
-            setImportFileName("");
-            createdOrganization.current = emptyOrganizationChanges();
-            setOrganizationBeforeSubmit(emptyOrganizationChanges());
+            setBranchId("");
+            resetFile();
           }}
         >
           Nhập lô tiếp theo
@@ -2417,7 +2401,7 @@ function BulkHandoverForm({
           <button
             type="button"
             className="ws-button"
-            disabled={busy || locked}
+            disabled={busy || locked || !canChooseFile}
             onClick={() => void submit()}
           >
             {operation === "submit"
@@ -2429,7 +2413,7 @@ function BulkHandoverForm({
             form={formId}
             type="submit"
             className="ws-button"
-            disabled={busy || locked || !businessWorkbook}
+            disabled={busy || locked || !canChooseFile || !businessWorkbook}
           >
             {operation === "check" ? "Đang kiểm tra…" : "Kiểm tra danh sách"}
           </button>

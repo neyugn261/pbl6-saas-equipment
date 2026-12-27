@@ -1967,9 +1967,9 @@
     ],
     [
       "BK-HCM-0025",
-      "Vệ sinh tủ lạnh ngoài lịch",
+      "Tủ lạnh bị đọng nước ở ngăn mát",
       "Customer Admin GL",
-      "MAINTENANCE theo yêu cầu, giữ nguyên kế hoạch định kỳ."
+      "Báo sự cố đọng nước, chờ nhà cung cấp tiếp nhận."
     ],
     [
       "BK-DN-0003",
@@ -2032,7 +2032,7 @@
     [
       "Ngoại lệ",
       "Chuẩn bị một ca cần bổ sung thông tin và một ca hủy trước phân công. Dự toán SR và khảo sát chỉ tạo theo điều kiện API hiện hành.",
-      "Admin hoặc quản lý cơ sở gửi REPAIR hoặc MAINTENANCE. Không tạo song song dự toán SR cho ca onsite."
+      "Admin hoặc quản lý cơ sở gửi REPAIR. Không tạo song song dự toán SR cho ca onsite."
     ],
     [
       "Thông báo",
@@ -2149,7 +2149,7 @@
       "BK-HCM-0025",
       "GL1",
       "NEW",
-      "Vệ sinh tủ lạnh ngoài lịch"
+      "Tủ lạnh bị đọng nước ở ngăn mát"
     ],
     [
       "BL-0016",

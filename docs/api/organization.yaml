@@ -377,6 +377,32 @@ paths:
                   name: { type: string }
         '403': { description: Tenant staff required }
         '404': { description: Company not found }
+  /staff/me/company/profile:
+    get:
+      summary: Read the business profile of the signed-in Tenant Admin's own company
+      x-permissions: ['branch:manage']
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Company from the current staff session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, code, name, status, legalName, taxCode, address, email, phone, contactName]
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string }
+                  name: { type: string }
+                  status: { type: string, enum: [ACTIVE, SUSPENDED, DISABLED] }
+                  legalName: { type: [string, 'null'] }
+                  taxCode: { type: [string, 'null'] }
+                  address: { type: [string, 'null'] }
+                  email: { type: [string, 'null'] }
+                  phone: { type: [string, 'null'] }
+                  contactName: { type: [string, 'null'] }
+        '403': { description: Tenant Admin required }
+        '404': { description: Company not found }
   /staff/me/branch:
     get:
       summary: Read the caller's active primary branch

@@ -12,13 +12,13 @@ describe('Customer Admin support needs', () => {
           type, title: 'Equipment', description: 'Service requested',
         });
         expect(validateSync(dto).map(error => error.property)).toEqual(
-          type === 'REPAIR' || type === 'MAINTENANCE' ? [] : ['type'],
+          type === 'REPAIR' ? [] : ['type'],
         );
       },
     );
   }
 
   it('retains historical classifications for existing requests', () => {
-    expect(REQUEST_TYPES).toEqual(expect.arrayContaining(['WARRANTY', 'INSPECTION']));
+    expect(REQUEST_TYPES).toEqual(['WARRANTY', 'REPAIR', 'INSPECTION']);
   });
 });

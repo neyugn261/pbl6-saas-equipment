@@ -30,7 +30,7 @@ Hai bàn quản lý mặc định mở **Báo lỗi cần xử lý**. Bàn Quả
 | Yêu cầu đã gửi | Chọn **Tất cả trạng thái** hoặc lọc theo trạng thái như **Đang xử lý**. Số trên thẻ là tổng yêu cầu đã gửi. **Xem tất cả** giữ bộ lọc và phạm vi cơ sở. |
 | Dự toán chờ duyệt | Customer Admin xem và phản hồi dự toán của nhà cung cấp. |
 
-Dùng **Chọn thiết bị báo lỗi** hoặc **Tạo yêu cầu hỗ trợ** để báo sự cố mới. Trong **Truy cập nhanh**, chọn **Báo lỗi nội bộ** hoặc **Báo lỗi cơ sở** để xem tiến độ và lịch sử, **Lịch bảo trì** để xem kế hoạch và công việc định kỳ.
+Customer Admin và Quản lý cơ sở chọn **Tạo yêu cầu hỗ trợ**, sau đó chọn thiết bị ngay trong biểu mẫu. Trong **Truy cập nhanh**, chọn **Báo lỗi nội bộ** hoặc **Báo lỗi cơ sở** để xem tiến độ và lịch sử, **Lịch bảo trì** để xem kế hoạch và công việc định kỳ.
 
 Customer User vẫn theo dõi báo lỗi của mình trên bàn làm việc và quét QR trên máy để gửi báo lỗi.
 
@@ -85,12 +85,7 @@ Tìm nhanh bằng mã tài sản, serial, tên hoặc mã model rồi nhấn Ent
 
 Đối chiếu mã tài sản, serial và vị trí rồi bấm vào dòng thiết bị. Danh sách thu gọn để bạn nhập tiêu đề và mô tả. Nếu chọn nhầm, bấm **Đổi thiết bị** để quay lại kết quả với bộ lọc cũ. Nội dung đã soạn vẫn được giữ lại. Khi chuyển một báo lỗi lên nhà cung cấp, hệ thống giữ nguyên thiết bị của báo lỗi.
 
-Ở bước **Nội dung yêu cầu**, chọn một trong hai **Nhu cầu hỗ trợ**. Quy tắc này cũng áp dụng khi chuyển báo lỗi lên nhà cung cấp.
-
-- **Báo sự cố / Sửa chữa** (mặc định) khi máy hỏng, chạy bất thường hoặc chưa rõ nguyên nhân. Ví dụ, điều hòa không làm lạnh. Dù máy còn bảo hành, vẫn chọn mục này. Nhà cung cấp sẽ kiểm tra chính sách bảo hành và nguyên nhân hỏng trước khi xác định chi phí.
-- **Bảo trì theo yêu cầu** khi cần vệ sinh, kiểm tra hoặc bảo dưỡng ngoài lịch, ví dụ vệ sinh điều hòa trước mùa hè. Kiểm tra **Lịch bảo trì** để tránh yêu cầu trùng. Gửi yêu cầu không làm thay đổi lịch định kỳ.
-
-Nếu mở bản nháp cũ từng chọn bảo hành hoặc kiểm tra, hãy rà lại lựa chọn mặc định trước khi gửi. Bạn vẫn xem được các yêu cầu cũ theo loại ban đầu.
+Ở bước **Báo sự cố / Sửa chữa**, nhập tiêu đề và chọn mức ảnh hưởng khi máy hỏng, chạy bất thường hoặc chưa rõ nguyên nhân. Dù máy còn bảo hành, vẫn gửi theo luồng này. Nhà cung cấp sẽ kiểm tra chính sách bảo hành và nguyên nhân hỏng trước khi xác định chi phí. Bảo trì được thực hiện theo **Kế hoạch bảo trì** và các **Kỳ bảo trì**, không tạo yêu cầu hỗ trợ riêng.
 
 Trong ô **Mô tả**, nêu triệu chứng và ảnh hưởng đến việc sử dụng máy. Nếu cần, ghi thêm mã lỗi, thời điểm xảy ra hoặc người liên hệ. Các thông tin bổ sung trong bản nháp cũ xuất hiện ngay trong ô này để bạn kiểm tra và chỉnh sửa trước khi gửi.
 

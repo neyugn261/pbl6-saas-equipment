@@ -156,54 +156,411 @@
   border-radius: 0;
   margin: 0;
 }
-.maintenance-adjust-dialog {
-  width: min(820px, calc(100vw - 32px));
+
+/* The dialog uses the same layout from the directory and the equipment dossier. */
+.workshop-shell dialog.admin-dialog.maintenance-adjust-dialog {
+  --adjust-gutter: clamp(16px, 3vw, 24px);
+  width: min(1160px, calc(100vw - 48px));
+  max-width: none;
+  max-height: min(90dvh, 790px);
+  margin: auto;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 14px !important;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+  line-height: 1.5;
 }
-.maintenance-adjust-form {
-  margin-top: 18px;
+.workshop-shell dialog.maintenance-adjust-dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
-.maintenance-row-actions {
-  min-width: 240px;
+.workshop-shell dialog.maintenance-adjust-dialog::backdrop {
+  background: color-mix(in srgb, var(--shop-canvas) 80%, transparent);
+  backdrop-filter: blur(2px);
 }
-.maintenance-row-actions > :is(button, a) {
-  display: inline-flex;
+.workshop-shell .maintenance-adjust-dialog > .registration-modal-header {
+  flex: none;
+  margin: 0;
+  padding: 16px var(--adjust-gutter);
+}
+.workshop-shell .maintenance-adjust-dialog .registration-modal-header h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.maintenance-adjust-dialog > .management-editor-body {
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px 96px;
+}
+.maintenance-adjust-dialog .management-editor-body > :is(.management-editor-fields, p, .maintenance-adjust-error),
+.maintenance-adjust-form > .maintenance-adjust-layout { padding: 18px var(--adjust-gutter); }
+.maintenance-adjust-dialog .management-editor-body > .management-editor-fields { padding-bottom: 0; }
+.maintenance-adjust-form { margin: 0; }
+.maintenance-adjust-form label { font-weight: 500; }
+.maintenance-adjust-summary {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  background: var(--shop-soft);
+  border-left: 3px solid var(--shop-accent);
+  border-radius: 6px;
+}
+.maintenance-adjust-form .maintenance-adjust-dates {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.maintenance-adjust-form .maintenance-adjust-cycle { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.maintenance-adjust-cycle label:last-child { grid-column: 1 / -1; }
+.maintenance-fixed-date > span {
+  display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 4px 8px 4px 0;
+  justify-content: space-between;
+  gap: 4px;
+}
+.workshop-shell .maintenance-fixed-date small,
+.workshop-shell .maintenance-checklist-item summary small,
+.maintenance-item-count {
+  display: inline-flex;
+  margin: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  border-radius: 5px;
+  background: var(--shop-soft);
+  color: var(--shop-muted);
+}
+.maintenance-adjust-form .maintenance-fixed-date input:disabled {
+  background: var(--shop-canvas);
+  opacity: 1;
+  color: var(--shop-muted);
+}
+.maintenance-adjust-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 24px;
+  min-height: 0;
+}
+.maintenance-adjust-columns > section { min-width: 0; }
+.maintenance-adjust-items > fieldset { gap: 10px; }
+.maintenance-adjust-form .maintenance-adjust-items {
+  padding-left: 22px;
+  border-left: 1px solid var(--shop-line);
+}
+.maintenance-adjust-form .maintenance-adjust-items h3 { margin-bottom: 4px; }
+@media (min-width: 901px) and (min-height: 630px) {
+  .maintenance-adjust-dialog > .management-editor-body:has(.maintenance-adjust-form) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .maintenance-adjust-dialog .maintenance-adjust-form {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .maintenance-adjust-form > .maintenance-adjust-layout {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .maintenance-adjust-dialog .maintenance-adjust-columns > section {
+    min-height: 0;
+    max-height: min(58dvh, 540px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 3px;
+    padding-right: 8px;
+    scroll-padding: 12px;
+  }
+  .maintenance-adjust-columns .maintenance-adjust-info { padding-left: 3px; }
+  .maintenance-adjust-form .maintenance-adjust-footer { flex: none; }
+}
+@media (max-width: 900px) {
+  .maintenance-adjust-columns { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .maintenance-adjust-form .maintenance-adjust-items { padding: 16px 0 0; border: 0; border-top: 1px solid var(--shop-line); }
 }
 .maintenance-checklist-item {
   border: 1px solid var(--shop-line);
   border-radius: 8px;
-  padding: 16px;
-  display: grid;
-  gap: 12px;
   min-width: 0;
 }
+.maintenance-checklist-item summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--shop-ink);
+  list-style: none;
+}
+.maintenance-checklist-item summary::-webkit-details-marker { display: none; }
+.maintenance-checklist-item summary > span { color: var(--shop-accent); font-variant-numeric: tabular-nums; }
+.maintenance-checklist-item summary > strong { flex: 1; overflow-wrap: anywhere; }
+.maintenance-checklist-item summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--shop-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: 0 4px 4px 0;
+}
+.maintenance-checklist-item[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
+.maintenance-checklist-item[open] summary { border-bottom: 1px solid var(--shop-line); }
+.maintenance-checklist-item summary:hover { background: var(--shop-canvas); }
+.maintenance-checklist-editor { display: grid; gap: 12px; min-width: 0; padding: 14px; }
 .maintenance-checklist-flags {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 15px;
+  gap: 10px 16px;
 }
-.maintenance-checklist-flags label {
-  display: flex;
+.maintenance-adjust-dialog .maintenance-checklist-flags label {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
-.maintenance-fixed-date {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.maintenance-adjust-dialog .maintenance-checklist-flags input[type="checkbox"] { min-height: 0; accent-color: var(--shop-accent); }
+.maintenance-adjust-dialog .maintenance-checklist-flags button { margin-left: auto; color: #a53622; }
+.maintenance-adjust-form .maintenance-adjust-items > fieldset > button { justify-self: start; }
+.maintenance-adjust-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px var(--adjust-gutter);
+  background: var(--shop-paper);
+  border-top: 1px solid var(--shop-line);
 }
-.maintenance-fixed-date input {
-  flex: 1;
-}
-.maintenance-adjust-summary {
-  border: 1px solid var(--shop-line);
-  border-radius: 8px;
-  background: var(--shop-soft);
-  padding: 14px;
-  line-height: 1.65;
+.maintenance-adjust-footer .management-editor-actions { padding: 0; border: 0; }
+.maintenance-adjust-dialog .management-editor-error { margin: 0 0 12px; }
+.workshop-shell .maintenance-directory :is(th,td) {
+  padding: 14px 18px;
+  vertical-align: middle;
   font-size: 13px;
+}
+.workshop-shell .maintenance-directory th { font-size: 11px; }
+.maintenance-directory td:first-child > a { font-weight: 600; overflow-wrap: anywhere; }
+.workshop-shell .maintenance-directory td > small {
+  display: block;
+  margin-top: 4px;
+  color: var(--shop-muted);
+  font-size: 12px;
+}
+.maintenance-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.workshop-shell .maintenance-row-actions > :is(.maintenance-adjust-trigger, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.workshop-shell .maintenance-row-actions > .maintenance-adjust-trigger {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+@media (min-width: 1050px) {
+  .maintenance-directory th:first-child { width: 26%; }
+  .maintenance-directory th:last-child { width: 238px; }
+}
+.workshop-shell .maintenance-record .sd-header { padding: 0; border: 0; margin: 0 0 14px; }
+.workshop-shell .maintenance-record .sd-header-actions { padding: 0; }
+.maintenance-overview {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 18px;
+}
+.workshop-shell .maintenance-overview > .sd-card { border-radius: 12px; margin: 0; }
+.maintenance-overview .sd-card > header { flex-wrap: wrap; }
+.maintenance-overview .sd-card-body { padding: 18px 22px; }
+.maintenance-next {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  background: var(--shop-soft);
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+.maintenance-next strong { color: var(--shop-ink); font-size: 22px; line-height: 1.35; }
+.maintenance-overview .sd-facts { grid-template-columns: 1fr; gap: 0; }
+.maintenance-overview .sd-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--shop-line);
+  padding: 10px 0;
+}
+.maintenance-overview .sd-facts dt { margin: 0; font-size: 13px; flex: none; }
+.maintenance-overview .sd-facts dd { margin: 0; text-align: right; }
+.maintenance-overview .sd-facts dd small:empty { display: none; }
+.maintenance-occurrences {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  max-height: 270px;
+  overflow: auto;
+}
+.maintenance-occurrences li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--shop-muted);
+  border: 1px solid var(--shop-line);
+  border-radius: 7px;
+}
+.maintenance-occurrences time { grid-row: 2; grid-column: 1 / -1; color: var(--shop-ink); font-size: 14px; font-weight: 600; }
+.maintenance-occurrences [aria-current] { background: var(--shop-soft); border-color: var(--shop-accent); }
+.maintenance-occurrences small { color: var(--shop-accent); font-weight: 600; font-size: 11px; }
+.maintenance-schedule-note, .maintenance-term-label { color: var(--shop-muted); font-size: 13px; }
+.maintenance-overview .mc-list { margin-top: 12px; }
+.maintenance-overview .mc-list > li { padding-block: 15px; }
+.maintenance-overview .mc-list > li strong { font-size: 14px; }
+.maintenance-overview .mc-list > li p { font-size: 13px; color: var(--shop-muted); white-space: pre-line; }
+@media (max-width: 900px) {
+  .maintenance-overview { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .workshop-shell dialog.admin-dialog.maintenance-adjust-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 24px);
+  }
+  .maintenance-adjust-form .maintenance-adjust-cycle { grid-template-columns: minmax(0,1fr); }
+  .maintenance-adjust-form .maintenance-adjust-dates { gap: 10px; }
+  .maintenance-adjust-form .maintenance-fixed-date input { padding-inline: 5px; }
+  .maintenance-checklist-item summary { gap: 8px; padding: 10px; }
+  .workshop-shell .maintenance-checklist-item summary small { display: none; }
+  .maintenance-adjust-footer button { flex: 1; }
+  .maintenance-overview .sd-card-body { padding: 14px; }
+}
+@media (max-width: 400px) {
+  .maintenance-adjust-form .maintenance-adjust-dates { grid-template-columns: minmax(0,1fr); }
+  .maintenance-occurrences { grid-template-columns: 1fr; }
+}
+.maintenance-plan-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 28px);
+  overflow: auto;
+  background: color-mix(in srgb, var(--shop-canvas) 88%, transparent);
+  backdrop-filter: blur(2px);
+}
+.maintenance-plan-dialog {
+  width: min(980px, 100%);
+  max-height: min(92vh, 980px);
+  overflow: hidden auto;
+  padding: 0;
+  border: 1px solid var(--shop-line);
+  border-radius: 14px;
+  box-shadow: 0 18px 55px rgba(31, 55, 54, .16);
+  background: var(--shop-paper);
+}
+.maintenance-plan-dialog__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--shop-line);
+  background: color-mix(in srgb, var(--shop-paper) 96%, transparent);
+  backdrop-filter: blur(8px);
+}
+.maintenance-plan-dialog__title { margin: 0; font-size: 19px; }
+.maintenance-plan-dialog__description { max-width: 680px; margin: 4px 0 0; color: var(--shop-muted); }
+.maintenance-plan-form {
+  display: grid;
+  gap: 16px;
+  padding: 20px 22px 22px;
+}
+.maintenance-plan-form > .ws-help {
+  margin: 0;
+  border: 1px solid var(--shop-line);
+  border-radius: 9px;
+  background: var(--shop-soft);
+}
+.maintenance-plan-form > .sm-dispatch-title {
+  padding-top: 4px;
+}
+.maintenance-plan-form > .ws-form-grid {
+  padding: 16px;
+  border: 1px solid var(--shop-line);
+  border-radius: 10px;
+  background: var(--shop-paper);
+}
+.maintenance-plan-form > .ws-form-grid + .sm-dispatch-title {
+  margin-top: 2px;
+}
+.maintenance-plan-form > .ws-stack {
+  gap: 12px;
+}
+.maintenance-plan-form > .ws-stack > .ws-toolbar {
+  align-items: center;
+  padding-bottom: 2px;
+}
+.maintenance-plan-form > .ws-stack > .ws-card {
+  border-color: var(--shop-line);
+  background: var(--shop-canvas);
+}
+.maintenance-plan-checklist-item { padding: 12px; }
+.maintenance-plan-checklist-instructions { margin-top: 8px; }
+.maintenance-plan-checklist-input { flex: 1; }
+.maintenance-plan-preview { padding: 12px; }
+.maintenance-plan-form .ws-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  margin: 4px -22px -22px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--shop-line);
+  background: color-mix(in srgb, var(--shop-paper) 96%, transparent);
+  backdrop-filter: blur(8px);
+}
+.maintenance-plan-form .ws-form-actions .ws-button { min-width: 138px; }
+.maintenance-plan-form .m1-error {
+  margin: 0;
+  border-radius: 8px;
+}
+@media (max-width: 680px) {
+  .maintenance-plan-overlay { padding: 0; place-items: stretch; }
+  .maintenance-plan-dialog {
+    width: 100%;
+    max-height: none;
+    min-height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  .maintenance-plan-dialog__header,
+  .maintenance-plan-form { padding-inline: 16px; }
+  .maintenance-plan-form .ws-form-actions {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .maintenance-plan-form .ws-form-actions .ws-button { flex: 1 1 100%; }
 }
 @media (max-width: 560px) {
   .management-editor-body {

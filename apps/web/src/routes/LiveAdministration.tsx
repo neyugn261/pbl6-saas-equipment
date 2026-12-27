@@ -920,11 +920,12 @@ export function BranchesPage() {
   );
   return (
     <SetupPage
-      title="Chi nhánh"
+      title="Cơ sở"
+      className="portal-org portal-branch-page"
+      description="Chọn cơ sở để xem nhân sự, địa điểm khách hàng, yêu cầu dịch vụ và kho phụ tùng."
       wide
       actions={
         <>
-          {" "}
           <Link
             className="ws-button ws-button--secondary"
             to="/app/organization/service-branches"
@@ -933,10 +934,10 @@ export function BranchesPage() {
           </Link>
           <button
             type="button"
-            className="ws-button"
+            className="ws-button ws-button--primary"
             onClick={() => setEditing("new")}
           >
-            <Plus size={16} aria-hidden="true" /> Thêm chi nhánh
+            <Plus size={16} aria-hidden="true" /> Thêm cơ sở
           </button>
         </>
       }
@@ -954,7 +955,7 @@ export function BranchesPage() {
       )}
       <section
         className="m1-card registration-directory"
-        aria-label="Danh sách chi nhánh"
+        aria-label="Danh sách cơ sở"
       >
         <TableToolbar
           query={q}
@@ -962,7 +963,12 @@ export function BranchesPage() {
             setQ(value);
             setPage(1);
           }}
-          placeholder="Tìm tên hoặc mã chi nhánh…"
+          placeholder="Tìm theo tên hoặc mã cơ sở…"
+          onReset={() => {
+            setQ("");
+            setStatus("");
+            setPage(1);
+          }}
         >
           <label>
             Trạng thái
@@ -984,12 +990,12 @@ export function BranchesPage() {
           <DirectoryExport
             area="organization"
             path={`/branches?${query}`}
-            filename="chi-nhanh"
+            filename="co-so"
             columns={[
               { key: "primaryStaffCount", label: "Nhân viên gán chính" },
-              { key: "servicedSiteCount", label: "Cơ sở phụ trách" },
-              { key: "code", label: "Mã chi nhánh" },
-              { key: "name", label: "Tên chi nhánh" },
+              { key: "servicedSiteCount", label: "Địa điểm khách hàng" },
+              { key: "code", label: "Mã cơ sở" },
+              { key: "name", label: "Tên cơ sở" },
               { key: "address", label: "Địa chỉ" },
               { key: "email", label: "Email" },
               { key: "phone", label: "Điện thoại" },
@@ -1006,60 +1012,64 @@ export function BranchesPage() {
           <>
             {data.value.items.length > 0 ? (
               <div
-                className="registration-directory__table admin-directory__table"
+                className="ws-table-wrap"
                 role="region"
-                aria-label="Bảng chi nhánh"
+                aria-label="Bảng cơ sở"
                 tabIndex={0}
               >
-                <table>
+                <table className="ws-table portal-branch-table">
                   <thead>
                     <tr>
-                      <th scope="col">Chi nhánh</th>
+                      <th scope="col">Cơ sở</th>
                       <th scope="col">Địa chỉ</th>
-                      <th scope="col">Nhân viên / cơ sở</th>
+                      <th scope="col">Phạm vi phụ trách</th>
                       <th scope="col">Liên hệ</th>
                       <th scope="col">Trạng thái</th>
-                      <th scope="col" className="admin-directory__actions">
-                        Thao tác
-                      </th>
+                      <th scope="col">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.value.items.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          <strong>
-                            <Link to={"/app/organization/branches/" + row.id}>
-                              {row.name}
-                            </Link>
-                          </strong>
+                          <Link className="registration-directory__name" to={"/app/organization/branches/" + row.id}>
+                            {row.name}
+                          </Link>
                           <small>{row.code}</small>
                         </td>
-                        <td>{row.address}</td>
-                        <td>
-                          {row.primaryStaffCount ?? "—"} nhân viên gán chính
+                        <td data-label="Địa chỉ">{row.address || "Chưa có địa chỉ"}</td>
+                        <td data-label="Phạm vi phụ trách">
+                          {row.primaryStaffCount ?? "—"} nhân viên chính
                           <small>
-                            {row.servicedSiteCount ?? "—"} cơ sở phụ trách
+                            {row.servicedSiteCount ?? "—"} địa điểm khách hàng
                           </small>
                         </td>
-                        <td>
+                        <td data-label="Liên hệ">
                           {row.email || row.phone || "—"}
                           {row.email && row.phone && <small>{row.phone}</small>}
                         </td>
-                        <td>
+                        <td data-label="Trạng thái">
                           <StatusBadge status={row.status} />
                         </td>
-                        <td className="admin-directory__actions">
-                          <div className="registration-actions model-row-actions">
+                        <td>
+                          <div className="portal-branch-actions">
                             <button
                               type="button"
-                              className="model-row-action"
+                              className="row-icon-action"
                               onClick={() => setEditing(row)}
                               aria-label={`Chỉnh sửa ${row.name}`}
-                              title="Chỉnh sửa chi nhánh"
+                              title="Chỉnh sửa cơ sở"
                             >
                               <Pencil size={16} aria-hidden="true" />
                             </button>
+                            <Link
+                              className="row-icon-action"
+                              to={"/app/organization/branches/" + row.id}
+                              title="Xem chi tiết"
+                              aria-label={`Xem chi tiết ${row.name}`}
+                            >
+                              <ArrowRight size={16} aria-hidden="true" />
+                            </Link>
                           </div>
                         </td>
                       </tr>
@@ -1069,14 +1079,14 @@ export function BranchesPage() {
               </div>
             ) : (
               <p className="registration-directory__empty">
-                Chưa có chi nhánh phù hợp.
+                Chưa có cơ sở phù hợp.
               </p>
             )}
             {(data.value.total > 0 || page > 1) && (
               <DirectoryPagination
                 page={page}
                 total={data.value.total}
-                label="chi nhánh"
+                label="cơ sở"
                 onChange={setPage}
               />
             )}
@@ -1086,7 +1096,7 @@ export function BranchesPage() {
     </SetupPage>
   );
 }
-function BranchForm({
+export function BranchForm({
   row,
   saved,
   close,
@@ -1098,7 +1108,8 @@ function BranchForm({
   const action = useMutation();
   return (
     <AdminDialog
-      title={row ? "Chỉnh sửa chi nhánh" : "Thêm chi nhánh"}
+      title={row ? "Chỉnh sửa cơ sở" : "Thêm cơ sở"}
+      className="portal-site-dialog"
       close={close}
       busy={action.busy}
     >
@@ -1127,7 +1138,7 @@ function BranchForm({
             {!row && (
               <Field
                 name="code"
-                label="Mã chi nhánh"
+                label="Mã cơ sở"
                 required
                 max={50}
                 example="DN"
@@ -1135,11 +1146,11 @@ function BranchForm({
             )}
             <Field
               name="name"
-              label="Tên chi nhánh"
+              label="Tên cơ sở"
               value={row?.name}
               required
               max={150}
-              example={row ? undefined : "Chi nhánh Đà Nẵng"}
+              example={row ? undefined : "Cơ sở Đà Nẵng"}
               className={row ? "ws-full" : undefined}
             />
             <Field
@@ -1178,7 +1189,7 @@ function BranchForm({
               </label>
             )}
           </div>
-          <div className="ws-form-actions admin-form-actions">
+          <div className="admin-actions">
             <button
               type="button"
               className="ws-button ws-button--secondary"
@@ -1186,8 +1197,8 @@ function BranchForm({
             >
               Hủy
             </button>
-            <button type="submit" className="ws-button">
-              {action.busy ? "Đang lưu…" : "Lưu chi nhánh"}
+            <button type="submit" className="ws-button ws-button--primary">
+              {action.busy ? "Đang lưu…" : "Lưu cơ sở"}
             </button>
           </div>
         </fieldset>
@@ -1207,11 +1218,13 @@ type PersonnelRow = ManagedUser & {
 
 export function UsersPage({
   site,
+  branch,
   inviting = false,
   personnelRevision = 0,
   managerChanged,
 }: {
   site?: Site;
+  branch?: Branch;
   inviting?: boolean;
   personnelRevision?: number;
   managerChanged?: () => void;
@@ -1227,8 +1240,9 @@ export function UsersPage({
   const customer = profile?.userType === "CUSTOMER";
   const manager = profile?.roles.includes("CUSTOMER_SITE_MANAGER");
   const isTenantAdmin = !customer && profile?.roles.includes("TENANT_ADMIN");
-  const addingStaff = !customer && params.get("add") === "staff";
-  const staffId = isTenantAdmin && !site ? params.get("staffId") : null;
+  const [addingHere, setAddingHere] = useState(false);
+  const addingStaff = branch ? addingHere : !customer && params.get("add") === "staff";
+  const staffId = isTenantAdmin && !site && !branch ? params.get("staffId") : null;
   const linkedStaff = useDirectory<ManagedUser>(
     "identity",
     staffId && /^[a-f0-9-]{36}$/i.test(staffId) ? "/users/" + staffId : null,
@@ -1237,15 +1251,20 @@ export function UsersPage({
   const [scope, setScope] = useState("");
   const members = useDirectory<StaffMember[]>(
     "organization",
-    isTenantAdmin && scope ? "/branches/review/staff" : null,
+    isTenantAdmin && (scope || branch) ? "/branches/review/staff" : null,
     revision,
+  );
+  const assignments = useDirectory<{ userId: string; isPrimary: boolean }[]>(
+    "organization",
+    isTenantAdmin && branch ? `/branches/${branch.id}/users` : null,
+    revision,
+  );
+  const assigned = new Map(
+    assignments.value?.map((item) => [item.userId, item.isPrimary]),
   );
   const filteredStaff = members.value?.filter(
     (x) =>
-      !x.roles.includes("TENANT_ADMIN") &&
-      (scope === "suspended"
-        ? x.status === "SUSPENDED"
-        : !x.assignments.some((a) => a.isPrimary)) &&
+      (branch ? assigned.has(x.id) : !x.roles.includes("TENANT_ADMIN") && x.status === "SUSPENDED") &&
       (!status || x.status === status) &&
       (!role || x.roles.includes(role)) &&
       (x.fullName + " " + x.email)
@@ -1268,6 +1287,11 @@ export function UsersPage({
     (manager ? profile?.customerSiteId : params.get("siteId")) ||
     "";
   function showStaffDialog(open: boolean) {
+    if (branch) {
+      setAddingHere(open);
+      if (!open) refresh((n) => n + 1);
+      return;
+    }
     const next = new URLSearchParams(params);
     if (open) next.set("add", "staff");
     else {
@@ -1282,7 +1306,7 @@ export function UsersPage({
   if (!customer && role) query.set("role", role);
   const directory = useDirectory<Page<ManagedUser>>(
     "identity",
-    customer || scope ? null : `/users?${query}`,
+    customer || scope || branch ? null : `/users?${query}`,
     revision,
   );
   const people = useDirectory<{ items: Personnel[]; sites: StaffSite[] }>(
@@ -1322,7 +1346,9 @@ export function UsersPage({
     );
   const current = customer
     ? Math.min(page, Math.max(1, Math.ceil(rows.length / 20)))
-    : page;
+    : branch
+      ? Math.min(page, Math.max(1, Math.ceil((filteredStaff?.length ?? 0) / 20)))
+      : page;
   const data = customer
     ? {
         ...people,
@@ -1331,12 +1357,13 @@ export function UsersPage({
           total: rows.length,
         },
       }
-    : scope
+    : scope || branch
       ? {
-          ...members,
-          value: filteredStaff
+          loading: members.loading || (!!branch && assignments.loading),
+          error: members.error || assignments.error,
+          value: filteredStaff && (!branch || assignments.value)
             ? {
-                items: filteredStaff.slice((page - 1) * 20, page * 20),
+                items: filteredStaff.slice((current - 1) * 20, current * 20),
                 total: filteredStaff.length,
               }
             : null,
@@ -1397,7 +1424,7 @@ export function UsersPage({
     </>
   ) : (
     <>
-      {isTenantAdmin && (
+      {isTenantAdmin && !branch && (
         <button
           type="button"
           className="ws-button ws-button--secondary"
@@ -1409,8 +1436,9 @@ export function UsersPage({
       )}
       <button
         type="button"
-        className="ws-button"
+        className="ws-button ws-button--primary personnel-invite"
         aria-haspopup="dialog"
+        disabled={branch?.status === "INACTIVE"}
         onClick={() => showStaffDialog(true)}
       >
         <UserPlus size={16} aria-hidden="true" /> Thêm nhân viên
@@ -1455,8 +1483,8 @@ export function UsersPage({
         >
           <div className="admin-stack">
             <p>
-              Gỡ <strong>{remove.fullName}</strong> khỏi {remove.location?.name}
-              ? Nhân viên sẽ mất quyền báo lỗi tại cơ sở này.
+              Gỡ <strong>{remove.fullName}</strong> khỏi {branch?.name ?? remove.location?.name}
+              ? {branch ? "Tài khoản vẫn được giữ lại." : "Nhân viên sẽ mất quyền báo lỗi tại cơ sở này."}
             </p>
             {revoke.error && <p role="alert">{revoke.error}</p>}
             <div className="admin-actions site-dialog-actions">
@@ -1472,14 +1500,14 @@ export function UsersPage({
                 disabled={revoke.busy}
                 onClick={() =>
                   revoke.run(async () => {
-                    await api.organization(
-                      "/site-members/" +
-                        remove.location?.id +
-                        "/" +
-                        remove.memberId +
-                        "/decision",
-                      { method: "POST", body: { status: "REVOKED" } },
-                    );
+                    if (branch) {
+                      await api.organization(`/branches/${branch.id}/users/${remove.id}`, { method: "DELETE" });
+                    } else {
+                      await api.organization(
+                        `/site-members/${remove.location?.id}/${remove.memberId}/decision`,
+                        { method: "POST", body: { status: "REVOKED" } },
+                      );
+                    }
                     setRemove(null);
                     refresh((n) => n + 1);
                   })
@@ -1499,9 +1527,10 @@ export function UsersPage({
               : undefined
           }
           defaultBranchId={
-            isTenantAdmin && params.get("staffRole") === "INVENTORY_STAFF"
+            branch?.id ??
+            (isTenantAdmin && params.get("staffRole") === "INVENTORY_STAFF"
               ? params.get("staffBranch")
-              : null
+              : null)
           }
           close={() => showStaffDialog(false)}
           onCreated={() => {
@@ -1567,9 +1596,10 @@ export function UsersPage({
           <UserManagement
             siteOnly={!!manager}
             membership={
-              managedUser.memberId && managedUser.location?.status === "ACTIVE"
+              (branch && assigned.has(managedUser.id)) ||
+              (managedUser.memberId && managedUser.location?.status === "ACTIVE")
                 ? {
-                    name: managedUser.location.name,
+                    name: branch?.name ?? managedUser.location?.name ?? "",
                     remove: () => {
                       setRemove(managedUser);
                       manageUser(null);
@@ -1603,7 +1633,7 @@ export function UsersPage({
             setPage(1);
           }}
           placeholder="Tìm theo họ tên hoặc email…"
-          actions={site ? actions : undefined}
+          actions={site || branch ? actions : undefined}
           onReset={() => {
             setQ("");
             setStatus("");
@@ -1657,7 +1687,7 @@ export function UsersPage({
                 }}
               >
                 <option value="">Tất cả</option>
-                {(
+                {(branch ? [...staffCreationRoles, "DISPATCHER"] as const :
                   [
                     "TENANT_ADMIN",
                     ...staffCreationRoles,
@@ -1672,7 +1702,7 @@ export function UsersPage({
               </select>
             </label>
           )}
-          {isTenantAdmin && (
+          {isTenantAdmin && !branch && (
             <label>
               Phạm vi
               <select
@@ -1684,12 +1714,11 @@ export function UsersPage({
                 }}
               >
                 <option value="">Tất cả</option>
-                <option value="missing">Chưa gán chi nhánh chính</option>
                 <option value="suspended">Đã khóa · rà soát bàn giao</option>
               </select>
             </label>
           )}
-          {!site && !scope && (
+          {!site && !branch && !scope && (
             <DirectoryExport
               area="identity"
               path={`/users?${query}`}
@@ -1724,8 +1753,9 @@ export function UsersPage({
                       {customer && !site && !manager && (
                         <th scope="col">Cơ sở</th>
                       )}
-                      <th scope="col">Người dùng</th>
+                      <th scope="col">{branch ? "Nhân viên" : "Người dùng"}</th>
                       <th scope="col">Vai trò</th>
+                      {branch && <th scope="col">Phân công</th>}
                       <th scope="col">Trạng thái</th>
                       <th scope="col" className="admin-directory__actions">
                         Thao tác
@@ -1776,6 +1806,7 @@ export function UsersPage({
                               )
                               .join(", ") || "Chưa gán vai trò"}
                           </td>
+                          {branch && <td>{assigned.get(row.id) ? "Cơ sở chính" : "Cơ sở bổ sung"}</td>}
                           <td>
                             <StatusBadge status={row.status} />
                             {scope === "suspended" && (
@@ -1813,7 +1844,7 @@ export function UsersPage({
               <DirectoryPagination
                 page={current}
                 total={data.value.total}
-                label={customer ? "dòng" : "người dùng"}
+                label={branch ? "nhân viên" : customer ? "dòng" : "người dùng"}
                 onChange={setPage}
               />
             )}
@@ -1822,14 +1853,14 @@ export function UsersPage({
       </section>
     </>
   );
-  return site ? (
+  return site || branch ? (
     <div className="portal-branch-users">{table}</div>
   ) : (
     <SetupPage
-      title={customer ? "Nhân sự" : "Người dùng"}
+      title="Nhân sự"
       wide
       actions={actions}
-      className={customer ? "portal-org portal-people" : undefined}
+      className="portal-org portal-people"
       description={
         customer
           ? manager
@@ -1837,7 +1868,7 @@ export function UsersPage({
               (byId.get(selected)?.name ?? "cơ sở của bạn") +
               "."
             : "Nhân viên có thể quét QR để báo lỗi cho quản lý tại cơ sở được mời."
-          : undefined
+          : "Quản lý tài khoản, vai trò và phân công nhân viên tại các cơ sở."
       }
     >
       {table}
@@ -2002,19 +2033,25 @@ function SiteDialog({ site, customerId, done, close }: SiteEdit) {
 export function PortalCompanyPage() {
   const { profile } = useSession();
   const [revision, refresh] = useState(0);
-  const id = profile?.customerId;
+  const tenant =
+    profile?.userType === "TENANT_STAFF" && profile.roles.includes("TENANT_ADMIN");
+  const id = tenant ? profile.tenantId : profile?.customerId;
+  const path = tenant ? "/staff/me/company/profile" : `/customers/${id}`;
   const data = useDirectory<{
     id: string;
     code: string;
     name: string;
     status: string;
+    legalName?: string | null;
+    contactName?: string | null;
     taxCode: string | null;
     address: string | null;
     email: string | null;
     phone: string | null;
-  }>("organization", id ? `/customers/${id}` : null, revision);
+  }>("organization", id ? path : null, revision);
   const company = data.value;
-  const admin = profile?.roles.includes("CUSTOMER_ADMIN") ? profile : null;
+  const admin =
+    tenant || profile?.roles.includes("CUSTOMER_ADMIN") ? profile : null;
   const companyEmail = company?.email?.trim();
   const showEmail =
     companyEmail &&
@@ -2050,7 +2087,7 @@ export function PortalCompanyPage() {
               </span>
               <Link
                 className="ws-button ws-button--secondary"
-                to="/portal/profile"
+                to={tenant ? "/app/profile" : "/portal/profile"}
               >
                 Xem hồ sơ <ArrowRight size={16} aria-hidden="true" />
               </Link>
@@ -2085,14 +2122,26 @@ export function PortalCompanyPage() {
               <div>
                 <dt>Cơ sở</dt>
                 <dd>
-                  <Link to="/portal/locations">
+                  <Link to={tenant ? "/app/organization/branches" : "/portal/locations"}>
                     Xem danh sách <ArrowRight size={15} aria-hidden="true" />
                   </Link>
                 </dd>
               </div>
             </dl>
-            {(company.phone || showEmail) && (
+            {(company.legalName || company.contactName || company.phone || showEmail) && (
               <dl className="company-contact">
+                {company.legalName && (
+                  <div>
+                    <dt>Tên pháp lý</dt>
+                    <dd>{company.legalName}</dd>
+                  </div>
+                )}
+                {company.contactName && (
+                  <div>
+                    <dt>Người liên hệ</dt>
+                    <dd>{company.contactName}</dd>
+                  </div>
+                )}
                 {company.phone && (
                   <div>
                     <dt>Điện thoại doanh nghiệp</dt>
@@ -2396,7 +2445,15 @@ export function ManagedSitePage() {
   );
 }
 
-function SiteFacts({ site, onEdit }: { site: Site; onEdit?: () => void }) {
+export function SiteFacts({
+  site,
+  onEdit,
+  children,
+}: {
+  site: Site;
+  onEdit?: () => void;
+  children?: React.ReactNode;
+}) {
   return (
     <section className="branch-profile" aria-label="Thông tin cơ sở">
       <header>
@@ -2436,6 +2493,7 @@ function SiteFacts({ site, onEdit }: { site: Site; onEdit?: () => void }) {
           </dd>
         </div>
       </dl>
+      {children}
     </section>
   );
 }

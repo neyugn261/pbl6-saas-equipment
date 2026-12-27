@@ -2,7 +2,7 @@
 
 ## Quyết định đã được duyệt
 
-Tenant Admin giám sát dịch vụ toàn doanh nghiệp. Dashboard gồm bốn chỉ số hiện tại, dịch vụ cần chú ý, hàng chờ cần xử lý và một biểu đồ lệnh tạo mới/hoàn tất. Bộ lọc thời gian chỉ áp dụng cho biểu đồ. Hàng chờ quyết định giữ phạm vi toàn doanh nghiệp và ghi rõ phạm vi này.
+Tenant Admin theo dõi thời hạn và hạn mức thuê bao toàn doanh nghiệp, đề xuất nâng cấp với quản trị nền tảng, rà soát lời mời nhân viên chưa kích hoạt và duyệt đề xuất kho. Ngoại lệ phân bổ có trang quản trị riêng. Bàn nghiệp vụ và biểu đồ hoạt động nằm sau bước chọn chi nhánh. Bộ lọc thời gian chỉ áp dụng cho biểu đồ.
 
 Các báo cáo, bảng đối chiếu, chi tiết chi nhánh và xuất dữ liệu nằm ở các trang chuyên môn. TA-05 không triển khai. Không xây dựng điều chuyển công việc liên chi nhánh hoặc thay đổi trách nhiệm của hồ sơ đang thực hiện.
 
@@ -12,7 +12,7 @@ Asset lưu sold_branch_id làm nguồn gốc bán/bàn giao. Dữ liệu cũ ch�
 
 Asset lưu service_branch_id khi có chỉ định riêng. Khi tạo yêu cầu mới, thứ tự xác định là chỉ định thiết bị, chi nhánh phụ trách địa điểm, rồi chi nhánh bán. Chi nhánh phải thuộc tenant và đang hoạt động. Nếu đơn vị đã chỉ định không còn hoạt động, hồ sơ đi qua luồng ngoại lệ thay vì ngầm thay đổi trách nhiệm.
 
-Tenant Admin cập nhật cấu hình cho yêu cầu tương lai, có kiểm tra phiên bản updatedAt và lưu lịch sử. Chi nhánh bán đã ghi nhận được giữ nguyên. Mã chi nhánh trong workbook được đối chiếu thành ID, sau đó backend xác thực ownership và trạng thái.
+Tenant Admin cập nhật cấu hình cho yêu cầu tương lai, có kiểm tra phiên bản updatedAt và lưu lịch sử. Chi nhánh bán đã ghi nhận được giữ nguyên. Khi nhập file 02 trên web, Tenant Admin chọn chi nhánh đại diện trước khi chọn tệp. Web gửi ID chi nhánh bán cho cả lô thiết bị mới, Service Manager dùng chi nhánh chính của tài khoản. Backend xác thực quyền sở hữu và trạng thái của chi nhánh.
 
 Work Order lưu riêng chi nhánh thực hiện. Event ServiceRequestBranchAssigned chỉ phân bổ lần đầu cho WO chưa có chi nhánh, còn CREATED và chưa có phân công. Inbox chống xử lý trùng. Các WO đã có trách nhiệm hoặc đã bắt đầu giữ nguyên.
 

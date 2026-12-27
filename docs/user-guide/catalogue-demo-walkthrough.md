@@ -59,7 +59,7 @@ Mật khẩu của tài khoản seed là giá trị `SEED_DEMO_PASSWORD` dùng k
 | --- | --- | --- |
 | Platform Admin | `platform.admin@pbl6.local` | Mở `/platform/login`; chỉ nhập email và mật khẩu |
 | Tenant Admin | `tenant.admin@demo.local` | `MP`, toàn doanh nghiệp |
-| Service Manager | `service.manager@demo.local` | `MP`, HCM; dùng cho kịch bản nhập file |
+| Service Manager | `service.manager@demo.local` | `MP`, HCM, nhập file 01 và tạo gói |
 | Service Manager | `service.manager.dn@demo.local` | `MP`, Đà Nẵng |
 | Nhân viên kho | `inventory@demo.local` | `MP`, HCM |
 | Kỹ thuật viên | `technician@demo.local` | `MP`, HCM |
@@ -128,7 +128,7 @@ Gói `BT-DD-TV-SAM-01-3T` của model seed đã có sẵn. Không tạo lại. S
 
 ## 6. File 02 — nhập thiết bị và tạo hồ sơ còn thiếu
 
-Đăng nhập Service Manager, tải file 02 mới trong trang Thiết bị. Mở sheet **Khách hàng và cơ sở**. Mỗi khách hàng mới dùng một cặp customerAdminName và customerAdminEmail thống nhất cho mọi cơ sở. Kiểm tra trước khi xác nhận. Kết quả trên seed mới:
+Đăng nhập Tenant Admin (`tenant.admin@demo.local`), mở **Thiết bị → Nhập Excel** và tải file 02. Chọn **Chi nhánh đại diện → Đà Nẵng** trước khi chọn tệp. Cả sáu máy dùng chung chi nhánh bán. Nếu có nhiều chi nhánh bán, tách thành các tệp riêng. Cột `siteCode` là mã cơ sở khách hàng. Mở sheet **Khách hàng và cơ sở**. Mỗi khách hàng mới dùng một cặp customerAdminName và customerAdminEmail thống nhất cho mọi cơ sở. Kiểm tra trước khi xác nhận. Kết quả trên seed mới:
 
 | Thiết bị | Khách hàng | Cơ sở | Kết quả |
 |---|---|---|---|
@@ -138,6 +138,8 @@ Gói `BT-DD-TV-SAM-01-3T` của model seed đã có sẵn. Không tạo lại. S
 | NK26-005 | Minh Châu | MC-DN | Dùng chung người đại diện Minh Châu |
 
 NK26-002 chờ xác nhận bàn giao. Năm máy còn lại đã giao. Các cơ sở mới chưa có quản lý riêng. Nhập lại cùng dữ liệu không được tạo trùng.
+
+Nhập file 02 chưa tạo yêu cầu dịch vụ. Đối chiếu chi nhánh bán và chi nhánh phụ trách của từng máy. Ví dụ, cơ sở AP-HCM đã có chi nhánh phụ trách tại TP.HCM. Với AP-DN, đăng nhập Customer Admin An Phúc để xác nhận đã nhận máy `NK26-002` rồi gửi yêu cầu. Quản lý dịch vụ Đà Nẵng tiếp nhận, kiểm tra bảo hành rồi mới tạo lệnh và phân công kỹ thuật viên.
 
 ## 7. Kiểm tra người đại diện
 

@@ -44,6 +44,7 @@ function loadPlanning(queueData, { onPreview, onCommit } = {}) {
     "../../api/client": tab.client,
     "../../auth/session": tab.session,
     "./service-detail-data": tab.load("features/workspace/service-detail-data.ts"),
+    "./TableToolbar": { default: "toolbar" },
     "./WorkspaceUI": {
       Badge: ({ status }) => h.jsx.jsx("span", { children: String(status) }),
       DataState: ({ children }) => h.jsx.jsx("div", { children }),

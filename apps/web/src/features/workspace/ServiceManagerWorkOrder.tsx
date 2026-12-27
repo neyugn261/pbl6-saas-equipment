@@ -6,17 +6,26 @@ import {
   equipmentLifecycleLabel,
 } from "./service-detail-data";
 import WorkOrderReadiness, { WorkOrderLocation } from "./WorkOrderReadiness";
-import TechnicianSchedule from "./TechnicianSchedule";
-import { useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
-import { CalendarDays, CircleAlert, UserRound, Wrench } from "lucide-react";
+import { DispatchCalendar } from "./service-request/DispatchCalendar";
+import {
+  useDispatchCalendar,
+  type Selection,
+} from "./service-request/use-dispatch-calendar";
+import { instant, todayVN, vnLocal } from "./service-request/dispatch-calendar";
+import { DirectoryPicker } from "../../routes/registration-shared";
+import { PriorityBadge } from "../../components/Badges";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { api, ApiError } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
 import { technicianName } from "../../display-names";
-import type { Page } from "../../types/domain";
 import { WorkOrderChecklist } from "../../routes/ModelPolicyPanels";
 import { WorkOrderPartRequests } from "../inventory/PartRequests";
-import { RecommendedParts, type RecommendedRequestLine } from '../inventory/RecommendedParts';
+import {
+  RecommendedParts,
+  type RecommendedRequestLine,
+} from "../inventory/RecommendedParts";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { Badge, DataState, EmptyState, RelatedName } from "./WorkspaceUI";
 import {
@@ -31,14 +40,20 @@ import {
   RefreshButton,
   ServiceCard,
   ServiceFacts,
-  ServiceHeader,
   ServiceLink,
   ServiceNotice,
   ServiceProgress,
-  ServiceSections,
 } from "./ServiceDetailUI";
+import "./service-request/service-request-workspace.css";
+import "./work-order-workspace.css";
 
 type Source = { status: string; data: Row | null };
+function sliceRows(source: unknown): Row[] {
+  const slice = asRow(source);
+  return slice.status === "AVAILABLE" && Array.isArray(slice.data)
+    ? slice.data
+    : [];
+}
 function Slice({
   source,
   children,
@@ -73,71 +88,52 @@ function Slice({
 }
 function OrderHistory({ items }: { items: Row[] }) {
   const { profile } = useSession();
-  return items.length ? (
-    <ol className="sd-history">
-      {items.map((item, i) => (
-        <li key={value(item.id, String(i))}>
-          <strong>
-            {serviceLabels[String(item.eventType)] ??
-              value(
-                item.eventLabel,
-                item.newStatus === "CREATED"
-                  ? "Tạo lệnh công việc"
-                  : item.newStatus
-                    ? "Cập nhật trạng thái công việc"
-                    : "Cập nhật công việc",
+  return (
+    <ol className="sm-request-history">
+      {items.map((item, i) => {
+        const actor =
+          item.actorName ??
+          item.changedByName ??
+          (profile?.id && (item.changedBy ?? item.actorId) === profile.id
+            ? profile.fullName
+            : null);
+        return (
+          <li key={value(item.id, String(i))}>
+            <div>
+              {item.newStatus ? (
+                <Badge status={item.newStatus} />
+              ) : (
+                <strong>
+                  {serviceLabels[String(item.eventType)] ??
+                    value(item.eventLabel, "Ghi chú thực hiện")}
+                </strong>
               )}
-          </strong>
-          {Boolean(item.oldStatus) && (
-            <>
-              <Badge status={item.oldStatus} /> →{" "}
-            </>
-          )}
-          {Boolean(item.newStatus) && <Badge status={item.newStatus} />}
-          <time>
-            {formatDate(
-              item.occurredAt ?? item.changedAt ?? item.createdAt,
-              true,
+              {Boolean(actor) && <small>{value(actor)}</small>}
+            </div>
+            <time>
+              {formatDate(
+                item.occurredAt ?? item.changedAt ?? item.createdAt,
+                true,
+              )}
+            </time>
+            {Boolean(item.reason ?? item.note) && (
+              <p className="sd-prose">{value(item.reason ?? item.note)}</p>
             )}
-          </time>
-          <p>
-            {value(
-              item.actorName ??
-                item.changedByName ??
-                (String(item.changedBy ?? item.actorId).toLowerCase() ===
-                profile?.id?.toLowerCase()
-                  ? profile.fullName
-                  : null),
-              "Nhân viên chưa có tên hiển thị",
-            )}
-          </p>
-          {Boolean(item.reason ?? item.note) && (
-            <p>{value(item.reason ?? item.note)}</p>
-          )}
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ol>
-  ) : (
-    <EmptyState
-      title="Chưa có hoạt động"
-      description="Lịch sử sẽ ghi lại các thay đổi của công việc."
-    />
   );
 }
-function localInput(input: unknown) {
-  if (!input) return "";
-  const parsed = new Date(String(input));
-  if (Number.isNaN(parsed.getTime())) return "";
-  const p = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(parsed);
-  return p.replace(" ", "T");
+function initialSelection(order: Row): Selection {
+  const start = Date.parse(String(order.scheduledStart));
+  const end = Date.parse(String(order.scheduledEnd));
+  const day = Number.isFinite(start) ? vnLocal(start).slice(0, 10) : "";
+  // A maintenance due date alone is not a booked time slot.
+  if (start >= Date.now() && end > start)
+    return { day, start: vnLocal(start), end: vnLocal(end) };
+  const today = todayVN();
+  return { day: day > today ? day : today, start: "", end: "" };
 }
 function UsageLedger({ item }: { item: Row }) {
   const snapshot = asRow(item.partSnapshot);
@@ -220,36 +216,52 @@ export function ManagerOrderActions({
     ? (order.allowedActions as string[])
     : [];
   const canSchedule = allowed.includes("update");
-  const [panel, setPanel] = useState("assign");
+  const assigned = value(order.currentTechnicianId, "");
+  const [panel, setPanel] = useState(assigned ? "update" : "assign");
   const [technicianId, setTechnicianId] = useState("");
-  const [start, setStart] = useState(localInput(order.scheduledStart));
-  const [end, setEnd] = useState(localInput(order.scheduledEnd));
+  const [selection, setSelection] = useState(() => initialSelection(order));
+  const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const lock = useRef(false);
   const generation = getSessionGeneration();
-  const [techPage, setTechPage] = useState(1);
-  const techs = useWorkspaceData<Page<Row>>(
-    "workorders",
-    allowed.includes("assign")
-      ? `/technicians?page=${techPage}&pageSize=20`
-      : null,
-  );
   const options = [
     {
       key: "assign",
-      label: order.currentTechnicianId
-        ? "Phân công lại"
-        : "Phân công kỹ thuật viên",
+      label: assigned ? "Phân công lại" : "Phân công kỹ thuật viên",
     },
     { key: "update", label: "Điều chỉnh lịch" },
     { key: "cancel", label: "Hủy công việc" },
-  ].filter((item) => allowed.includes(item.key));
-  const current = options.some((item) => item.key === panel)
-    ? panel
-    : options[0]?.key;
+  ].filter(
+    ({ key }) =>
+      allowed.includes(key) &&
+      (key !== "update" || assigned || !allowed.includes("assign")),
+  );
+  const current =
+    options.find((item) => item.key === panel)?.key ?? options[0]?.key;
+  const assigning = current === "assign";
+  const scheduling = current === "update" || (assigning && canSchedule);
+  const calendarTech = assigning
+    ? technicianId
+    : current === "update"
+      ? assigned
+      : "";
+  const schedule = useDispatchCalendar(calendarTech, id, selection);
+  const { start, end } = selection;
+  const validInterval =
+    instant(end) > instant(start) && instant(start) >= schedule.now;
+  const ready =
+    current === "cancel"
+      ? !!reason.trim()
+      : (!assigning || !!technicianId) &&
+        validInterval &&
+        (!calendarTech || schedule.valid);
+  function changeTime(next: Selection) {
+    setSelection(next);
+    setFeedback("");
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (
@@ -260,19 +272,14 @@ export function ManagerOrderActions({
       !allowed.includes(current)
     )
       return;
-    if (current === "assign" && !technicianId) {
-      setFeedback("Chọn kỹ thuật viên trước khi phân công.");
-      return;
-    }
-    if (
-      (current === "update" || current === "assign") &&
-      (!start || !end || new Date(end) <= new Date(start))
-    ) {
-      setFeedback(canSchedule ? "Nhập đủ khung giờ, giờ kết thúc phải sau giờ bắt đầu." : "Cần quản lý xếp lịch trước khi phân công.");
-      return;
-    }
-    if (current === "cancel" && !reason.trim()) {
-      setFeedback("Cần nêu lý do hủy để lưu vào lịch sử.");
+    if (!ready || (current !== "cancel" && instant(start) < Date.now())) {
+      setFeedback(
+        current === "cancel"
+          ? "Cần nêu lý do hủy để lưu vào lịch sử."
+          : !canSchedule
+            ? "Cần quản lý xếp lịch trước khi phân công."
+            : "Kiểm tra kỹ thuật viên và chọn khung giờ còn trống.",
+      );
       return;
     }
     lock.current = true;
@@ -285,11 +292,20 @@ export function ManagerOrderActions({
           method: current === "update" ? "PATCH" : "POST",
           body:
             current === "assign"
-              ? { technicianId, ...(canSchedule ? { scheduledStart: new Date(start + "+07:00").toISOString(), scheduledEnd: new Date(end + "+07:00").toISOString() } : {}) }
+              ? {
+                  technicianId,
+                  ...(notes.trim() ? { note: notes.trim() } : {}),
+                  ...(canSchedule
+                    ? {
+                        scheduledStart: new Date(instant(start)).toISOString(),
+                        scheduledEnd: new Date(instant(end)).toISOString(),
+                      }
+                    : {}),
+                }
               : current === "update"
                 ? {
-                    scheduledStart: new Date(start + "+07:00").toISOString(),
-                    scheduledEnd: new Date(end + "+07:00").toISOString(),
+                    scheduledStart: new Date(instant(start)).toISOString(),
+                    scheduledEnd: new Date(instant(end)).toISOString(),
                   }
                 : {
                     reason: reason.trim(),
@@ -311,221 +327,235 @@ export function ManagerOrderActions({
         setFeedback(
           "Chưa xác định thao tác đã được ghi nhận hay chưa. Đã khóa gửi lại; hãy làm mới và kiểm tra lịch sử trước khi thao tác tiếp.",
         );
+      } else if (cause.code === "TECHNICIAN_SCHEDULE_CONFLICT") {
+        schedule.refresh();
+        setFeedback("Trùng lịch kỹ thuật viên. Chọn giờ khác.");
       } else setFeedback(workOrderActionError(cause));
     } finally {
       lock.current = false;
       if (getSessionGeneration() === generation) setBusy(false);
     }
   }
-  if (!options.length)
-    return (
-      <ServiceNotice title="Hồ sơ chỉ đọc ở trạng thái hiện tại">
-        <p>
-          Các thao tác hiển thị theo trạng thái và quyền do hệ thống xác nhận.
-        </p>
-      </ServiceNotice>
-    );
+  if (!current) return null;
+  const locked = busy || uncertain;
+  const title = options.find((o) => o.key === current)!.label;
   return (
-    <ServiceCard
-      title="Điều phối công việc"
-      description="Chọn một thao tác để mở biểu mẫu phù hợp."
-    >
-      <div className="sd-action-picker">
-        {options.map((option) => (
-          <button
-            type="button"
-            key={option.key}
-            aria-pressed={current === option.key}
-            disabled={busy}
-            onClick={() => {
-              setPanel(option.key);
-              setFeedback("");
-            }}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      <form className="sd-action-panel" onSubmit={submit}>
-        <fieldset disabled={busy || uncertain} className="sd-action-fields">
-          {current === "assign" && (
-            <>
-              <h3>
-                {order.currentTechnicianId
-                  ? "Chọn người thay thế"
-                  : "Chọn kỹ thuật viên"}
-              </h3>
-              <p>
-                Trạng thái sẵn sàng hỗ trợ điều phối; không bảo đảm lịch trống.
-                Kiểm tra hồ sơ trước khi phân công.
-              </p>
-              <label>
-                Kỹ thuật viên
-                <select
-                  required
-                  value={technicianId}
-                  onChange={(e) => setTechnicianId(e.target.value)}
-                >
-                  <option value="">Chọn người thực hiện</option>
-                  {techs.data?.items
-                    .filter((row) =>
-                      ["AVAILABLE", "BUSY"].includes(String(row.status)),
-                    )
-                    .map((row) => (
-                      <option key={String(row.id)} value={String(row.id)}>
-                        {technicianName(row.fullName, row.employeeCode)} ·{" "}
-                        {row.status === "AVAILABLE" ? "Sẵn sàng" : "Đang bận"}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {techs.loading && <p role="status">Đang tải kỹ thuật viên…</p>}
-              {technicianId && (
-                <TechnicianSchedule
-                  technicianId={technicianId}
-                  excludeOrderId={id}
-                />
-              )}
-              {techs.error && <p role="alert">{techs.error}</p>}
-              {techs.data &&
-                !techs.data.items.some((row) =>
-                  ["AVAILABLE", "BUSY"].includes(String(row.status)),
-                ) && (
-                  <p>
-                    Trang này chưa có kỹ thuật viên có thể phân công. Xem trang
-                    tiếp theo hoặc kiểm tra danh sách đội ngũ.
-                  </p>
-                )}
-              {techs.data && techs.data.total > 20 && (
-                <div className="ws-actions">
-                  <button
-                    type="button"
-                    disabled={techPage === 1}
-                    onClick={() => setTechPage((p) => p - 1)}
-                  >
-                    Trang trước
-                  </button>
-                  <span>Trang {techPage}</span>
-                  <button
-                    type="button"
-                    disabled={techPage * 20 >= techs.data.total}
-                    onClick={() => setTechPage((p) => p + 1)}
-                  >
-                    Trang sau
-                  </button>
+    <section aria-label="Điều phối công việc" className="sm-request-current">
+      <ServiceCard title={title}>
+        <div className="sm-dispatch">
+          <form className="sm-request-form" onSubmit={submit}>
+            <fieldset className="sm-request-fields" disabled={locked}>
+              {assigning && (
+                <div className="sm-request-full sm-dispatch-choice">
+                  <h3 className="sm-dispatch-title">
+                    <span>1</span>
+                    {assigned ? "Chọn người thay thế" : "Chọn kỹ thuật viên"}
+                  </h3>
+                  <DirectoryPicker
+                    label={
+                      order.branchId
+                        ? "Kỹ thuật viên cùng chi nhánh"
+                        : "Kỹ thuật viên"
+                    }
+                    area="workorders"
+                    path={
+                      order.branchId
+                        ? "/technicians?branchId=" +
+                          encodeURIComponent(String(order.branchId))
+                        : "/technicians"
+                    }
+                    selected={technicianId}
+                    onChange={(next) => {
+                      setTechnicianId(next);
+                      setFeedback("");
+                    }}
+                    optionDisabled={(tech) =>
+                      !["AVAILABLE", "BUSY"].includes(String(tech.status)) ||
+                      tech.id === assigned
+                    }
+                  />
+                  {!canSchedule && !validInterval && (
+                    <p role="status">
+                      Cần quản lý xếp lịch trước khi phân công.
+                    </p>
+                  )}
                 </div>
               )}
-              <ServiceLink to="/app/technicians">
-                Xem đội ngũ kỹ thuật
-              </ServiceLink>
-            </>
-          )}
-          {current === "update" && (
-            <>
-              <h3>Lịch thực hiện dự kiến</h3>
-              <p>
-                Nhập giờ Việt Nam (UTC+7). Khung giờ này chưa phải lịch hẹn được
-                khách hàng xác nhận.
-              </p>
-            </>
-          )}
-          {(current === "update" || (current === "assign" && technicianId && canSchedule)) && (
-              <div className="m2-editor">
-                <label>
-                  Bắt đầu dự kiến
-                  <input
-                    required
-                    type="datetime-local"
-                    value={start}
-                    onChange={(e) => setStart(e.target.value)}
+              {scheduling && (!assigning || technicianId) && (
+                <div className="sm-request-full sm-dispatch-choice">
+                  <h3 className="sm-dispatch-title">
+                    <span>{assigning ? 2 : 1}</span>Xếp lịch dự kiến
+                  </h3>
+                  {calendarTech ? (
+                    <DispatchCalendar
+                      key={calendarTech}
+                      state={schedule}
+                      change={changeTime}
+                    />
+                  ) : (
+                    <div className="sm-request-fields">
+                      <label>
+                        Bắt đầu dự kiến (giờ Việt Nam)
+                        <input
+                          required
+                          type="datetime-local"
+                          value={start}
+                          onChange={(e) =>
+                            changeTime({
+                              ...selection,
+                              start: e.target.value,
+                              day: e.target.value.slice(0, 10) || todayVN(),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Kết thúc dự kiến
+                        <input
+                          required
+                          type="datetime-local"
+                          value={end}
+                          onChange={(e) =>
+                            changeTime({ ...selection, end: e.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+              {assigning && technicianId && (
+                <label className="sm-request-full">
+                  <span className="sm-dispatch-title">
+                    <span>{canSchedule ? 3 : 2}</span>Ghi chú điều phối (tùy
+                    chọn)
+                  </span>
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
                   />
                 </label>
-                <label>
-                  Kết thúc dự kiến
-                  <input
-                    required
-                    type="datetime-local"
-                    value={end}
-                    onChange={(e) => setEnd(e.target.value)}
-                  />
-                </label>
-              </div>
+              )}
+              {current === "cancel" && (
+                <div className="sm-request-full sm-dispatch-choice">
+                  <label>
+                    Lý do hủy
+                    <textarea
+                      required
+                      maxLength={2000}
+                      rows={3}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
+                  <small>
+                    {order.serviceRequestId
+                      ? "Yêu cầu dịch vụ vẫn được giữ để điều phối lại."
+                      : "Lý do hủy sẽ được lưu trong lịch sử lệnh."}
+                  </small>
+                </div>
+              )}
+            </fieldset>
+            <div className="sm-request-actions sm-dispatch-actions">
+              {(!assigning || technicianId) && (
+                <button
+                  type="submit"
+                  disabled={locked || !ready}
+                  className={
+                    current === "cancel"
+                      ? "ws-button ws-button--secondary sm-reject"
+                      : "ws-button"
+                  }
+                >
+                  {busy
+                    ? "Đang lưu…"
+                    : assigning
+                      ? "Xác nhận phân công"
+                      : current === "update"
+                        ? "Lưu lịch dự kiến"
+                        : "Xác nhận hủy lệnh"}
+                </button>
+              )}
+              {options
+                .filter((o) => o.key !== current)
+                .map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    disabled={locked}
+                    className={
+                      "ws-button ws-button--secondary" +
+                      (o.key === "cancel" ? " sm-reject" : "")
+                    }
+                    onClick={() => {
+                      setPanel(o.key);
+                      setFeedback("");
+                      setSelection(initialSelection(order));
+                    }}
+                  >
+                    {current === "cancel" && o.key === options[0].key
+                      ? "Quay lại"
+                      : o.label}
+                  </button>
+                ))}
+            </div>
+          </form>
+          {feedback && (
+            <p role="status" className="sd-feedback">
+              {feedback}
+            </p>
           )}
-          {current === "cancel" && (
-            <>
-              <h3>Hủy lệnh công việc</h3>
-              <p>
-                Lệnh đã hủy không tiếp tục thực hiện. Lý do được ghi lại để đối
-                soát.
-              </p>
-              <label>
-                Lý do hủy
-                <textarea
-                  required
-                  maxLength={2000}
-                  rows={3}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-              {order.serviceRequestId && <p>Hủy lệnh vẫn giữ yêu cầu dịch vụ để điều phối lại.</p>}
-            </>
-          )}
-          <button
-            className={current === "cancel" ? "sd-danger" : "ws-button"}
-            type="submit"
-            disabled={
-              busy ||
-              uncertain ||
-              (current === "assign" && (!technicianId || techs.loading))
-            }
-          >
-            {busy
-              ? "Đang lưu…"
-              : current === "assign"
-                ? "Xác nhận phân công"
-                : current === "update"
-                  ? "Lưu lịch dự kiến"
-                  : "Xác nhận hủy lệnh"}
-          </button>
-        </fieldset>
-      </form>
-      {feedback && (
-        <p role="status" className="sd-feedback">
-          {feedback}
-        </p>
-      )}
-      {uncertain && <RefreshButton refresh={refresh} />}
-    </ServiceCard>
+          {uncertain && <RefreshButton refresh={refresh} />}
+        </div>
+      </ServiceCard>
+    </section>
   );
 }
-const orderSectionAliases = new Map([["files", "report"]]);
 
-export default function ServiceManagerWorkOrder() {
-  const { id = "" } = useParams();
-  const returnTo = useLocation().state?.returnTo;
+type OrderViewProps = {
+  embeddedId?: string;
+  requestId?: string;
+  readOnly?: boolean;
+  changed?: () => void;
+};
+export default function ServiceManagerWorkOrder({
+  embeddedId, requestId, readOnly, changed,
+}: OrderViewProps = {}) {
+  const params = useParams();
+  const id = embeddedId ?? params.id ?? "";
+  const embedded = !!embeddedId;
+  const { profile } = useSession();
+  const manager =
+    profile?.userType === "TENANT_STAFF" &&
+    profile.roles.includes("SERVICE_MANAGER");
+  const location = useLocation();
+  const returnTo = location.state?.returnTo;
+  const fromDesk =
+    typeof returnTo === "string" && returnTo.split("?")[0] === "/app/dashboard";
   const back =
     typeof returnTo === "string" &&
-    returnTo.split("?")[0] === "/app/work-orders"
+    (fromDesk || ["/app/work-orders","/app/service-requests"].includes(returnTo.split("?")[0]))
       ? returnTo
-      : "/app/work-orders";
-  const partsTab = useRef<HTMLButtonElement>(null);
-  const reportTab = useRef<HTMLButtonElement>(null);
-  const executionTab = useRef<HTMLButtonElement>(null);
-  const historyTab = useRef<HTMLButtonElement>(null);
-  const { profile } = useSession();
+      : manager ? "/app/service-requests" : "/app/work-orders";
   const [revision, setRevision] = useState(0);
   const [requestPrefill, setRequestPrefill] = useState<{
     key: number;
     lines: RecommendedRequestLine[];
   }>();
-  const refresh = () => setRevision((v) => v + 1);
+  const refresh = () => {
+    setRevision((v) => v + 1);
+    changed?.();
+  };
   const order = useWorkspaceData<Row>(
     "workorders",
     `/work-orders/${id}`,
     revision,
   );
-  const row = order.data;
+  const mismatch = embedded && order.data && order.data.serviceRequestId !== requestId;
+  const redirect = !embedded && manager && order.data?.serviceRequestId;
+  const row = mismatch || redirect ? undefined : order.data;
   const detail = useWorkspaceData<Source>(
     "assetM2",
     row?.equipmentId ? `/equipment/${row.equipmentId}/work-orders/${id}` : null,
@@ -533,7 +563,7 @@ export default function ServiceManagerWorkOrder() {
   );
   const equipment = useWorkspaceData<Row>(
     "assetM2",
-    row?.equipmentId ? `/equipment/${row.equipmentId}` : null,
+    !embedded && row?.equipmentId ? `/equipment/${row.equipmentId}` : null,
     revision,
   );
   const parts = useWorkspaceData<Row[]>(
@@ -542,123 +572,98 @@ export default function ServiceManagerWorkOrder() {
     revision,
   );
   const next = workOrderNextStep(row ?? {});
-  const manager =
-    profile?.userType === "TENANT_STAFF" &&
-    profile.roles.includes("SERVICE_MANAGER");
   const visit = asRow(row?.onsite);
   const proposal = asRow(visit.proposal);
   const ticket = asRow(visit.ticket);
   const activeVisit = row?.status === "IN_PROGRESS";
-  const section =
-    row?.status === "COMPLETED"
-      ? "report"
-      : ["CANCELLED", "ON_HOLD", "ASSIGNED"].includes(String(row?.status))
-        ? "history"
-        : activeVisit &&
-            ["WAITING", "SUBMITTING", "REORDER"].includes(String(visit.step))
-          ? "parts"
-          : "execution";
-  function openSection() {
-    const button = {
-      parts: partsTab,
-      history: historyTab,
-      report: reportTab,
-      execution: executionTab,
-    }[section].current;
-    button?.click();
-    button?.focus({ preventScroll: true });
-    button?.scrollIntoView({ block: "center" });
-  }
   const canCoordinate =
-    manager &&
     Array.isArray(row?.allowedActions) &&
-    row.allowedActions.some((a) => ["assign", "update", "cancel"].includes(a));
+    row.allowedActions.some((action) =>
+      ["assign", "update", "cancel"].includes(action),
+    );
   const composed = asRow(detail.data?.data);
   const reportSlice = asRow(composed.report);
-  const signOff = reportSlice.status === "AVAILABLE" ? asRow(asRow(reportSlice.data).signOff) : {};
+  const signOff =
+    reportSlice.status === "AVAILABLE"
+      ? asRow(asRow(reportSlice.data).signOff)
+      : {};
   const quote = asRow(proposal.signed);
   const customerId = row?.customerId ?? equipment.data?.customerId;
+  const history = sliceRows(composed.history);
+  const logs = sliceRows(composed.logs);
+  const hasAssignments = sliceRows(composed.assignments).length > 0;
+  const hasParts =
+    Boolean(parts.data?.length) ||
+    Boolean(Array.isArray(ticket.lines) && ticket.lines.length);
+  const hasReport =
+    reportSlice.status === "AVAILABLE" && Boolean(reportSlice.data);
+  const executing = [
+    "ACCEPTED",
+    "TRAVELLING",
+    "IN_PROGRESS",
+    "ON_HOLD",
+  ].includes(String(row?.status));
+  const completed = row?.status === "COMPLETED";
+  const showExecution =
+    executing || completed || logs.length > 0 || Boolean(row?.startedAt);
+  const hasChecklist =
+    Array.isArray(row?.checklist) && row.checklist.length > 0;
+  const siteId = workOrderSiteId(row ?? {});
+  const asset = equipment.data;
+  const planned = row?.scheduledStart && row.scheduledEnd;
+  const isMaintenance = row?.type === "MAINTENANCE";
+  useEffect(() => {
+    const key = new URLSearchParams(location.hash?.slice(1)).get("section");
+    if (key && row)
+      document
+        .getElementById("order-" + (key === "files" ? "report" : key))
+        ?.scrollIntoView();
+  }, [location.hash, row, detail.data, parts.data]);
+  if (redirect) return <Navigate replace state={location.state} to={{
+    pathname: "/app/service-requests/" + redirect,
+    search: "?order=" + encodeURIComponent(id),
+    hash: location.hash,
+  }} />;
+  if (mismatch) return <p role="alert">Lệnh không thuộc hồ sơ này.</p>;
   return (
-    <div className="sd-page m2-page sq-order" key={id}>
-      <ServiceHeader
-        back={back}
-        backLabel="Lệnh công việc"
-        code={value(row?.workOrderNo, "HỒ SƠ CÔNG VIỆC")}
-        title={value(row?.title, "Chi tiết lệnh công việc")}
-        status={row?.status}
-        actions={<RefreshButton refresh={refresh} busy={order.loading} />}
-      />
-      <DataState loading={order.loading} error={order.error} retry={refresh}>
+    <div className={embedded ? "wo-detail wo-embedded sd-stack" : "sd-page sm-request-workspace sq-request wo-detail"} key={id}>
+      {!embedded && <header className="customer-request">
+        <div className="customer-request-top">
+          <div>
+            <div className="cr-title">
+              <Link
+                className="ws-text-link"
+                to={back}
+                aria-label={fromDesk ? "Bàn làm việc" : manager ? "Quản lý dịch vụ" : "Lệnh công việc"}
+              >
+                <ArrowLeft size={22} />
+              </Link>
+              <h1>{value(row?.title, "Chi tiết lệnh công việc")}</h1>
+              {row && <Badge status={row.status} />}
+            </div>
+            {row && (
+              <div className="customer-request-meta">
+                <strong>{value(row.workOrderNo)}</strong>
+                <span>
+                  {serviceLabels[String(row.type)] ?? value(row.type)}
+                </span>
+                <time>Tạo lúc {formatDate(row.createdAt, true)}</time>
+              </div>
+            )}
+          </div>
+          <RefreshButton refresh={refresh} busy={order.loading} />
+        </div>
         {row && (
           <>
-            <div className="sd-summary">
-              <div>
-                <small>
-                  <Wrench size={13} /> Loại dịch vụ
-                </small>
-                <strong>
-                  {serviceLabels[String(row.type)] ?? value(row.type)}
-                </strong>
-              </div>
-              <div>
-                <small>
-                  <CircleAlert size={13} /> Mức ưu tiên
-                </small>
-                <strong className="sd-priority">
-                  {serviceLabels[String(row.priority)] ?? value(row.priority)}
-                </strong>
-              </div>
-              <div>
-                <small>
-                  <UserRound size={13} /> Kỹ thuật viên phụ trách
-                </small>
-                <strong>
-                  {row.currentTechnicianId ? (
-                    <Link to={`/app/technicians/${row.currentTechnicianId}`}>
-                      {technicianName(
-                        row.currentTechnicianName,
-                        row.currentTechnicianEmployeeCode,
-                      )}
-                    </Link>
-                  ) : (
-                    "Chưa phân công"
-                  )}
-                </strong>
-              </div>
-              <div>
-                <small>
-                  <CalendarDays size={13} /> Bắt đầu dự kiến
-                </small>
-                <strong>
-                  {row.scheduledStart
-                    ? formatDate(row.scheduledStart, true)
-                    : "Chưa lên lịch"}
-                </strong>
-              </div>
-            </div>
-            <div className="sq-location">
-              <strong>{value(row.assetCode, "Thiết bị")}</strong>
-              <span>
-                {[row.siteAddress, row.currentRoom]
-                  .filter(Boolean)
-                  .join(" · ") || "Chưa có địa điểm"}
-              </span>
-              {Boolean(row.serviceRequestId) && (
-                <Link
-                  className="ws-text-link"
-                  to={`/app/service-requests/${row.serviceRequestId}`}
-                >
-                  {value(row.requestNo, "Yêu cầu gốc")} →
-                </Link>
-              )}
-            </div>
-            {row.status !== "CANCELLED" && (
-              <ServiceProgress status={row.status} />
-            )}
-            <div className="sq-next">
+            <ServiceProgress status={row.status} />
+            <div className="customer-request-next">
               <div>
                 <strong>{next[0]}</strong>
-                <p>{next[1]}</p>
+                <p>
+                  {isMaintenance && completed
+                    ? "Kiểm tra báo cáo kỹ thuật và kết quả của kỳ bảo trì."
+                    : next[1]}
+                </p>
                 {activeVisit && Boolean(proposal.diagnosis) && (
                   <p>Chẩn đoán · {value(proposal.diagnosis)}</p>
                 )}
@@ -684,507 +689,280 @@ export default function ServiceManagerWorkOrder() {
                   })}
               </div>
               {activeVisit &&
-              ["REVIEW", "QUOTE", "REJECTED"].includes(String(visit.step)) &&
-              Boolean(row.serviceRequestId) &&
-              manager ? (
-                <Link
-                  className="ws-button"
-                  to={`/app/service-requests/${row.serviceRequestId}`}
-                >
-                  Xem phương án
-                </Link>
-              ) : (
-                row.status !== "CREATED" && (
-                  <button
+                ["REVIEW", "QUOTE", "REJECTED"].includes(String(visit.step)) &&
+                Boolean(row.serviceRequestId) &&
+                manager && (
+                  <Link
                     className="ws-button"
-                    type="button"
-                    onClick={openSection}
+                    to={"/app/service-requests/" + row.serviceRequestId}
                   >
-                    {
-                      {
-                        parts: "Xem vật tư",
-                        execution: "Xem thực hiện",
-                        history: "Xem lịch sử",
-                        report: "Xem báo cáo",
-                      }[section]
-                    }
-                  </button>
-                )
-              )}
+                    Xem phương án
+                  </Link>
+                )}
             </div>
-            {canCoordinate && (
-              <details
-                className="sq-fold"
-                key={String(row.status)}
-                open={row.status === "CREATED"}
-              >
-                <summary>Điều phối và lịch thực hiện</summary>
-                <ManagerOrderActions
-                  key={`${id}:${revision}`}
-                  order={row}
-                  id={id}
-                  refresh={refresh}
-                />
-              </details>
-            )}
-            <details className="sq-fold" open={row.status === "COMPLETED"}>
-              <summary>Kết quả, xác nhận và đối soát phụ tùng</summary>
-              <WorkOrderReadiness
-                order={row}
-                parts={parts.data}
-                partsUnavailable={Boolean(parts.error)}
-                revision={revision}
-              />
-            </details>
-            <ServiceSections
-              aliases={orderSectionAliases}
-              items={[
-                {
-                  key: "overview",
-                  label: "Hồ sơ",
-                  content: (
-                    <div className="sd-columns">
-                      <div className="sd-stack">
-                        <ServiceCard title="Nội dung công việc">
-                          <p className="sd-prose">
-                            {value(
-                              row.description,
-                              "Chưa có mô tả chi tiết. Xem yêu cầu dịch vụ để kiểm tra thông tin sự cố.",
-                            )}
-                          </p>
-                          <ServiceFacts
-                            items={[
-                              ...(row.originalRoom &&
-                              row.originalRoom !== row.currentRoom
-                                ? [
-                                    {
-                                      label: "Khi lập lệnh",
-                                      value: value(row.originalRoom),
-                                    },
-                                  ]
-                                : []),
-                              ...(row.lastMovedAt
-                                ? [
-                                    {
-                                      label: "Đổi vị trí gần nhất",
-                                      value: formatDate(row.lastMovedAt, true),
-                                    },
-                                  ]
-                                : []),
-                              ...(row.accessInfo
-                                ? [
-                                    {
-                                      label: "Liên hệ và tiếp cận",
-                                      value: value(row.accessInfo),
-                                    },
-                                  ]
-                                : []),
-                              ...(row.requestNo
-                                ? [
-                                    {
-                                      label: "Nguồn công việc",
-                                      value: [
-                                        row.issueCode,
-                                        row.requestNo,
-                                        row.workOrderNo,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(" → "),
-                                    },
-                                  ]
-                                : []),
+          </>
+        )}
+      </header>}
+      <DataState loading={order.loading} error={order.error} retry={refresh}>
+        {row && (
+          <>
+            <div
+              className={embedded ? "sd-stack" : "sm-request-columns customer-overview"}
+              id="order-overview"
+            >
+              <div className="sm-request-main">
+                <ServiceCard
+                  title={embedded ? value(row.workOrderNo) + " · " + (serviceLabels[String(row.type)] ?? value(row.type)) : "Nội dung công việc"}
+                  actions={
+                    embedded ? <Badge status={row.status} /> : <PriorityBadge priority={value(row.priority, "NORMAL")} />
+                  }
+                >
+                  {embedded ? <p className="request-overview-description">{next[0]}</p> : <p className="request-overview-description">
+                    {value(
+                      row.description,
+                      isMaintenance
+                        ? "Bảo trì định kỳ theo kế hoạch của thiết bị " +
+                            value(row.assetCode, value(asset?.assetCode, "")) +
+                            "."
+                        : "Chưa có mô tả chi tiết.",
+                    )}
+                  </p>}
+                  <ServiceFacts
+                    items={[
+                      ...(row.currentTechnicianId
+                        ? [
+                            {
+                              label: "Kỹ thuật viên phụ trách",
+                              value: (
+                                <Link
+                                  className="ws-text-link"
+                                  to={
+                                    "/app/technicians/" +
+                                    row.currentTechnicianId
+                                  }
+                                >
+                                  {technicianName(
+                                    row.currentTechnicianName,
+                                    row.currentTechnicianEmployeeCode,
+                                  )}
+                                </Link>
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(planned
+                        ? [
+                            {
+                              label: "Bắt đầu dự kiến",
+                              value: formatDate(row.scheduledStart, true),
+                            },
+                            {
+                              label: "Kết thúc dự kiến",
+                              value: formatDate(row.scheduledEnd, true),
+                            },
+                          ]
+                        : row.scheduledStart
+                          ? [
                               {
-                                label: "Kết thúc dự kiến",
-                                value: row.scheduledEnd
-                                  ? formatDate(row.scheduledEnd, true)
-                                  : "Chưa lên lịch",
+                                label: isMaintenance
+                                  ? "Ngày đến hạn"
+                                  : "Bắt đầu dự kiến",
+                                value: formatDate(
+                                  row.scheduledStart,
+                                  !isMaintenance,
+                                ),
                               },
-                              {
-                                label: "Tạo lúc",
-                                value: formatDate(row.createdAt, true),
-                              },
-                              {
-                                label: "Cập nhật gần nhất",
-                                value: formatDate(row.updatedAt, true),
-                              },
-                            ]}
-                          />
-                          <p className="sd-muted">
-                            Lịch dự kiến chưa phải lịch hẹn đã được khách hàng
-                            xác nhận.
-                          </p>
-                        </ServiceCard>
-                        {!(
-                          profile?.userType === "TENANT_STAFF" &&
-                          profile.roles.includes("SERVICE_MANAGER")
-                        ) && (
-                          <ManagerOrderActions
-                            key={`${id}:${revision}`}
-                            order={row}
-                            id={id}
-                            refresh={refresh}
-                          />
-                        )}
-                      </div>
-                      <aside className="sd-stack">
-                        <ServiceCard title="Thiết bị & khách hàng">
-                          <DataState
-                            loading={equipment.loading}
-                            error={equipment.error}
-                            retry={refresh}
-                          >
-                            <ServiceFacts
-                              items={[
-                                {
-                                  label: "Thiết bị",
-                                  value: (
-                                    <Link
-                                      to={`/app/equipment/${row.equipmentId}`}
-                                    >
-                                      {value(
-                                        equipment.data?.displayName,
-                                        value(
-                                          equipment.data?.assetCode,
-                                          "Mở hồ sơ thiết bị",
-                                        ),
-                                      )}
-                                    </Link>
-                                  ),
-                                },
-                                {
-                                  label: "Mã tài sản",
-                                  value: value(equipment.data?.assetCode),
-                                },
-                                {
-                                  label: "Số serial",
-                                  value: value(equipment.data?.serialNumber),
-                                },
-                                {
-                                  label: "Khách hàng",
-                                  value: (
-                                    <RelatedName
-                                      area="organization"
-                                      path={
-                                        customerId
-                                          ? `/customers/${customerId}`
-                                          : null
-                                      }
-                                      to={
-                                        customerId
-                                          ? `/app/customers/${customerId}`
-                                          : undefined
-                                      }
-                                      fallback="Chưa tải được tên khách hàng"
-                                    />
-                                  ),
-                                },
-                                {
-                                  label: "Địa điểm gắn với lệnh công việc",
-                                  value: (
-                                    <RelatedName
-                                      area="organization"
-                                      path={
-                                        workOrderSiteId(row)
-                                          ? `/sites/${workOrderSiteId(row)}`
-                                          : null
-                                      }
-                                      fallback="Chưa tải được địa điểm của lệnh; không suy ra từ vị trí hiện tại của máy"
-                                    />
-                                  ),
-                                },
-                                {
-                                  label: "Vòng đời hồ sơ thiết bị hiện tại",
-                                  value: equipmentLifecycleLabel(
-                                    equipment.data?.status,
-                                  ),
-                                },
-                                ...(row.customerSiteId &&
-                                equipment.data?.customerSiteId &&
-                                row.customerSiteId !==
-                                  equipment.data.customerSiteId
-                                  ? [
-                                      {
-                                        label:
-                                          "Địa điểm hiện tại của thiết bị (khác với lệnh)",
-                                        value: (
-                                          <RelatedName
-                                            area="organization"
-                                            path={`/sites/${equipment.data.customerSiteId}`}
-                                          />
-                                        ),
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                            />
-                            <WorkOrderLocation order={row} />
-                          </DataState>
-                        </ServiceCard>
-                        <ServiceCard title="Hồ sơ liên quan">
-                          {Boolean(row.serviceRequestId) && (
-                            <ServiceLink
-                              to={`/app/service-requests/${row.serviceRequestId}`}
-                            >
-                              Yêu cầu dịch vụ gốc
-                            </ServiceLink>
-                          )}
-                          {Boolean(row.maintenanceTaskId) && (
-                            <ServiceLink
-                              to={`/app/maintenance/${row.maintenanceTaskId}?kind=task`}
-                            >
-                              Công việc bảo trì gốc
-                            </ServiceLink>
-                          )}
-                          <ServiceLink
-                            to={`/app/equipment/${row.equipmentId}/timeline`}
-                          >
-                            Lịch sử thiết bị đã ghi nhận
-                          </ServiceLink>
-                        </ServiceCard>
-                      </aside>
-                    </div>
-                  ),
-                },
-                {
-                  key: "execution",
-                  label: "Thực hiện",
-                  buttonRef: executionTab,
-                  content: (
-                    <div className="sd-stack">
+                            ]
+                          : []),
+                      ...(row.accessInfo
+                        ? [
+                            {
+                              label: "Liên hệ và tiếp cận",
+                              value: value(row.accessInfo),
+                            },
+                          ]
+                        : []),
+                      ...(row.originalRoom &&
+                      row.originalRoom !== row.currentRoom
+                        ? [
+                            {
+                              label: "Vị trí khi lập lệnh",
+                              value: value(row.originalRoom),
+                            },
+                          ]
+                        : []),
+                      ...(row.lastMovedAt
+                        ? [
+                            {
+                              label: "Đổi vị trí gần nhất",
+                              value: formatDate(row.lastMovedAt, true),
+                            },
+                          ]
+                        : []),
+                      ...(!embedded && row.requestNo
+                        ? [
+                            {
+                              label: "Nguồn công việc",
+                              value: [
+                                row.issueCode,
+                                row.requestNo,
+                                row.workOrderNo,
+                              ]
+                                .filter(Boolean)
+                                .join(" → "),
+                            },
+                          ]
+                        : []),
+                      ...(row.updatedAt && row.updatedAt !== row.createdAt
+                        ? [
+                            {
+                              label: "Cập nhật gần nhất",
+                              value: formatDate(row.updatedAt, true),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                  {Boolean(planned) && (
+                    <small className="sd-muted">
+                      Lịch dự kiến chưa phải lịch hẹn đã được khách hàng xác
+                      nhận.
+                    </small>
+                  )}
+                </ServiceCard>
+                {canCoordinate && !readOnly && (
+                  <ManagerOrderActions
+                    key={id + ":" + revision}
+                    order={row}
+                    id={id}
+                    refresh={refresh}
+                  />
+                )}
+                {showExecution && (hasChecklist || !!logs.length) && (
+                  <div id="order-execution" className="sd-stack">
+                    {hasChecklist && (
                       <WorkOrderChecklist key={id} id={id} changed={refresh} />
+                    )}
+                    {!!logs.length && (
                       <ServiceCard title="Nhật ký thực hiện">
-                        <DataState
-                          loading={detail.loading}
-                          error={detail.error}
-                          retry={refresh}
-                        >
-                          <Slice source={composed.logs} empty="Chưa có nhật ký">
-                            {(data) => (
-                              <OrderHistory
-                                items={
-                                  Array.isArray(data) ? (data as Row[]) : []
-                                }
-                              />
-                            )}
-                          </Slice>
-                        </DataState>
+                        <OrderHistory items={logs} />
                       </ServiceCard>
-                    </div>
-                  ),
-                },
-                {
-                  key: "parts",
-                  label: "Vật tư",
-                  buttonRef: partsTab,
-                  content: (
-                    <div className="sd-stack">
-                      {profile?.roles.includes("SERVICE_MANAGER") && (
-                        <>
-                          <WorkOrderPartRequests
-                            key={`${id}:${getSessionGeneration()}`}
-                            workOrderId={id}
-                            workOrderNo={value(row.workOrderNo, "Lệnh đang mở")}
-                            status={row.status}
-                            prefill={requestPrefill}
-                          />
-                          <details className="sq-fold">
-                            <summary>
-                              Tham khảo phụ tùng theo báo giá đã duyệt
-                            </summary>
-                            <RecommendedParts
-                              workOrderId={id}
-                              onUseForRequest={(lines) =>
-                                setRequestPrefill((current) => ({
-                                  key: (current?.key ?? 0) + 1,
-                                  lines,
-                                }))
-                              }
-                            />
-                          </details>
-                        </>
-                      )}
-
-                      <ServiceCard
-                        title="Phụ tùng của công việc"
-                        description="Phân biệt lượng xuất, lượng trả, xác nhận sử dụng và lượng cần đối soát."
+                    )}
+                  </div>
+                )}
+                {hasReport && (
+                  <div id="order-report">
+                    <ServiceCard title="Báo cáo kỹ thuật">
+                      <DataState
+                        loading={detail.loading}
+                        error={detail.error}
+                        retry={refresh}
                       >
-                        <DataState
-                          loading={parts.loading}
-                          error={parts.error}
-                          retry={refresh}
+                        <Slice
+                          source={composed.report}
+                          empty="Chưa có báo cáo dịch vụ"
                         >
-                          {Array.isArray(parts.data) && parts.data.length ? (
-                            <div className="ws-table-wrap">
-                              <table className="ws-table">
-                                <thead>
-                                  <tr>
-                                    {[
-                                      "Phụ tùng",
-                                      "Đã xuất",
-                                      "Đã trả",
-                                      "Đã xác nhận dùng",
-                                      "Chưa đối soát",
-                                    ].map((label) => (
-                                      <th key={label}>{label}</th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {parts.data.map((item) => (
-                                    <tr key={String(item.id)}>
-                                      <td data-label="Phụ tùng">
-                                        <strong>
-                                          {value(
-                                            asRow(item.partSnapshot).name,
-                                            "Phụ tùng chưa có tên",
-                                          )}
-                                        </strong>
-                                        <small>
-                                          {value(
-                                            asRow(item.partSnapshot).sku,
-                                            "",
-                                          )}
-                                        </small>
-                                      </td>
-                                      <td data-label="Đã xuất">
-                                        {value(
-                                          item.quantityIssued,
-                                          "Chưa có số liệu",
-                                        )}
-                                      </td>
-                                      <td data-label="Đã trả">
-                                        {value(
-                                          item.quantityReturned,
-                                          "Chưa có số liệu",
-                                        )}
-                                      </td>
-                                      <td data-label="Đã xác nhận dùng">
-                                        {value(
-                                          item.quantityConfirmedUsed,
-                                          "Chưa có số liệu",
-                                        )}
-                                      </td>
-                                      <td data-label="Chưa đối soát">
-                                        {value(
-                                          item.quantityUnreconciled,
-                                          "Chưa có số liệu",
-                                        )}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          ) : (
-                            <EmptyState
-                              title="Chưa ghi nhận phụ tùng"
-                              description="Các lần xuất và trả kho gắn với lệnh này sẽ xuất hiện tại đây."
-                            />
-                          )}
-                          {Array.isArray(parts.data) &&
-                            parts.data.map((item) => (
-                              <UsageLedger key={String(item.id)} item={item} />
-                            ))}
-                        </DataState>
-                        <p className="sd-muted">
-                          Việc xuất/nhận trả và đối soát do người có quyền kho
-                          hoặc kỹ thuật viên thực hiện. Chưa có thông tin chi
-                          phí không đồng nghĩa phụ tùng miễn phí.
-                        </p>
-                      </ServiceCard>
-                    </div>
-                  ),
-                },
-                {
-                  key: "report",
-                  label: "Báo cáo",
-                  buttonRef: reportTab,
-                  content: (
-                    <div className="sd-stack sq-report">
-                      <ServiceCard title="Báo cáo kỹ thuật">
-                        <DataState loading={detail.loading} error={detail.error} retry={refresh}>
-                          <Slice source={composed.report} empty="Chưa có báo cáo dịch vụ">
-                            {(data) => {
-                              const report = asRow(data)
-                              return (
-                                <>
-                                  <ServiceFacts
-                                    items={[
-                                      {
-                                        label: "Kết quả",
-                                        value: serviceLabels[String(report.result)] ?? value(report.result),
-                                      },
-                                      {
-                                        label: "Ngày nộp",
-                                        value: formatDate(report.submittedAt, true),
-                                      },
-                                    ]}
-                                  />
-                                  {[
-                                    ["problemDescription", "Sự cố"],
-                                    ["rootCause", "Nguyên nhân"],
-                                    ["solution", "Giải pháp"],
-                                    ["customerSummary", "Tóm tắt cho khách hàng"],
-                                  ].map(([key, label]) => (
-                                    <div key={key}>
-                                      <h3>{label}</h3>
-                                      <p className="sd-prose">{value(report[key], "Chưa ghi nhận")}</p>
-                                    </div>
-                                  ))}
-                                  {Boolean(report.unresolvedReason) && (
+                          {(data) => {
+                            const report = asRow(data);
+                            return (
+                              <>
+                                <ServiceFacts
+                                  items={[
+                                    {
+                                      label: "Kết quả",
+                                      value:
+                                        serviceLabels[String(report.result)] ??
+                                        value(report.result),
+                                    },
+                                    {
+                                      label: "Ngày nộp",
+                                      value: formatDate(
+                                        report.submittedAt,
+                                        true,
+                                      ),
+                                    },
+                                  ]}
+                                />
+                                {[
+                                  ["problemDescription", "Sự cố"],
+                                  ["rootCause", "Nguyên nhân"],
+                                  ["solution", "Giải pháp"],
+                                  ["customerSummary", "Tóm tắt cho khách hàng"],
+                                ].map(([key, label]) => (
+                                  <div key={key}>
+                                    <h3>{label}</h3>
                                     <p className="sd-prose">
-                                      Lý do chưa giải quyết · {value(report.unresolvedReason)}
+                                      {value(report[key], "Chưa ghi nhận")}
                                     </p>
-                                  )}
-                                  {Boolean(signOff.status && signOff.status !== "NOT_APPLICABLE") && (
-                                    <p className="sd-prose">
-                                      <strong>Nghiệm thu · </strong>
-                                      {signOff.status === "SIGNED"
-                                        ? "Đã ký"
-                                        : signOff.status === "CUSTOMER_ABSENT"
-                                          ? "Khách vắng mặt"
-                                          : signOff.status === "CUSTOMER_REFUSED"
-                                            ? "Khách từ chối ký"
-                                            : value(signOff.status)}
-                                      {Boolean(signOff.notes) && <span> · {value(signOff.notes)}</span>}
-                                    </p>
-                                  )}
-                                </>
-                              )
-                            }}
-                          </Slice>
-                        </DataState>
-                      </ServiceCard>
-                      <AttachmentsPanel
-                        kind="WORK_ORDER"
-                        workOrderId={id}
-                        title="Ảnh hiện trường và tệp công việc"
-                        signatures={[
-                          {
-                            label: "Chữ ký báo giá",
-                            id: quote.signatureId,
-                            signer: quote.signer,
-                            title: quote.title,
-                            at: quote.at,
-                          },
-                          {
-                            label: "Chữ ký nghiệm thu",
-                            id: signOff.signatureAttachmentId,
-                            signer: signOff.signerName,
-                            title: signOff.signerTitle,
-                            at: signOff.signedAt,
-                          },
-                        ]
-                          .filter((sig) => typeof sig.id === "string" && sig.id)
-                          .map((sig) => ({
-                            id: String(sig.id),
-                            label: sig.label,
-                            signer: [sig.signer, sig.title].filter(Boolean).join(" · "),
-                            date: sig.at ? formatDate(sig.at, true) : "",
-                          }))}
-                        refreshKey={revision}
-                      />
-                      {reportSlice.status === "AVAILABLE" && Boolean(reportSlice.data) && (
+                                  </div>
+                                ))}
+                                {Boolean(report.unresolvedReason) && (
+                                  <p className="sd-prose">
+                                    Lý do chưa giải quyết ·{" "}
+                                    {value(report.unresolvedReason)}
+                                  </p>
+                                )}
+                                {Boolean(
+                                  signOff.status &&
+                                  signOff.status !== "NOT_APPLICABLE",
+                                ) && (
+                                  <p className="sd-prose">
+                                    <strong>Nghiệm thu · </strong>
+                                    {signOff.status === "SIGNED"
+                                      ? "Đã ký"
+                                      : signOff.status === "CUSTOMER_ABSENT"
+                                        ? "Khách vắng mặt"
+                                        : signOff.status === "CUSTOMER_REFUSED"
+                                          ? "Khách từ chối ký"
+                                          : value(signOff.status)}
+                                    {Boolean(signOff.notes) && (
+                                      <span> · {value(signOff.notes)}</span>
+                                    )}
+                                  </p>
+                                )}
+                              </>
+                            );
+                          }}
+                        </Slice>
+                      </DataState>
+                    </ServiceCard>
+                  </div>
+                )}
+                {(showExecution || hasReport || Boolean(quote.signatureId)) && (
+                  <div className="sd-stack sq-report">
+                    <AttachmentsPanel
+                      kind="WORK_ORDER"
+                      workOrderId={id}
+                      title="Ảnh hiện trường và tệp công việc"
+                      signatures={[
+                        {
+                          label: "Chữ ký báo giá",
+                          id: quote.signatureId,
+                          signer: quote.signer,
+                          title: quote.title,
+                          at: quote.at,
+                        },
+                        {
+                          label: "Chữ ký nghiệm thu",
+                          id: signOff.signatureAttachmentId,
+                          signer: signOff.signerName,
+                          title: signOff.signerTitle,
+                          at: signOff.signedAt,
+                        },
+                      ]
+                        .filter((sig) => typeof sig.id === "string" && sig.id)
+                        .map((sig) => ({
+                          id: String(sig.id),
+                          label: sig.label,
+                          signer: [sig.signer, sig.title]
+                            .filter(Boolean)
+                            .join(" · "),
+                          date: sig.at ? formatDate(sig.at, true) : "",
+                        }))}
+                      refreshKey={revision}
+                    />
+                    {reportSlice.status === "AVAILABLE" &&
+                      Boolean(reportSlice.data) && (
                         <AttachmentsPanel
                           kind="SERVICE_REPORT"
                           workOrderId={id}
@@ -1192,35 +970,122 @@ export default function ServiceManagerWorkOrder() {
                           refreshKey={revision}
                         />
                       )}
-                    </div>
-                  ),
-                },
-                {
-                  key: "history",
-                  label: "Lịch sử",
-                  buttonRef: historyTab,
-                  content: (
-                    <div className="sd-columns">
-                      <ServiceCard title="Thay đổi trạng thái">
-                        <DataState
-                          loading={detail.loading}
-                          error={detail.error}
-                          retry={refresh}
-                        >
-                          <Slice
-                            source={composed.history}
-                            empty="Chưa có thay đổi trạng thái"
-                          >
-                            {(data) => (
-                              <OrderHistory
-                                items={
-                                  Array.isArray(data) ? (data as Row[]) : []
-                                }
-                              />
-                            )}
-                          </Slice>
-                        </DataState>
+                  </div>
+                )}
+              </div>
+              <aside className={embedded ? "sd-stack" : "sm-request-aside"}>
+                {!embedded && <ServiceCard title="Thiết bị & khách hàng">
+                  <DataState
+                    loading={equipment.loading}
+                    error={equipment.error}
+                    retry={refresh}
+                  >
+                    <Link
+                      className="ws-text-link"
+                      to={"/app/equipment/" + row.equipmentId}
+                    >
+                      {value(
+                        asset?.displayName,
+                        value(
+                          asRow(asset?.model).name,
+                          value(asset?.assetCode, "Mở hồ sơ thiết bị"),
+                        ),
+                      )}
+                    </Link>
+                    <ServiceFacts
+                      items={[
+                        {
+                          label: "Mã thiết bị",
+                          value: value(asset?.assetCode, value(row.assetCode)),
+                        },
+                        { label: "Serial", value: value(asset?.serialNumber) },
+                        {
+                          label: "Khách hàng",
+                          value: (
+                            <RelatedName
+                              area="organization"
+                              path={
+                                customerId ? "/customers/" + customerId : null
+                              }
+                              to={
+                                customerId
+                                  ? "/app/customers/" + customerId
+                                  : undefined
+                              }
+                              fallback="Chưa tải được tên khách hàng"
+                            />
+                          ),
+                        },
+                        {
+                          label: "Địa điểm",
+                          value: (
+                            <RelatedName
+                              area="organization"
+                              path={siteId ? "/sites/" + siteId : null}
+                              fallback="Chưa tải được địa điểm của lệnh"
+                            />
+                          ),
+                        },
+                        ...(row.siteAddress
+                          ? [
+                              {
+                                label: "Địa chỉ",
+                                value: value(row.siteAddress),
+                              },
+                            ]
+                          : []),
+                        ...(row.currentRoom
+                          ? [{ label: "Vị trí", value: value(row.currentRoom) }]
+                          : []),
+                        ...(asset?.status
+                          ? [
+                              {
+                                label: "Tình trạng thiết bị",
+                                value: equipmentLifecycleLabel(asset.status),
+                              },
+                            ]
+                          : []),
+                        ...(siteId &&
+                        asset?.customerSiteId &&
+                        siteId !== asset.customerSiteId
+                          ? [
+                              {
+                                label:
+                                  "Địa điểm hiện tại của thiết bị (khác với lệnh)",
+                                value: (
+                                  <RelatedName
+                                    area="organization"
+                                    path={"/sites/" + asset.customerSiteId}
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                    {(!row.siteAddress ||
+                      (Boolean(row.locationId) && !row.currentRoom)) && (
+                      <WorkOrderLocation order={row} />
+                    )}
+                  </DataState>
+                </ServiceCard>}
+                {detail.error && (
+                  <DataState
+                    loading={false}
+                    error={detail.error}
+                    retry={refresh}
+                  >
+                    {null}
+                  </DataState>
+                )}
+                {(!!history.length || hasAssignments) && (
+                  <div id="order-history" className="sd-stack">
+                    {!!history.length && (
+                      <ServiceCard title={embedded ? "Lịch sử lệnh" : "Lịch sử xử lý"}>
+                        <OrderHistory items={history.slice().reverse()} />
                       </ServiceCard>
+                    )}
+                    {hasAssignments && (
                       <ServiceCard title="Lịch sử phân công">
                         <DataState
                           loading={detail.loading}
@@ -1290,11 +1155,167 @@ export default function ServiceManagerWorkOrder() {
                           </Slice>
                         </DataState>
                       </ServiceCard>
-                    </div>
-                  ),
-                },
-              ]}
-            />
+                    )}
+                  </div>
+                )}
+                {!embedded && <ServiceCard title="Hồ sơ liên quan">
+                  {Boolean(row.serviceRequestId) && (
+                    <ServiceLink
+                      to={`/app/service-requests/${row.serviceRequestId}`}
+                    >
+                      Yêu cầu dịch vụ gốc
+                    </ServiceLink>
+                  )}
+                  {Boolean(row.maintenanceTaskId) && (
+                    <ServiceLink
+                      to={`/app/maintenance/${row.maintenanceTaskId}?kind=task`}
+                    >
+                      Công việc bảo trì gốc
+                    </ServiceLink>
+                  )}
+                  <ServiceLink
+                    to={`/app/equipment/${row.equipmentId}/timeline`}
+                  >
+                    Lịch sử thiết bị đã ghi nhận
+                  </ServiceLink>
+                </ServiceCard>}
+              </aside>
+            </div>
+            {(completed || hasReport) && (
+              <ServiceCard
+                title={
+                  isMaintenance ? "Kết quả bảo trì" : "Kết quả và xác nhận"
+                }
+              >
+                <WorkOrderReadiness
+                  order={row}
+                  parts={parts.data}
+                  partsUnavailable={Boolean(parts.error)}
+                  revision={revision}
+                />
+              </ServiceCard>
+            )}
+            {(hasParts || (manager && executing) || Boolean(parts.error)) && (
+              <div id="order-parts" className="sd-stack">
+                {manager && (
+                  <details className="sm-request-fold" open={hasParts}>
+                    <summary>
+                      {hasParts ? "Phiếu phụ tùng" : "Yêu cầu phụ tùng"}
+                    </summary>
+                    <WorkOrderPartRequests
+                      key={`${id}:${getSessionGeneration()}`}
+                      workOrderId={id}
+                      workOrderNo={value(row.workOrderNo, "Lệnh đang mở")}
+                      status={row.status}
+                      prefill={requestPrefill}
+                    />
+                    {Boolean(row.serviceRequestId) && (
+                      <details className="sm-request-fold">
+                        <summary>
+                          Tham khảo phụ tùng theo báo giá đã duyệt
+                        </summary>
+                        <RecommendedParts
+                          workOrderId={id}
+                          onUseForRequest={(lines) =>
+                            setRequestPrefill((current) => ({
+                              key: (current?.key ?? 0) + 1,
+                              lines,
+                            }))
+                          }
+                        />
+                      </details>
+                    )}
+                  </details>
+                )}
+                {(Boolean(parts.data?.length) || Boolean(parts.error)) && (
+                  <ServiceCard
+                    title="Phụ tùng của công việc"
+                    description="Phân biệt lượng xuất, lượng trả, xác nhận sử dụng và lượng cần đối soát."
+                  >
+                    <DataState
+                      loading={parts.loading}
+                      error={parts.error}
+                      retry={refresh}
+                    >
+                      {Array.isArray(parts.data) && parts.data.length ? (
+                        <div className="ws-table-wrap">
+                          <table className="ws-table">
+                            <thead>
+                              <tr>
+                                {[
+                                  "Phụ tùng",
+                                  "Đã xuất",
+                                  "Đã trả",
+                                  "Đã xác nhận dùng",
+                                  "Chưa đối soát",
+                                ].map((label) => (
+                                  <th key={label}>{label}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {parts.data.map((item) => (
+                                <tr key={String(item.id)}>
+                                  <td data-label="Phụ tùng">
+                                    <strong>
+                                      {value(
+                                        asRow(item.partSnapshot).name,
+                                        "Phụ tùng chưa có tên",
+                                      )}
+                                    </strong>
+                                    <small>
+                                      {value(asRow(item.partSnapshot).sku, "")}
+                                    </small>
+                                  </td>
+                                  <td data-label="Đã xuất">
+                                    {value(
+                                      item.quantityIssued,
+                                      "Chưa có số liệu",
+                                    )}
+                                  </td>
+                                  <td data-label="Đã trả">
+                                    {value(
+                                      item.quantityReturned,
+                                      "Chưa có số liệu",
+                                    )}
+                                  </td>
+                                  <td data-label="Đã xác nhận dùng">
+                                    {value(
+                                      item.quantityConfirmedUsed,
+                                      "Chưa có số liệu",
+                                    )}
+                                  </td>
+                                  <td data-label="Chưa đối soát">
+                                    {value(
+                                      item.quantityUnreconciled,
+                                      "Chưa có số liệu",
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <EmptyState
+                          title="Chưa ghi nhận phụ tùng"
+                          description="Các lần xuất và trả kho gắn với lệnh này sẽ xuất hiện tại đây."
+                        />
+                      )}
+                      {Array.isArray(parts.data) &&
+                        parts.data.map((item) => (
+                          <UsageLedger key={String(item.id)} item={item} />
+                        ))}
+                    </DataState>
+                    <p className="sd-muted">
+                      Việc xuất/nhận trả và đối soát do người có quyền kho hoặc
+                      kỹ thuật viên thực hiện. Chưa có thông tin chi phí không
+                      đồng nghĩa phụ tùng miễn phí.
+                    </p>
+                  </ServiceCard>
+                )}
+              </div>
+            )}
           </>
         )}
       </DataState>

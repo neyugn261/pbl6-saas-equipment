@@ -17,7 +17,7 @@ export type NavigationItem = {
 };
 export const roleNames: Record<WorkspaceRole, string> = {
   PLATFORM_ADMIN: "Quản trị nền tảng",
-  TENANT_ADMIN: "Quản trị doanh nghiệp",
+  TENANT_ADMIN: "Quản lý doanh nghiệp",
   SERVICE_MANAGER: "Quản lý dịch vụ",
   DISPATCHER: "Điều phối viên",
   TECHNICIAN: "Kỹ thuật viên",
@@ -246,37 +246,44 @@ const links: NavigationItem[] = [
     roles: ["TENANT_ADMIN", "INVENTORY_STAFF"],
   },
   {
+    path: "/app/organization/company",
+    label: "Thông tin doanh nghiệp",
+    group: "Quản lý doanh nghiệp",
+    icon: "Building2",
+    roles: ["TENANT_ADMIN"],
+  },
+  {
     path: "/app/organization/service-branches",
     label: "Ngoại lệ phân bổ",
-    group: "Quản trị doanh nghiệp",
+    group: "Quản lý doanh nghiệp",
     icon: "MapPin",
     roles: ["TENANT_ADMIN"],
   },
   {
     path: "/app/organization/branches",
-    label: "Chi nhánh",
-    group: "Quản trị doanh nghiệp",
+    label: "Cơ sở",
+    group: "Quản lý doanh nghiệp",
     icon: "MapPin",
+    roles: ["TENANT_ADMIN"],
+  },
+  {
+    path: "/app/organization/users",
+    label: "Nhân sự",
+    group: "Quản lý doanh nghiệp",
+    icon: "Users",
     roles: ["TENANT_ADMIN"],
   },
   {
     path: "/app/organization/activity",
     label: "Nhật ký hoạt động",
-    group: "Quản trị doanh nghiệp",
+    group: "Quản lý doanh nghiệp",
     icon: "History",
-    roles: ["TENANT_ADMIN"],
-  },
-  {
-    path: "/app/organization/users",
-    label: "Người dùng",
-    group: "Quản trị doanh nghiệp",
-    icon: "Users",
     roles: ["TENANT_ADMIN"],
   },
   {
     path: "/app/subscription",
     label: "Gói thuê bao",
-    group: "Quản trị doanh nghiệp",
+    group: "Quản lý doanh nghiệp",
     icon: "Layers",
     roles: ["TENANT_ADMIN"],
   },
@@ -384,12 +391,15 @@ export function navigationFor(roles: readonly string[]) {
     .filter(
       (item) =>
         item.path !== "/app/organization/service-branches" &&
+        !(roles.includes("SERVICE_MANAGER") && item.path === "/app/work-orders") &&
         item.roles.some((role) => roles.includes(role)),
     )
     .map((item) => ({
       ...item,
       label:
-        roles.includes("CUSTOMER_ADMIN") && item.path === "/portal/profile"
+        roles.includes("SERVICE_MANAGER") && item.path === "/app/service-requests"
+          ? "Quản lý dịch vụ"
+          : roles.includes("CUSTOMER_ADMIN") && item.path === "/portal/profile"
           ? "Hồ sơ cá nhân"
           : roles.includes("TENANT_ADMIN") &&
               item.path === "/app/service-requests"

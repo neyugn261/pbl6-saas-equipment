@@ -3,15 +3,61 @@ import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { StatusBadge } from "../components/Badges";
 import type { Page } from "../types/domain";
-import { AccountIdentity, AdminDialog, State } from "./administration-ui";
+import { AccountIdentity, AdminDialog, Feedback, State } from "./administration-ui";
+import { useMutation } from "./administration-form";
 import { useDirectory } from "./registration-data";
 import { DirectoryPagination } from "./registration-shared";
 import {
   CancelInvitationDialog,
   InvitationDelivery,
   InvitationExpiry,
+  InvitationState,
   type TenantAdmin,
 } from "./TenantProvisioning";
+
+function resendInvitation(id: string) {
+  return api.identity("/users/staff-invitations/" + id + "/resend", { method: "POST" });
+}
+
+export function StaffInvitationDialog({ account, close, done }: {
+  account: TenantAdmin;
+  close: () => void;
+  done: (action: "resent" | "revoked") => void;
+}) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const action = useMutation();
+  if (confirmCancel) return (
+    <CancelInvitationDialog
+      admin={account}
+      area="organization"
+      path={`/staff-invitations/${account.id}`}
+      close={() => setConfirmCancel(false)}
+      onRemoved={() => done("revoked")}
+    />
+  );
+  return (
+    <AdminDialog title="Chi tiết lời mời" busy={action.busy} close={close}>
+      <div className="admin-stack">
+        <AccountIdentity name={account.fullName} email={account.email} />
+        <div className="admin-account-status">
+          <InvitationState account={account} />
+          <InvitationDelivery account={account} />
+        </div>
+        <p className="admin-dialog-context">Mời lại sẽ gửi liên kết mới đến {account.email} và vô hiệu hóa liên kết cũ.</p>
+        <Feedback action={action} />
+        <div className="ws-form-actions admin-form-actions">
+          <button type="button" className="ws-button ws-button--secondary admin-invitation-cancel"
+            disabled={action.busy} onClick={() => setConfirmCancel(true)}>Thu hồi</button>
+          <button type="button" className="ws-button ws-button--primary" disabled={action.busy}
+            onClick={() => void action.run(async () => {
+              await resendInvitation(account.id);
+              done("resent");
+            })}>{action.busy ? "Đang mời lại…" : "Mời lại"}</button>
+        </div>
+      </div>
+    </AdminDialog>
+  );
+}
 
 export default function StaffInvitations({
   close,
@@ -160,12 +206,7 @@ export default function StaffInvitations({
                               return;
                             send(true);
                             try {
-                              await api.identity(
-                                "/users/staff-invitations/" +
-                                  account.id +
-                                  "/resend",
-                                { method: "POST" },
-                              );
+                              await resendInvitation(account.id);
                               setMessage("Đã xếp hàng gửi lời mời mới.");
                               refresh((x) => x + 1);
                             } catch (e) {

@@ -616,7 +616,7 @@ CREATE TABLE service_requests (
     customer_id UUID NOT NULL, -- Logical reference to organization_db.customers.id
     equipment_id UUID NOT NULL, -- Logical reference to asset_db.equipments.id
     requester_id UUID NOT NULL, -- Logical reference to identity_db.users.id
-    type VARCHAR(30) NOT NULL CHECK (type IN ('WARRANTY', 'REPAIR', 'MAINTENANCE', 'INSPECTION')),
+    type VARCHAR(30) NOT NULL CHECK (type IN ('WARRANTY', 'REPAIR', 'INSPECTION')),
     priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'
         CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'URGENT')),
     title VARCHAR(200) NOT NULL,
@@ -860,6 +860,7 @@ CREATE TABLE work_orders (
     UNIQUE (tenant_id, work_order_no),
     UNIQUE (tenant_id, id),
     CHECK ((service_request_id IS NOT NULL) <> (maintenance_task_id IS NOT NULL)),
+    CONSTRAINT work_orders_maintenance_requires_task CHECK (type <> 'MAINTENANCE' OR maintenance_task_id IS NOT NULL),
     CONSTRAINT chk_work_orders_maintenance_replacement CHECK (
         (maintenance_replacement_request_id IS NULL AND replaces_work_order_id IS NULL)
         OR (

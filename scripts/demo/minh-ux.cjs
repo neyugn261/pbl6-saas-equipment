@@ -158,12 +158,12 @@ async function main() {
         assert.equal(result.reference, repeated.reference, 'Public inquiry replay must not duplicate');
         inquiry = { id: result.reference };
       }
-      const title = `DEMO UX · Khảo sát máy ${code}`;
+      const title = `DEMO UX · Máy phát tiếng ồn ${code}`;
       let request = await ensure(S + '?pageSize=100', portal, row => row.title === title, S,
-        { equipmentId: equipment.id, type: 'MAINTENANCE', priority: 'NORMAL', title, description: `${marker} · Khảo sát trước khi xác định bảo hành và dự toán.` });
+        { equipmentId: equipment.id, type: 'REPAIR', priority: 'NORMAL', title, description: `${marker} · Máy phát tiếng ồn bất thường khi hoạt động.` });
       if (request.status === 'NEW' && !verifyOnly) request = await call(`${S}/${request.id}/review`, manager, 'POST', {});
       const order = await ensure(W + '?pageSize=100', manager, row => row.serviceRequestId === request.id, W,
-        { serviceRequestId: request.id, type: 'INSPECTION', title });
+        { serviceRequestId: request.id, type: 'REPAIR', title });
       await call(`${W}/${order.id}`, manager);
       const scopedInquiries = await call(A + '/public-qr-inquiries?pageSize=100', manager);
       assert.ok(scopedInquiries.items.some(row => row.id === inquiry.id), 'Manager must see the demo inquiry');

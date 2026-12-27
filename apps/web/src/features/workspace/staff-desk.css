@@ -141,6 +141,11 @@
 .staff-desk .registration-directory__pagination > div { display: flex; gap: 8px; }
 .desk-footer,.desk-assignment { padding: 14px 20px; border-top: 1px solid var(--shop-line); color:var(--shop-muted); font-size:12px; }
 .desk-footer span { margin-right:auto; }
+@media(min-width:1051px) {
+  .staff-desk .desk-layout .service-desk-metrics:has(> :nth-child(5)) {
+    grid-template-columns:repeat(5,minmax(0,1fr));
+  }
+}
 @media(max-width:1050px){
   .desk-layout { grid-template-columns:minmax(0,1fr); }
   .desk-side { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
