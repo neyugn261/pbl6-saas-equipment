@@ -32,7 +32,11 @@ describe('Identity Users & Internal API (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
 
-  it('lets Platform Admin browse tenant accounts with invitation metadata, filters and pagination', async () => {
+  // Keep repository pagination and privacy coverage independent of the retired HTTP route.
+  const directory = (query: Partial<Parameters<UsersRepository['listPlatformUsers']>[1]> = {}) =>
+    app.get(UsersRepository).listPlatformUsers(tenantA, { page: 1, pageSize: 20, ...query });
+
+  it('filters internal tenant accounts with invitation metadata, filters and pagination', async () => {
     const invited = await createUser(prisma, {
       tenantId: tenantA, userType: 'TENANT_STAFF', email: 'pending.employee@tenant-a.com',
       password: null, status: 'INVITED', roles: ['TECHNICIAN'],
@@ -41,27 +45,27 @@ describe('Identity Users & Internal API (e2e)', () => {
       userId: invited, purpose: 'ACCOUNT_ACTIVATION', tokenHash: 'private-token-hash',
       expiresAt: new Date(Date.now() + 3600_000),
     } });
-    const list = (query = {}) => http().get(`/platform/tenants/${tenantA}/users`)
-      .query(query).set('Authorization', `Bearer ${platformAdminToken}`);
-    const result = await list().expect(200);
-    expect(result.body.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([adminUserIdA, invited]));
-    expect(result.body.items.every((user: { tenantId: string }) => user.tenantId === tenantA)).toBe(true);
-    expect(result.body.items.some((user: { userType: string }) => user.userType === 'CUSTOMER')).toBe(true);
-    const pending = await list({ status: 'INVITED', userType: 'TENANT_STAFF', q: 'pending.employee', role: 'TECHNICIAN' }).expect(200);
-    expect(pending.body.total).toBe(1);
-    expect(pending.body.items[0]).toMatchObject({ id: invited, invitation: { usedAt: null }, activatedAt: null });
-    expect(JSON.stringify(result.body)).not.toMatch(/passwordHash|tokenHash|ciphertext|private-token-hash/);
-    const first = await list({ pageSize: 1 }).expect(200);
-    const second = await list({ pageSize: 1, page: 2 }).expect(200);
-    expect(first.body.items).toHaveLength(1);
-    expect(first.body.total).toBe(result.body.total);
-    expect(first.body.items[0].id).not.toBe(second.body.items[0].id);
-    await list({ customerId: 'invalid' }).expect(400);
-    await http().get('/platform/tenants/00000000-0000-4000-8000-000000000999/users')
-      .set('Authorization', `Bearer ${platformAdminToken}`).expect(404);
-    await http().get(`/platform/tenants/${tenantA}/users`).expect(401);
-    for (const token of [tenantAdminTokenA, tenantAdminTokenB, customerAdminTokenA, techTokenA]) {
-      await http().get(`/platform/tenants/${tenantA}/users`).set('Authorization', `Bearer ${token}`).expect(403);
+    const list = directory;
+    const result = await list();
+    expect(result.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([adminUserIdA, invited]));
+    expect(result.items.every((user) => user.tenantId === tenantA)).toBe(true);
+    expect(result.items.some((user: { userType: string }) => user.userType === 'CUSTOMER')).toBe(true);
+    const pending = await list({ status: 'INVITED', userType: 'TENANT_STAFF', q: 'pending.employee', role: 'TECHNICIAN' });
+    expect(pending.total).toBe(1);
+    expect(pending.items[0]).toMatchObject({ id: invited, invitation: { usedAt: null }, activatedAt: null });
+    expect(JSON.stringify(result)).not.toMatch(/passwordHash|tokenHash|ciphertext|private-token-hash/);
+    const first = await list({ pageSize: 1 });
+    const second = await list({ pageSize: 1, page: 2 });
+    expect(first.items).toHaveLength(1);
+    expect(first.total).toBe(result.total);
+    expect(first.items[0].id).not.toBe(second.items[0].id);
+  });
+
+  it('keeps the detailed tenant directory unavailable for every role', async () => {
+    const path = `/platform/tenants/${tenantA}/users`;
+    await http().get(path).expect(404);
+    for (const token of [platformAdminToken, tenantAdminTokenA, tenantAdminTokenB, customerAdminTokenA, techTokenA]) {
+      await http().get(path).set('Authorization', `Bearer ${token}`).expect(404);
     }
   });
 
@@ -76,20 +80,19 @@ describe('Identity Users & Internal API (e2e)', () => {
       expiresAt: new Date(Date.now() + 3600_000),
     } });
     await prisma.userRole.updateMany({ where: { userId: pending }, data: { assignedBy: admin.id } });
-    const list = (customerId: string) => http().get(`/platform/tenants/${tenantA}/users`)
-      .query({ customerId }).set('Authorization', `Bearer ${platformAdminToken}`);
-    const before = await list(CUSTOMER_A).expect(200);
-    expect(before.body.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([admin.id, pending]));
-    expect(before.body.items.find((user: { id: string }) => user.id === pending)).toMatchObject({ customerId: CUSTOMER_A, membershipStatus: null });
+    const list = (customerId: string) => directory({ customerId });
+    const before = await list(CUSTOMER_A);
+    expect(before.items.map((user: { id: string }) => user.id)).toEqual(expect.arrayContaining([admin.id, pending]));
+    expect(before.items.find((user: { id: string }) => user.id === pending)).toMatchObject({ customerId: CUSTOMER_A, membershipStatus: null });
     await prisma.userCustomerLink.create({ data: {
       tenantId: tenantA, userId: pending, customerId: CUSTOMER_OTHER,
       membershipId: '00000000-0000-4000-8000-000000000299', status: 'INACTIVE', sourceChangedAt: new Date(),
     } });
-    const after = await list(CUSTOMER_A).expect(200);
-    expect(after.body.items.some((user: { id: string }) => user.id === pending)).toBe(false);
-    const moved = await list(CUSTOMER_OTHER).expect(200);
-    expect(moved.body.items).toHaveLength(1);
-    expect(moved.body.items[0]).toMatchObject({ id: pending, customerId: CUSTOMER_OTHER, membershipStatus: 'INACTIVE' });
+    const after = await list(CUSTOMER_A);
+    expect(after.items.some((user: { id: string }) => user.id === pending)).toBe(false);
+    const moved = await list(CUSTOMER_OTHER);
+    expect(moved.items).toHaveLength(1);
+    expect(moved.items[0]).toMatchObject({ id: pending, customerId: CUSTOMER_OTHER, membershipStatus: 'INACTIVE' });
   });
 
   it.each(['TENANT_STAFF', 'CUSTOMER'] as const)(
@@ -111,6 +114,7 @@ describe('Identity Users & Internal API (e2e)', () => {
         if (scenario !== 'missing') {
           await prisma.accountToken.create({ data: {
             userId: id, purpose: 'ACCOUNT_ACTIVATION', tokenHash: `directory-filter-${scenario}`,
+            createdAt: new Date(Date.now() - 7200_000),
             expiresAt: new Date(Date.now() + (['expired', 'renewed', 'active'].includes(scenario) ? -3600_000 : 3600_000)),
             usedAt: ['used', 'renewed', 'active'].includes(scenario) ? new Date() : null,
           } });
@@ -123,20 +127,19 @@ describe('Identity Users & Internal API (e2e)', () => {
         }
         if (['valid', 'renewed', 'active'].includes(scenario)) expected.push(id);
       }
-      const query = { q: 'directory-filter', role, userType,
+      const query: Parameters<typeof directory>[0] = { q: 'directory-filter', role, userType,
         ...(userType === 'CUSTOMER' ? { customerId: CUSTOMER_A } : {}) };
-      const list = (extra = {}) => http().get(`/platform/tenants/${tenantA}/users`)
-        .query({ ...query, ...extra }).set('Authorization', `Bearer ${platformAdminToken}`);
-      const all = await list().expect(200);
-      expect(all.body.total).toBe(3);
-      expect(all.body.items.map((user: { id: string }) => user.id).sort()).toEqual(expected.sort());
-      const first = await list({ status: 'INVITED', pageSize: 1 }).expect(200);
-      const second = await list({ status: 'INVITED', pageSize: 1, page: 2 }).expect(200);
-      expect(first.body.total).toBe(2);
-      expect(second.body.total).toBe(2);
-      expect(first.body.items).toHaveLength(1);
-      expect(second.body.items).toHaveLength(1);
-      expect(first.body.items[0].id).not.toBe(second.body.items[0].id);
+      const list = (extra = {}) => directory({ ...query, ...extra });
+      const all = await list();
+      expect(all.total).toBe(3);
+      expect(all.items.map((user: { id: string }) => user.id).sort()).toEqual(expected.sort());
+      const first = await list({ status: 'INVITED', pageSize: 1 });
+      const second = await list({ status: 'INVITED', pageSize: 1, page: 2 });
+      expect(first.total).toBe(2);
+      expect(second.total).toBe(2);
+      expect(first.items).toHaveLength(1);
+      expect(second.items).toHaveLength(1);
+      expect(first.items[0].id).not.toBe(second.items[0].id);
     },
   );
 
@@ -720,12 +723,12 @@ describe('Identity Users & Internal API (e2e)', () => {
         .send({ roles: [] })
         .expect(200);
       expect(removed.body.roles).toEqual([]);
-      const restored = await http()
+      await http()
         .patch(`/platform/tenants/${tenantA}/admins/${secondAdmin}/roles`)
         .set('Authorization', `Bearer ${platformAdminToken}`)
         .send({ roles: ['TENANT_ADMIN'] })
-        .expect(200);
-      expect(restored.body.roles).toEqual(['TENANT_ADMIN']);
+        .expect(404);
+      expect(await prisma.userRole.count({ where: { userId: secondAdmin } })).toBe(0);
     });
   });
 
