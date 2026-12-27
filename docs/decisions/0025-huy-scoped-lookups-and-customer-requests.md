@@ -17,7 +17,7 @@ recipient-scoped notifications. Service databases remain independent.
    customer scope. Import rows provide codes, never an authorization scope.
    There is no 50-record business cap. Contact `code` is nullable and unique
    among live contacts of a customer; existing contacts remain valid.
-2. Service Manager loses `service_request:create`; only CUSTOMER_ADMIN retains it under [ADR 0035](0035-site-members-and-customer-receipt.md).
+2. Service Manager loses `service_request:create`; CUSTOMER_ADMIN and the assigned CUSTOMER_SITE_MANAGER have it under [ADR 0035](0035-site-members-and-customer-receipt.md).
    The shared permission catalog is the current authorization source used to
    derive permissions from role claims. Therefore old access tokens lose the
    permission as soon as services run the new catalog; refresh sessions do not

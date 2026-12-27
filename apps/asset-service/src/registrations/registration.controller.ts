@@ -38,6 +38,7 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  SiteManagerAccess,
   AllowUserTypes,
   BranchScoped,
   CurrentUser,
@@ -59,6 +60,7 @@ import { RegistrationService } from './registration.service';
 @RequirePermissions('equipment_handover:respond')
 export class CustomerReceiptController {
   constructor(private readonly service: RegistrationService) {}
+  @SiteManagerAccess('equipment_handover:respond')
   @Post(':id/confirm-receipt')
   @HttpCode(200)
   receive(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {

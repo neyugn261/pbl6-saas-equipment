@@ -57,10 +57,10 @@ Phân quyền sử dụng RBAC. Không tự ý tạo thêm hệ thống role tù
 
 Áp dụng [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md) cho Customer Portal và [ADR 0034](docs/decisions/0034-onsite-service.md) cho sửa chữa, bảo hành.
 
-1. Khi nhập Excel, Asset Service ghi nhận máy DELIVERED đủ điều kiện theo ngày giao đã có. Với PENDING đủ điều kiện, Customer Admin xác nhận nhận máy trong danh sách. Ngày bấm theo giờ Việt Nam là ngày bàn giao. Giữ riêng luồng phiếu bàn giao.
+1. Asset Service ghi nhận máy DELIVERED theo ngày giao hợp lệ khi nhập Excel. Customer Admin hoặc Site Manager đúng cơ sở xác nhận máy PENDING đủ điều kiện. Lấy ngày Việt Nam và báo cho Customer Admin khi Site Manager nhận máy.
 2. Customer User quét QR bằng điện thoại và đăng nhập. Backend kiểm tra thiết bị, doanh nghiệp và quyền ACTIVE tại đúng Customer Site. Nếu thiếu quyền, người dùng có thể xin gia nhập. QR chỉ nhận diện thiết bị.
-3. Customer User gửi Issue Report cho Customer Site Manager. Người quản lý xác minh, từ chối, đóng nội bộ hoặc chuyển lên Customer Admin. Báo lỗi do quản lý lập đi thẳng tới Customer Admin.
-4. Chỉ Customer Admin có quyền tạo Service Request, trực tiếp hoặc từ báo lỗi đủ điều kiện. Biểu mẫu liên hệ QR công khai không tạo Service Request.
+3. Cả ba vai trò khách hàng được báo lỗi. Site Manager trong cơ sở được giao hoặc Customer Admin có thể xác minh, từ chối, đóng nội bộ hoặc gửi thẳng cho nhà cung cấp. Không yêu cầu chuyển cấp.
+4. Customer Admin và Site Manager được tạo Service Request trực tiếp hoặc từ báo lỗi, bổ sung thông tin và xem bảo trì theo phạm vi. Chỉ Customer Admin phản hồi dự toán. Biểu mẫu QR công khai không tạo Service Request.
 5. Service Manager của chi nhánh phụ trách tiếp nhận và kiểm tra bảo hành. Với REPAIR và WARRANTY, quản lý tạo Work Order loại REPAIR từ REVIEWING và phân công Technician.
 6. Technician chẩn đoán tại hiện trường. Với ca có phí, đại diện tại chỗ ký hoặc từ chối phương án. Kho cấp vật tư theo đúng phiên bản đã được phép.
 7. Technician hoàn tất checklist, báo cáo và nghiệm thu. Hệ thống đồng bộ kết quả và gửi thông báo theo phạm vi người nhận.

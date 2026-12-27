@@ -1,4 +1,4 @@
-import { BranchScoped } from '@pbl6/auth';
+import { BranchScoped, SiteManagerAccess } from '@pbl6/auth';
 import {
   Controller,
   Get,
@@ -22,6 +22,7 @@ import { PublishedAttachmentsService } from './published-attachments.service';
 @BranchScoped()
 @Controller('internal/service-request-attachments')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
+@SiteManagerAccess('service_request:read')
 @RequirePermissions('service_request:read')
 @UseInterceptors(AttachmentErrorInterceptor)
 export class PublishedAttachmentsController {

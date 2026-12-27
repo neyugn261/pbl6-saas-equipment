@@ -105,3 +105,30 @@ describe('NotificationEventsConsumer broker dispatch', () => {
     },
   );
 });
+
+it('notifies active customer admins once for a site receipt', async () => {
+  const findMany = jest.fn().mockResolvedValue([
+    { userId: 'admin', accountStatus: 'ACTIVE', membershipStatus: 'ACTIVE' },
+    { userId: 'inactive', accountStatus: 'ACTIVE', membershipStatus: 'REVOKED' },
+  ]);
+  const create = jest.fn();
+  const tx = {
+    processedEvent: { createMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 }) },
+    recipientSnapshot: { findMany }, notification: { create },
+  };
+  const service = new NotificationEventsService({
+    $transaction: (fn: (db: typeof tx) => Promise<void>) => fn(tx),
+  } as never);
+  const event = {
+    eventType: Events.EquipmentReceiptConfirmed.type, eventVersion: 1, eventId: 'event',
+    aggregateId: 'device', tenantId: 'tenant',
+    payload: { customerId: 'customer', customerSiteId: 'site', assetCode: 'XY', equipmentId: 'device', confirmedBy: 'manager' },
+  } as unknown as EventEnvelope;
+  await service.handle(event);
+  await service.handle(event);
+  expect(findMany).toHaveBeenCalledWith({ where: {
+    tenantId: 'tenant', userType: 'CUSTOMER', customerId: 'customer', roleCodes: { array_contains: ['CUSTOMER_ADMIN'] },
+  } });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create.mock.calls[0][0].data).toMatchObject({ userId: 'admin', customerSiteId: 'site', sourceEventId: 'event' });
+});

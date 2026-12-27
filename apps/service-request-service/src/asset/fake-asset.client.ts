@@ -9,9 +9,10 @@ export class FakeAssetClient implements AssetClient {
   readonly equipment = new Map<string, EquipmentReference>();
   readonly warranties = new Map<string, WarrantyStatus>();
 
-  async searchEquipmentIds(query: string, _accessToken: string): Promise<string[]> {
+  async searchEquipmentIds(query: string, _accessToken: string, siteId?: string): Promise<string[]> {
     const term = query.toLowerCase();
     return [...this.equipment.values()]
+      .filter(row => !siteId || row.customerSiteId === siteId)
       .filter(({ assetCode, equipmentName }) =>
         assetCode.toLowerCase().includes(term) || equipmentName?.toLowerCase().includes(term),
       )

@@ -204,9 +204,9 @@ export class SitesRepository {
       const site = await tx.customerSite.update({ where: { id }, data: { ...data, routingVersion: { increment: 1 } },
       });
       if (data.status === 'INACTIVE' && await tx.customerSiteMember.count({
-        where: { customerSiteId: id, status: { in: ['ACTIVE', 'PENDING'] } },
+        where: { customerSiteId: id, status: 'ACTIVE' },
       })) {
-        throw new ConflictException('Hãy thu hồi quyền nhân viên và xử lý các yêu cầu đang chờ trước khi ngừng cơ sở.');
+        throw new ConflictException('Hãy thu hồi quyền nhân viên trước khi ngừng cơ sở.');
       }
       if (site.deletedAt || site.status !== 'ACTIVE') await retireManager(tx, site.id);
       await enqueueSiteRouting(tx, site);
@@ -278,12 +278,11 @@ export class LocationTree {
     });
   }
 
-  hasLiveChildren(id: string): Promise<boolean> {
-    return this.tx.location
-      .count({
-        where: { parentId: id, customerSiteId: this.siteId, deletedAt: null },
-      })
-      .then((count) => count > 0);
+  childTypes(id: string) {
+    return this.tx.location.findMany({
+      where: { parentId: id, customerSiteId: this.siteId, deletedAt: null },
+      select: { type: true },
+    });
   }
 
   create(data: Prisma.LocationUncheckedCreateInput): Promise<Location> {

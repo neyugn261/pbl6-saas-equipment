@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import {
   BadRequestException,
   Body,
@@ -63,18 +64,20 @@ class Close {
   @IsString() @Matches(/\S/) @MaxLength(2000) reviewNote!: string;
 }
 class Triage extends Close {
-  @IsIn(['ESCALATED', 'CLOSED', 'REJECTED']) decision!: 'ESCALATED' | 'CLOSED' | 'REJECTED';
+  @IsIn(['CLOSED', 'REJECTED']) decision!: 'CLOSED' | 'REJECTED';
 }
 export class Forward extends Content {
   @IsIn(CUSTOMER_REQUEST_TYPES) type!: CustomerRequestType;
   @IsOptional() @IsIn(PRIORITIES) priority?: RequestPriority;
   @IsOptional() @IsString() @MaxLength(2000) reviewNote?: string;
 }
+// RESOLVED and CLOSED share an event state but have distinct inbox labels.
+const issueFilters = [...ISSUE_STATES, 'AWAITING_CONFIRMATION', 'ACTION_REQUIRED'] as const;
 class Filters extends PaginationQueryDto {
   @IsOptional() @IsUUID() siteId?: string;
   @IsOptional()
-  @IsIn(ISSUE_STATES)
-  displayStatus?: (typeof ISSUE_STATES)[number];
+  @IsIn(issueFilters)
+  displayStatus?: (typeof issueFilters)[number];
   @IsOptional() @IsString() @MaxLength(200) q?: string;
   @IsOptional() @IsDateString({ strict: true }) @MaxLength(10) from?: string;
   @IsOptional() @IsDateString({ strict: true }) @MaxLength(10) to?: string;
@@ -108,7 +111,7 @@ function present(
     ...rest,
     displayStatus: display(row.status, request?.status, row.siteReview),
     awaitingConfirmation: request?.status === 'RESOLVED',
-    ...(p.roles.includes('CUSTOMER_ADMIN')
+    ...(!p.roles.includes('CUSTOMER_USER')
       ? { serviceRequestId, requestNo: request?.requestNo }
       : {}),
   };
@@ -132,6 +135,7 @@ export class IssuesController {
             OR: [
               { reportedBy: p.userId },
               { siteReviewedBy: p.userId },
+              { reviewedBy: p.userId },
               { status: 'PENDING' },
               { status: 'FORWARDED', request: { status: { in: openRequests } } },
             ],
@@ -193,6 +197,7 @@ export class IssuesController {
   async upload(
     @CurrentUser() p: Principal,
     @Body('qrToken') token: string,
+    @Body('equipmentId') equipmentId: string,
     @UploadedFile() file: { buffer: Buffer; mimetype: string },
   ) {
     if (p.roles.includes('CUSTOMER_USER')) {
@@ -206,6 +211,13 @@ export class IssuesController {
         },
         file,
       );
+    }
+    if (p.roles.includes('CUSTOMER_ADMIN')) {
+      if (!isUUID(equipmentId)) throw new BadRequestException();
+      const asset = await this.assets.getEquipment(equipmentId, p.accessToken);
+      const { tenantId, customerId } = scope(p);
+      if (!asset || asset.id !== equipmentId || asset.customerId !== customerId) throw new NotFoundException();
+      return this.photos.upload({ tenantId, customerId, customerSiteId: asset.customerSiteId, reportedBy: p.userId }, file);
     }
     return this.photos.upload(mine(p), file);
   }
@@ -396,15 +408,18 @@ export class IssuesController {
       ];
     }
     const st = f.displayStatus;
-    if (st === 'SITE_PENDING') where.siteReview = 'WAITING';
+    if (st === 'ACTION_REQUIRED') where.status = 'PENDING';
+    else if (st === 'SITE_PENDING') where.siteReview = 'WAITING';
     else if (st === 'SITE_REJECTED') where.siteReview = 'REJECTED';
     else if (st === 'PENDING' || st === 'CLOSED_INTERNAL') {
       where.status = st;
-      // SQL NULL denotes reports created directly by managers.
+      // Pending reports exclude those awaiting site verification.
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : []),
-        { OR: [{ siteReview: null }, { siteReview: st === 'PENDING' ? 'ESCALATED' : 'CLOSED' }] },
+        st === 'PENDING' ? { siteReview: null } : { OR: [{ siteReview: null }, { siteReview: 'CLOSED' }] },
       ];
+    } else if (st === 'AWAITING_CONFIRMATION' || st === 'COMPLETED') {
+      where.request = { status: st === 'COMPLETED' ? 'CLOSED' : 'RESOLVED' };
     } else if (st) where.request = { status: { in: groups[st] } };
     if (f.from && f.to && f.from > f.to) throw new BadRequestException();
     where.createdAt = {
@@ -443,8 +458,7 @@ export class IssuesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: Triage,
   ) {
-    const { tenantId, customerId, customerSiteId } = mine(p);
-    const escalate = input.decision === 'ESCALATED';
+    const { tenantId, customerId, customerSiteId } = scope(p);
     await this.db.$transaction(async (tx) => {
       const changed = await tx.customerIssueReport.updateMany({
         where: {
@@ -458,16 +472,11 @@ export class IssuesController {
         data: {
           siteReview: input.decision,
           siteReviewedBy: p.userId,
-          siteNote: input.reviewNote.trim(),
           revision: { increment: 1 },
-          ...(!escalate
-            ? {
-                status: 'CLOSED_INTERNAL',
-                reviewedBy: p.userId,
-                reviewedAt: new Date(),
-                reviewNote: input.reviewNote.trim(),
-              }
-            : {}),
+          status: 'CLOSED_INTERNAL',
+          reviewedBy: p.userId,
+          reviewedAt: new Date(),
+          reviewNote: input.reviewNote.trim(),
         },
       });
       if (!changed.count) throw new ConflictException('Báo lỗi không còn chờ xác minh.');
@@ -475,16 +484,18 @@ export class IssuesController {
       await issueEvent(
         tx,
         row,
-        escalate ? 'PENDING' : input.decision === 'REJECTED' ? 'SITE_REJECTED' : 'CLOSED_INTERNAL',
+        input.decision === 'REJECTED' ? 'SITE_REJECTED' : 'CLOSED_INTERNAL',
       );
     });
     return this.detail(p, id);
   }
+  @SiteManagerAccess('issue_report:review')
   @Post(':id/close')
   @RequirePermissions('issue_report:review')
   close(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() input: Close) {
     return this.review(p, id, input);
   }
+  @SiteManagerAccess('service_request:create')
   @Post(':id/forward')
   @RequirePermissions('issue_report:review', 'service_request:create')
   async forward(
@@ -494,7 +505,7 @@ export class IssuesController {
   ) {
     const row = await this.detail(p, id);
     if (row.serviceRequestId) return row;
-    if (row.status !== 'PENDING' || row.siteReview === 'WAITING') throw new ConflictException();
+    if (row.status !== 'PENDING') throw new ConflictException();
     const insert = await this.requests.prepareCreation(
       p,
       {
@@ -525,7 +536,7 @@ export class IssuesController {
       const row = await tx.customerIssueReport.findFirst({ where });
       if (!row) throw new NotFoundException();
       if (insert && row.serviceRequestId) return;
-      if (row.status !== 'PENDING' || row.siteReview === 'WAITING') throw new ConflictException();
+      if (row.status !== 'PENDING') throw new ConflictException();
       const sr = await insert?.(tx);
       const status = sr ? 'FORWARDED' : 'CLOSED_INTERNAL';
       const updated = await tx.customerIssueReport.update({
@@ -535,6 +546,9 @@ export class IssuesController {
           reviewedAt: new Date(),
           reviewNote: input.reviewNote?.trim(),
           revision: { increment: 1 },
+          ...(row.siteReview === 'WAITING' ? {
+            siteReview: sr ? null : 'CLOSED', siteReviewedBy: p.userId,
+          } : {}),
           serviceRequestId: sr?.id,
           status,
         },

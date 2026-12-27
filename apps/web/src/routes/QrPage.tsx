@@ -67,7 +67,7 @@ function EquipmentQr() {
             <p>Số sê-ri: {equipment.serialNumber}</p>
             <p>Trạng thái: {equipment.status}</p>
             <div className="m1-actions">
-              <Link className="m1-button" to={profile?.roles.includes('CUSTOMER_SITE_MANAGER') ? '/portal/site-equipment?equipment='+equipment.id+'&report=1' : `/equipment/${equipment.id}`}>
+              <Link className="m1-button" to={profile?.roles.includes('CUSTOMER_SITE_MANAGER') ? '/portal/site-info?equipment='+equipment.id+'&report=1' : `/equipment/${equipment.id}`}>
                 {profile?.roles.includes('CUSTOMER_SITE_MANAGER')?'Báo lỗi cơ sở':'Xem thiết bị'}
               </Link>
               {profile &&

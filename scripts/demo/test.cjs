@@ -88,7 +88,6 @@ async function main() {
   assert.equal(before.organization.customer_sites, 6);
   assert.equal(before.organization.tenant_contracts, 9);
   assert.equal(before.organization.tenant_contract_attachments, 1);
-  assert.equal(before.asset.equipment_handovers, 0);
   assert.equal(before.asset.equipment_registrations, 12);
   assert.equal(before.workorder.service_reports, 2);
   assert.equal(before.workorder.report_attachments, 2);

@@ -196,6 +196,7 @@ export class ServiceQualityService {
       const ids = await this.assets.searchEquipmentIds(
         '',
         p.accessToken,
+        undefined,
         q.categoryId,
       );
       filters.push(Prisma.sql`r.equipment_id=ANY(${ids}::uuid[])`);

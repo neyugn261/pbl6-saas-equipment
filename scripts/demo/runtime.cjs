@@ -405,7 +405,7 @@ class DemoRuntime {
             path.join(root, 'apps/notification-service/dist/events/notification-events.service.js'),
           );
           const events = this.apps.notification.get(NotificationEventsService);
-          await this.dbs.notification.$transaction(tx => events.reconcileTenant(tx, require('./catalog.cjs').tenant.id, true));
+          await this.dbs.notification.$transaction(tx => events.reconcileTenant(tx, this.options.tenantId ?? require('./catalog.cjs').tenant.id, true));
         }
         stable = busy ? 0 : stable + 1;
         return stable >= 5;

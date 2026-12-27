@@ -11,7 +11,7 @@ Customer Admin cấp tài khoản cho một người phụ trách một Customer
 | Thao tác | Customer Admin | Customer Site Manager | Customer User |
 |---|---|---|---|
 | Xem cơ sở và thiết bị | Toàn khách hàng của mình | Một cơ sở đang được giao | Giữ nguyên từng API hiện có |
-| Quản lý tài khoản cơ sở, thay hoặc thu hồi | Có, trong cùng khách hàng | Không | Không |
+| Quản lý tài khoản cơ sở và thay người phụ trách | Có, trong cùng khách hàng | Không | Không |
 | Báo lỗi nội bộ | Xem, đóng hoặc chuyển tiếp toàn khách hàng | Tạo, xem của chính mình tại cơ sở hiện tại | Không |
 | Tạo SR trực tiếp / phản hồi báo giá | Có / Có | Không / Không | Có / Không |
 | Thông báo và mật khẩu | Cá nhân | Cá nhân, thông báo đúng cơ sở | Giữ nguyên |
@@ -34,7 +34,7 @@ Customer Site là cơ sở bên mua. Branch vẫn là chi nhánh bên cung cấp
 | Giai đoạn | Công việc và thành phần phụ trách | Điều kiện hoàn thành |
 |---|---|---|
 | 1. Thiết kế | Ghi phần sửa đổi ADR 0003/0004, đối chiếu ADR 0005/0006, ERD, SQL, OpenAPI, event và ma trận quyền. Chốt các đề xuất ở mục 10. | Mô tả được cả luồng thành công, thu hồi, thử lại và dữ liệu cũ trước khi sửa runtime. |
-| 2. Tài khoản và phân công | Shared auth, Identity, Organization, Gateway. Thêm catalog, migration riêng từng DB, cấp tài khoản, đổi mật khẩu, đồng bộ, thay và thu hồi. | Hai lệnh cấp đồng thời chỉ có một người được giao. Chưa đồng bộ hoặc đã thu hồi thì không đọc được dữ liệu. |
+| 2. Tài khoản và phân công | Shared auth, Identity, Organization, Gateway. Thêm catalog, migration riêng từng DB, cấp tài khoản, đổi mật khẩu, đồng bộ và thay người phụ trách. | Hai lệnh cấp đồng thời chỉ có một người được giao. Chưa đồng bộ hoặc đã thu hồi thì không đọc được dữ liệu. |
 | 3. Thiết bị | Organization cung cấp thông tin cơ sở hiện tại. Asset giới hạn danh sách, tổng số, chi tiết, bảo hành và tham chiếu nội bộ. | Danh sách, số đếm và dữ liệu phụ cùng phạm vi. Người phụ trách A chỉ đọc được A. |
 | 4. Báo lỗi | Service Request quản lý báo lỗi, ảnh, tra cứu, đóng, chuyển tiếp, trạng thái. Gateway định tuyến. | Trước xác nhận có 0 SR. Sau nhiều lần xác nhận thành công vẫn chỉ có 1 SR cùng bộ lịch sử và event ban đầu. |
 | 5. Thông báo | Identity và Notification đồng bộ người nhận. Service Request phát sự kiện theo kết quả xử lý. | Đúng người nhận, không trùng khi phát lại, không gửi nội dung riêng cho nhà cung cấp. |
@@ -49,13 +49,13 @@ Customer Site là cơ sở bên mua. Branch vẫn là chi nhánh bên cung cấp
 - **Identity** thêm role cố định CUSTOMER_SITE_MANAGER thuộc CUSTOMER, cập nhật catalog, seed và migration quyền. Mở rộng user_customer_links với customer_site_id, loại và revision nguồn. Thêm must_change_password mặc định false và temporary_password_expires_at nullable vào users. Giữ riêng thông tin cấp tài khoản đang chờ gồm tenant, customer, user, site dự kiến, người cấp và khóa thao tác. Thông tin này giúp tìm lại tài khoản trước khi có event, không cấp quyền đọc nghiệp vụ.
 - **Shared auth** cập nhật claims, principal, verifier, scope, guard và token fixture trong packages/testing. Đề xuất quyền site_manager:manage, issue_report:review cho Customer Admin. Quản lý cơ sở có customer_site:read_self, equipment:read_site, issue_report:create, issue_report:read_self và notification:read. Dùng chức năng đổi mật khẩu cá nhân hiện có sau lần đầu. Chỉ cấp role qua quy trình chuyên biệt của Customer Admin, từ chối ghép thêm role khác hoặc sửa bằng API quản lý role thông thường.
 
-### 4.2. Cấp, thay và thu hồi
+### 4.2. Cấp và thay quản lý
 
 1. Customer Admin chọn cơ sở. Backend lấy tenant/customer từ phiên, xác minh cơ sở còn hoạt động và cùng khách hàng. Identity kiểm tra email theo quy ước hiện tại, lưu tài khoản INVITED, role, hash mã kích hoạt và email chờ gửi trong một transaction. Không ghi mật khẩu vào log, event, bản nháp hoặc phản hồi.
 2. Gọi Organization bằng token của Admin và correlation ID. Organization xác thực tài khoản đích qua lookup nội bộ Identity, bao gồm chủ sở hữu tài khoản chờ, loại tài khoản và role. Tránh giữ transaction DB trong lúc gọi HTTP.
 3. Trong transaction Organization, khóa hàng cơ sở, tuần tự hóa theo user như [repository hiện có](../../apps/organization-service/src/memberships/memberships.repository.ts), kiểm tra lại site/customer đang hoạt động, người hiện tại và revision. Khi thay người, chuyển người cũ sang INACTIVE và gán người mới cùng transaction, ghi outbox cho cả hai. Nếu thất bại thì người cũ vẫn giữ phân công. Dùng cùng thứ tự khóa khi liên quan nhiều user. Xung đột trả 409 và yêu cầu tải lại.
 4. Nếu tạo tài khoản xong nhưng gán lỗi, hiển thị “Chờ phân công” cùng thao tác thử lại bằng userId đã lưu. Nếu mất phản hồi, đọc lại phân công trước khi thử. Cùng khóa và cùng dữ liệu trả lại kết quả cũ, không tạo tài khoản thứ hai, không đặt lại mật khẩu. Không tự nhận tài khoản trùng email của khách khác. Khi đã gán nhưng Identity chưa nhận event, hiển thị “Đang đồng bộ”.
-5. Thu hồi chỉ kết thúc phân công. Thao tác khóa vô hiệu hóa đăng nhập và phiên ngay tại Identity. Đề xuất khóa vẫn giữ chỗ đến khi Admin thu hồi hoặc thay người. Khi ngừng hoạt động hoặc xóa mềm site, kết thúc phân công và ghi outbox cùng transaction. Kích hoạt lại site cần phân công mới. Giữ nguyên reported_by và lịch sử dù người báo không còn quyền.
+5. Chỉ thay người phụ trách khi đã chọn quản lý kế nhiệm. Cả hai tài khoản giữ vai trò quản lý. Khóa tài khoản giữ phân công và vô hiệu hóa đăng nhập, phiên hiện có tại Identity. Khi ngừng hoạt động hoặc xóa mềm site, kết thúc phân công và ghi outbox cùng transaction. Kích hoạt lại site cần phân công mới. Giữ nguyên reported_by và lịch sử dù người báo không còn quyền.
 
 ### 4.3. Đăng nhập lần đầu và thu hồi tức thời
 
@@ -74,7 +74,7 @@ Dùng [proxy hiện có](../../apps/api-gateway/src/proxy/proxy.middleware.ts) c
 | POST `/identity/site-managers` | Admin gửi fullName, email, phone tùy chọn, customerSiteId và provisionKey. Tạo tài khoản INVITED và gửi email chứa liên kết đặt mật khẩu dùng một lần trong 24 giờ. Trả thông tin tài khoản và trạng thái phân công. |
 | GET `/identity/site-managers` | Admin tìm tài khoản của doanh nghiệp mình, kể cả tài khoản đang chờ, bị khóa hoặc có thể gán. Hỗ trợ tra cứu theo nhóm ID. |
 | POST `/identity/site-managers/:id/lock` và POST `/identity/site-managers/:id/reset-temporary-password` | Khóa hoặc cấp lại mật khẩu tạm. Đặt mật khẩu không tự mở khóa. |
-| GET, PUT, DELETE `/organization/sites/:id/manager` | Xem người phụ trách hoặc null, gán/thay bằng userId hoặc thu hồi. Khi ghi phải kiểm tra người cũ và phiên bản mong đợi. PUT cũng hỗ trợ thử lại. |
+| GET, PUT `/organization/sites/:id/manager` | Xem người phụ trách hoặc null, gán hoặc thay bằng userId. Khi ghi phải kiểm tra người cũ và phiên bản mong đợi. PUT cũng hỗ trợ thử lại. |
 | POST `/auth/change-initial-password` | Mã dùng một lần và mật khẩu mới. Áp dụng chính sách mật khẩu hiện có và giới hạn tần suất cho cả alias Identity. |
 | GET `/organization/sites/:id` | Quản lý chỉ đọc thông tin cơ sở được giao. |
 | GET `/assets/equipment` và `/assets/equipment/:id` | Dùng lại API hiện có, giới hạn theo phân công. |
@@ -165,7 +165,7 @@ Mọi màn hình cần trạng thái tải, chưa có dữ liệu, lỗi, thử 
 | 09 | Gửi forward lặp, hai Admin cùng gửi, đóng và chuyển đồng thời | Chỉ có một kết quả hợp lệ. Nếu chuyển, chỉ một SR, một lịch sử NEW và một bộ outbox khởi tạo. Gửi lại trả liên kết cũ. |
 | 10 | Lỗi ghi liên kết hoặc outbox, thiết bị đổi cơ sở trước khi duyệt | Không có SR mồ côi, báo lỗi vẫn chờ. Có thể tải lại và xử lý tiếp. |
 | 11 | SR qua tất cả trạng thái ở mục 6, gồm từ chối báo giá, mở lại, hủy | Chi tiết, danh sách, lọc, số đếm cùng kết quả. Phát lại event không nhân đôi thông báo. |
-| 12 | Thay, thu hồi, khóa hoặc ngừng site khi sự kiện chưa đồng bộ | Phiên cũ mất quyền ngay ở Asset, Organization, báo lỗi, ảnh và thông báo. Dịch vụ xác minh gián đoạn thì không trả dữ liệu. |
+| 12 | Thay quản lý, khóa tài khoản hoặc ngừng hoạt động cơ sở khi sự kiện chưa đồng bộ | Phiên cũ mất quyền ngay ở Asset, Organization, báo lỗi, ảnh và thông báo. Dịch vụ xác minh gián đoạn thì không trả dữ liệu. |
 | 13 | Hồi quy CUSTOMER_USER, Customer Admin và nhân viên nhà cung cấp | Giữ nguyên danh sách cơ sở hiện tại, tạo và theo dõi SR trực tiếp, phản hồi báo giá đúng vai trò, tuyến Branch, bảo hành và Work Order. |
 | 14 | Web qua Gateway, ảnh hợp lệ, ảnh lỗi, mất kết nối và mở lại | Điều hướng đúng vai trò, không gửi trùng, tệp tạm được dọn, người dùng có thể phục hồi thao tác. |
 

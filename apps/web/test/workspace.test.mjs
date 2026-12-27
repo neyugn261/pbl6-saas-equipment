@@ -326,19 +326,8 @@ test('request filter reset clears search, status, priority and sorting, and retu
   }
 });
 
-test('handover filters preserve the customer endpoint and clear the active search and status together', () => {
-  const fixture = operationsFixture({ roles: ['CUSTOMER_USER'], userType: 'CUSTOMER' }, 'page=2&q=serial&status=ACTIVATED', { items: [], total: 21 });
-  const tree = fixture.render('WorkspaceHandoverPage');
-  assert.ok(fixture.calls[0].path.startsWith('/my/equipment-handovers?'));
-  const toolbar = nodes(tree, node => node.type === 'table-toolbar')[0];
-  assert.equal(toolbar.props.query, 'serial');
-  toolbar.props.onReset();
-  assert.equal(fixture.params().toString(), '');
-  const resetTree = fixture.render('WorkspaceHandoverPage');
-  assert.equal(nodes(resetTree, node => node.type === 'table-toolbar')[0].props.onReset, undefined);
-});
 
-test('only customer admins can open the support dialog, preserving list filters and page', () => {
+test('customer admins and site managers can open the support dialog, preserving list filters and page', () => {
   for (const role of ['SERVICE_MANAGER','CUSTOMER_ADMIN','CUSTOMER_USER','CUSTOMER_SITE_MANAGER']) {
     const search = 'page=2&q=pump&status=NEW';
     const fixture = operationsFixture({ roles:[role], userType:role === 'SERVICE_MANAGER' ? 'TENANT_STAFF' : 'CUSTOMER' },search,{items:[],total:0});
@@ -347,9 +336,10 @@ test('only customer admins can open the support dialog, preserving list filters 
     const heading = nodes(tree, node => node.type === 'PageHeading')[0];
     const actions = nodes(heading.props.actions, node => node.props['aria-haspopup'] === 'dialog');
     const empty = nodes(tree, node => node.type === 'EmptyState')[0];
-    assert.equal(actions.length, role === 'CUSTOMER_ADMIN' ? 1 : 0);
-    assert.equal(Boolean(empty.props.action),role === 'CUSTOMER_ADMIN');
-    if(role !== 'CUSTOMER_ADMIN') continue;
+    const allowed = ['CUSTOMER_ADMIN','CUSTOMER_SITE_MANAGER'].includes(role);
+    assert.equal(actions.length, allowed ? 1 : 0);
+    assert.equal(Boolean(empty.props.action),allowed);
+    if(!allowed) continue;
     assert.equal(actions[0].type,'button');
     const popup = () => nodes(render(),n=>n.type==='request-form')[0]?.props.popup;
     actions[0].props.onClick();
@@ -490,6 +480,22 @@ test('equipment identity uses the model name when needed and does not repeat the
   }
 });
 
+test("customer maintenance tabs retain equipment and reset filters specific to the previous tab", () => {
+  for (const [page, active, target] of [
+    ["WorkspaceMaintenancePage", "tasks", "history"],
+    ["WorkspaceMaintenanceHistoryPage", "history", "plans"],
+  ]) {
+    const fixture = operationsFixture({ roles: ["CUSTOMER_ADMIN"], userType: "CUSTOMER" },
+      `equipmentId=machine&tab=${active}&page=2&status=COMPLETED`, { items: [], total: 0 });
+    const tree = fixture.render(page);
+    const tabs = nodes(tree, n => n.props.active === active)[0];
+    const buttons = nodes(tabs.type(tabs.props), n => n.type === "button");
+    assert.equal(buttons.length, 3);
+    buttons[target === "history" ? 2 : 0].props.onClick();
+    assert.deepEqual([...new URLSearchParams(fixture.params())], [["tab", target], ["equipmentId", "machine"]]);
+  }
+});
+
 test("customer maintenance history never renders internal notes and uses inclusive Vietnam date bounds", () => {
   const fixture = operationsFixture({ roles: ["CUSTOMER_ADMIN"], userType: "CUSTOMER" }, "from=2026-11-01&to=2026-11-06", {
     items: [{ id: "history", eventType: "PLAN_UPDATED", reasonInternal: "PRIVATE_REASON", actorId: "PRIVATE_ACTOR_ID", customerNote: "Public explanation", changes: {
@@ -510,4 +516,37 @@ test("customer maintenance history never renders internal notes and uses inclusi
   const url = new URL(history.path, "http://local");
   assert.equal(url.searchParams.get("from"), "2026-11-01T00:00:00+07:00");
   assert.equal(url.searchParams.get("to"), "2026-11-06T23:59:59.999+07:00");
+});
+
+test('service queue keeps the selected order and filters in the return link without changing the API query', () => {
+  const rows = ['one', 'two'].map(id => ({ id, workOrderNo: 'WO-' + id, status: 'IN_PROGRESS', title: id, onsite: { step: 'WAITING' } }));
+  const fixture = operationsFixture({roles:['SERVICE_MANAGER'], userType:'TENANT_STAFF'}, 'page=2&status=IN_PROGRESS', {items:rows, total:24});
+  function render() {
+    const tree = fixture.render('WorkspaceWorkOrdersPage');
+    const queue = nodes(tree, node => node.type?.name === 'ServiceQueue')[0];
+    return queue.type(queue.props);
+  }
+  let tree = render();
+  const select = nodes(tree, n => n.type === 'button' && n.props['aria-pressed'] === false).at(-1);
+  select.props.onClick();
+  tree = render();
+  const link = nodes(tree,n => n.type === 'a' && n.props.to === '/app/work-orders/two')[0];
+  assert.equal(link.props.state.returnTo, '/app/work-orders?page=2&status=IN_PROGRESS&focus=two');
+  assert.ok(!fixture.calls.some(c => c.path.includes('focus=')));
+  nodes(tree, n => n.type === 'button' && n.props.children === 'Bảng')[0].props.onClick();
+  assert.equal(nodes(render(), n => n.type === 'table').length, 1);
+});
+
+test('onsite guidance never overrides terminal states and requires an actual warehouse receipt', () => {
+  const tab = webTab(async () => { throw Error('Unexpected request'); });
+  const { workOrderNextStep } = tab.load('features/workspace/service-detail-data.ts');
+  const step = (status, onsite) => workOrderNextStep({status, onsite});
+  const waiting = {step:'WAITING', ticket:{requestNo:'PR-123', fulfillmentStatus:'PARTIALLY_ISSUED'}};
+  assert.match(step('IN_PROGRESS',waiting)[0], /Chờ kho/);
+  assert.match(step('IN_PROGRESS',waiting)[1], /PR-123/);
+  assert.match(step('IN_PROGRESS',{...waiting,ticket:{fulfillmentStatus:'FULLY_ISSUED'}})[0], /cấp đủ/);
+  assert.match(step('IN_PROGRESS',{step:'QUOTE',proposal:{total:410000}})[1], /410.000/);
+  for (const status of ['CANCELLED','COMPLETED','ON_HOLD','ASSIGNED'])
+    assert.deepEqual(step(status,waiting), step(status,null));
+  assert.deepEqual(step('IN_PROGRESS',{step:'UNKNOWN'}),step('IN_PROGRESS',null));
 });

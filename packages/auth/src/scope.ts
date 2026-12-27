@@ -61,6 +61,11 @@ export function scopeWhere(scope: DataScope): {
     : { tenantId: scope.tenantId, customerId: scope.customerId };
 }
 
+/** Only for models that carry the site reference. */
+export function siteScopeWhere(scope: DataScope) {
+  return { ...scopeWhere(scope), ...(scope.customerSiteId ? { customerSiteId: scope.customerSiteId } : {}) };
+}
+
 export function isInScope(
   scope: DataScope,
   row: { tenantId: string; customerId?: string | null },

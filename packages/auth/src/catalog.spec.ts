@@ -98,3 +98,14 @@ describe('RBAC catalog', () => {
     expect(canAssignRole(['TENANT_ADMIN'], 'NOPE')).toBe(false);
   });
 });
+
+it('shares site operations without granting estimate approval to site managers', () => {
+  for (const role of ['CUSTOMER_ADMIN', 'CUSTOMER_SITE_MANAGER'] as const) {
+    expect(ROLE_PERMISSIONS[role]).toEqual(expect.arrayContaining([
+      'equipment_handover:respond', 'issue_report:create', 'issue_report:triage', 'issue_report:review',
+      'service_request:create', 'service_request:read', 'maintenance:read', 'equipment:move_site',
+    ]));
+  }
+  expect(ROLE_PERMISSIONS.CUSTOMER_SITE_MANAGER).not.toContain('cost_estimate:respond');
+  expect(ROLE_PERMISSIONS.CUSTOMER_USER).not.toContain('service_request:create');
+});

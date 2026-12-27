@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -7,13 +8,17 @@ import { dataScope, type Principal } from '@pbl6/auth';
 import { ServiceHttpClient, UpstreamError } from '@pbl6/service-kit';
 import type { PrismaService } from '../prisma/prisma.service';
 export const active = { status: 'ACTIVE', membershipKind: 'SITE_MANAGER' };
-export async function identity<T>(path: string, p: Principal) {
+export async function identity<T>(path: string, p: Principal, body?: object) {
   try {
-    return await new ServiceHttpClient({
+    const client = new ServiceHttpClient({
       name: 'identity-service',
       baseUrl: process.env.IDENTITY_SERVICE_URL!,
-    }).get<T>(path, { accessToken: p.accessToken });
+    });
+    const options = { accessToken: p.accessToken };
+    return body ? await client.post<T>(path, body, options) : await client.get<T>(path, options);
   } catch (e) {
+    if (e instanceof UpstreamError && e.status === 409)
+      throw new ConflictException('Email đã được sử dụng. Nếu nhân viên đã kích hoạt tài khoản trong doanh nghiệp, hãy chọn tài khoản có sẵn.');
     if (e instanceof UpstreamError && e.status === 404)
       throw new NotFoundException();
     if (e instanceof UpstreamError && [401, 403].includes(e.status))

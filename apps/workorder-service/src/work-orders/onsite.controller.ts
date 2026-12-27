@@ -19,7 +19,7 @@ import {
   dataScope,
   branchWhere,
   AllowUserTypes,
-  BranchScoped,
+  BranchScoped, SiteManagerAccess,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -320,6 +320,7 @@ export class OnsiteController {
 
 @BranchScoped()
 @Controller('onsite-requests')
+@SiteManagerAccess('service_request:read')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class VisitSummaryController {
   constructor(private readonly db: PrismaService) {}
@@ -341,6 +342,7 @@ export class VisitSummaryController {
         tenantId: scope.tenantId,
         serviceRequestId: id,
         ...(manager ? branchWhere(p) : { customerId: scope.customerId! }),
+        ...(scope.customerSiteId ? { customerSiteId: scope.customerSiteId } : {}),
         onsite: { not: Prisma.DbNull },
       },
       orderBy: { createdAt: 'desc' },

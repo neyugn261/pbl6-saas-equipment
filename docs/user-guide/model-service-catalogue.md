@@ -46,7 +46,7 @@ Ví dụ: model đã có `BH-01`, phiên bản `1`, bảo hành 24 tháng. Muố
 
 - Bảng **Tất cả model** có cột **Số thiết bị**, lấy số hồ sơ thiết bị đã ghi nhận và gắn với model trong tenant. Nhập file 01 chưa tạo thiết bị nên có thể hiển thị 0; nhập file 02 thành công sẽ tăng số này. Nhập lại serial đã có không tạo thêm thiết bị để tăng số đếm.
 - Sau khi nhập có model mới, popup nhắc **Đã thêm lô model mới**, kèm nút **Đến Bàn làm việc**. Quản lý dịch vụ cũng nhận thông báo chung qua cơ chế sự kiện hiện có; bấm thông báo mở mục **Model cần gói bảo trì**.
-- Bàn làm việc quản lý dịch vụ gồm các số cần chú ý và ba mục: **Dịch vụ cần xử lý**, **Model cần gói bảo trì**, **Lô cần hoàn tất lịch**. Trong mỗi mục, chọn một hồ sơ ở danh sách bên trái để xem tóm tắt và mở trang xử lý ở bên phải. Trên màn hình hẹp, chi tiết nằm dưới danh sách.
+- Bàn làm việc quản lý dịch vụ gồm **Model cần gói bảo trì**, **Dịch vụ cần xử lý**, **Kiểm tra điều phối** và **Lô cần hoàn tất lịch**. Chọn thẻ để xem danh sách. Bấm vào bất kỳ vị trí nào trên dòng model, yêu cầu, lệnh hoặc lô để mở trang xử lý tương ứng.
 - Danh sách model cần gói chỉ gồm model hoạt động, đã có bảo hành danh mục và chưa có gói bảo trì hoạt động, kể cả model có 0 thiết bị. Tạo gói từ model rồi quay lại Bàn làm việc: model ra khỏi hàng chờ. Nếu ngừng toàn bộ gói của model, model sẽ xuất hiện lại. Tài khoản quản trị doanh nghiệp có thể xem hàng chờ theo liên kết; quyền tạo gói vẫn thuộc quản lý dịch vụ.
 - Lô cần hoàn tất lịch lấy những nhóm lô/model đã chọn gói nhưng còn chờ lập lịch. Không yêu cầu tạo bảo trì riêng trên từng thiết bị. Model cần cấu hình gói và thiết bị đã chọn gói cần hoàn tất lịch là hai công việc khác nhau.
 

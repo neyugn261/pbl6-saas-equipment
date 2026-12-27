@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { dataScope, siteScopeWhere, type Principal } from '@pbl6/auth';
 import {
   ServiceHttpClient,
   PaginationQueryDto,
@@ -23,6 +23,7 @@ import { calendarDate, dateText, vietnamToday } from '../common/calendar';
 import { planResponse, taskResponse } from './plans.service';
 
 export class JourneyQuery extends PaginationQueryDto {
+  @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
   @IsOptional() @IsUUID() planId?: string;
   @IsOptional() @IsUUID() taskId?: string;
@@ -41,6 +42,7 @@ export class JourneyService {
     taskId?: string,
   ) {
     const scope = dataScope(p);
+    scope.customerSiteId ??= q.siteId;
     if (q.from && q.to && new Date(q.from) > new Date(q.to))
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
@@ -49,7 +51,7 @@ export class JourneyService {
     if (
       planId &&
       !(await this.db.maintenancePlan.findFirst({
-        where: { ...scopeWhere(scope), id: planId },
+        where: { ...siteScopeWhere(scope), id: planId },
       }))
     )
       throw missing();
@@ -59,7 +61,7 @@ export class JourneyService {
         where: {
           tenantId: scope.tenantId,
           id: taskId,
-          maintenancePlan: scopeWhere(scope),
+          maintenancePlan: siteScopeWhere(scope),
         },
       }))
     )
@@ -70,7 +72,7 @@ export class JourneyService {
         : {}),
       tenantId: scope.tenantId,
       plan: {
-        ...scopeWhere(scope),
+        ...siteScopeWhere(scope),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       },
       ...((planId ?? q.planId) ? { planId: planId ?? q.planId } : {}),
@@ -119,7 +121,7 @@ export class JourneyService {
       where: {
         id,
         tenantId: scope.tenantId,
-        maintenancePlan: scopeWhere(scope),
+        maintenancePlan: siteScopeWhere(scope),
       },
       include: {
         maintenancePlan: true,
@@ -210,12 +212,18 @@ export class JourneyService {
       .map((plan) => ({ name: plan.name, date: dateText(plan.nextDueDate) }));
   }
 
-  async summary(p: Principal, equipmentId?: string, branchId?: string) {
+  async summary(
+    p: Principal,
+    equipmentId?: string,
+    branchId?: string,
+    siteId?: string,
+  ) {
     if (branchId && !p.roles.includes('TENANT_ADMIN'))
       throw new ForbiddenException();
     const scope = dataScope(p);
+    scope.customerSiteId ??= siteId;
     const where: Prisma.MaintenancePlanWhereInput = {
-      ...scopeWhere(scope),
+      ...siteScopeWhere(scope),
       ...(branchId ? { branchId } : {}),
       ...(equipmentId ? { equipmentId } : {}),
     };
@@ -235,51 +243,64 @@ export class JourneyService {
         },
       ],
     };
-    const [plans, next, groups, overdueTasks, attention, overduePlans, finished] =
-      await Promise.all([
-        this.db.maintenancePlan.groupBy({
-          by: ['status'],
-          where,
-          _count: true,
-        }),
-        this.db.maintenancePlan.findFirst({
-          where: eligible,
-          orderBy: [{ nextDueDate: 'asc' }, { id: 'asc' }],
-        }),
-        this.db.maintenanceTask.groupBy({
-          by: ['status'],
-          where: tasks,
-          _count: true,
-        }),
-        this.db.maintenanceTask.count({
-          where: {
-            ...tasks,
-            status: { in: ['PENDING', 'WORK_ORDER_CREATED'] },
-            scheduledDate: { lt: today },
-          },
-        }),
-        this.db.maintenanceTask.findMany({
-          where: {
-            ...tasks,
-            OR: [
-              { status: { in: ['PENDING', 'FAILED'] } },
-              { status: 'WORK_ORDER_CREATED', scheduledDate: { lt: today } },
-            ],
-          },
-          include: { maintenancePlan: { select: { equipmentId: true } } },
-          orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
-          take: 5,
-        }),
-        this.db.maintenancePlan.count({
-          where: { ...eligible, nextDueDate: { lte: today } },
-        }),
-        this.db.maintenanceTask.findMany({where:{...tasks,status:'COMPLETED',completedAt:{not:null}},select:{scheduledDate:true,completedAt:true}}),
-      ]);
+    const [
+      plans,
+      next,
+      groups,
+      overdueTasks,
+      attention,
+      overduePlans,
+      finished,
+    ] = await Promise.all([
+      this.db.maintenancePlan.groupBy({
+        by: ['status'],
+        where,
+        _count: true,
+      }),
+      this.db.maintenancePlan.findFirst({
+        where: eligible,
+        orderBy: [{ nextDueDate: 'asc' }, { id: 'asc' }],
+      }),
+      this.db.maintenanceTask.groupBy({
+        by: ['status'],
+        where: tasks,
+        _count: true,
+      }),
+      this.db.maintenanceTask.count({
+        where: {
+          ...tasks,
+          status: { in: ['PENDING', 'WORK_ORDER_CREATED'] },
+          scheduledDate: { lt: today },
+        },
+      }),
+      this.db.maintenanceTask.findMany({
+        where: {
+          ...tasks,
+          OR: [
+            { status: { in: ['PENDING', 'FAILED'] } },
+            { status: 'WORK_ORDER_CREATED', scheduledDate: { lt: today } },
+          ],
+        },
+        include: { maintenancePlan: { select: { equipmentId: true } } },
+        orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+        take: 5,
+      }),
+      this.db.maintenancePlan.count({
+        where: { ...eligible, nextDueDate: { lte: today } },
+      }),
+      this.db.maintenanceTask.findMany({
+        where: { ...tasks, status: 'COMPLETED', completedAt: { not: null } },
+        select: { scheduledDate: true, completedAt: true },
+      }),
+    ]);
     return {
       asOf: new Date().toISOString(),
       equipmentId: equipmentId ?? null,
-      timedVisits:finished.length,
-      onTimeVisits:finished.filter(t=>t.completedAt!.getTime()<t.scheduledDate.getTime()+17*3600000).length,
+      timedVisits: finished.length,
+      onTimeVisits: finished.filter(
+        (t) =>
+          t.completedAt!.getTime() < t.scheduledDate.getTime() + 17 * 3600000,
+      ).length,
       planCounts: Object.fromEntries(plans.map((g) => [g.status, g._count])),
       taskCounts: Object.fromEntries(groups.map((g) => [g.status, g._count])),
       nextDue: next

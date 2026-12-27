@@ -26,7 +26,7 @@ export const NOTIFICATION_BUSINESS_CONSUMER =
   'notification-service.business-events';
 
 export const NOTIFICATION_BUSINESS_EVENTS = [
-  Events.CustomerSiteCreated, Events.EquipmentMoved, Events.CustomerIssueReported, Events.CustomerIssueUpdated,
+  Events.CustomerSiteCreated, Events.EquipmentReceiptConfirmed, Events.EquipmentMoved, Events.CustomerIssueReported, Events.CustomerIssueUpdated,
   Events.ModelCatalogueImported,
   Events.EquipmentHandoverChanged,
   Events.CustomerRepresentativeRequested,
@@ -225,6 +225,31 @@ export class NotificationEventsService {
             content: 'Kiểm tra chi nhánh phục vụ cơ sở ' + payload.siteCode + ' trong hồ sơ khách hàng.',
             status: 'SENT', sentAt: new Date(),
             payload: { resourceType: 'CUSTOMER_SITES', resourceId: payload.customerId },
+          } });
+        }
+      });
+      return;
+    }
+    if (isEvent(envelope, Events.EquipmentReceiptConfirmed)) {
+      const { tenantId, eventId, eventType, payload } = envelope;
+      const { equipmentId, customerId, customerSiteId, assetCode } = payload;
+      if (!tenantId || envelope.aggregateId !== equipmentId) throw new Error('Invalid equipment receipt');
+      await this.prisma.$transaction(async tx => {
+        const receipt = await tx.processedEvent.createMany({
+          data: [{ eventId, eventType, consumer: NOTIFICATION_BUSINESS_CONSUMER }], skipDuplicates: true,
+        });
+        if (!receipt.count) return;
+        const admins = await tx.recipientSnapshot.findMany({
+          where: { tenantId, customerId, userType: 'CUSTOMER', roleCodes: { array_contains: ['CUSTOMER_ADMIN'] } },
+        });
+        if (!admins.length) throw new Error('Waiting for customer admin snapshots');
+        for (const admin of admins) {
+          if (admin.accountStatus !== 'ACTIVE' || admin.membershipStatus !== 'ACTIVE') continue;
+          await tx.notification.create({ data: {
+            tenantId, customerId, customerSiteId, userId: admin.userId, sourceEventId: eventId,
+            channel: 'IN_APP', type: eventType, title: 'Cơ sở đã nhận thiết bị',
+            content: 'Quản lý cơ sở đã xác nhận nhận máy ' + assetCode + '.',
+            status: 'SENT', sentAt: new Date(), payload: { resourceType: 'EQUIPMENT', resourceId: equipmentId },
           } });
         }
       });

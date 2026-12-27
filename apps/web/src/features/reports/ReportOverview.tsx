@@ -1,3 +1,4 @@
+import { shift } from "./report-date";
 import {
   Bar,
   BarChart,
@@ -41,11 +42,6 @@ export type Orders = {
   completedCount: number;
   createdByStatus: Record<string, number>;
 };
-export function shift(day: string, n: number) {
-  return new Date(Date.parse(day + "T00:00:00Z") + 86400000 * n)
-    .toISOString()
-    .slice(0, 10);
-}
 export function ExportMenu({
   disabled,
   run,

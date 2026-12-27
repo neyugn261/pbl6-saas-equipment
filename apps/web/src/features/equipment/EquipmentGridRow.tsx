@@ -1,5 +1,5 @@
 import { maintenanceLabel } from "./maintenance-label";
-import { Eye, FilePenLine } from "lucide-react";
+import { Eye, FilePenLine, MapPin, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/Badges";
@@ -9,6 +9,8 @@ import { equipmentLifecycleLabel } from "../workspace/service-detail-data";
 export default function EquipmentGridRow({
   item,
   portal,
+  siteManager = false,
+  onSiteAction,
   canManage,
   columns,
   selected,
@@ -20,6 +22,8 @@ export default function EquipmentGridRow({
   maintenanceAction?: ReactNode;
   item: EquipmentRecord;
   portal: boolean;
+  siteManager?: boolean;
+  onSiteAction?: (action: "move" | "report") => void;
   canManage: boolean;
   columns: string[];
   selected: boolean;
@@ -32,7 +36,9 @@ export default function EquipmentGridRow({
       string
     >
   )[maintenance?.frequencyUnit ?? ""];
-  const detailPath = `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
+  const detailPath = siteManager
+    ? `/portal/site-info?equipment=${encodeURIComponent(item.id)}`
+    : `${portal ? "/portal" : "/app"}/equipment/${item.id}`;
   const cells: Record<string, { label: string; content: ReactNode }> = {
     branches: {
       label: "Chi nhánh bán / phục vụ",
@@ -50,7 +56,11 @@ export default function EquipmentGridRow({
       label: "Lô tiếp nhận",
       content: (
         <div className="equipment-status-cell">
-          <strong>{item.batchCode || "Chưa ghi nhận lô"}</strong>
+          <strong>
+            {portal && item.batchCode === undefined
+              ? "Chưa có dữ liệu lô"
+              : item.batchCode || "Chưa ghi nhận lô"}
+          </strong>
           {item.sellerImport?.documentNo && (
             <small>{item.sellerImport.documentNo}</small>
           )}
@@ -79,7 +89,9 @@ export default function EquipmentGridRow({
           {maintenance?.status === "YES" ? (
             <>
               <strong>{maintenance.packageCode || "Có cam kết bảo trì"}</strong>
-              {maintenance.name && <small>{maintenanceLabel(maintenance.name)}</small>}
+              {maintenance.name && (
+                <small>{maintenanceLabel(maintenance.name)}</small>
+              )}
               {maintenance.packageRevision && (
                 <small>Phiên bản {maintenance.packageRevision}</small>
               )}
@@ -236,14 +248,44 @@ export default function EquipmentGridRow({
           </td>
         ))}
       <td data-label="Thao tác" className="equipment-grid__actions">
-        <Link
-          className="row-icon-action"
-          to={detailPath}
-          title="Xem chi tiết"
-          aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
+        <span
+          className={
+            portal && onSiteAction ? "equipment-site-actions" : undefined
+          }
         >
-          <Eye size={17} aria-hidden="true" />
-        </Link>
+          <Link
+            className="row-icon-action"
+            to={detailPath}
+            title="Xem chi tiết"
+            aria-label={`Xem chi tiết thiết bị ${item.assetCode}`}
+          >
+            <Eye size={17} aria-hidden="true" />
+          </Link>
+          {portal && onSiteAction && item.status !== "RETIRED" && (
+            <>
+              <button
+                type="button"
+                className="row-icon-action"
+                title="Đổi vị trí"
+                aria-haspopup="dialog"
+                aria-label={`Đổi vị trí ${item.assetCode}`}
+                onClick={() => onSiteAction("move")}
+              >
+                <MapPin size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="row-icon-action"
+                title="Báo lỗi"
+                aria-haspopup="dialog"
+                aria-label={`Báo lỗi ${item.assetCode}`}
+                onClick={() => onSiteAction("report")}
+              >
+                <TriangleAlert size={17} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </span>
         {canManage &&
           !portal &&
           !item.sellerImport &&

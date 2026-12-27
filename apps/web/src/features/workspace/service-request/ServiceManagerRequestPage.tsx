@@ -194,10 +194,12 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
     step?.kind === "assign" ||
     step?.kind === "dispatch" ||
     view === "inspection";
+  const foldIncident =
+    step && ["working", "finished", "result"].includes(step.kind);
   const showEstimate =
     !showDispatch && (estimatePending || (!view && step?.kind === "estimate"));
   return (
-    <div className="sd-page sm-request-workspace">
+    <div className="sd-page sm-request-workspace sq-request">
       <ServiceHeader
         back={back}
         backLabel="Hàng chờ yêu cầu"
@@ -252,18 +254,20 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
             )}
             <div className="sm-request-columns">
               <div className="sm-request-main">
-                <ServiceCard
-                  title="Sự cố khách hàng đã gửi"
-                  actions={<PriorityBadge priority={request.priority} />}
-                >
-                  <p className="sd-prose sm-request-description">
-                    {request.description || "Chưa có mô tả sự cố."}
-                  </p>
-                  <small>
-                    {serviceLabels[request.type] ?? request.type} · Gửi lúc{" "}
-                    {formatDate(request.createdAt, true)}
-                  </small>
-                </ServiceCard>
+                {!foldIncident && (
+                  <ServiceCard
+                    title="Nội dung khách hàng gửi"
+                    actions={<PriorityBadge priority={request.priority} />}
+                  >
+                    <p className="sd-prose sm-request-description">
+                      {request.description || "Chưa có mô tả sự cố."}
+                    </p>
+                    <small>
+                      {serviceLabels[request.type] ?? request.type} · Gửi lúc{" "}
+                      {formatDate(request.createdAt, true)}
+                    </small>
+                  </ServiceCard>
+                )}
                 <section
                   aria-label="Công việc hiện tại"
                   className="sm-request-current"
@@ -273,7 +277,9 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                     description={
                       dispatchPending || estimatePending
                         ? "Lần gửi trước đang được kiểm tra. Không gửi thêm trước khi biết kết quả."
-                        : step.detail
+                        : step.kind === "working" && order
+                          ? undefined
+                          : step.detail
                     }
                     actions={
                       !terminal && (
@@ -368,6 +374,19 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                       )
                     }
                   >
+                    {["review", "dispatch", "assign"].includes(step.kind) && (
+                      <div className="sq-coverage">
+                        <strong>{equipment?.assetCode}</strong>
+                        <span>
+                          {!request.warrantyCheck && data.warranty.loading
+                            ? "Đang tra cứu bảo hành…"
+                            : warrantyLabel(warranty, explicitNone)}
+                        </span>
+                        {request.onsite && warranty === "IN_WARRANTY" && (
+                          <small>Cần xác minh nguyên nhân tại máy.</small>
+                        )}
+                      </div>
+                    )}
                     {request.coverageAssessment &&
                       ["accept", "dispatch", "estimate"].includes(
                         step.kind,
@@ -593,6 +612,19 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                   ["PROCESSING", "CLOSED", "REVIEWING"].includes(
                     request.status,
                   ) && <OnsiteSummary requestId={request.id} manager />}
+                {foldIncident && (
+                  <details className="sm-request-fold">
+                    <summary>
+                      Nội dung yêu cầu ban đầu ·{" "}
+                      {serviceLabels[request.type] ?? request.type}
+                    </summary>
+                    <PriorityBadge priority={request.priority} />{" "}
+                    <small>Gửi lúc {formatDate(request.createdAt, true)}</small>
+                    <p className="sd-prose">
+                      {request.description || "Chưa có mô tả sự cố."}
+                    </p>
+                  </details>
+                )}
                 {request.resolutionResult === "UNRESOLVED" && !inspection && (
                   <ServiceCard title="Lần xử lý trước chưa giải quyết được sự cố">
                     <p className="sd-prose">{request.resolutionSummary}</p>
@@ -669,10 +701,16 @@ export function ManagerRequestWorkspace({ id }: { id: string }) {
                               value: equipment.assetCode,
                             },
                             { label: "Serial", value: equipment.serialNumber },
-                            {
-                              label: "Model",
-                              value: equipment.model?.name ?? "Chưa ghi nhận",
-                            },
+                            ...(equipment.displayName &&
+                            equipment.displayName !== equipment.model?.name
+                              ? [
+                                  {
+                                    label: "Model",
+                                    value:
+                                      equipment.model?.name ?? "Chưa ghi nhận",
+                                  },
+                                ]
+                              : []),
                             {
                               label: "Khách hàng",
                               value: (

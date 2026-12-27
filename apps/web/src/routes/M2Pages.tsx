@@ -5,11 +5,11 @@ import {
   workOrderActionError,
 } from "../features/workspace/service-detail-data";
 import EquipmentPartsHistory from "../features/workspace/EquipmentPartsHistory";
-import HistoryTable from '../features/workspace/HistoryTable';
+import HistoryTable from "../features/workspace/HistoryTable";
 import { WorkOrderLocation } from "../features/workspace/WorkOrderReadiness";
 import TechnicianOrderContext from "../features/workspace/TechnicianOrderContext";
 import TechnicianSkillsButton from "../features/workspace/TechnicianSkillsButton";
-import MaintenanceAdjustmentButton from '../features/workspace/MaintenanceAdjustmentButton';
+import MaintenanceAdjustmentButton from "../features/workspace/MaintenanceAdjustmentButton";
 import { EquipmentPlanningContextCard } from "../features/workspace/MaintenancePlanningPanel";
 import { useFormDraft } from "../features/workspace/use-form-draft";
 import { vietnamInstant } from "../features/workspace/ui-values";
@@ -480,7 +480,9 @@ function LinkedRows({
               {asText(
                 item.requestNo ??
                   item.workOrderNo ??
-                  (item.name == null ? undefined : maintenanceLabel(String(item.name))) ??
+                  (item.name == null
+                    ? undefined
+                    : maintenanceLabel(String(item.name))) ??
                   item.title ??
                   item.taskNo ??
                   "Xem hồ sơ",
@@ -811,7 +813,10 @@ function DossierRecords({
         <tbody>
           {items.map((item) => {
             const code = asText(
-              item.requestNo ?? item.workOrderNo ?? item.title ?? maintenanceLabel(String(item.name ?? "")),
+              item.requestNo ??
+                item.workOrderNo ??
+                item.title ??
+                maintenanceLabel(String(item.name ?? "")),
             );
             const to = `${path}/${item.id}${equipmentId ? "?equipmentId=" + equipmentId : ""}`;
             const action = `Xem chi tiết ${code}`;
@@ -1662,8 +1667,15 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
   const [filter, setFilter] = useState<HistoryFilter>(emptyHistoryFilter);
   const [page, setPage] = useState(1);
   const [advanced, setAdvanced] = useState(false);
-  const invalidDraftRange = Boolean(draft.from && draft.to && draft.from > draft.to);
-  const activeFilterCount = Object.entries(filter).filter(([key,value])=>Boolean(value) && key !== 'sort' && !(equipmentId && key==='equipmentId')).length;
+  const invalidDraftRange = Boolean(
+    draft.from && draft.to && draft.from > draft.to,
+  );
+  const activeFilterCount = Object.entries(filter).filter(
+    ([key, value]) =>
+      Boolean(value) &&
+      key !== "sort" &&
+      !(equipmentId && key === "equipmentId"),
+  ).length;
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
   for (const [key, value] of Object.entries(filter))
     if (value && !(equipmentId && key === "equipmentId"))
@@ -1710,129 +1722,218 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
         <div className="ws-card-header">
           <div>
             <h2>Tra cứu lịch sử</h2>
-            <p className="equipment-history-filter-summary">{activeFilterCount ? `Đang áp dụng ${activeFilterCount} điều kiện lọc` : 'Đang hiển thị toàn bộ lịch sử trong phạm vi tài khoản'}</p>
+            <p className="equipment-history-filter-summary">
+              {activeFilterCount
+                ? `Đang áp dụng ${activeFilterCount} điều kiện lọc`
+                : "Đang hiển thị toàn bộ lịch sử trong phạm vi tài khoản"}
+            </p>
           </div>
           <div className="equipment-history-filter-controls">
-            {(activeFilterCount>0 || filter.sort!=='-occurredAt') && <button type="button" className="ws-button ws-button--secondary" onClick={()=>{setDraft({...emptyHistoryFilter});setFilter({...emptyHistoryFilter});setPage(1);}}>Xóa bộ lọc</button>}
-            <button type="button" className="ws-button ws-button--secondary" aria-expanded={advanced} aria-controls="equipment-history-advanced" onClick={()=>setAdvanced(value=>!value)}><SlidersHorizontal size={16} aria-hidden="true"/>{advanced?'Đóng bộ lọc':'Lọc nâng cao'}{activeFilterCount>0?` (${activeFilterCount})`:''}</button>
+            {(activeFilterCount > 0 || filter.sort !== "-occurredAt") && (
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                onClick={() => {
+                  setDraft({ ...emptyHistoryFilter });
+                  setFilter({ ...emptyHistoryFilter });
+                  setPage(1);
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              aria-expanded={advanced}
+              aria-controls="equipment-history-advanced"
+              onClick={() => setAdvanced((value) => !value)}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {advanced ? "Đóng bộ lọc" : "Lọc nâng cao"}
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </button>
           </div>
         </div>
-        {advanced && <form
-          id="equipment-history-advanced"
-          className="equipment-history-filter-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (invalidDraftRange) return;
-            setFilter({...draft});
-            setPage(1);
-            setAdvanced(false);
-          }}
-        >
-          <div className="equipment-history-filter-grid">
-            {fields
-              .filter(
-                ([key]) =>
-                  !(equipmentId && key === "equipmentId") &&
-                  !(key === "actorId" && !profile?.roles.includes('TENANT_ADMIN')) &&
-                  !(
-                    profile?.roles.includes("SERVICE_MANAGER") &&
-                    ["actorId", "referenceId", "referenceType"].includes(key)
-                  ),
-              )
-              .map(([key, label]) =>
-                ["equipmentId", "customerId", "siteId", "actorId"].includes(key) ? (
-                  <div className="equipment-history-picker" key={key}>
-                    <EntityPicker
-                      label={
-                        key === "equipmentId"
-                          ? "Thiết bị"
-                          : key === "customerId"
-                            ? "Khách hàng"
-                            : key === 'actorId' ? 'Người thực hiện' : "Địa điểm"
-                      }
-                      area={key === "equipmentId" ? "assetM2" : key === 'actorId' ? 'identity' : "organization"}
-                      path={
-                        key === "equipmentId"
-                          ? "/equipment"
-                          : key === "customerId"
-                            ? "/customers"
-                            : key === 'actorId' ? '/users' : draft.customerId
-                              ? `/customers/${draft.customerId}/sites`
-                              : null
-                      }
-                      selected={draft[key]}
-                      onChange={(id) =>
-                        setDraft((current) => ({
-                          ...current,
-                          [key]: id,
-                          ...(key === "customerId" ? { siteId: "", ...(!equipmentId ? {equipmentId:''}: {}) } : {}),
-                        }))
-                      }
-                    />
-                  </div>
-                ) : (
-                  <label className="ws-label" key={key}>
-                    {label}
-                    {key === 'referenceId' ? <input type="text" maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="ID hồ sơ nguồn (nếu có)" value={draft[key]} onChange={event=>setDraft(current=>({...current,[key]:event.target.value.trim()}))}/> : <select
-                      value={draft[key]}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          [key]: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Tất cả</option>
-                      {Object.entries(key === 'referenceType' ? {EQUIPMENT:'Thiết bị',EQUIPMENT_MODEL:'Model thiết bị',WARRANTY:'Bảo hành',EQUIPMENT_HANDOVER:'Bàn giao',EQUIPMENT_REGISTRATION:'Đăng ký thiết bị',SERVICE_REQUEST:'Yêu cầu dịch vụ',WORK_ORDER:'Lệnh công việc',MAINTENANCE_PLAN:'Kế hoạch bảo trì',MAINTENANCE_TASK:'Công việc bảo trì'} : historyEventLabel).map(
-                        ([code, label]) => (
-                          <option key={code} value={code}>
-                            {label}
-                          </option>
-                        ),
+        {advanced && (
+          <form
+            id="equipment-history-advanced"
+            className="equipment-history-filter-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (invalidDraftRange) return;
+              setFilter({ ...draft });
+              setPage(1);
+              setAdvanced(false);
+            }}
+          >
+            <div className="equipment-history-filter-grid">
+              {fields
+                .filter(
+                  ([key]) =>
+                    !(equipmentId && key === "equipmentId") &&
+                    !(
+                      key === "actorId" &&
+                      !profile?.roles.includes("TENANT_ADMIN")
+                    ) &&
+                    !(
+                      profile?.roles.includes("SERVICE_MANAGER") &&
+                      ["actorId", "referenceId", "referenceType"].includes(key)
+                    ),
+                )
+                .map(([key, label]) =>
+                  ["equipmentId", "customerId", "siteId", "actorId"].includes(
+                    key,
+                  ) ? (
+                    <div className="equipment-history-picker" key={key}>
+                      <EntityPicker
+                        label={
+                          key === "equipmentId"
+                            ? "Thiết bị"
+                            : key === "customerId"
+                              ? "Khách hàng"
+                              : key === "actorId"
+                                ? "Người thực hiện"
+                                : "Địa điểm"
+                        }
+                        area={
+                          key === "equipmentId"
+                            ? "assetM2"
+                            : key === "actorId"
+                              ? "identity"
+                              : "organization"
+                        }
+                        path={
+                          key === "equipmentId"
+                            ? "/equipment"
+                            : key === "customerId"
+                              ? "/customers"
+                              : key === "actorId"
+                                ? "/users"
+                                : draft.customerId
+                                  ? `/customers/${draft.customerId}/sites`
+                                  : null
+                        }
+                        selected={draft[key]}
+                        onChange={(id) =>
+                          setDraft((current) => ({
+                            ...current,
+                            [key]: id,
+                            ...(key === "customerId"
+                              ? {
+                                  siteId: "",
+                                  ...(!equipmentId ? { equipmentId: "" } : {}),
+                                }
+                              : {}),
+                          }))
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <label className="ws-label" key={key}>
+                      {label}
+                      {key === "referenceId" ? (
+                        <input
+                          type="text"
+                          maxLength={36}
+                          pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                          placeholder="ID hồ sơ nguồn (nếu có)"
+                          value={draft[key]}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              [key]: event.target.value.trim(),
+                            }))
+                          }
+                        />
+                      ) : (
+                        <select
+                          value={draft[key]}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              [key]: event.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Tất cả</option>
+                          {Object.entries(
+                            key === "referenceType"
+                              ? {
+                                  EQUIPMENT: "Thiết bị",
+                                  EQUIPMENT_MODEL: "Model thiết bị",
+                                  WARRANTY: "Bảo hành",
+                                  EQUIPMENT_HANDOVER: "Bàn giao",
+                                  EQUIPMENT_REGISTRATION: "Đăng ký thiết bị",
+                                  SERVICE_REQUEST: "Yêu cầu dịch vụ",
+                                  WORK_ORDER: "Lệnh công việc",
+                                  MAINTENANCE_PLAN: "Kế hoạch bảo trì",
+                                  MAINTENANCE_TASK: "Công việc bảo trì",
+                                }
+                              : historyEventLabel,
+                          ).map(([code, label]) => (
+                            <option key={code} value={code}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
                       )}
-                    </select>}
-                  </label>
-                ),
-              )}
-            {(["from", "to"] as const).map((key) => (
-              <label className="ws-label" key={key}>
-                {key === "from" ? "Từ thời điểm" : "Đến thời điểm"}
-                <input
-                  type="datetime-local"
-                  value={draft[key]}
+                    </label>
+                  ),
+                )}
+              {(["from", "to"] as const).map((key) => (
+                <label className="ws-label" key={key}>
+                  {key === "from" ? "Từ thời điểm" : "Đến thời điểm"}
+                  <input
+                    type="datetime-local"
+                    value={draft[key]}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        [key]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+              <label className="ws-label">
+                Sắp xếp
+                <select
+                  value={draft.sort}
                   onChange={(event) =>
                     setDraft((current) => ({
                       ...current,
-                      [key]: event.target.value,
+                      sort: event.target.value,
                     }))
                   }
-                />
+                >
+                  <option value="-occurredAt">Mới nhất</option>
+                  <option value="occurredAt">Cũ nhất</option>
+                </select>
               </label>
-            ))}
-            <label className="ws-label">
-              Sắp xếp
-              <select
-                value={draft.sort}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    sort: event.target.value,
-                  }))
-                }
+            </div>
+            <div className="equipment-history-filter-actions">
+              <button
+                type="button"
+                className="ws-button ws-button--secondary"
+                onClick={() => {
+                  setDraft({ ...filter });
+                  setAdvanced(false);
+                }}
               >
-                <option value="-occurredAt">Mới nhất</option>
-                <option value="occurredAt">Cũ nhất</option>
-              </select>
-            </label>
-          </div>
-          <div className="equipment-history-filter-actions">
-            <button type="button" className="ws-button ws-button--secondary" onClick={()=>{setDraft({...filter});setAdvanced(false);}}>Hủy thay đổi</button>
-            <button type="submit" className="ws-button">
-              Áp dụng bộ lọc
-            </button>
-          </div>
-          {invalidDraftRange && <p className="m1-error" role="alert">Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.</p>}
-        </form>}
+                Hủy thay đổi
+              </button>
+              <button type="submit" className="ws-button">
+                Áp dụng bộ lọc
+              </button>
+            </div>
+            {invalidDraftRange && (
+              <p className="m1-error" role="alert">
+                Thời điểm bắt đầu phải trước hoặc bằng thời điểm kết thúc.
+              </p>
+            )}
+          </form>
+        )}
       </section>
       <section className="ws-card equipment-history-results">
         <div className="ws-card-header">
@@ -1850,7 +1951,23 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
         <Result state={state}>
           {state.value && (
             <>
-              {state.value.items.length ? <HistoryTable items={state.value.items} label="Bảng lịch sử thiết bị" eventLabel={eventLabel} showCustomer={!equipmentId && profile?.userType==='TENANT_STAFF'} /> : <div className="equipment-empty-state"><strong>Không có lịch sử phù hợp</strong><span>Thử mở rộng khoảng thời gian hoặc bỏ bớt điều kiện lọc.</span></div>}
+              {state.value.items.length ? (
+                <HistoryTable
+                  items={state.value.items}
+                  label="Bảng lịch sử thiết bị"
+                  eventLabel={eventLabel}
+                  showCustomer={
+                    !equipmentId && profile?.userType === "TENANT_STAFF"
+                  }
+                />
+              ) : (
+                <div className="equipment-empty-state">
+                  <strong>Không có lịch sử phù hợp</strong>
+                  <span>
+                    Thử mở rộng khoảng thời gian hoặc bỏ bớt điều kiện lọc.
+                  </span>
+                </div>
+              )}
               <Pagination
                 page={page}
                 total={state.value.total}
@@ -2589,10 +2706,12 @@ export function RequestDossierExtras({
   equipmentId,
   requestId,
   revision,
+  costsOnly = false,
 }: {
   equipmentId: string;
   requestId: string;
   revision: number;
+  costsOnly?: boolean;
 }) {
   const state = useRemote<Section<Row>>(
     `request-dossier:${equipmentId}:${requestId}:${revision}`,
@@ -2601,62 +2720,78 @@ export function RequestDossierExtras({
   );
   return (
     <ServiceCard
-      title="Quyết định bảo hành và dự toán"
-      description="Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."
+      title={costsOnly ? "Chi phí bảo trì" : "Quyết định bảo hành và dự toán"}
+      description={
+        costsOnly
+          ? undefined
+          : "Đối chiếu kết luận đã lưu trên yêu cầu với thời hạn bảo hành hiện tại."
+      }
     >
       <Result state={state}>
         {state.value && (
           <Source section={state.value}>
             {(data) => (
               <div className="sd-stack request-policy-summary">
-                <ServiceFacts
-                  items={[
-                    {
-                      label: "Bảo hành khi xét duyệt",
-                      value:
-                        statusLabel[
-                          String((data.warrantyCheck as Row | null)?.result)
-                        ] ?? asText((data.warrantyCheck as Row | null)?.result),
-                    },
-                    {
-                      label: "Bảo hành theo lịch hiện tại",
-                      value:
-                        statusLabel[
-                          String(
-                            (data.calendarCoverageNow as Row | null)?.result,
-                          )
-                        ] ??
-                        asText(
-                          (data.calendarCoverageNow as Row | null)?.result,
-                        ),
-                    },
-                    {
-                      label: "Đang chờ",
-                      value:
-                        serviceLabels[
-                          String((data.request as Row | null)?.waitingFor)
-                        ] ?? "Không có bước chờ",
-                    },
-                    {
-                      label: "Kết quả",
-                      value:
-                        serviceLabels[
-                          String((data.request as Row | null)?.resolutionResult)
-                        ] ??
-                        asText((data.request as Row | null)?.resolutionResult),
-                    },
-                  ]}
-                />
-                <ServiceNotice title="Phân biệt thời hạn và quyết định bảo hành">
-                  Hai giá trị có thể khác nhau vì quyết định yêu cầu được lưu
-                  tại thời điểm xét duyệt.
-                </ServiceNotice>
-                <section className="request-policy-result">
-                  <h3>Tóm tắt cho khách hàng</h3>
-                  <p>
-                    {asText((data.request as Row | null)?.resolutionSummary)}
-                  </p>
-                </section>
+                {!costsOnly && (
+                  <>
+                    <ServiceFacts
+                      items={[
+                        {
+                          label: "Bảo hành khi xét duyệt",
+                          value:
+                            statusLabel[
+                              String((data.warrantyCheck as Row | null)?.result)
+                            ] ??
+                            asText((data.warrantyCheck as Row | null)?.result),
+                        },
+                        {
+                          label: "Bảo hành theo lịch hiện tại",
+                          value:
+                            statusLabel[
+                              String(
+                                (data.calendarCoverageNow as Row | null)
+                                  ?.result,
+                              )
+                            ] ??
+                            asText(
+                              (data.calendarCoverageNow as Row | null)?.result,
+                            ),
+                        },
+                        {
+                          label: "Đang chờ",
+                          value:
+                            serviceLabels[
+                              String((data.request as Row | null)?.waitingFor)
+                            ] ?? "Không có bước chờ",
+                        },
+                        {
+                          label: "Kết quả",
+                          value:
+                            serviceLabels[
+                              String(
+                                (data.request as Row | null)?.resolutionResult,
+                              )
+                            ] ??
+                            asText(
+                              (data.request as Row | null)?.resolutionResult,
+                            ),
+                        },
+                      ]}
+                    />
+                    <ServiceNotice title="Phân biệt thời hạn và quyết định bảo hành">
+                      Hai giá trị có thể khác nhau vì quyết định yêu cầu được
+                      lưu tại thời điểm xét duyệt.
+                    </ServiceNotice>
+                    <section className="request-policy-result">
+                      <h3>Tóm tắt cho khách hàng</h3>
+                      <p>
+                        {asText(
+                          (data.request as Row | null)?.resolutionSummary,
+                        )}
+                      </p>
+                    </section>
+                  </>
+                )}
                 <section className="request-estimate-history">
                   <h3>Các phiên bản dự toán</h3>
                   <Source section={data.estimates as Section<Row[]>}>
@@ -3048,7 +3183,9 @@ export function MaintenancePage() {
               <p>
                 Lần đến hạn kế tiếp:{" "}
                 {date((summary.value.nextDue as Row | null)?.date)} ·{" "}
-                {maintenanceLabel(asText((summary.value.nextDue as Row | null)?.name))}
+                {maintenanceLabel(
+                  asText((summary.value.nextDue as Row | null)?.name),
+                )}
               </p>
               <p>
                 Kế hoạch đến hạn chờ scheduler:{" "}
@@ -3247,15 +3384,26 @@ export function MaintenanceRecordPage() {
         }
         backLabel="Bảo trì định kỳ"
         code={kind === "task" ? "CÔNG VIỆC BẢO TRÌ" : "KẾ HOẠCH BẢO TRÌ"}
-        title={maintenanceLabel(asText(
-          state.value?.name ??
-            (kind === "task"
-              ? "Chi tiết công việc bảo trì"
-              : "Chi tiết kế hoạch bảo trì"),
-        ))}
+        title={maintenanceLabel(
+          asText(
+            state.value?.name ??
+              (kind === "task"
+                ? "Chi tiết công việc bảo trì"
+                : "Chi tiết kế hoạch bảo trì"),
+          ),
+        )}
         description="Theo dõi chu kỳ, kỳ đến hạn và lịch sử thực hiện của thiết bị."
         status={state.value?.status}
-        actions={kind==='plan' && state.value && state.value.status!=='INACTIVE' ? <MaintenanceAdjustmentButton planId={id} onSaved={()=>setRevision(value=>value+1)}/> : undefined}
+        actions={
+          kind === "plan" &&
+          state.value &&
+          state.value.status !== "INACTIVE" ? (
+            <MaintenanceAdjustmentButton
+              planId={id}
+              onSaved={() => setRevision((value) => value + 1)}
+            />
+          ) : undefined
+        }
       />
       <ServiceNotice
         title={
@@ -3645,7 +3793,16 @@ export function TechnicianPage() {
               <ServiceCard
                 title="Kỹ năng chuyên môn"
                 description={`${skills.length} kỹ năng được ghi nhận trong hồ sơ.`}
-                actions={<TechnicianSkillsButton technicianId={id ?? ''} name={technicianName(state.value.fullName, state.value.employeeCode)} onSaved={() => refresh(value => value + 1)} />}
+                actions={
+                  <TechnicianSkillsButton
+                    technicianId={id ?? ""}
+                    name={technicianName(
+                      state.value.fullName,
+                      state.value.employeeCode,
+                    )}
+                    onSaved={() => refresh((value) => value + 1)}
+                  />
+                }
               >
                 {skills.length ? (
                   <div className="ws-pills">

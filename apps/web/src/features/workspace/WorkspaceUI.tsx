@@ -34,7 +34,6 @@ export function Badge({ status, label }: { status: unknown; label?: string }) {
           "ON_HOLD",
           "PAUSED",
           "PENDING",
-          "PENDING_CUSTOMER_CONFIRMATION",
           "AWAITING_INFO",
           "AWAITING_CUSTOMER_APPROVAL",
           "ASSIGNED",
@@ -45,7 +44,7 @@ export function Badge({ status, label }: { status: unknown; label?: string }) {
         ? "red"
         : "blue";
   return (
-    <span className={`ws-badge ws-badge--${tone}`}>
+    <span className={`ws-badge ws-badge--${tone}`} data-status={key}>
       <span aria-hidden="true" />
       {label ?? statusNames[key] ?? value(status, "Chưa xác định")}
     </span>

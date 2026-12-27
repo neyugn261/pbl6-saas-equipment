@@ -24,7 +24,7 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
     "react-router-dom": { Link: "a" },
     "lucide-react": { ArrowRight: "arrow" },
   });
-  const jsx = (type, props) => type === navigation.DeskNavigation ? type(props) : { type, props };
+  const jsx = (type, props) => type === navigation.DeskNavigation || type === navigation.DeskRow ? type(props) : { type, props };
   const { default: InventoryDesk } = tab.load("features/workspace/InventoryStaffDashboard.tsx", {
     "../../components/Badges": { StatusBadge: "badge" },
     react: h.react,
@@ -64,13 +64,21 @@ test("inventory desk prioritizes pending work and opens the matching assigned-wa
   let tree = h.render(InventoryDesk);
   const metrics = nodes(tree, (n) => n.props.className === "service-desk-metric");
   const navigationTabs = nodes(tree, (n) => n.props.className === "service-desk-tabs")[0];
-  assert.equal(nodes(tree, (n) => n.type === "page-title")[0].props.title, "Kho phụ tùng");
+  assert.equal(nodes(tree, (n) => n.type === "page-title")[0].props.title, "Bàn làm việc");
   assert.deepEqual(metrics.map((n) => n.props.to), nodes(navigationTabs, (n) => n.type === "a").map((n) => n.props.to));
   assert.deepEqual(metrics.map((n) => nodes(n, (child) => child.type === "strong")[0].props.children), [3, 4, 1, 3]);
   assert.equal(reads.at(-1).endpoint, "/return-requests");
   assert.equal(reads.at(-1).filter.get("status"), "OPEN");
   assert.ok(nodes(tree, (n) => n.props.to === "/app/inventory/requests/return-requests/return-1?kind=return&status=OPEN").length);
 
+  const requestRow = nodes(tree, n => n.props.className === 'desk-row')[0];
+  assert.match(text(requestRow), /PT-01.*WO-474.*Trả phần dư/);
+  assert.equal(requestRow.props.state.inventoryDeskPage, 1);
+  params = new URLSearchParams("tab=stock&queue=low");
+  tree = h.render(InventoryDesk);
+  const stockRow = nodes(tree, n => n.props.className === 'desk-row')[0];
+  assert.equal(nodes(stockRow, n => n.type === 'input').length, 0);
+  assert.equal(nodes(tree, n => n.props.type === 'checkbox').length, 1);
   params = new URLSearchParams("tab=support&page=2");
   tree = h.render(InventoryDesk);
   assert.match(text(tree), /Trang này không còn mục cần xử lý/);
@@ -158,7 +166,7 @@ function setup(env = {}) {
     "lucide-react": { ChevronRight: "chevron" },
   });
   const jsx = (type, props) => {
-    if (type === navigation.DeskNavigation || type?.name === "ServicePreview") return type(props);
+    if (type === navigation.DeskNavigation || type === navigation.DeskRow || type?.name === "ServicePreview") return type(props);
     if (type === queue.DeskQueue) return queueHooks.render(type, props);
     return { type, props };
   };
@@ -276,7 +284,7 @@ test("dashboard notification deep link selects model setup and avoids the legacy
     tree = f.render();
   assert.equal(
     nodes(tree, (n) => n.type === "page-title")[0].props.title,
-    "Quản lý dịch vụ",
+    "Bàn làm việc",
   );
   assert.ok(nodes(tree, (n) => n.type === f.mod.ModelSetupQueue).length);
   assert.equal(
@@ -288,7 +296,7 @@ test("dashboard notification deep link selects model setup and avoids the legacy
   );
   assert.equal(
     nodes(tree, (n) => n.type === "button" && text(n) === "Làm mới").length,
-    0,
+    1,
   );
   assert.equal(
     nodes(tree, (n) => n.props.className === "service-desk-shortcuts").length,
@@ -381,19 +389,13 @@ test("new-model notifications resolve to the setup tab and never expose the staf
 test("model setup supports zero devices, scoped search/pagination and returns to the desk after configuring a model", () => {
   const f = setup();
   let tree = f.models();
-  const detail = () => nodes(tree, (n) => n.props.className === "service-desk-detail")[0];
-  const items = () => nodes(tree, (n) => n.props.className === "workshop-queue-item");
-  const action = () => nodes(detail(), (n) => n.type === "a")[0];
-  assert.equal(nodes(tree, (n) => n.type === "table").length, 0);
-  assert.match(text(detail()), /Số thiết bị0/);
-  assert.match(action().props.to, /modelId=model-1&from=desk/);
-  assert.equal(items()[0].props["aria-pressed"], true);
-  assert.equal(items()[1].props["aria-controls"], detail().props.id);
-  items()[1].props.onClick();
-  tree = f.models();
-  assert.equal(items()[1].props["aria-pressed"], true);
-  assert.match(text(detail()), /Máy điều hòa.*Số thiết bị5/);
-  assert.match(action().props.to, /modelId=model-2&from=desk/);
+  const items = () => nodes(tree, n => n.props.className === "desk-row");
+  assert.equal(nodes(tree, n => n.type === "table").length, 0);
+  assert.match(text(items()[0]), /0 thiết bị/);
+  assert.match(items()[0].props.to, /modelId=model-1&from=desk/);
+  assert.equal(items()[0].props.title, "Cấu hình gói bảo trì");
+  assert.match(text(items()[1]), /Máy điều hòa.*5 thiết bị/);
+  assert.match(items()[1].props.to, /modelId=model-2&from=desk/);
   nodes(tree, (n) => n.type === "pagination")[0].props.onChange(2);
   f.models();
   assert.ok(f.calls.at(-1).path.includes("page=2"));
@@ -406,13 +408,13 @@ test("model setup supports zero devices, scoped search/pagination and returns to
   f.setRole("TENANT_ADMIN");
   tree = f.models();
   assert.ok(
-    nodes(tree, (n) => n.type === "a" && text(n).trim() === "Xem model")
+    nodes(tree, (n) => n.type === "a" && n.props.title === "Xem model")
       .length,
   );
   assert.equal(
     nodes(
       tree,
-      (n) => n.type === "a" && text(n).trim() === "Cấu hình gói bảo trì",
+      (n) => n.type === "a" && n.props.title === "Cấu hình gói bảo trì",
     ).length,
     0,
   );
@@ -432,6 +434,9 @@ test("service queue lists requests and opens their current workflow", () => {
   assert.match(text(tree), /Máy không khởi động/);
   assert.match(text(tree), /Mất kết nối/);
   const action = nodes(tree, (n) => n.type === "a" && n.props.to === "/app/service-requests/sr-2")[0];
+  assert.equal(action.props.className, "desk-row");
+  assert.match(text(action), /Mất kết nối/);
+  assert.equal(nodes(action, n => n.type === "badge").length, 1);
   assert.equal(action.props.to, "/app/service-requests/sr-2");
   assert.equal(action.props.state.returnTo, "/app/dashboard?tab=services");
   nodes(tree, (n) => n.type === "select")[0].props.onChange({ target: { value: "dispatch" } });
@@ -465,7 +470,7 @@ test("planning summary counts actual groups and load failures are not displayed 
   );
   assert.ok(text(tree).includes("LO-01"));
   assert.ok(
-    nodes(tree, (n) => n.type === "a" && n.props.to.includes("q=LO-01")).length,
+    nodes(tree, (n) => n.type === "a" && n.props.className === "desk-row" && n.props.to.includes("q=LO-01")).length,
   );
   f.fail();
   tree = f.render();
@@ -478,3 +483,62 @@ test("planning summary counts actual groups and load failures are not displayed 
   const panel = nodes(tree, (n) => n.type === "data-state")[0];
   assert.equal(panel.props.error, "Chưa tải được dữ liệu");
 });
+
+function rowFixture() {
+  const tab = webTab(), h = hooks()
+  const navigation = tab.load('features/workspace/DeskNavigation.tsx', {
+    'react/jsx-runtime': h.jsx, 'react-router-dom': {Link:'a'}, 'lucide-react': {ChevronRight:'chevron'},
+  })
+  const jsx = (type,props) => type === navigation.DeskRow ? type(props) : {type,props}
+  const mocks = {
+    react:h.react, 'react/jsx-runtime':{...h.jsx,jsx,jsxs:jsx}, 'lucide-react':{},
+    'react-router-dom':{Link:'a',useSearchParams:()=>[new URLSearchParams()]},
+    '../../components/PageTitle':{}, '../../routes/registration-shared':{}, './ServiceDetailUI':{},
+    './WorkspaceUI':{Badge:'badge'}, './DeskNavigation':navigation,
+  }
+  return {tab,h,navigation,mocks}
+}
+
+test('tenant admin opens allocation and branch assignment directly from each complete row', async () => {
+  const {tab,h,navigation,mocks} = rowFixture()
+  const page = (...items) => async () => ({items,total:items.length,pageSize:100})
+  const api = {
+    assetM2:async()=>({accountTasks:[]}), organization:async()=>[], workorders:page(),
+    requestsLive:page({id:'r',requestNo:'SR1',title:'Sửa máy',status:'NEW'}),
+    identity:page({id:'u',email:'a@example.test',fullName:'An',status:'ACTIVE',roles:['TECHNICIAN']}),
+  }
+  const {TenantAdministrationDashboard} = tab.load('routes/AdministrationDashboard.tsx',{
+    ...mocks, '../features/workspace/DeskNavigation':navigation,
+    '../features/workspace/BranchManagement':{Allocation:'allocation',StaffBranchAssignment:'assignment'},
+    '../features/workspace/service-detail-data':{closedCaseStatuses:[]}, '../features/workspace/ServiceDetailUI':{},
+    '../api/client':{api,getViewKey:()=>1}, '../auth/session':{getSessionGeneration:()=>1},
+    '../components/PageTitle':{}, '../components/Badges':{StatusBadge:'badge'},
+    './registration-data':{useDirectory:()=>({value:[]})}, './administration-ui':{},
+    './TenantContracts':{}, './tenant-contract-data':{}, './TenantProvisioning':{},
+    '../features/platform/PlatformPages':{}, '../features/platform/SubscriptionUpgrade':{},
+  })
+  const render = () => h.render(TenantAdministrationDashboard)
+  render()
+  await settle()
+  const rows = () => nodes(render(),n=>n.props.className==='desk-row')
+  assert.match(text(rows()[0]),/SR1.*Sửa máy/)
+  rows()[0].props.onClick()
+  const popup = nodes(render(),n=>n.type==='allocation')[0]
+  assert.equal(popup.props.row.id,'r')
+  popup.props.close()
+  rows()[1].props.onClick()
+  assert.equal(nodes(render(),n=>n.type==='assignment')[0].props.userId,'u')
+})
+
+for (const desk of ['technician','dispatcher']) test(desk+' opens a work order from its entire row',()=>{
+  const {tab,h,mocks}=rowFixture()
+  const {default:Desk}=tab.load('features/workspace/OperationsDesk.tsx',{
+    ...mocks,'./workspace-data':{value:v=>v,useWorkspaceData:()=>({data:{
+      total:1,items:[{id:'w',workOrderNo:'WO1',title:'Sửa máy',status:'ASSIGNED'}],
+    }})},
+  })
+  const row=nodes(h.render(Desk,{desk,admin:false}),n=>n.props.className==='desk-row')[0]
+  assert.equal(row.props.to,'/app/work-orders/w')
+  assert.match(text(row),/WO1.*Sửa máy/)
+  assert.equal(nodes(row,n=>n.type==='badge').length,1)
+})

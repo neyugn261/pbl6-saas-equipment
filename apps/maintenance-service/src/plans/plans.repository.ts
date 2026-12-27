@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { scopeWhere, type DataScope } from '@pbl6/auth';
+import { siteScopeWhere, type DataScope } from '@pbl6/auth';
 import { randomUUID } from 'node:crypto';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId } from '@pbl6/service-kit';
@@ -41,11 +41,33 @@ export class PlansRepository {
   async list(scope: DataScope, q: ListPlansDto) {
     const today = calendarDate(vietnamToday());
     const where: Prisma.MaintenancePlanWhereInput = {
-      ...scopeWhere(scope),
-      ...(q.dueDays ? {AND: [
-        {status:'ACTIVE',nextDueDate:{gte:today,lt:new Date(today.getTime()+Number(q.dueDays)*86400000)}},
-        {OR:[{endDate:null},{nextDueDate:{lte:this.db.maintenancePlan.fields.endDate}}]}
-      ]}:{}),
+      ...siteScopeWhere(scope),
+      ...(!scope.customerSiteId && q.siteId
+        ? { customerSiteId: q.siteId }
+        : {}),
+      ...(q.dueDays
+        ? {
+            AND: [
+              {
+                status: 'ACTIVE',
+                nextDueDate: {
+                  gte: today,
+                  lt: new Date(today.getTime() + Number(q.dueDays) * 86400000),
+                },
+              },
+              {
+                OR: [
+                  { endDate: null },
+                  {
+                    nextDueDate: {
+                      lte: this.db.maintenancePlan.fields.endDate,
+                    },
+                  },
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.status ? { status: q.status } : {}),
@@ -54,7 +76,10 @@ export class PlansRepository {
     const [items, total] = await Promise.all([
       this.db.maintenancePlan.findMany({
         where,
-        include:{_count:{select:{tasks:{where:{status:'COMPLETED'}}}},commitment:{select:{maintenanceCount:true}}},
+        include: {
+          _count: { select: { tasks: { where: { status: 'COMPLETED' } } } },
+          commitment: { select: { maintenanceCount: true } },
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -65,7 +90,7 @@ export class PlansRepository {
   }
   async detail(scope: DataScope, id: string) {
     const row = await this.db.maintenancePlan.findFirst({
-      where: { ...scopeWhere(scope), id },
+      where: { ...siteScopeWhere(scope), id },
     });
     if (!row) throw missing();
     return row;
@@ -203,7 +228,7 @@ export class PlansRepository {
       await lockPlan(tx, scope.tenantId, id);
       const before = await tx.maintenancePlan.findFirst({
         where: {
-          ...scopeWhere(scope),
+          ...siteScopeWhere(scope),
           ...(scope.branchId ? { branchId: scope.branchId } : {}),
           id,
         },
@@ -402,13 +427,28 @@ export class PlansRepository {
     const where: Prisma.MaintenanceTaskWhereInput = {
       tenantId: scope.tenantId,
       maintenancePlan: {
-        ...scopeWhere(scope),
+        ...siteScopeWhere(scope),
+        ...(!scope.customerSiteId && q.siteId
+          ? { customerSiteId: q.siteId }
+          : {}),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
         ...(q.branchId ? { branchId: q.branchId } : {}),
       },
       ...(q.planId ? { maintenancePlanId: q.planId } : {}),
       ...(q.status ? { status: q.status } : {}),
-      ...(q.failedChecks ? {AND:[{status:'COMPLETED',completionSummary:{path:['checklist'],array_contains:[{status:'FAILED'}]}}]}:{}),
+      ...(q.failedChecks
+        ? {
+            AND: [
+              {
+                status: 'COMPLETED',
+                completionSummary: {
+                  path: ['checklist'],
+                  array_contains: [{ status: 'FAILED' }],
+                },
+              },
+            ],
+          }
+        : {}),
       ...(q.overdue === 'true'
         ? {
             status: { in: ['PENDING', 'WORK_ORDER_CREATED'] },
@@ -420,7 +460,10 @@ export class PlansRepository {
       this.db.maintenanceTask.findMany({
         where,
         include: { maintenancePlan: { select: { equipmentId: true } } },
-        orderBy: [{ scheduledDate: 'desc' }, { id: 'asc' }],
+        orderBy: [
+          { scheduledDate: q.status === 'PENDING' ? 'asc' : 'desc' },
+          { id: 'asc' },
+        ],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
@@ -441,7 +484,7 @@ export class PlansRepository {
       where: {
         tenantId: scope.tenantId,
         id,
-        maintenancePlan: { ...scopeWhere(scope) },
+        maintenancePlan: { ...siteScopeWhere(scope) },
       },
       include: { maintenancePlan: { select: { equipmentId: true } } },
     });

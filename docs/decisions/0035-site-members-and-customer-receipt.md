@@ -6,27 +6,28 @@ Customer Site thuộc doanh nghiệp khách hàng, khác với Branch của nhà
 Organization giữ một quan hệ doanh nghiệp cho mỗi tài khoản. Bảng customer_site_members cho phép
 tài khoản đó tham gia nhiều cơ sở. Khi nâng cấp, chỉ các liên kết MEMBER đã gán cơ sở rõ ràng
 và còn hiệu lực được chuyển sang ACTIVE. Tài khoản chỉ gắn với doanh nghiệp không tự có quyền tại mọi cơ sở.
-Tài khoản cũ chưa có tên trong Organization hiển thị mã rút gọn cho đến khi quản lý cấp lại bằng email.
+Organization xác định thành viên và quản lý theo cơ sở. Identity cung cấp tên, email, vai trò và trạng thái của các tài khoản trong phạm vi đó.
 
 ## Customer Portal trên điện thoại và máy tính
 
-1. Customer Admin mời tài khoản nhân viên bằng luồng hiện có. Chọn cơ sở khi tạo nhân viên để cấp quyền ngay.
+1. Mỗi cơ sở có tối đa một quản lý đang được phân công. Customer Admin xem nhân sự theo cơ sở trong toàn doanh nghiệp. Site Manager chỉ xem nhân sự tại cơ sở được giao. Customer Admin có thể mời tài khoản mới thay quản lý trong Nhân sự. Không hỗ trợ thu hồi riêng phân công tại cơ sở đang hoạt động. Khi thay người, cả hai tài khoản đều giữ vai trò CUSTOMER_SITE_MANAGER. Quyền tại cơ sở chỉ áp dụng cho người có phân công ACTIVE. Identity kiểm tra mã người cũ và phiên bản phân công trước khi mời. Organization kiểm tra lại cả hai khi thay phân công trong một giao dịch. Người cũ mất quyền ngay khi giao dịch thành công, không chờ kích hoạt tài khoản mới. Thử lại cùng provisionKey chỉ đọc trạng thái phân công.
+   Cả hai được mời nhân viên. Organization kiểm tra cơ sở, Identity chỉ tạo CUSTOMER_USER và gửi lời mời kích hoạt. Organization liên kết nhân viên với doanh nghiệp và cơ sở. Quản lý không có quyền đổi vai trò hay khóa tài khoản toàn doanh nghiệp.
 2. Site Manager hoặc Customer Admin có thể thêm tài khoản CUSTOMER_USER đã kích hoạt của cùng doanh nghiệp bằng email.
-   Nhân viên cũng có thể đăng nhập sau khi quét QR và xin tham gia. Mỗi cặp tài khoản và cơ sở chỉ có một dòng.
-   PENDING có thể được duyệt hoặc từ chối. ACTIVE có thể bị thu hồi. Yêu cầu lặp không mở lại quyền đã thu hồi.
+   Mỗi cặp tài khoản và cơ sở chỉ có một dòng. Cấp quyền tạo hoặc cập nhật thành ACTIVE, thu hồi chuyển thành REVOKED.
+   QR chỉ nhận diện thiết bị. Người chưa có quyền liên hệ quản lý cơ sở hoặc Customer Admin. Dữ liệu PENDING và REJECTED cũ được giữ lại, không cấp quyền và không chặn ngừng cơ sở.
 3. Khi quét, tải ảnh và gửi, backend xác thực phạm vi theo tài khoản và cơ sở hiện tại của thiết bị.
-   Chỉ người có quyền ACTIVE mới gửi được. Nếu chưa phân công Site Manager, giao diện hướng dẫn liên hệ quản trị.
+   Chỉ người có quyền ACTIVE mới gửi được. Nếu chưa phân công Site Manager, báo lỗi đi thẳng tới Customer Admin.
    Chặn báo lỗi đang mở của cùng người cho cùng máy. Tối đa 3 báo lỗi thành công mỗi phút mỗi tài khoản thành viên.
-4. Báo lỗi SITE_PENDING thông báo cho Site Manager đúng cơ sở. Quản lý ghi chú và chọn REJECTED,
-   CLOSED hoặc ESCALATED. Chỉ khi chuyển cấp thì Customer Admin mới được chuyển báo lỗi này thành Service Request.
+4. Cả ba vai trò được gửi báo lỗi. Báo lỗi SITE_PENDING thông báo cho Site Manager đúng cơ sở. Site Manager hoặc Customer Admin chọn REJECTED, CLOSED hoặc gửi yêu cầu trực tiếp bằng forward.
+   Bỏ quyết định chuyển cấp. Chuẩn hóa ESCALATED thành null, bỏ site_note, giữ người xác minh để bảo toàn phạm vi đọc, kết quả cuối trong review_note và liên kết yêu cầu dịch vụ. Khi forward từ WAITING, lưu người xác minh và bỏ trạng thái chờ trong cùng giao dịch tạo yêu cầu. Hai lệnh đồng thời chỉ tạo một yêu cầu.
    Tài khoản thành viên chỉ xem báo lỗi của mình trong cơ sở đang có quyền. Quản lý kế nhiệm xem việc còn mở.
-   Báo lỗi do Site Manager tạo vẫn chuyển thẳng cho Customer Admin. Chỉ Customer Admin tạo Service Request phía khách hàng.
+   Site Manager và Customer Admin tạo yêu cầu trực tiếp, bổ sung thông tin và theo dõi bảo trì. Chỉ Customer Admin phản hồi dự toán. Customer Admin chọn cơ sở trên bàn Quản lý cơ sở và giữ nguyên danh tính. Backend kiểm tra phân công Site Manager và giới hạn yêu cầu theo cơ sở hiện tại của thiết bị qua Asset Service.
 5. Trang QR công khai nếu nhà cung cấp đã bật vẫn có biểu mẫu liên hệ riêng. Biểu mẫu đó không tạo Issue Report hay Service Request.
    Ứng dụng Flutter phục vụ kỹ thuật viên. Camera điện thoại mở đường dẫn web trên tem.
 
 ## Nhu cầu hỗ trợ khi tạo Service Request
 
-Từ 25/12/2026, Customer Admin chọn đúng một nhu cầu khi tạo trực tiếp, tạo từ thiết bị quét QR sau đăng nhập hoặc chuyển báo lỗi đủ điều kiện. Hai API tạo mới và chuyển báo lỗi kiểm tra cùng danh sách giá trị.
+Customer Admin và Site Manager chọn một nhu cầu khi tạo trực tiếp hoặc chuyển báo lỗi. Hai API kiểm tra cùng danh sách giá trị.
 
 | Nhu cầu | Giá trị gửi | Cách xử lý |
 |---|---|---|
@@ -43,22 +44,22 @@ Bản nháp cũ có loại không còn được phép sẽ hiển thị **Báo s
 |---|---|---|
 | GET | /api/organization/site-members/company | Tên doanh nghiệp của thành viên hoặc quản lý |
 | GET | /api/organization/site-members/self | Cơ sở và trạng thái của thành viên |
-| POST | /api/organization/site-members/:site/join | Xin tham gia |
 | POST | /api/organization/site-members/:site/add | email của tài khoản đang hoạt động |
 | GET | /api/organization/site-members/:site | Danh sách cho quản lý |
-| POST | /api/organization/site-members/:site/:id/decision | status = ACTIVE, REJECTED hoặc REVOKED |
-| GET | /api/assets/qr/member/:token | Nếu chưa được duyệt, chỉ trả về mã cơ sở và trạng thái |
+| POST | /api/organization/site-members/:site/:id/decision | Thu hồi quyền, status = REVOKED |
+| GET | /api/assets/qr/member/:token | Nếu chưa được cấp quyền, chỉ trả về mã cơ sở và trạng thái |
 | GET | /api/assets/qr/member/equipment/list | Thiết bị của các cơ sở được cấp quyền |
-| POST | /api/service-requests/issue-reports/attachments | multipart gồm file và qrToken cho thành viên |
+| POST | /api/service-requests/issue-reports/attachments | multipart gồm file, kèm qrToken cho thành viên hoặc equipmentId cho Admin |
 | POST | /api/service-requests/issue-reports | equipmentId, title, description, photoIds tùy chọn, qrToken bắt buộc cho thành viên |
-| POST | /api/service-requests/issue-reports/:id/triage | decision và reviewNote |
+| POST | /api/service-requests/issue-reports/:id/triage | decision là CLOSED hoặc REJECTED, kèm reviewNote |
+| POST | /api/service-requests/issue-reports/:id/forward | Tạo yêu cầu từ SITE_PENDING hoặc PENDING, trả lại liên kết nếu gửi lặp |
 | POST | /api/assets/equipment/:id/confirm-receipt | Không nhận ngày hoặc tài khoản từ client |
 
 ## Bàn giao
 
-Giữ nguyên luồng yêu cầu bàn giao riêng và lịch sử. Dòng DELIVERED hợp lệ có ngày giao được xử lý theo luồng nhập Excel.
+Từ 26/12/2026, bỏ luồng phiếu bàn giao riêng ở cả hai phía. Giữ ngày giao và lịch sử trên thiết bị. Dòng DELIVERED hợp lệ có ngày giao được xử lý theo luồng nhập Excel.
 Dòng PENDING để trống ngày giao. Cờ pendingReceipt chỉ áp dụng cho hồ sơ Excel đủ điều kiện,
-không suy luận từ OUT_OF_SERVICE đơn lẻ. Customer Admin kiểm tra máy, serial và địa điểm rồi xác nhận.
+không suy luận từ OUT_OF_SERVICE đơn lẻ. Customer Admin hoặc Site Manager đúng cơ sở kiểm tra máy, serial và địa điểm rồi xác nhận. Khi Site Manager thực hiện, Asset ghi EquipmentReceiptConfirmed.v1 vào outbox cùng giao dịch để thông báo Customer Admin đang hoạt động của doanh nghiệp.
 Server khóa thiết bị, kiểm tra tenant, customer và hồ sơ, lấy ngày Việt Nam khi xác nhận, lưu người và thời gian,
 chuyển đăng ký sang COMPLETED, máy sang ACTIVE và ghi lịch sử CUSTOMER_RECEIPT_CONFIRMED trong cùng transaction.
 Bảo hành theo HANDOVER dùng ngày xác nhận, PURCHASE và FIXED vẫn theo cam kết. Không tạo lại bảo hành nếu bấm lặp.

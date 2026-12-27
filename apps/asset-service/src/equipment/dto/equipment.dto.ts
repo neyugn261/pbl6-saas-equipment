@@ -1,7 +1,6 @@
 import { PaginationQueryDto } from '@pbl6/service-kit';
 import { Transform } from 'class-transformer';
 import {
-  IsBoolean,
   IsIn,
   IsISO8601,
   IsOptional,
@@ -57,9 +56,6 @@ export type WarrantyResult = (typeof WARRANTY_RESULTS)[number];
 export class CreateEquipmentDto {
   @IsOptional() @IsUUID() soldBranchId?: string;
   @IsOptional() @IsUUID() serviceBranchId?: string;
-  @ValidateIf((_, v) => v !== undefined)
-  @IsBoolean()
-  handoverRequired?: boolean;
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
   @MinLength(1)
@@ -160,12 +156,13 @@ export class ListEquipmentQueryDto extends PaginationQueryDto {
   @MinLength(1)
   @MaxLength(100)
   batchCode?: string;
+  @IsOptional() @IsIn(['true'])
+  pendingReceipt?: 'true';
   @IsOptional()
   @IsIn([
     'NOT_RECORDED',
     'DRAFT',
     'PENDING_MAINTENANCE',
-    'PENDING_CUSTOMER_CONFIRMATION',
     'COMPLETED',
   ])
   registrationStatus?: string;

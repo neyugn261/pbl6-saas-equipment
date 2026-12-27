@@ -10,9 +10,11 @@ import { IsOptional, IsUUID } from 'class-validator';
 import { JourneyQuery, JourneyService } from './journey.service';
 class SummaryQuery {
   @IsOptional() @IsUUID() branchId?: string;
+  @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
 }
 @Controller()
+@SiteManagerAccess('maintenance:read')
 @RequirePermissions('maintenance:read')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class JourneyController {
@@ -30,7 +32,7 @@ export class JourneyController {
     @CurrentUser() p: Principal,
     @Query() q: SummaryQuery,
   ) {
-    return this.journeys.summary(p, q.equipmentId, q.branchId);
+    return this.journeys.summary(p, q.equipmentId, q.branchId, q.siteId);
   }
   @Get('maintenance-history') history(
     @CurrentUser() p: Principal,

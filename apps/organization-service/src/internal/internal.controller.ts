@@ -168,7 +168,7 @@ export class InternalController {
       if (
         !location ||
         location.customerSiteId !== site.id ||
-        (scope.customerSiteId &&
+        ((scope.customerSiteId || user.roles.includes('CUSTOMER_ADMIN')) &&
           (location.status !== 'ACTIVE' || location.type !== 'ROOM'))
       ) {
         throw notFound('LOCATION_NOT_FOUND', 'Location not found');
@@ -181,7 +181,9 @@ export class InternalController {
       customerId,
       siteId: site.id,
       siteStatus: site.status,
-      ...(scope.customerSiteId && branch?.status === 'ACTIVE'
+      ...((scope.customerSiteId ||
+        (user.roles.includes('CUSTOMER_ADMIN') && query.locationId)) &&
+      branch?.status === 'ACTIVE'
         ? {
             branchUsers: (
               await this.branches.listAssignments(scope.tenantId, branch.id)

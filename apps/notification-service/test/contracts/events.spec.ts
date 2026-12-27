@@ -100,6 +100,8 @@ describe('Notification source contract readiness', () => {
         ({ type, version }) => `${type}.v${version}`,
       ),
     ).toEqual([
+      'CustomerSiteCreated.v1',
+      'EquipmentReceiptConfirmed.v1',
       'EquipmentMoved.v1',
       'CustomerIssueReported.v1','CustomerIssueUpdated.v1',
       'ModelCatalogueImported.v1',

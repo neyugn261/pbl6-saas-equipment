@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { StatusBadge } from "../../components/Badges";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageTitle } from "../../components/PageTitle";
 import type { Page } from "../../types/domain";
 import { DirectoryPagination } from "../../routes/registration-shared";
-import { DeskNavigation, type DeskMetric } from "./DeskNavigation";
+import { DeskNavigation, DeskRow, type DeskMetric } from "./DeskNavigation";
 import { ServiceCard } from "./ServiceDetailUI";
 import { DataState, EmptyState } from "./WorkspaceUI";
 import { quantityText } from "./ui-values";
@@ -50,7 +50,8 @@ type QueueRow = {
   title: string;
   detail?: string;
   cells: ReactNode[];
-  action?: { to: string; label: string; state?: unknown };
+  status?: ReactNode;
+  action: { to: string; label: string; state?: unknown };
 };
 
 const restockQueues = [
@@ -168,17 +169,17 @@ export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} 
     ...activeRestocks,
     data: matching && { items: matching.slice((page - 1) * 20, page * 20), total: matching.length },
   } : pagedList;
-  const columns = isRestock ? ["Mã phiếu", "Số dòng phụ tùng", "Trạng thái", "Thao tác"] : group.key === "parts"
-    ? ["Mã phiếu", "Lệnh công việc", "Lý do", "Thao tác"]
+  const columns = isRestock ? ["Mã phiếu", "Số dòng phụ tùng"] : group.key === "parts"
+    ? ["Mã phiếu", "Lệnh công việc", "Lý do"]
     : group.key === "support"
-      ? ["Mã phiếu", "Kho hỗ trợ", "Kho nhận", "Số dòng phụ tùng", "Thao tác"]
+      ? ["Mã phiếu", "Kho hỗ trợ", "Kho nhận", "Số dòng phụ tùng"]
       : isQuarantine
-        ? ["Phụ tùng", "Số lượng cách ly", "Có thể cấp", "Thao tác"]
-        : ["Phụ tùng", "Có thể cấp", "Tồn tối thiểu", "Thao tác"];
+        ? ["Phụ tùng", "Số lượng cách ly", "Có thể cấp"]
+        : ["Phụ tùng", "Có thể cấp", "Tồn tối thiểu"];
   const rows = list.data?.items.map((item): QueueRow => {
     if ("code" in item) return {
       id: item.id, title: item.code,
-      cells: [String(item.lines.length), <StatusBadge key="status" status={restockStatus(item)} label={queue.label} />],
+      cells: [String(item.lines.length)], status: <StatusBadge status={restockStatus(item)} label={queue.label} />,
       action: { to: `${openQueue}&code=${encodeURIComponent(item.code)}`, label: "Mở phiếu" },
     };
     if ("requestNo" in item) return {
@@ -215,8 +216,8 @@ export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} 
   return (
     <div className="ws-page service-desk inventory-staff-desk">
       <header className="page-title-header">
-        <PageTitle title={warehouse?.name ?? "Kho phụ tùng"} />
-        <div className="desk-actions">{admin && warehouse && <select aria-label="Kho" value={warehouse.id} onChange={e=>setParams({desk:"inventory",warehouseId:e.target.value,tab:group.key})}>{warehouses.data?.items.map(w=><option key={w.id} value={w.id}>{w.name} · {w.code}</option>)}</select>}<button className="ws-button ws-button--secondary" onClick={refresh}>Làm mới</button></div>
+        <div><PageTitle title="Bàn làm việc"/><p>Nhân viên kho · {warehouse?.name ?? "Kho phụ tùng"}</p></div>
+        <div className="desk-actions">{admin && warehouse && <select aria-label="Kho" value={warehouse.id} onChange={e=>setParams({desk:"inventory",warehouseId:e.target.value,tab:group.key})}>{warehouses.data?.items.map(w=><option key={w.id} value={w.id}>{w.name} · {w.code}</option>)}</select>}<button className="ws-button ws-button--secondary" onClick={refresh}><RefreshCw size={16}/>Làm mới</button></div>
       </header>
       <DataState {...warehouses} retry={refresh}>
         {warehouses.data && !warehouse && (
@@ -255,26 +256,21 @@ export default function InventoryStaffDashboard({admin=false}: {admin?:boolean} 
               <DataState {...list} retry={refresh}>
                 {list.data && (
                   <>
-                    <div className="service-desk-table" role="region" aria-label={queue.label} tabIndex={0}>
-                      <table>
-                        <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
-                        <tbody>
-                          {rows.map((row) => (
-                            <tr key={row.id}>
-                              <td>{!admin && queue.key==="low"&&row.stock&&<input type="checkbox" aria-label={"Đề xuất "+row.title}
-                                checked={selection.some(s=>s.partId===row.stock?.partId)} onChange={e=>{const item=row.stock!;setSelection(e.target.checked?[...selection,item]:selection.filter(s=>s.partId!==item.partId))}}/>}
-                                <strong>{row.title}</strong>{row.detail && <small>{row.detail}</small>}</td>
-                              {row.cells.map((cell, index) => <td key={columns[index + 1]}>{cell}</td>)}
-                              {row.action && <td><Link className="ws-text-link" to={row.action.to} state={row.action.state}
-                                aria-label={`${row.action.label} · ${row.title}`}>{row.action.label}</Link></td>}
-                            </tr>
-                          ))}
-                          {!rows.length && <tr><td className="service-desk-empty" colSpan={columns.length}>
-                            {page > 1 ? "Trang này không còn mục cần xử lý." : "Nhóm này hiện không có mục cần xử lý."}
-                          </td></tr>}
-                        </tbody>
-                      </table>
-                    </div>
+                    <section aria-label={queue.label}>
+                      {rows.map(row => (
+                        <div className="desk-stock-row" key={row.id}>
+                          {!admin && queue.key==="low" && row.stock && <input type="checkbox" aria-label={"Đề xuất "+row.title}
+                            checked={selection.some(s=>s.partId===row.stock?.partId)}
+                            onChange={e=>{const item=row.stock!;setSelection(e.target.checked?[...selection,item]:selection.filter(s=>s.partId!==item.partId))}}/>}
+                          <DeskRow code={row.detail ?? columns[0]} title={row.title}
+                            detail={row.cells.map((cell,i) => <span key={columns[i+1]}>{i > 0 && ' · '}{columns[i+1]}: {cell}</span>)}
+                            action={row.action} actionLabel={row.action.label} status={row.status}/>
+                        </div>
+                      ))}
+                      {!rows.length && <p className="desk-empty">
+                        {page > 1 ? "Trang này không còn mục cần xử lý." : "Nhóm này hiện không có mục cần xử lý."}
+                      </p>}
+                    </section>
                     {(list.data.total > 20 || page > 1) && <DirectoryPagination
                       page={page} total={list.data.total} label={group.key === "stock" ? "mặt hàng" : "phiếu"}
                       onChange={(next) => openSelection(queue.key, next)} />}

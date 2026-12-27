@@ -5,10 +5,8 @@ import { CatalogueController } from '../catalogue/catalogue.controller';
 import {
   ImportedCustomerRepresentativeController,
   SellerIntakeController,
-  SellerReceiptController,
   SellerEntitlementController,
 } from '../registrations/seller-intake.controller';
-import { RegistrationHandoverService } from '../registrations/registration-handover.service';
 import { BulkHandoverController } from '../registrations/bulk.controller';
 import { BulkHandoverService } from '../registrations/bulk.service';
 import {
@@ -19,14 +17,6 @@ import { PublicQrService } from '../qr/public-qr.service';
 import { AppliedPoliciesController } from '../model-policies/applied-policies.controller';
 import { ModelSetupService } from '../model-policies/model-setup.service';
 import { RegistrationService } from '../registrations/registration.service';
-import {
-  HandoverController,
-  CustomerHandoverController,
-} from '../handovers/handover.controller';
-import { HandoverService } from '../handovers/handover.service';
-import { HandoverRepository } from '../handovers/handover.repository';
-import { HandoverAuthorization } from '../handovers/handover-authorization';
-import { HandoverWorker } from '../handovers/handover.worker';
 import {
   CustomerReceiptController,
   RegistrationController,
@@ -68,14 +58,11 @@ import { DossierService } from '../dossier/dossier.service';
     PlatformUsageController,
     CatalogueController,
     SellerIntakeController,
-    SellerReceiptController,
     SellerEntitlementController,
     ImportedCustomerRepresentativeController,
     BulkHandoverController,
     PublicQrController,
     PublicQrManagementController,
-    HandoverController,
-    CustomerHandoverController,
     EquipmentResponsibilityController,
     EquipmentController,
     AppliedPoliciesController,
@@ -104,13 +91,8 @@ import { DossierService } from '../dossier/dossier.service';
           organization: config.get<string>('ORGANIZATION_SERVICE_URL'),
         }),
     },
-    HandoverService,
-    HandoverRepository,
-    HandoverAuthorization,
-    HandoverWorker,
     EquipmentRepository,
     RegistrationService,
-    RegistrationHandoverService,
     ModelSetupService,
     EquipmentService,
     WarrantyRepository,

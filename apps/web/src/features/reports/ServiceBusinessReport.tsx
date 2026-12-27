@@ -1,3 +1,4 @@
+import { shift } from "./report-date";
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Download } from "lucide-react";
@@ -11,7 +12,6 @@ import { useSession } from "../../auth/session";
 import {
   Overview,
   ExportMenu,
-  shift,
   type Scope,
   type Orders,
   type Stats,
@@ -189,19 +189,24 @@ export default function ServiceBusinessReport({ initial }: { initial: Scope }) {
   const [updated, stamp] = useState("");
   const [draft, setDraft] = useState(scope);
   const [custom, setCustom] = useState(false);
-  useEffect(() => {
-    setDraft({ from: scope.from, to: scope.to, branchId: scope.branchId });
-    setCustom(false);
-  }, [scope.from, scope.to, scope.branchId]);
   const [revision, reload] = useState(0);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selected, select] = useState<RecordRow>();
-  useEffect(() => {
+  const scopeKey = JSON.stringify([scope.branchId, scope.from, scope.to]);
+  const [previousScope, rememberScope] = useState(scopeKey);
+  const [previousTab, rememberTab] = useState(tab);
+  if (previousScope !== scopeKey || previousTab !== tab) {
+    if (previousScope !== scopeKey) {
+      rememberScope(scopeKey);
+      setDraft(scope);
+      setCustom(false);
+    }
+    rememberTab(tab);
     setPage(1);
     select(undefined);
-  }, [tab, scope.branchId, scope.from, scope.to]);
+  }
   const [advanced, toggle] = useState(false);
   const [q, search] = useState(saved.q ?? "");
   const [term, find] = useState(saved.term ?? "");
@@ -249,7 +254,7 @@ export default function ServiceBusinessReport({ initial }: { initial: Scope }) {
     sort,
     dir,
   ]);
-  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
   const start = today.slice(0, 7) + "-01",
     last = shift(start, -1);
   const presets: Record<string, [string, string, string]> = {
@@ -333,13 +338,12 @@ export default function ServiceBusinessReport({ initial }: { initial: Scope }) {
     revision,
   );
   useEffect(() => {
-    if (data.value && (tab || orders.value))
-      stamp(
-        new Date().toLocaleTimeString("vi-VN", {
-          timeZone: "Asia/Ho_Chi_Minh",
-        }),
-      );
-    else stamp("");
+    const frame = requestAnimationFrame(() => {
+      stamp(data.value && (tab || orders.value)
+        ? new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+        : "");
+    });
+    return () => cancelAnimationFrame(frame);
   }, [tab, data.value, orders.value]);
   const currentOrders =
     orders.value?.types &&

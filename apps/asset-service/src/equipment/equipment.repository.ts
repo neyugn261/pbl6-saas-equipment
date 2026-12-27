@@ -189,6 +189,33 @@ export class EquipmentRepository {
     const q = query.q?.trim();
     const search = q ? escapeLikePattern(q) : undefined;
     const filterAnd: Prisma.EquipmentWhereInput[] = [];
+    if (query.pendingReceipt === 'true')
+      filterAnd.push({
+        status: 'OUT_OF_SERVICE',
+        handoverDate: null,
+        registration: {
+          is: {
+            status: 'DRAFT',
+            deliveryMethod: { not: null },
+            sellerWorkflow: { equals: Prisma.DbNull },
+            policyPreview: { equals: Prisma.DbNull },
+            AND: [
+              {
+                importedCommitment: {
+                  path: ['source'],
+                  equals: 'SELLER_WORKBOOK',
+                },
+              },
+              {
+                importedCommitment: {
+                  path: ['sellerHandoverStatus'],
+                  equals: 'PENDING',
+                },
+              },
+            ],
+          },
+        },
+      });
     if (query.batchCode)
       filterAnd.push({
         registration: {
@@ -362,7 +389,6 @@ export class EquipmentRepository {
               deliveryMethod: true,
               maintenanceProvisioning: true,
               importedCommitment: true,
-              handoverId: true,
               sellerWorkflow: true,
               policyPreview: true,
             },
@@ -487,7 +513,6 @@ export class EquipmentRepository {
             deliveryMethod: true,
             maintenanceProvisioning: true,
             importedCommitment: true,
-            handoverId: true,
             sellerWorkflow: true,
             policyPreview: true,
           },
@@ -553,8 +578,7 @@ export class EquipmentRepository {
           modelId: input.modelId,
           soldBranchId: input.soldBranchId ?? null,
           serviceBranchId: input.serviceBranchId ?? null,
-          handoverRequired: input.handoverRequired ?? false,
-          status: input.handoverRequired ? 'OUT_OF_SERVICE' : 'ACTIVE',
+                    status: 'ACTIVE',
           customerId: input.customerId,
           customerSiteId: input.customerSiteId,
           locationId: input.locationId ?? null,
@@ -644,23 +668,6 @@ export class EquipmentRepository {
       const registration = await tx.equipmentRegistration.findFirst({
         where: { tenantId: scope.tenantId, equipmentId: id },
       });
-      if (
-        siteMove &&
-        before.currentHandoverId &&
-        (await tx.equipmentHandover.findFirst({
-          where: {
-            id: before.currentHandoverId,
-            equipmentId: id,
-            tenantId: scope.tenantId,
-            status: { in: ['DRAFT', 'PENDING_CUSTOMER_CONFIRMATION'] },
-          },
-          select: { id: true },
-        }))
-      )
-        throw new ConflictException({
-          code: 'HANDOVER_OPEN',
-          message: 'Hồ sơ bàn giao đang chờ hoàn tất.',
-        });
       if (registration?.deliveryMethod) {
         if (
           [
@@ -682,19 +689,10 @@ export class EquipmentRepository {
             'handoverDate' | 'installationDate' | 'commissionedDate';
           return input[k] !== undefined && input[k] !== dateString(before[k]);
         });
-        if (
-          (registration.status === 'PENDING_CUSTOMER_CONFIRMATION' &&
-            Object.keys(input).some((key) => {
-              const k = key as keyof PatchEquipmentDto;
-              const old = before[k as keyof typeof before];
-              return input[k] !== (old instanceof Date ? dateString(old) : old);
-            })) ||
-          (registration.status !== 'DRAFT' && dateChanged)
-        )
+        if (registration.status !== 'DRAFT' && dateChanged)
           throw new ConflictException({
             code: 'REGISTRATION_INPUT_FROZEN',
-            message:
-              'Submitted registration information is frozen; cancel a pending handover before correcting it',
+            message: 'Submitted registration dates are frozen',
           });
         if (registration.status !== 'COMPLETED' && input.status === 'ACTIVE')
           throw new ConflictException({
@@ -746,29 +744,6 @@ export class EquipmentRepository {
           ? input.purchaseDate
           : dateString(before.purchaseDate);
       const status = input.status ?? before.status;
-      if (
-        before.handoverRequired &&
-        status === 'ACTIVE' &&
-        before.status !== 'ACTIVE'
-      ) {
-        const acceptance =
-          before.currentHandoverId &&
-          (await tx.equipmentHandover.findFirst({
-            where: {
-              id: before.currentHandoverId,
-              tenantId: scope.tenantId,
-              equipmentId: id,
-              customerId: before.customerId,
-              status: 'ACTIVATED',
-              supersededById: null,
-            },
-          }));
-        if (!acceptance)
-          throw new ConflictException({
-            code: 'CUSTOMER_ACCEPTANCE_REQUIRED',
-            message: 'Current customer acceptance is required',
-          });
-      }
       const profileBefore = {
         displayName: before.displayName ?? null,
         description: before.description ?? null,

@@ -800,10 +800,6 @@ export class BulkHandoverService {
         }
         if (match?.moved) {
           column = 'customerSiteId,locationId';
-          if (match.eq.registration?.status === 'PENDING_CUSTOMER_CONFIRMATION')
-            throw new Error(
-              'Hồ sơ đang chờ khách hàng xác nhận; cần hủy bàn giao trước khi đổi vị trí.',
-            );
           await this.equipment.validateBulkPatch(
             p,
             match.eq.id,

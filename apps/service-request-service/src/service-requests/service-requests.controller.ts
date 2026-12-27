@@ -1,8 +1,16 @@
 import { PrismaService as GovernanceDb } from '../prisma/prisma.service';
-import { Param as Key, ParseUUIDPipe as Uuid, ForbiddenException as Denied } from '@nestjs/common';
-import {requireTenantId as tenantOf, CurrentUser as Caller, type Principal as Actor} from '@pbl6/auth';
+import {
+  Param as Key,
+  ParseUUIDPipe as Uuid,
+  ForbiddenException as Denied,
+} from '@nestjs/common';
+import {
+  requireTenantId as tenantOf,
+  CurrentUser as Caller,
+  type Principal as Actor,
+} from '@pbl6/auth';
 import { DisplayIdsQuery } from '@pbl6/service-kit';
-import { BranchScoped } from '@pbl6/auth';
+import { BranchScoped, SiteManagerAccess } from '@pbl6/auth';
 import { WarrantyAssessmentDto } from './dto';
 import {
   Body,
@@ -39,16 +47,29 @@ import {
 @Controller('service-requests')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 export class ServiceRequestsController {
-  constructor(private readonly governanceDb:GovernanceDb,private readonly requests: ServiceRequestsService) {}
+  constructor(
+    private readonly governanceDb: GovernanceDb,
+    private readonly requests: ServiceRequestsService,
+  ) {}
 
   @Get('tenant-review/branch/:id')
- @RequirePermissions('branch:manage')
- async reviewbranch(@Caller() p:Actor,@Key('id',Uuid) id:string){
- if(!p.roles.includes('TENANT_ADMIN'))throw new Denied();
- const tenantId=tenantOf(p),db=this.governanceDb;
- return {requests:await db.serviceRequest.count({where:{tenantId,branchId:id,status:{notIn:['CLOSED','REJECTED','CANCELLED','RESOLVED']}}})}
- }
- @Get()
+  @RequirePermissions('branch:manage')
+  async reviewbranch(@Caller() p: Actor, @Key('id', Uuid) id: string) {
+    if (!p.roles.includes('TENANT_ADMIN')) throw new Denied();
+    const tenantId = tenantOf(p),
+      db = this.governanceDb;
+    return {
+      requests: await db.serviceRequest.count({
+        where: {
+          tenantId,
+          branchId: id,
+          status: { notIn: ['CLOSED', 'REJECTED', 'CANCELLED', 'RESOLVED'] },
+        },
+      }),
+    };
+  }
+  @SiteManagerAccess('service_request:read')
+  @Get()
   @RequirePermissions('service_request:read')
   list(
     @CurrentUser() principal: Principal,
@@ -57,6 +78,7 @@ export class ServiceRequestsController {
     return this.requests.list(principal, query);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Get('summary')
   @RequirePermissions('service_request:read')
   summary(
@@ -76,6 +98,7 @@ export class ServiceRequestsController {
     return this.requests.customerReport(principal, query);
   }
 
+  @SiteManagerAccess('service_request:create')
   @Post()
   @RequirePermissions('service_request:create')
   create(
@@ -85,6 +108,7 @@ export class ServiceRequestsController {
     return this.requests.create(principal, body);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Get(':requestId')
   @RequirePermissions('service_request:read')
   detail(
@@ -104,6 +128,7 @@ export class ServiceRequestsController {
     return this.requests.update(principal, requestId, body);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Get(':requestId/history')
   @RequirePermissions('service_request:read')
   history(
@@ -217,6 +242,7 @@ export class ServiceRequestsController {
     return this.requests.reopen(principal, requestId, body.reason);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Get(':requestId/comments')
   @RequirePermissions('service_request:read')
   comments(
@@ -226,6 +252,7 @@ export class ServiceRequestsController {
     return this.requests.comments(principal, requestId);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Post(':requestId/comments')
   @RequirePermissions('service_request:read')
   addComment(
@@ -236,6 +263,7 @@ export class ServiceRequestsController {
     return this.requests.addComment(principal, requestId, body);
   }
 
+  @SiteManagerAccess('service_request:read')
   @Get(':requestId/estimates')
   @RequirePermissions('service_request:read')
   listEstimates(

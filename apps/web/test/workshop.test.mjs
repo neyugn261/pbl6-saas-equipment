@@ -28,7 +28,7 @@ const ui = Object.fromEntries(
   ].map((name) => [name, name]),
 );
 
-test("Field Desk covers responsibility queues and never sends unsupported sort to handovers or tasks", () => {
+test("Field Desk covers responsibility queues and never sends unsupported sort to tasks", () => {
   const tab = webTab(async () => {});
   const { decisionGroups, decisionQueues, queuePath, queueListPath } = tab.load(
     "features/workspace/decision-queues.ts",
@@ -39,7 +39,6 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     "AWAITING_INFO",
     "AWAITING_CUSTOMER_APPROVAL",
     "RESOLVED",
-    "PENDING_CUSTOMER_CONFIRMATION",
     "FAILED",
   ]) {
     assert.ok(decisionQueues.some((queue) => queue.status === status));
@@ -52,19 +51,23 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     );
     assert.equal(url.searchParams.get("status"), queue.status);
     const list = new URL(queueListPath(queue, "createdAt"), "http://local");
-    assert.equal(list.searchParams.get(queue.kind === "handover" ? "registrationStatus" : "status"), queue.status);
-    if (queue.kind === "handover")
-      assert.equal(list.pathname, "/app/equipment");
+    assert.equal(list.searchParams.get("status"), queue.status);
     if (queue.kind === "task")
       assert.equal(list.searchParams.get("tab"), "tasks");
   }
   const dispatchQueue = decisionQueues.find((q) => q.key === "dispatch");
   assert.equal(
-    new URL(queuePath(dispatchQueue, "createdAt", "MAINTENANCE"), "http://local").searchParams.get("type"),
+    new URL(
+      queuePath(dispatchQueue, "createdAt", "MAINTENANCE"),
+      "http://local",
+    ).searchParams.get("type"),
     "MAINTENANCE",
   );
   assert.equal(
-    new URL(queueListPath(dispatchQueue, "createdAt", "REPAIR"), "http://local").searchParams.get("type"),
+    new URL(
+      queueListPath(dispatchQueue, "createdAt", "REPAIR"),
+      "http://local",
+    ).searchParams.get("type"),
     "REPAIR",
   );
 });
@@ -158,8 +161,7 @@ test("Workshop shell preserves role navigation and highlights a child record's g
   const { default: Shell } = tab.load(
     "features/workspace/ServiceManagerShell.tsx",
     {
-      '../../routes/SiteIssues':{PendingCount:'count'},
-        "../platform/platform-shell.css": {},
+      "../platform/platform-shell.css": {},
       react: h.react,
       "react/jsx-runtime": h.jsx,
       "react-router-dom": {
@@ -211,7 +213,6 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
     const { default: Shell } = tab.load(
       "features/workspace/ServiceManagerShell.tsx",
       {
-      '../../routes/SiteIssues':{PendingCount:'count'},
         "../platform/platform-shell.css": {},
         react: h.react,
         "react/jsx-runtime": h.jsx,
@@ -240,37 +241,65 @@ test("Workshop shell keeps customer links in portal and applies role-specific he
         "../notifications/NotificationInbox": {
           NotificationBell: "NotificationBell",
         },
-        "./workspace-data": { useWorkspaceData: (area, path) => {
-          if (!path) return {};
-          assert.ok(!platform);
-          if (area === "inventory") {
-            assert.equal(role, "INVENTORY_STAFF");
-            return { data: { items: [{ name: "Kho Đà Nẵng" }] } };
-          }
-          assert.equal(path, customer ? (role === "CUSTOMER_ADMIN" ? "/customers/customer-1" : "/site-members/company") : "/staff/me/company");
-          return { data: { name: "Công ty An Phúc" } };
-        } },
+        "./workspace-data": {
+          useWorkspaceData: (area, path) => {
+            if (!path) return {};
+            assert.ok(!platform);
+            if (area === "inventory") {
+              assert.equal(role, "INVENTORY_STAFF");
+              return { data: { items: [{ name: "Kho Đà Nẵng" }] } };
+            }
+            assert.equal(
+              path,
+              customer
+                ? role === "CUSTOMER_ADMIN"
+                  ? "/customers/customer-1"
+                  : "/site-members/company"
+                : "/staff/me/company",
+            );
+            return { data: { name: "Công ty An Phúc" } };
+          },
+        },
         "./role-workspace": roles,
         "./BranchManagement": { BranchScopeNotice: "BranchScopeNotice" },
       },
     );
     const tree = Shell({ children: "Route" });
-    const header = JSON.stringify(nodes(tree, n => n.type === "header")[0]);
+    const header = JSON.stringify(nodes(tree, (n) => n.type === "header")[0]);
     assert.equal(header.includes("Công ty An Phúc"), !platform);
     assert.equal(header.includes("Kho Đà Nẵng"), role === "INVENTORY_STAFF");
     const links = nodes(tree, (n) => n.type === "a" || n.type === "NavLink")
       .map((n) => n.props.to)
       .filter(Boolean);
+    if (role === "CUSTOMER_ADMIN") {
+      const serviceLink = nodes(
+        tree,
+        (n) => n.type === "a" && n.props.to === "/portal/issues",
+      )[0];
+      assert.ok(serviceLink);
+      assert.equal(serviceLink.props.state?.issueBackground, undefined);
+    }
     const prefix = customer ? "/portal/" : platform ? "/admin/" : "/app/";
     assert.ok(
-      links.every((path) => path === "/dashboard" || (customer && path === "/portal") || path.startsWith(prefix)),
+      links.every(
+        (path) =>
+          path === "/dashboard" ||
+          (role === "CUSTOMER_ADMIN" && path === "/portal") ||
+          path.startsWith(prefix),
+      ),
       role,
     );
     const bells = nodes(tree, (n) => n.type === "NotificationBell");
     assert.equal(bells.length, 1);
-    const lookup = nodes(tree, (n) => n.type === "a" && n.props.className === "workshop-lookup");
+    const lookup = nodes(
+      tree,
+      (n) => n.type === "a" && n.props.className === "workshop-lookup",
+    );
     assert.equal(lookup.length, 0);
-    assert.equal(nodes(tree, n => n.props.className === "workshop-local-nav").length, 0);
+    assert.equal(
+      nodes(tree, (n) => n.props.className === "workshop-local-nav").length,
+      0,
+    );
     if (platform) assert.equal(bells[0].props.href, "/admin/notifications");
     if (customer) assert.equal(bells[0].props.href, "/portal/notifications");
     assert.equal(links.includes("/admin/audit-logs"), false);

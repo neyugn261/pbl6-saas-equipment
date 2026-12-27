@@ -1,219 +1,56 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { api, ApiError } from '../api/client'
-import { useSession } from '../auth/session'
-import type { Role } from '../types/domain'
-import { LoadState } from './registration-shared'
-import { useDirectory } from './registration-data'
+import { api } from '../api/client'
+import { AdminDialog } from './administration-ui'
+import { useMutation } from './administration-form'
 
-interface InviteResult {
-  user: { id: string; email: string }
-  activationToken?: string | null
-}
+type Site = { id: string; name: string; status: string }
 
-const roleNames: Partial<Record<Role, string>> = {
-  SERVICE_MANAGER: 'Quản lý dịch vụ',
-  INVENTORY_STAFF: 'Nhân viên kho',
-  TECHNICIAN: 'Kỹ thuật viên',
-  CUSTOMER_ADMIN: 'Quản trị khách hàng',
-  CUSTOMER_USER: 'Người dùng khách hàng',
-}
-const tenantRoles = Object.keys(roleNames) as Role[]
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return `${error.status} · ${error.message}`
-  return error instanceof Error ? error.message : 'Thao tác không thành công.'
-}
-
-export default function InvitePage() {
-  const { profile } = useSession()
-  const [params] = useSearchParams()
-  const isCustomerAdmin = profile?.userType === 'CUSTOMER'
-  const roles = isCustomerAdmin ? (['CUSTOMER_USER'] as Role[]) : tenantRoles
-  const [role, setRole] = useState<Role>(roles[0])
-  const [email, setEmail] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [result, setResult] = useState<InviteResult | null>(null)
-  const [linked, setLinked] = useState(false)
-  const [error, setError] = useState('')
-  const [linkError, setLinkError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [chosenSite, setChosenSite] = useState<string>()
-  const sites = useDirectory<{ id: string; name: string; status: string }[]>('organization',
-    isCustomerAdmin && profile.customerId ? `/customers/${profile.customerId}/branch-directory` : null)
-  const allowedSites = sites.value?.filter(site => site.status === 'ACTIVE') ?? []
-  const branchFromPage = allowedSites.find(option => option.id === params.get('siteId'))
-  const site = branchFromPage ?? allowedSites.find(option => option.id === chosenSite)
-
-  async function linkCustomer(userId: string) {
-    if (!profile?.customerId || !site) {
-      setLinkError('Chọn chi nhánh trước khi gắn tài khoản.')
-      return
-    }
-    try {
-      await api.organization(`/customers/${profile.customerId}/memberships`, {
-        method: 'POST',
-        body: { userId, customerSiteId: site.id },
-      })
-      setLinked(true)
-      setLinkError('')
-    } catch (cause) {
-      setLinkError(
-        `Đã tạo lời mời nhưng chưa gắn chi nhánh. ${errorText(cause)}`,
-      )
-    }
-  }
-
-  async function submit(event: FormEvent) {
+export default function InvitePage({ sites, initial, close, changed }: {
+  sites: Site[]; initial: string; close: () => void; changed: () => void
+}) {
+  const [selected, select] = useState(initial)
+  const [result, done] = useState<{ activationToken?: string } | null>(null)
+  const { busy, error, run } = useMutation()
+  const active = sites.filter(s => s.status === 'ACTIVE')
+  const site = active.length === 1 ? active[0] : active.find(s => s.id === selected)
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isCustomerAdmin && !site) return
-    setBusy(true)
-    setError('')
-    setLinkError('')
-    try {
-      const invited = await api.identity<InviteResult>('/users', {
-        method: 'POST',
-        body: {
-          email: email.trim(),
-          fullName: fullName.trim(),
-          userType: role.startsWith('CUSTOMER_') ? 'CUSTOMER' : 'TENANT_STAFF',
-          roles: [role],
-        },
-      })
-      setResult(invited)
-      setLinked(false)
-      if (isCustomerAdmin) await linkCustomer(invited.user.id)
-    } catch (cause) {
-      setError(errorText(cause))
-    } finally {
-      setBusy(false)
-    }
+    if (!site || result) return
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email')).trim()
+    const fullName = String(form.get('fullName')).trim()
+    void run(async () => {
+      const response = await api.organization<{ activationToken?: string }>(
+        '/site-members/' + site.id + '/invite',
+        { method: 'POST', body: { email, fullName } },
+      )
+      done(response)
+    })
   }
-
-  const activationUrl = result?.activationToken
-    ? `${window.location.origin}/activate#token=${encodeURIComponent(result.activationToken)}`
-    : null
-
-  return (
-    <>
-      <header className="m1-header">
-        <h1>{isCustomerAdmin ? 'Thêm nhân viên' : 'Mời người dùng'}</h1>
-      </header>
-      <div className="m1-card m1-form">
-        {result ? (
-          <div>
-            <h2>Đã tạo lời mời</h2>
-            <p>{result.user.email}</p>
-            {isCustomerAdmin && (
-              <p role="status">
-                {linked
-                  ? `Đã gắn tài khoản với ${site?.name}.`
-                  : 'Tài khoản chưa được gắn với chi nhánh.'}
-              </p>
-            )}
-            {linkError && (
-              <p className="m1-error" role="alert">
-                {linkError}
-              </p>
-            )}
-            {isCustomerAdmin && !linked && (
-              <button
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  try {
-                    await linkCustomer(result.user.id)
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                Gắn lại với chi nhánh
-              </button>
-            )}
-            {activationUrl ? (
-              <p>
-                Link kích hoạt (chỉ dùng ở môi trường dev/test):{' '}
-                <a
-                  href={activationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {activationUrl}
-                </a>
-              </p>
-            ) : (
-              <p>
-                Phản hồi không có link kích hoạt. Tài khoản đã được mời; cần
-                kênh gửi hướng dẫn kích hoạt của hệ thống.
-              </p>
-            )}
-            {isCustomerAdmin && linked && site && <Link className="ws-button ws-button--secondary" to={`/portal/locations/${encodeURIComponent(site.id)}#section=users`}>Xem nhân viên chi nhánh</Link>}
-            <button
-              onClick={() => {
-                setResult(null)
-                setEmail('')
-                setFullName('')
-              }}
-            >
-              Mời người khác
-            </button>
-          </div>
-        ) : (
-          <form className="m1-form" onSubmit={submit}>
-            {error && (
-              <p className="m1-error" role="alert">
-                {error}
-              </p>
-            )}
-            {isCustomerAdmin && <>
-              <LoadState {...sites} />
-              {branchFromPage ? <p>Chi nhánh <strong>{branchFromPage.name}</strong></p> : <label>
-                Chi nhánh
-                <select required value={site?.id ?? ''} disabled={busy || !allowedSites.length} onChange={event => setChosenSite(event.target.value)}>
-                  <option value="">Chọn chi nhánh</option>
-                  {allowedSites.map(option => <option value={option.id} key={option.id}>{option.name}</option>)}
-                </select>
-              </label>}
-            </>}
-            <label>
-              Họ tên
-              <input
-                required
-                maxLength={150}
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
-              />
-            </label>
-            <label>
-              Email
-              <input
-                required
-                type="email"
-                maxLength={255}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            {!isCustomerAdmin && <label>
-              Vai trò
-              <select
-                value={role}
-                onChange={(event) => setRole(event.target.value as Role)}
-              >
-                {roles.map((item) => (
-                  <option key={item} value={item}>
-                    {roleNames[item]}
-                  </option>
-                ))}
-              </select>
-            </label>}
-            <button disabled={busy || (isCustomerAdmin && !site)}>
-              {busy ? 'Đang mời…' : 'Gửi lời mời'}
-            </button>
-          </form>
-        )}
+  function finish() {
+    if (result) changed()
+    close()
+  }
+  return <AdminDialog title="Mời nhân viên" busy={busy} close={finish}>
+    {result ? <div className="admin-stack">
+      <p role="status">Đã tạo lời mời cho nhân viên tại {site?.name}.</p>
+      {result.activationToken && <a href={'/activate#token=' + encodeURIComponent(result.activationToken)}>Liên kết kích hoạt (dev/test)</a>}
+      <button type="button" className="ws-button" onClick={finish}>Đóng</button>
+    </div> : <form className="admin-stack" onSubmit={submit}>
+      {active.length === 1 ? <strong>{site?.name}</strong> :
+        <label>Cơ sở<select required disabled={busy} value={site?.id ?? ''} onChange={e => select(e.target.value)}>
+          <option value="">Chọn cơ sở</option>
+          {active.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select></label>}
+      {!active.length && <p>Chưa có cơ sở đang hoạt động để mời nhân viên.</p>}
+      <label>Họ tên<input name="fullName" required pattern=".*\S.*" disabled={busy} maxLength={150} /></label>
+      <label>Email<input type="email" name="email" disabled={busy} required maxLength={255} /></label>
+      <p>Sau khi kích hoạt tài khoản, nhân viên có thể quét QR để báo lỗi cho quản lý cơ sở.</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="admin-actions site-dialog-actions">
+        <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={close}>Hủy</button>
+        <button type="submit" className="ws-button ws-button--primary" disabled={busy || !site}>Gửi lời mời</button>
       </div>
-    </>
-  )
+    </form>}
+  </AdminDialog>
 }

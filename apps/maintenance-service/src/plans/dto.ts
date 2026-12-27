@@ -61,8 +61,9 @@ export class PatchPlanDto {
   @ValidateIf(optional) @IsIn(statuses) status?: string;
 }
 export class ListPlansDto extends PaginationQueryDto {
-  @ValidateIf(optional) @IsIn(['7','15','30']) dueDays?: string;
+  @ValidateIf(optional) @IsIn(['7', '15', '30']) dueDays?: string;
   @ValidateIf(optional) @IsString() @MaxLength(100) q?: string;
+  @ValidateIf(optional) @IsUUID() siteId?: string;
   @ValidateIf(optional) @IsUUID() equipmentId?: string;
   @ValidateIf(optional) @IsUUID() branchId?: string;
   @ValidateIf(optional) @IsIn(statuses) status?: string;
@@ -71,6 +72,7 @@ export class ListTasksDto extends PaginationQueryDto {
   @ValidateIf(optional) @IsIn(['true']) failedChecks?: string;
   @ValidateIf(optional) @IsUUID() branchId?: string;
   @ValidateIf(optional) @IsIn(['true', 'false']) overdue?: string;
+  @ValidateIf(optional) @IsUUID() siteId?: string;
   @ValidateIf(optional) @IsUUID() equipmentId?: string;
   @ValidateIf(optional) @IsUUID() planId?: string;
   @ValidateIf(optional)

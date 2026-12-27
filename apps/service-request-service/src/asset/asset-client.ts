@@ -30,6 +30,7 @@ export interface AssetClient {
   searchEquipmentIds(
     query: string,
     accessToken: string,
+    siteId?: string,
     categoryId?: string,
   ): Promise<string[]>;
   getEquipment(
@@ -56,6 +57,7 @@ export class HttpAssetClient implements AssetClient {
   async searchEquipmentIds(
     query: string,
     accessToken: string,
+    siteId?: string,
     categoryId?: string,
   ): Promise<string[]> {
     const ids = new Set<string>();
@@ -63,6 +65,7 @@ export class HttpAssetClient implements AssetClient {
       const params = new URLSearchParams({
         ...(query ? { q: query } : {}),
         ...(categoryId ? { categoryId } : {}),
+        ...(siteId ? { siteId } : {}),
         page: String(page),
         pageSize: String(MAX_PAGE_SIZE),
       });

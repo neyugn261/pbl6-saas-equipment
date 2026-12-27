@@ -96,7 +96,7 @@ export async function createTestApp(): Promise<{
 /** Clears every organization table. */
 export async function resetDatabase(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE tenant_contract_attachments, tenant_contracts, customer_user_memberships, branch_user_assignments, customer_contacts, locations, customer_sites, customers, branches, outbox_events, tenants',
+    'TRUNCATE tenant_contract_attachments, tenant_contracts, customer_site_members, customer_user_memberships, branch_user_assignments, customer_contacts, locations, customer_sites, customers, branches, outbox_events, subscription_upgrade_requests, subscription_periods, tenants',
   );
 }
 

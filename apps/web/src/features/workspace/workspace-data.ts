@@ -85,7 +85,6 @@ export const statusNames: Record<string, string> = {
   WORK_ORDER_CREATED: "Đã tạo lệnh",
   FAILED: "Cần xử lý",
   DRAFT: "Bản nháp",
-  PENDING_CUSTOMER_CONFIRMATION: "Chờ khách xác nhận",
   ACTIVATED: "Đã kích hoạt",
   REJECTED: "Đã từ chối",
   EXPIRED: "Hết hạn",

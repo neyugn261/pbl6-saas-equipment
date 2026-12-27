@@ -18,6 +18,8 @@ import { ConfigService } from '@nestjs/config';
 import type { IdentityEnv } from '../config/env.validation';
 import {
   IsEmail,
+  IsInt,
+  Min,
   IsOptional,
   IsString,
   IsUUID,
@@ -50,6 +52,8 @@ class InitialPassword extends NewPasswordDto {
 class Provision {
   @IsUUID() customerSiteId!: string;
   @IsUUID() provisionKey!: string;
+  @IsOptional() @IsUUID() expectedUserId?: string;
+  @IsOptional() @IsInt() @Min(1) revision?: number;
   @IsEmail() @MaxLength(255) email!: string;
   @IsString() @Length(1, 150) @Matches(/\S/) fullName!: string;
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
@@ -213,12 +217,14 @@ export class SiteAccountsController {
       };
     }
     try {
-      const current = await http.get<{ manager: unknown; status: string }>(
+      const current = await http.get<{ manager: { userId: string; revision: number } | null; status: string }>(
         path,
         { accessToken },
       );
-      if (current.manager || current.status !== 'ACTIVE')
-        throw new ConflictException('Cơ sở không còn trống.');
+      if (current.status !== 'ACTIVE' ||
+          current.manager?.userId !== input.expectedUserId ||
+          current.manager?.revision !== input.revision)
+        throw new ConflictException('Phân công đã thay đổi. Hãy kiểm tra lại quản lý hiện tại.');
       const key = this.config.get('IDENTITY_ACTIVATION_ENCRYPTION_KEY', { infer: true });
       const base = this.config.get('IDENTITY_ACTIVATION_URL_BASE', { infer: true });
       if (!key || !base) throw new ServiceUnavailableException('Chưa cấu hình email kích hoạt.');
@@ -265,7 +271,7 @@ export class SiteAccountsController {
     try {
       await http.request('PUT', path, {
         accessToken,
-        body: { userId: row.id },
+        body: { userId: row.id, expectedUserId: input.expectedUserId, revision: input.revision },
       });
       return { ...row, assignment: 'SYNCING' };
     } catch {

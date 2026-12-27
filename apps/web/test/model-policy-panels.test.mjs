@@ -265,7 +265,7 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
       requests.push(body)
       const { expectedVersion, deliveryMethod, handoverDetails, ...equipmentChanges } = body
       equipment = { ...equipment, ...equipmentChanges }
-      draft = { ...draft, deliveryMethod, handoverDetails, policyPreview: null, version: expectedVersion + 1 }
+      draft = { ...draft, deliveryMethod: deliveryMethod ?? draft.deliveryMethod, handoverDetails, policyPreview: null, version: expectedVersion + 1 }
       return Response.json(draft)
     }
     if (url.endsWith('/submit')) {
@@ -313,8 +313,7 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   byType(render(), 'model-picker').props.onChange('new-model')
   edit(n => n.type === 'input' && n.props.value === 'SN-01', 'SN-CORRECTED')
   edit(n => n.type === 'input' && n.props.value === '2025-12-15', '')
-  edit(n => n.type === 'select' && n.props['aria-label'] === 'Hình thức bàn giao', 'CUSTOMER_SITE')
-  edit(n => n.type === 'textarea' && n.props.maxLength === 2000, 'Thiết bị đã kiểm tra')
+  assert.equal(nodes(render(), n => n.type === 'input' && n.props.type === 'datetime-local').length, 0)
   button(render(), 'Tiếp tục').props.onClick()
   await settle()
   let tree = render()
@@ -323,9 +322,8 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   assert.deepEqual(changes, {
     expectedVersion: 7, modelId: 'new-model', customerId: 'other-customer',
     customerSiteId: 'other-site', serialNumber: 'SN-CORRECTED', purchaseDate: null,
-    deliveryMethod: 'CUSTOMER_SITE',
   })
-  assert.equal(handoverDetails.condition, 'Thiết bị đã kiểm tra')
+  assert.equal(handoverDetails, undefined)
   assert.equal(byType(tree, 'policy-panel').props.modelId, 'new-model')
   assert.equal(byType(tree, 'policy-panel').props.snapshot, null)
   button(tree, 'Tiếp tục').props.onClick()
@@ -339,7 +337,8 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   assert.equal(byType(tree, 'policy-summary').props.snapshot.modelId, 'new-model')
   assert.equal(button(tree, 'Lưu bản nháp'), undefined)
   assert.equal(nodes(tree, n => n.type === 'input' || n.type === 'select').length, 0)
-  button(tree, 'Gửi khách xác nhận').props.onClick()
+  assert.equal(button(tree, 'Gửi khách xác nhận'), undefined)
+  button(tree, 'Hoàn tất ghi nhận').props.onClick()
   await settle()
   assert.deepEqual(requests.at(-1), { expectedVersion: 9 })
 })

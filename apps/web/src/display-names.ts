@@ -7,7 +7,6 @@ export const equipmentStatusLabels: Record<string, string> = {
 };
 export const handoverStatusLabels: Record<string, string> = {
   DRAFT: 'Bản nháp',
-  PENDING_CUSTOMER_CONFIRMATION: 'Chờ khách xác nhận',
   ACTIVATED: 'Đã xác nhận và kích hoạt',
   REJECTED: 'Đã từ chối',
   CANCELLED: 'Đã hủy',

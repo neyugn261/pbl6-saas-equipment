@@ -84,7 +84,6 @@ function displayReference(
 }
 
 type RegistrationContext = {
-  handoverId?: string | null;
   sellerWorkflow?: unknown;
   policyPreview?: unknown;
   id: string;
@@ -175,13 +174,11 @@ export function equipmentResponse(
       imported?.sellerHandoverStatus === 'PENDING' &&
       row.status === 'OUT_OF_SERVICE' &&
       !row.handoverDate &&
-      !row.currentHandoverId &&
       row.registration?.status === 'DRAFT' &&
       !!row.registration.deliveryMethod &&
-      !row.registration.handoverId &&
       !row.registration.sellerWorkflow &&
       !row.registration.policyPreview,
-    ...(!customer ? { batchCode: imported?.batchCode ?? null } : {}),
+    batchCode: imported?.batchCode ?? null,
     ...(maintenance
       ? {
           maintenanceChoice: {
@@ -293,8 +290,7 @@ export class EquipmentService {
       throw new ForbiddenException();
     if (
       principal.userType === 'CUSTOMER' &&
-      (query.batchCode ||
-        query.registrationStatus ||
+      (query.registrationStatus ||
         query.deliveryMethod ||
         query.sellerHandoverStatus)
     )
@@ -503,13 +499,13 @@ export class EquipmentService {
 
   async move(p: Principal, id: string, locationId: string) {
     const scope = dataScope(p);
-    if (!scope.customerId || !scope.customerSiteId)
-      throw new ForbiddenException();
-    assertInScope(
+    if (!scope.customerId) throw new ForbiddenException();
+    const equipment = assertInScope(
       scope,
       await this.repository.findScoped(scope, id),
       'EQUIPMENT_NOT_FOUND',
     );
+    scope.customerSiteId ??= equipment.customerSiteId;
     const site = await this.organization.getSite(
       scope.customerId,
       scope.customerSiteId,
@@ -740,14 +736,12 @@ export class EquipmentService {
       await this.repository.findDetail(scope, id),
       'EQUIPMENT_NOT_FOUND',
     );
-    const site = principal.customerSiteId
-      ? null
-      : await this.organization.getSite(
-          row.customerId,
-          row.customerSiteId,
-          undefined,
-          principal,
-        );
+    const site = await this.organization.getSite(
+      row.customerId,
+      row.customerSiteId,
+      undefined,
+      principal,
+    );
     return {
       ...(principal.customerSiteId
         ? {

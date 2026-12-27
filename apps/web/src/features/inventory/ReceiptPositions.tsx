@@ -10,7 +10,7 @@ const key = (p: Position) => JSON.stringify(fields.map((f) => normalize(p[f])));
 const complete = (p: Position) => fields.every((f) => normalize(p[f]));
 const label = (p: Position) => fields.map((f) => p[f]).join(" / ");
 
-export function positionIssues(
+function positionIssues(
   lines: ReceiptLine[],
   numbers: number[],
   choices: Choice[],
@@ -206,3 +206,5 @@ export function ReceiptPositions({
     </section>
   );
 }
+
+ReceiptPositions.positionIssues = positionIssues;

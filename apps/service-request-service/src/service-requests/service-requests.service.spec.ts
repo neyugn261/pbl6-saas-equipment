@@ -671,3 +671,32 @@ describe('ServiceRequestsService', () => {
     );
   });
 });
+
+describe('site manager request scope', () => {
+  const manager: Principal = {
+    ...principal('CUSTOMER'), roles: ['CUSTOMER_SITE_MANAGER'], customerSiteId: USER_ID, assignmentRevision: 1,
+    permissions: new Set(['service_request:create', 'service_request:read']),
+  };
+  const assets = new FakeAssetClient();
+  assets.equipment.set(EQUIPMENT_ID, {
+    id: EQUIPMENT_ID, customerId: CUSTOMER_ID, customerSiteId: REQUEST_ID,
+    assetCode: 'OTHER', locationId: null, status: 'ACTIVE',
+  });
+  const groupBy = jest.fn().mockResolvedValue([]);
+  const db = { serviceRequest: { findFirst: async () => serviceRequest(), groupBy } } as unknown as PrismaService;
+  const service = new ServiceRequestsService(db, assets, new FakeInventoryClient());
+
+  it('excludes equipment of another site in the same customer even with explicit filters', async () => {
+    await service.summary(manager, { page: 1, pageSize: 10, sort: '-createdAt', equipmentId: EQUIPMENT_ID });
+    expect(groupBy.mock.calls[0][0].where.AND).toContainEqual({ equipmentId: { in: [] } });
+    await expect(service.summary(manager, { page: 1, pageSize: 10, sort: '-createdAt', siteId: REQUEST_ID })).rejects.toThrow(NotFoundException);
+  });
+
+  it('checks the current site on read, reply and creation', async () => {
+    await expect(service.detail(manager, REQUEST_ID)).rejects.toThrow(NotFoundException);
+    await expect(service.addComment(manager, REQUEST_ID, { content: 'Reply' })).rejects.toThrow(NotFoundException);
+    await expect(service.prepareCreation(manager, {
+      title: 'Repair', description: 'Stopped', equipmentId: EQUIPMENT_ID, type: 'REPAIR',
+    })).rejects.toThrow(NotFoundException);
+  });
+});

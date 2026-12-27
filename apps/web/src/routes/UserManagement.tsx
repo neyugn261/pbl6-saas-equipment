@@ -41,7 +41,11 @@ export default function UserManagement({
   canReissuePassword,
   close,
   onUpdated,
+  membership,
+  siteOnly = false,
 }: {
+  membership?: { name: string; remove: () => void };
+  siteOnly?: boolean;
   user: ManagedUser;
   canAssignBranch: boolean;
   canAssignRoles: boolean;
@@ -80,7 +84,9 @@ export default function UserManagement({
   return (
     <AdminDialog
       title="Quản lý người dùng"
-      className="admin-user-dialog"
+      className={
+        membership ? "admin-user-dialog personnel-dialog" : "admin-user-dialog"
+      }
       close={close}
       busy={action.busy}
     >
@@ -222,59 +228,90 @@ export default function UserManagement({
                 </button>
               </>
             )}
-            {canChangeStatus && (
-              <>
-                <p>
-                  {status === "ACTIVE"
-                    ? "Tạm khóa sẽ chặn đăng nhập và thu hồi các phiên đăng nhập hiện có."
-                    : "Mở khóa cho phép người dùng đăng nhập lại."}
-                </p>
-                <div className="ws-form-actions admin-form-actions">
-                  <button
-                    type="button"
-                    className="ws-button ws-button--secondary"
-                    disabled={action.busy}
-                    onClick={() => {
-                      if (
-                        canAssignBranch &&
-                        status === "ACTIVE" &&
-                        !confirming
-                      ) {
-                        confirmLock(true);
-                        return;
-                      }
-                      void action.run(async () => {
-                        await api.identity(`/users/${user.id}/status`, {
-                          method: "POST",
-                          body: { status: nextStatus },
-                        });
-                        setStatus(nextStatus);
-                        confirmLock(false);
-                        action.setMessage(
-                          nextStatus === "SUSPENDED"
-                            ? "Đã tạm khóa tài khoản."
-                            : "Đã mở khóa tài khoản.",
-                        );
-                        onUpdated();
-                      });
-                    }}
-                  >
-                    {nextStatus === "SUSPENDED"
-                      ? confirming
-                        ? "Tiếp tục khóa"
-                        : "Tạm khóa"
-                      : "Mở khóa"}
-                  </button>
+            {membership && (
+              <div className="personnel-action">
+                <div>
+                  <h3>{membership.name}</h3>
+                  <p>Chỉ thu hồi quyền của nhân viên tại cơ sở này.</p>
                 </div>
-              </>
+                <button
+                  className="ws-button ws-button--secondary personnel-danger"
+                  type="button"
+                  disabled={action.busy}
+                  onClick={membership.remove}
+                >
+                  Gỡ khỏi cơ sở
+                </button>
+              </div>
             )}
-            {status === "INVITED" && (
-              <p>
-                Người dùng cần mở lời mời và đặt mật khẩu để kích hoạt tài
-                khoản.
-              </p>
+            {!siteOnly && (
+              <div className={membership ? "personnel-action" : undefined}>
+                <div>
+                  <h3>Trạng thái tài khoản</h3>
+                  {canChangeStatus && (
+                    <p>
+                      {status === "ACTIVE"
+                        ? "Tạm khóa sẽ chặn đăng nhập và kết thúc các phiên hiện có."
+                        : "Mở khóa cho phép người dùng đăng nhập lại."}
+                    </p>
+                  )}
+                  {status === "INVITED" && (
+                    <p>
+                      Người dùng cần mở lời mời và đặt mật khẩu để kích hoạt tài
+                      khoản.
+                    </p>
+                  )}
+                  {status === "DISABLED" && (
+                    <p>Tài khoản đang bị chặn đăng nhập.</p>
+                  )}
+                </div>
+                {canChangeStatus && (
+                  <div
+                    className={
+                      membership
+                        ? "personnel-buttons"
+                        : "ws-form-actions admin-form-actions"
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="ws-button ws-button--secondary"
+                      disabled={action.busy}
+                      onClick={() => {
+                        if (
+                          canAssignBranch &&
+                          status === "ACTIVE" &&
+                          !confirming
+                        ) {
+                          confirmLock(true);
+                          return;
+                        }
+                        void action.run(async () => {
+                          await api.identity(`/users/${user.id}/status`, {
+                            method: "POST",
+                            body: { status: nextStatus },
+                          });
+                          setStatus(nextStatus);
+                          confirmLock(false);
+                          action.setMessage(
+                            nextStatus === "SUSPENDED"
+                              ? "Đã tạm khóa tài khoản."
+                              : "Đã mở khóa tài khoản.",
+                          );
+                          onUpdated();
+                        });
+                      }}
+                    >
+                      {nextStatus === "SUSPENDED"
+                        ? confirming
+                          ? "Tiếp tục khóa"
+                          : "Tạm khóa"
+                        : "Mở khóa"}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
-            {status === "DISABLED" && <p>Tài khoản đang bị chặn đăng nhập.</p>}
           </section>
           {canReissuePassword && (
             <section id={`${panelId}-password`} hidden={tab !== "password"}>

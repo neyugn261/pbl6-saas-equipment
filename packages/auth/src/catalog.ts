@@ -56,8 +56,8 @@ export function permissionsOf(roles: readonly string[]): Set<PermissionCode> {
 export const PERMISSIONS = {
   'customer_site:manage': 'Manage own customer sites',
   'customer_location:manage': 'Manage installation locations within assigned sites',
-  'site_member:manage': 'Review site memberships',
-  'site_member:self': 'Request site access and read assigned equipment',
+  'site_member:manage': 'Manage site access for existing members',
+  'site_member:self': 'Read assigned sites and equipment',
   'issue_report:triage': 'Triage member reports',
   'site_manager:manage': 'Manage site managers',
   'issue_report:review': 'Review customer issues',
@@ -194,11 +194,13 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   // Customer roles are additionally limited to their own Customer
   // (customer_user_memberships) by the owning services.
   CUSTOMER_SITE_MANAGER: [
+    'equipment_handover:respond', 'service_request:create', 'service_request:read', 'maintenance:read', 'issue_report:review',
     'customer_location:manage', 'site_member:manage', 'issue_report:triage',
     'issue_report:create', 'issue_report:read_self', 'equipment:read_site', 'equipment:move_site',
     'customer_site:read_self', 'notification:read',
   ],
   CUSTOMER_ADMIN: [
+    'issue_report:triage', 'equipment:move_site', 'equipment:read_site',
     'customer_site:manage', 'customer_location:manage',
     'site_manager:manage', 'issue_report:review', 'issue_report:create', 'issue_report:read_self', 'site_member:manage',
     'equipment_handover:respond',

@@ -169,6 +169,24 @@ describe('Tenants and outbox (e2e, organization_test_db)', () => {
     expect((await platform().get(`/tenants/${tenantId}`).expect(200)).body.status).toBe('ACTIVE');
   });
 
+  it('preserves imported locations, edited parents and extra contacts on reseed', async () => {
+    await seedDemoData(prisma, new Map());
+    const tenantId = DEMO_TENANT.id;
+    const building = await prisma.location.findFirstOrThrow({ where: { tenantId, type: 'BUILDING' } });
+    const site = await prisma.customerSite.findUniqueOrThrow({ where: { id: building.customerSiteId } });
+    const parent = await prisma.location.update({ where: { id: building.id }, data: { code: 'EDITED' } });
+    const room = await prisma.location.create({ data: {
+      tenantId, customerSiteId: site.id, parentId: parent.id, type: 'ROOM', name: 'Phòng bổ sung', code: 'EXTRA',
+    } });
+    const contact = await prisma.customerContact.create({ data: {
+      tenantId, customerId: site.customerId, customerSiteId: site.id, name: 'Liên hệ bổ sung',
+    } });
+    await seedDemoData(prisma, new Map());
+    for (const row of [parent, room])
+      expect(await prisma.location.findUnique({ where: { id: row.id } })).toEqual(row);
+    expect(await prisma.customerContact.findUnique({ where: { id: contact.id } })).toEqual(contact);
+  });
+
   it('seeds the demo contract once and preserves changes during later seeds', async () => {
     const actor = '00000000-0000-4000-8000-000000000777';
     const users = new Map([[DEMO_PLATFORM_ADMIN.email, actor]]);

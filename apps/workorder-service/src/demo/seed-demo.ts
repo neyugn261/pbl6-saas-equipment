@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { UpstreamUnavailableError } from '@pbl6/service-kit';
 import type { Principal } from '@pbl6/auth';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { ReferencesClient } from '../references/references.client';
@@ -12,6 +14,22 @@ export const DEMO_WO = {
   skills: require('../../../../scripts/demo/catalog.cjs')
     .skills as ReadonlyArray<{ id: string; code: string; name: string }>,
 } as const;
+
+// Retry only transport failures on read-only lookups, before starting the transaction.
+export async function readDemoReference<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof UpstreamUnavailableError)) throw error;
+      const cause = error.cause instanceof Error ? error.cause : undefined;
+      const reason = cause?.cause as NodeJS.ErrnoException | undefined;
+      console.warn(`Demo lookup ${error.service} (${attempt}/3): ${reason?.code ?? cause?.name ?? 'transport error'}`);
+      if (attempt >= 3) throw error;
+      await delay(500 * attempt);
+    }
+  }
+}
 
 /** Development-only fixtures: references use authenticated APIs; writes stay in WO DB. */
 export async function seedDemo(
@@ -39,8 +57,8 @@ export async function seedDemo(
     'Seed requires a DEMO staff account with technician:manage',
   );
   const [user, branch] = await Promise.all([
-    refs.user(technicianUserId, manager.accessToken),
-    refs.branch(fixture.branchId, manager.accessToken),
+    readDemoReference(() => refs.user(technicianUserId, manager.accessToken)),
+    readDemoReference(() => refs.branch(fixture.branchId, manager.accessToken)),
   ]);
   assert.ok(
     user &&

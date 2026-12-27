@@ -293,6 +293,42 @@ Xem [hướng dẫn mobile](apps/mobile/README.md) nếu dùng điện thoại t
 
 Dừng hạ tầng: `pnpm infra:down` (dữ liệu vẫn giữ trong Docker volume). Xem log: `pnpm infra:logs`.
 
+### Chia sẻ demo từ máy Linux bằng Quick Tunnel
+
+Dùng môi trường local đã có dữ liệu thử nghiệm, Docker Compose, Nginx với `/etc/nginx/mime.types`, `cloudflared`, Node và pnpm. Kiểm tra các biến cổng, kết nối database và MinIO theo `.env.example`. Dừng backend hoặc Nginx demo đang dùng cổng 3000–3008 và 8088 trước khi chạy.
+
+**Chú ý** — Link Quick Tunnel công khai web và API cho người có URL. Chỉ sử dụng dữ liệu demo và mật khẩu riêng, giới hạn người nhận link. Các cổng hạ tầng vẫn theo cấu hình Docker Compose local. Không chuyển tiếp cổng database, Redis, RabbitMQ hoặc MinIO ra Internet.
+
+```bash
+pnpm demo:public
+```
+
+Lệnh khởi động Docker, kiểm tra migration trên 8 database và chạy Nginx riêng tại `127.0.0.1:8088`. Script lấy URL từ Cloudflare rồi truyền cho các dịch vụ để cấu hình CORS, QR thiết bị và liên kết tệp. File `.env` và dữ liệu seed được giữ nguyên. Nếu thiếu migration, kiểm tra database trước khi chạy `pnpm db:migrate`.
+
+**Khi thấy SERVER ONLINE và 9/9 dịch vụ**, mở URL HTTPS hoặc dùng [ứng dụng kỹ thuật viên](apps/mobile/README.md#kết-nối-máy-chủ-bằng-qr) quét QR trong terminal. Nếu terminal quá hẹp, mở ảnh `.local/quick-tunnel/server.png` của phiên hiện tại. Nhấn Ctrl+C để dừng tunnel, Nginx riêng và các dịch vụ của phiên. Docker vẫn chạy. Khi URL thay đổi, quét QR máy chủ mới và tải lại nhãn QR thiết bị có địa chỉ cũ.
+
+#### Chế độ chạy
+
+| Lệnh | Khi nào dùng |
+|---|---|
+| `pnpm demo:public` | Chạy thông thường. Ưu tiên kết nối HTTP/2 đến Cloudflare để tránh lỗi QUIC trên mạng hạn chế UDP. |
+| `pnpm demo:public --protocol=auto` | Để [cloudflared chọn giao thức](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/cloudflared-parameters/run-parameters/#protocol), thử QUIC và chuyển sang HTTP/2 nếu không kết nối được qua UDP. |
+| `pnpm demo:public --force-build` | Build lại cả backend và web, kể cả khi đã có cache. |
+| `pnpm demo:public --skip-build` | Dùng bản build có sẵn, kể cả khi nguồn đã đổi. Chỉ dùng khi chắc chắn bản build đúng. |
+| `pnpm demo:public --local` | Chạy thử trên máy qua HTTP, không tạo tunnel hoặc QR public. Có thể kết hợp với một tùy chọn build. |
+
+Lần đầu script build cả backend và web. Các lần sau, script so sánh nội dung mã nguồn, cấu hình build, phiên bản Node, lockfile và kết quả trong `dist` riêng cho từng phần. Ví dụ, thay đổi giao diện web chỉ kích hoạt build web. Đổi URL tunnel không buộc build lại. Dấu kiểm tra nằm trong `.local/quick-tunnel/{backend,web}.json` và chỉ được ghi sau khi build thành công.
+
+#### Xem log
+
+Terminal hiển thị tiến độ, URL, QR và cách dừng. Mỗi phiên có một file riêng trong `.local/quick-tunnel/logs/` gồm thời gian, tên tiến trình, đầu ra build, Nginx, Cloudflare và các dịch vụ. Nếu có lỗi, terminal in lý do ngắn và đường dẫn tới log. Mở terminal thứ hai ở thư mục gốc để theo dõi phiên mới nhất.
+
+```bash
+tail -f "$(ls -t .local/quick-tunnel/logs/*.log | head -1)"
+```
+
+Log nằm ngoài Git. Kiểm tra và che thông tin riêng tư trước khi chia sẻ. Chạy `node --test scripts/demo/public.test.cjs` để kiểm tra giao thức, proxy, xử lý log và cache build.
+
 ## 7. Kiểm tra (lint, test, build)
 
 ```bash
@@ -470,8 +506,8 @@ và health chưa có được hiển thị riêng; JWT cho API nghiệp vụ v�
 
 ## Nhận thiết bị và báo lỗi qua QR
 
-- Máy Excel đã giao hợp lệ được ghi nhận theo ngày giao. Với máy chờ giao đủ điều kiện, Customer Admin chọn **Xác nhận đã nhận thiết bị** trong danh sách. Ngày xác nhận là ngày bàn giao. [Hướng dẫn nhập và nhận máy](docs/user-guide/equipment-delivery-methods.md).
-- Customer User có quyền tại cơ sở quét tem và báo lỗi cho Customer Site Manager. Quản lý có thể xử lý nội bộ hoặc chuyển Customer Admin. Chỉ Customer Admin tạo Service Request.
+- Máy Excel đã giao hợp lệ được ghi nhận theo ngày giao. Với máy chờ giao đủ điều kiện, Customer Admin hoặc Site Manager đúng cơ sở chọn **Xác nhận đã nhận thiết bị** trong danh sách. Ngày xác nhận là ngày bàn giao. [Hướng dẫn nhập và nhận máy](docs/user-guide/equipment-delivery-methods.md).
+- Cả ba vai trò khách hàng có thể báo lỗi. Site Manager tại cơ sở được giao và Customer Admin được xử lý nội bộ, gửi thẳng cho nhà cung cấp hoặc tạo yêu cầu trực tiếp. Cả hai xem lịch bảo trì. Chỉ Customer Admin duyệt dự toán. Xem [hai bàn làm việc](docs/user-guide/customer.md#bàn-làm-việc).
 - Với sửa chữa và bảo hành, Service Manager tiếp nhận, kiểm tra thời hạn rồi phân công kỹ thuật viên. Chẩn đoán và xác nhận chi phí diễn ra tại hiện trường.
 
 Khi nâng cấp, chạy migration của Identity, Organization và Service Request trước khi khởi động bản mới. Build lại các package dùng chung. Xem [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md) và [kiểm thử tích hợp](docs/testing/site-issues.md). Tài khoản demo Customer User cần được cấp quyền cơ sở trước khi báo lỗi.
@@ -492,11 +528,6 @@ ngừng sinh kỳ sau hạn và giữ công việc đã tạo. Plan cũ giữ l�
 Xem [ADR 0020](docs/decisions/0020-maintenance-terms.md).
 
 
-### Hồ sơ bàn giao riêng theo ADR 0021
+### Nhận máy tại cơ sở
 
-Với hồ sơ tạo bằng trình hướng dẫn riêng, chọn bàn giao tại cửa hàng (nhân viên hoàn tất, 4 bước) hoặc tại cơ sở
-khách (bước 5 chờ Customer Admin xác nhận). Bảo hành và lịch bảo trì tính từ ngày bàn
-giao thực tế; chưa tạo lịch trước khi khách xác nhận. Xem [hướng dẫn](docs/user-guide/equipment-delivery-methods.md)
-và [ADR 0021](docs/decisions/0021-registration-delivery-methods.md). Chạy `pnpm db:migrate`
-trước khi khởi động phiên bản mới và triển khai cả Asset/Maintenance cùng event contracts.
-Kiểm thử: `pnpm test:model-policies`; UAT trình duyệt: thêm `HANDOVER_METHODS_BROWSER=true`.
+Theo [ADR 0035](docs/decisions/0035-site-members-and-customer-receipt.md), khách hàng nhận máy trong danh sách thiết bị. Phiếu bàn giao riêng của ADR 0021 đã ngừng sử dụng. Khi Site Manager nhận máy, hệ thống thông báo cho Customer Admin. Triển khai migration Identity cấp quyền và cập nhật Notification trước khi bật phiên bản Asset mới. Chạy `pnpm test:site-issues` trên các database test riêng.

@@ -114,7 +114,7 @@ Kiểm tra kết quả từng gói trước khi nhập file 02. Nếu thiếu mo
 
 **Cách thủ công**
 
-Từ Bàn làm việc, bấm **Cấu hình gói bảo trì**, rồi **Tạo gói bảo trì** trong chi tiết model. Nhập đúng mã gói để file 2 đối chiếu được:
+Từ Bàn làm việc, chọn **Model cần gói bảo trì**, bấm vào dòng model rồi chọn **Tạo gói bảo trì** trong chi tiết model. Nhập đúng mã gói để file 2 đối chiếu được:
 
 | Model | Mã gói cần tạo | Thời hạn | Mỗi | Số lần tự tính | Giá trọn gói |
 | --- | --- | --- | --- | --- | --- |

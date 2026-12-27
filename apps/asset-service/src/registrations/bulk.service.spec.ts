@@ -34,8 +34,6 @@ describe('H3 row reconciliation', () => {
     db.equipment.findMany.mockResolvedValue([{ ...existing, customerId: randomUUID() }]);
     expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
     expect(equipment.validateBulkPatch).not.toHaveBeenCalled();
-    db.equipment.findMany.mockResolvedValue([{ ...existing, registration: { ...existing.registration, status: 'PENDING_CUSTOMER_CONFIRMATION' } }]);
-    expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, column: 'customerSiteId,locationId' });
     db.equipment.findMany.mockResolvedValue([{ ...existing, registration: null }]);
     expect((await service.preview(p, moved)).rows[0]).toMatchObject({ valid: false, classification: 'CONFLICT' });
   });

@@ -1,4 +1,3 @@
-import { RegistrationHandoverService } from '../registrations/registration-handover.service';
 import {
   Injectable,
   BadRequestException,
@@ -34,7 +33,6 @@ export class ModelSetupService {
     private readonly db: PrismaService,
     private readonly config: ConfigService,
     private readonly warranties: WarrantyRepository,
-    private readonly handovers: RegistrationHandoverService,
   ) {}
   private assertEnabled() {
     if (this.config.get<string>('MODEL_POLICIES_ENABLED') === 'false')
@@ -298,7 +296,6 @@ export class ModelSetupService {
     id: string,
     version: number,
     preflight: Equipment,
-    customerName = '',
   ) {
     this.assertEnabled();
     const initial = await this.registration(p, id),
@@ -385,9 +382,8 @@ export class ModelSetupService {
           'POLICY_REFERENCE_CHANGED',
           'Refresh equipment and policy preview',
         );
-      if (row.deliveryMethod === 'CUSTOMER_SITE') {
-        return this.handovers.submit(tx, row, eq, p, customerName);
-      }
+      if (row.deliveryMethod === 'CUSTOMER_SITE')
+        throw bad('WORKBOOK_REQUIRED', 'Nhập thiết bị tại cơ sở bằng file Excel để ghi nhận ngày giao hoặc chờ khách nhận máy.');
       let warrantyId: string | null = null;
       if (warranty.revisionId !== null && warranty.body.mode === 'APPLY')
         warrantyId = (
@@ -495,9 +491,7 @@ export class ModelSetupService {
     return {
       legacy: !source,
       state:
-        row?.status === 'PENDING_CUSTOMER_CONFIRMATION'
-          ? 'AWAITING_CUSTOMER'
-          : row?.status === 'PENDING_MAINTENANCE' ||
+        row?.status === 'PENDING_MAINTENANCE' ||
               row?.maintenanceProvisioning === 'PENDING'
             ? 'SETUP_PENDING'
             : 'APPLIED',
@@ -528,7 +522,6 @@ export class ModelSetupService {
     const row = await this.registration(p, id);
     if (
       row.status === 'DRAFT' ||
-      row.status === 'PENDING_CUSTOMER_CONFIRMATION' ||
       !row.policyPreview
     )
       throw bad('REGISTRATION_NOT_SUBMITTED', 'Submit the draft first');

@@ -274,7 +274,7 @@ test('customer equipment list locks queries, filter reset and CSV export to the 
     } },
     './EquipmentAdvancedFilters': { __esModule: true, default: 'advanced-filters' },
     './EquipmentBatchUpdatePanel': { default: 'batch-panel' },
-    './EquipmentGridRow': { default: 'equipment-row' },
+    '../../routes/SiteIssues': {SiteEquipment:'site-equipment'}, './EquipmentGridRow': { default: 'equipment-row' },
     './list-view': tab.load('features/equipment/list-view.ts'),
     './equipment-directory.css': {},
     './spreadsheet': { makeCsv: () => 'equipment', downloadBlob: (...args) => downloads.push(args) },

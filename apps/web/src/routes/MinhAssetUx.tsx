@@ -1,3 +1,4 @@
+import { validLevel } from "./location-order";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -281,8 +282,8 @@ function workbookLocations(row: SheetRow) {
     .map((part) => part.split("|").map((value) => value.trim()));
   if (
     nodes.some(
-      ([type, code, name, ...extra]) =>
-        !["BUILDING", "FLOOR", "ROOM", "AREA"].includes(type) ||
+      ([type, code, name, ...extra], index) =>
+        !validLevel(type, nodes[index - 1]?.[0]) ||
         !code ||
         code.length > 50 ||
         !name ||
@@ -950,7 +951,7 @@ function BulkHandoverForm({
         );
       if (!path || (deliveryMethod === "CUSTOMER_SITE" && path.length === 0))
         errors.push(
-          "locationPath: bắt buộc khai báo đường dẫn vị trí theo LOẠI|MÃ|TÊN; vị trí cuối phải khớp locationCode và locationName.",
+          "locationPath: bắt buộc khai báo đường dẫn vị trí theo LOẠI|MÃ|TÊN; vị trí cuối phải khớp locationCode và locationName. Thứ tự Tòa nhà → Tầng → Khu vực → Phòng, có thể bỏ cấp.",
         );
       for (const node of path ?? []) {
         const key = workbookLocationKey(row, node.code);
@@ -1527,7 +1528,11 @@ function BulkHandoverForm({
       ]),
     );
     const branchRefs: { id: string; code: string; status: string }[] = [];
-    const needsBranchLookup = resolved.some(item => textField(item.source, 'soldBranchCode').trim() || textField(item.source, 'serviceBranchCode').trim());
+    const needsBranchLookup = resolved.some(
+      (item) =>
+        textField(item.source, "soldBranchCode").trim() ||
+        textField(item.source, "serviceBranchCode").trim(),
+    );
     for (let page = 1; needsBranchLookup; page++) {
       const result = await api.organization<{
         items: { id: string; code: string; status: string }[];

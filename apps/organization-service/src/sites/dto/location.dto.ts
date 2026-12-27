@@ -14,7 +14,7 @@ import {
   trim,
 } from '../../common/validation';
 
-export const LOCATION_TYPES = ['BUILDING', 'FLOOR', 'ROOM', 'AREA'] as const;
+export const LOCATION_TYPES = ['BUILDING', 'FLOOR', 'AREA', 'ROOM'] as const;
 export type LocationType = (typeof LOCATION_TYPES)[number];
 
 export class CreateLocationDto {

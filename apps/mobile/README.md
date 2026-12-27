@@ -188,9 +188,20 @@ flutter run -d <device-id> --dart-define=API_BASE_URL=http://<backend-lan-ip>:30
 ```
 
 API_BASE_URL phải là origin Gateway (scheme/host/port, không có user/password,
-path/query/fragment). Profile/release yêu cầu cấu hình HTTPS tường minh.
+path/query/fragment). Profile/release yêu cầu HTTPS. Địa chỉ đã lưu trên máy được ưu tiên hơn giá trị lúc build.
 INTERNET được khai trong main manifest; HTTP local chỉ bật cho debug, không
 tắt kiểm tra chứng chỉ TLS. Không lưu password/token trong source/dart-define.
+
+### Kết nối máy chủ bằng QR
+
+Chạy `flutter pub get` rồi `flutter build apk --release` trong `apps/mobile`. Có thể bỏ `--dart-define=API_BASE_URL` để APK mở thẳng cấu hình lần đầu. Sau đó, chạy `pnpm demo:public` tại thư mục gốc trên máy chủ.
+
+1. Khi đã có địa chỉ, đăng xuất để về trang đăng nhập rồi nhấn biểu tượng bánh răng phía trên bên phải. Nếu máy chủ cũ không còn hoạt động, chọn **Xóa phiên trên máy** tại màn hình khôi phục phiên.
+2. Chọn **Quét mã QR máy chủ** và cấp quyền camera. Dùng QR từ terminal hoặc ảnh `.local/quick-tunnel/server.png`. QR thiết bị có đường dẫn riêng nên sẽ bị từ chối. Cũng có thể nhập trực tiếp địa chỉ HTTPS, không thêm `/api` hoặc `/gateway`.
+3. Nhấn **Kiểm tra kết nối**. Ứng dụng gọi `GET /health` không kèm thông tin đăng nhập. Kiểm tra địa chỉ với người vận hành trước khi chọn **Lưu và đăng nhập** rồi **Xác nhận**. Phản hồi health chỉ cho biết dịch vụ sẵn sàng.
+4. Đăng nhập lại. Cấu hình được lưu trong kho bảo mật. Phiên cũ được xóa khi đổi địa chỉ. Bản nháp và tệp cục bộ vẫn tách theo máy chủ, tenant và tài khoản. Đồng bộ công việc trước khi dừng tunnel cũ.
+
+Đổi URL chỉ cần lặp lại các bước trên, không cần cài APK mới.
 
 ### Kiểm tra khi không tải được ảnh hoặc chữ ký
 

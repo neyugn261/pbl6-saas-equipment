@@ -134,7 +134,7 @@ export function QueueContents({
   const request = queue.kind === "request";
   const code = (item: Row) =>
     value(
-      item.requestNo ?? item.workOrderNo ?? item.handoverNo ?? item.taskNo,
+      item.requestNo ?? item.workOrderNo ?? item.taskNo,
       "Hồ sơ dịch vụ",
     );
   const title = (item: Row) =>
@@ -144,8 +144,6 @@ export function QueueContents({
     );
   const who = request
     ? requestResponsibility(row?.status)[0]
-    : queue.kind === "handover"
-      ? "Quản trị khách hàng"
       : queue.kind === "task"
         ? "Bộ phận dịch vụ"
         : row?.status === "CREATED"
@@ -283,9 +281,7 @@ export function QueueContents({
               </div>
               <div>
                 <dt>
-                  {queue.kind === "handover"
-                    ? "Hạn xác nhận"
-                    : "Lịch / thời điểm ghi nhận"}
+                  Lịch / thời điểm ghi nhận
                 </dt>
                 <dd>
                   {formatDate(
