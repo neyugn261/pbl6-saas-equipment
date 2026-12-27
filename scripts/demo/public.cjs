@@ -1,5 +1,8 @@
 // A foreground demo process. Docker volumes and existing containers survive exit.
 const { spawn, execFile } = require("node:child_process");
+const { createInterface } = require("node:readline");
+const { stripVTControlCharacters } = require("node:util");
+const { buildPlan, cachedBuild } = require("./public-build.cjs");
 const { createRequire } = require("node:module");
 const execute = require("node:util").promisify(execFile);
 const fs = require("node:fs");
@@ -12,6 +15,66 @@ const directory = path.join(root, ".local/quick-tunnel");
 const children = new Set();
 let stopping = false;
 
+const logFile = path.join(
+  directory,
+  "logs",
+  new Date().toISOString().replaceAll(":", "-") + "-" + process.pid + ".log",
+);
+let log;
+function redact(line) {
+  return stripVTControlCharacters(line)
+    .replace(/(\b(?:postgres(?:ql)?|amqps?|rediss?):\/\/)[^\s@]+@/gi, "$1***@")
+    .replace(/(Bearer\s+)[^\s"]+/gi, "$1***")
+    .replace(/([?&](?:x-amz-[^=]+|token|signature)=)[^&\s"]+/gi, "$1***")
+    .replace(
+      /("(?:password|accessToken|refreshToken|secret)"\s*:\s*")[^"]*/gi,
+      "$1***",
+    );
+}
+function record(label, line) {
+  if (log)
+    log.write(
+      new Date().toISOString() + " [" + label + "] " + redact(line) + "\n",
+    );
+}
+function progress(message, done = false) {
+  record("demo", message);
+  if (process.stdout.isTTY)
+    process.stdout.write(
+      "\r\x1b[2K" + (done ? "  ✓ " : "  … ") + message + (done ? "\n" : ""),
+    );
+  else if (done) console.log("  ✓ " + message);
+}
+function options(args) {
+  const allowed = [
+    "--local",
+    "--skip-build",
+    "--force-build",
+    "--protocol=auto",
+    "--protocol=http2",
+  ];
+  if (
+    args.some((x) => !allowed.includes(x)) ||
+    args.filter((x) => x.startsWith("--protocol=")).length > 1 ||
+    (args.includes("--skip-build") && args.includes("--force-build"))
+  )
+    throw Error(
+      "pnpm demo:public [--local] [--skip-build | --force-build] [--protocol=http2|auto]",
+    );
+  return {
+    offline: args.includes("--local"),
+    protocol: args.includes("--protocol=auto") ? "auto" : "http2",
+    mode: args.includes("--skip-build")
+      ? "skip"
+      : args.includes("--force-build")
+        ? "force"
+        : "auto",
+  };
+}
+function tunnelArgs(protocol) {
+  return ["tunnel", "--protocol", protocol, "--url", local, "--no-autoupdate"];
+}
+
 function tunnelOrigin(line) {
   // cloudflared can print documentation links before the actual tunnel.
   return line.match(
@@ -22,7 +85,7 @@ function tunnelOrigin(line) {
 function settings(origin, env) {
   return {
     ...env,
-    LOG_LEVEL: "error",
+    LOG_LEVEL: env.LOG_LEVEL || "log",
     ASSET_QR_PORTAL_BASE_URL: origin + "/",
     CORS_ORIGINS: [origin, env.CORS_ORIGINS].filter(Boolean).join(","),
     MINIO_PUBLIC_ENDPOINT: origin,
@@ -55,8 +118,13 @@ function nginxConfig(env) {
 function stop(code, message) {
   if (stopping) return;
   stopping = true;
-  if (message) console.error(message);
-  console.log("Đang dừng phiên demo. Các container Docker vẫn chạy.");
+  if (message) {
+    record("error", message);
+    console.error(
+      "\n  ✗ " + redact(message) + "\n  Log: " + path.relative(root, logFile),
+    );
+  } else console.log("\n  Đã dừng demo. Docker vẫn chạy.");
+  record("demo", "Stopping child processes");
   const signal = (child, sig) => {
     try {
       process.kill(-child.pid, sig);
@@ -75,18 +143,32 @@ function stop(code, message) {
 function launch(
   bin,
   args,
-  { cwd = root, env = process.env, background = false, pipe = false } = {},
+  { cwd = root, env = process.env, background = false, onLine } = {},
 ) {
   if (stopping) throw Error("Đã dừng");
+  const label = bin === process.execPath ? path.basename(cwd) : bin;
+  record(label, args.join(" "));
   const child = spawn(bin, args, {
     cwd,
     env,
     detached: true,
-    stdio: pipe ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
   children.add(child);
+  for (const stream of [child.stdout, child.stderr]) {
+    createInterface({ input: stream, crlfDelay: Infinity }).on(
+      "line",
+      (line) => {
+        record(label, line);
+        onLine?.(line);
+      },
+    );
+  }
   const done = new Promise((resolve, reject) => {
-    child.once("error", reject);
+    child.once("error", (e) => {
+      children.delete(child);
+      reject(e);
+    });
     child.once("exit", (code) => {
       children.delete(child);
       if (!stopping && (background || code !== 0))
@@ -110,21 +192,14 @@ async function until(label, check, seconds = 90) {
   throw Error("Chưa sẵn sàng: " + label);
 }
 
-async function tunnel() {
-  const child = launch(
-    "cloudflared",
-    ["tunnel", "--url", local, "--no-autoupdate"],
-    { background: true, pipe: true },
-  );
+async function tunnel(protocol) {
   let origin;
-  for (const stream of [child.stderr, child.stdout]) {
-    let tail = "";
-    stream.on("data", (chunk) => {
-      tail = (tail + chunk).slice(-4096);
-      origin ||= tunnelOrigin(tail);
-      if (chunk.toString().includes(" ERR ")) process.stderr.write(chunk);
-    });
-  }
+  launch("cloudflared", tunnelArgs(protocol), {
+    background: true,
+    onLine(line) {
+      origin ||= tunnelOrigin(stripVTControlCharacters(line));
+    },
+  });
   await until("Cloudflare Quick Tunnel", () => origin, 60);
   return origin;
 }
@@ -187,9 +262,16 @@ async function healthy(origin) {
 }
 
 async function main(args) {
-  if (args.some((x) => !["--local", "--skip-build"].includes(x)))
-    throw Error("pnpm demo:public [--local] [--skip-build]");
-  const offline = args.includes("--local");
+  fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 });
+  log = fs.createWriteStream(logFile, { flags: "wx", mode: 0o600 });
+  log.once("error", (e) => stop(1, "Không ghi được log (" + e.code + ")"));
+  const { offline, protocol, mode } = options(args);
+  console.log(
+    "\n  SERVIO — " +
+      (offline ? "LOCAL" : "PUBLIC") +
+      " DEMO\n  ─────────────────────────────────────",
+  );
+  progress("Kiểm tra cấu hình");
   const { error } = req("identity")("dotenv").config({
     path: path.join(root, ".env"),
     quiet: true,
@@ -218,12 +300,9 @@ async function main(args) {
     });
   }
   if (!offline) {
-    console.log(
-      "Quick Tunnel sẽ công khai web và API. Chỉ dùng dữ liệu và tài khoản demo.",
-    );
     await launch("cloudflared", ["--version"]);
   }
-  fs.mkdirSync(directory, { recursive: true });
+  progress("Docker");
   const file = path.join(directory, "nginx.conf");
   fs.writeFileSync(file, config);
   const nginx = ["-p", root + "/", "-c", file, "-e", "stderr"];
@@ -247,7 +326,7 @@ async function main(args) {
     },
     30,
   );
-  await checkDatabases(urls);
+
   await until(
     "RabbitMQ, Redis và MinIO",
     async () => {
@@ -279,23 +358,30 @@ async function main(args) {
           ),
         ]);
         return redis.stdout.trim() === "PONG" && storage.ok;
-      } catch {
+      } catch (e) {
+        record("docker", e.message);
         return false;
       }
     },
     45,
   );
-  console.log("Docker và migration của 8 database đã sẵn sàng.");
-  if (!args.includes("--skip-build")) {
-    await launch("pnpm", ["demo:build"]);
-    await launch("pnpm", ["--filter", "web", "build"]);
+  progress("Docker", true);
+  progress("Migration");
+  await checkDatabases(urls);
+  progress("Migration                 8/8", true);
+  for (const web of [false, true]) {
+    const label = web ? "Frontend" : "Backend";
+    progress("Kiểm tra và build " + label);
+    const status = await cachedBuild(
+      root,
+      path.join(directory, web ? "web.json" : "backend.json"),
+      buildPlan(root, apps, web, env),
+      mode,
+      () => launch("pnpm", web ? ["--filter", "web", "build"] : ["demo:build"]),
+    );
+    progress(label + " · " + status, true);
   }
-  for (const entry of [
-    "web/dist/index.html",
-    ...apps.map((name) => name + "/dist/main.js"),
-  ])
-    if (!fs.existsSync(path.join(root, "apps", entry)))
-      throw Error("Thiếu " + entry + ". Chạy lại không kèm --skip-build.");
+  progress("Nginx");
   launch("nginx", [...nginx, "-g", "daemon off;"], { background: true });
   await until(
     "Nginx",
@@ -308,8 +394,16 @@ async function main(args) {
     },
     10,
   );
-  const origin = offline ? local : await tunnel();
-  console.log("Đang khởi động Gateway và 8 dịch vụ…");
+  progress("Nginx", true);
+  if (!offline) progress("Cloudflare Quick Tunnel");
+  const origin = offline ? local : await tunnel(protocol);
+  if (!offline)
+    progress(
+      "Cloudflare Tunnel · " + (protocol === "http2" ? "HTTP/2" : "auto"),
+      true,
+    );
+  progress("Kiểm tra các dịch vụ");
+
   const runtime = settings(origin, env);
   for (const name of apps)
     launch(process.execPath, ["dist/main.js"], {
@@ -324,20 +418,30 @@ async function main(args) {
   );
   await until("Gateway qua Nginx", () => healthy(local));
   if (!offline) await until("HTTPS công khai", () => healthy(origin));
-  console.log("\nServio • 9/9 dịch vụ sẵn sàng\n" + origin);
+  progress("Dịch vụ                   9/9", true);
+  console.log("\n  ● SERVER ONLINE\n  " + origin + "\n");
   if (!offline) {
-    console.log("Servio → Cấu hình máy chủ → Quét mã QR máy chủ");
     console.log(await qr.toString(origin, { type: "terminal", small: true }));
     const image = path.join(directory, "server.png");
     await qr.toFile(image, origin, { width: 480, margin: 4 });
-    console.log(image);
+    record("demo", image);
   }
-  console.log("Ctrl+C để kết thúc phiên demo.");
+  console.log("  Ctrl+C để kết thúc phiên demo.");
 }
 
 if (require.main === module) {
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"])
     process.on(sig, () => stop(0));
-  main(process.argv.slice(2)).catch((e) => stop(1, e.message));
+  main(process.argv.slice(2)).catch((e) => {
+    record("error", e.stack);
+    stop(1, e.message);
+  });
 }
-module.exports = { tunnelOrigin, settings, nginxConfig };
+module.exports = {
+  tunnelOrigin,
+  settings,
+  nginxConfig,
+  options,
+  tunnelArgs,
+  redact,
+};

@@ -51,3 +51,97 @@ test("proxy web, app and signed objects only through the local listener", () => 
     nginxConfig({ WORKORDER_ATTACHMENT_BUCKET: "bk-demo", MINIO_PORT: "abc" }),
   );
 });
+
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const { options, tunnelArgs, redact } = require("./public.cjs");
+const { buildPlan, cachedBuild } = require("./public-build.cjs");
+
+test("HTTP/2 is the default edge transport, auto is opt-in", () => {
+  assert.deepEqual(tunnelArgs(options([]).protocol).slice(0, 3), [
+    "tunnel",
+    "--protocol",
+    "http2",
+  ]);
+  assert.equal(options(["--protocol=auto"]).protocol, "auto");
+  assert.throws(() => options(["--skip-build", "--force-build"]));
+  assert.throws(() => options(["--protocol=unknown"]));
+});
+
+test("remove ANSI, auth headers, credentials and signed parameters from logs", () => {
+  const output = redact(
+    '\x1b[31mBearer sensitive\x1b[0m postgresql://user:sensitive@local/db ?X-Amz-Signature=sensitive&token=sensitive {"refreshToken":"sensitive"}',
+  );
+  assert.doesNotMatch(output, /sensitive|\x1b/);
+  assert.match(output, /local\/db/);
+});
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "servio-cache-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (name, content = "data") => {
+    const dest = path.join(root, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
+  };
+  write("packages/auth/package.json");
+  write("apps/web/src/App.tsx");
+  write("apps/api-gateway/src/main.ts");
+  const runs = { web: 0, backend: 0 };
+  async function run(name, mode = "auto", env = {}, failure = false) {
+    const plan = buildPlan(root, ["api-gateway"], name === "web", env);
+    return cachedBuild(
+      root,
+      path.join(root, name + ".json"),
+      plan,
+      mode,
+      async () => {
+        runs[name]++;
+        if (failure) throw Error("interrupted");
+        for (const file of plan.required) write(file);
+        if (name === "web") write("apps/web/dist/assets/main.js");
+      },
+    );
+  }
+  return { write, run, runs };
+}
+
+test("separate content-based caches cover untracked input, generated code, env and output changes", async (t) => {
+  const { write, run, runs } = fixture(t);
+  const both = async () => {
+    await run("backend");
+    await run("web");
+  };
+  await both();
+  write("apps/api-gateway/src/generated/prisma/client.ts");
+  write("apps/web/src/App.tsx");
+  write("README.md");
+  await both();
+  assert.deepEqual(runs, { web: 1, backend: 1 });
+  write("apps/web/src/new.ts");
+  await both();
+  assert.deepEqual(runs, { web: 2, backend: 1 });
+  write("packages/auth/src/index.ts");
+  await both();
+  assert.deepEqual(runs, { web: 2, backend: 2 });
+  write("apps/web/dist/assets/main.js", "changed");
+  await both();
+  assert.equal(runs.web, 3);
+  await run("web", "auto", { VITE_GATEWAY_API_URL: "/custom" });
+  assert.equal(runs.web, 4);
+  write("pnpm-lock.yaml");
+  await both();
+  assert.deepEqual(runs, { web: 5, backend: 3 });
+});
+
+test("missing artifacts, manual overrides and interrupted builds", async (t) => {
+  const { run, runs } = fixture(t);
+  await assert.rejects(run("web", "skip"), /Thiếu/);
+  await run("web");
+  await run("web", "skip");
+  assert.equal(runs.web, 1);
+  await assert.rejects(run("web", "force", {}, true), /interrupted/);
+  await run("web");
+  assert.equal(runs.web, 3);
+});
