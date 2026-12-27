@@ -1128,6 +1128,7 @@ test("users page opens one management panel for authorized accounts and refreshe
   const { default: UserManagement } = panel.tab.load(
     "routes/UserManagement.tsx",
     {
+      "react-router-dom": { Link: "a" },
       react: panel.host.react,
       "react/jsx-runtime": panel.host.jsx,
       "lucide-react": {
@@ -1181,6 +1182,10 @@ test("users page opens one management panel for authorized accounts and refreshe
     statusPanel,
     (n) => n.type === "button" && n.props.children === "Tạm khóa",
   )[0].props.onClick();
+  await settle();
+  assert.equal(calls.some(c => c.options.method === "POST" && c.url.endsWith("/status")), false);
+  const confirmation = panel.host.render(UserManagement, dialog.props);
+  nodes(confirmation, n => n.type === "button" && n.props.children === "Tiếp tục khóa")[0].props.onClick();
   await settle();
   const post = calls.find(
     (c) => c.options.method === "POST" && c.url.endsWith("/status"),

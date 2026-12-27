@@ -321,7 +321,7 @@ test("dashboard keeps staff desks separate from customer work", () => {
     profile: { roles: ["TENANT_ADMIN"], userType: "TENANT_STAFF" },
   });
   const admin = Dashboard();
-  assert.equal(tabs(admin).length, 5);
+  assert.equal(tabs(admin).length, 1);
   assert.equal(
     nodes(admin, (n) => n.type === "tenant-admin-dashboard").length,
     1,
@@ -333,7 +333,7 @@ test("dashboard keeps staff desks separate from customer work", () => {
     },
   });
   const multiple = Dashboard();
-  assert.equal(nodes(multiple, (n) => n.type === "a").length, 2);
+  assert.equal(tabs(multiple).length, 2);
   assert.equal(
     nodes(multiple, (n) => n.type === "a" && n.props.to.includes("technician"))
       .length,
