@@ -1,5 +1,5 @@
 import { BranchAccessClient } from '@pbl6/auth';
-import { fixtureBranchContext } from '@pbl6/testing';
+import { fixtureBranchContext,FIXTURE_BRANCH } from '@pbl6/testing';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -55,18 +55,16 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
     frequencyValue: 3,
     nextDueDate: '2027-01-01',
   };
+  // The registration API still supports pre-catalogue equipment. New models enter through the workbook.
+  let existingId:string;
+  async function legacyMachine(handoverDate:Date|null=new Date('2026-01-01')){
+    const eq=await db.equipment.create({data:{tenantId,modelId,customerId,customerSiteId:siteId,assetCode:randomUUID(),serialNumber:randomUUID(),handoverDate}});
+    await db.equipmentHistory.create({data:{tenantId,equipmentId:eq.id,eventType:'REGISTERED',createdBy:userId}});
+    return eq.id;
+  }
+  beforeEach(async()=>{existingId=await legacyMachine()});
   const input = (extra: object = {}) => ({
-    equipment: {
-      mode: 'NEW',
-      data: {
-        modelId,
-        customerId,
-        customerSiteId: siteId,
-        assetCode: randomUUID(),
-        serialNumber: randomUUID(),
-        handoverDate: '2026-01-01',
-      },
-    },
+    equipment: {mode:'EXISTING',id:existingId},
     warranty,
     maintenance: maintenanceChoice,
     ...extra,
@@ -132,6 +130,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
     const mm = await Test.createTestingModule({ imports: [MaintenanceModule] })
       .overrideProvider(ConfigService)
       .useValue(mc)
+      .overrideProvider(BranchAccessClient).useValue(fixtureBranchContext())
       .compile();
     maintenance = mm.createNestApplication({ logger: false });
     configureApp(maintenance, {
@@ -170,6 +169,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
       await db.equipmentRegistration.deleteMany({ where: { tenantId } });
       await db.equipmentHistory.deleteMany({ where: { tenantId } });
       await db.warranty.deleteMany({ where: { tenantId } });
+      await db.equipmentQrCode.deleteMany({ where: { tenantId } });
       await db.equipment.deleteMany({ where: { tenantId } });
       await db.equipmentModel.deleteMany({ where: { tenantId } });
     }
@@ -327,16 +327,15 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
     expect(eq.installationDate).toBeNull();
     expect(eq.commissionedDate).toBeNull();
 
-    const withoutHandover = input();
-    const { handoverDate: _unusedDate, ...data } = withoutHandover.equipment.data;
-    const incomplete = await create({ ...withoutHandover, equipment: { mode: 'NEW', data } }).expect(201);
+    const incomplete=await create(input({equipment:{mode:'EXISTING',id:await legacyMachine(null)}})).expect(201);
     await submit(incomplete.body.id).expect(400);
-    for (const field of ['handoverDate', 'installationDate', 'commissionedDate']) {
-      const source = input();
-      await create({ ...source, equipment: { mode: 'NEW', data: { ...source.equipment.data, [field]: '2999-01-01' } } }).expect(400);
+    const data={modelId,customerId,customerSiteId:siteId,assetCode:randomUUID(),serialNumber:randomUUID()};
+    const unsupported=await create(input({equipment:{mode:'NEW',data}})).expect(400);
+    expect(unsupported.body.message).toContain('Excel');
+    for(const field of ['handoverDate','installationDate','commissionedDate']){
+      await request(app.getHttpServer()).post('/equipment').set(headers()).send({...data,[field]:'2999-01-01'}).expect(400);
     }
   });
-
   it('allows explicit NONE, keeps unknown drafts incomplete and rejects unknown nested fields', async () => {
     const draft = await create(
       input({
@@ -380,6 +379,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
       ).expect(400);
     await create(
       input({
+        equipment:{mode:'EXISTING',id:await legacyMachine()},
         maintenance: {
           ...maintenanceChoice,
           nextDueDate: '9999-11-01',
@@ -390,7 +390,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
     ).expect(201);
   });
   it('enforces Tenant Admin and customer permissions and hides foreign tenant registrations', async () => {
-    await create(input(), randomUUID(), 'TENANT_ADMIN').expect(403);
+    await create(input(), randomUUID(), 'TECHNICIAN').expect(403);
     const draft = await create(
       input({ maintenance: { mode: 'UNCONFIRMED' } }),
       randomUUID(),
@@ -400,7 +400,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
       .post(`/equipment-registrations/${draft.body.id}/submit`)
       .set(headers('TENANT_ADMIN'))
       .send({ expectedVersion: 1 })
-      .expect(403);
+      .expect(400).expect(({body})=>expect(body.code).toBe('VALIDATION_FAILED'));
     await request(app.getHttpServer())
       .get(`/equipment-registrations/${draft.body.id}`)
       .set(headers('SERVICE_MANAGER', randomUUID()))
@@ -416,7 +416,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
       .put(
         `/internal/equipment-registrations/${draft.body.id}/maintenance-plan`,
       )
-      .set(headers('TENANT_ADMIN'))
+      .set(headers('TECHNICIAN'))
       .expect(403);
   });
   it('keeps setup progress and audit references out of every customer history surface', async () => {
@@ -515,7 +515,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
         customerSiteId: siteId,
         anchorDate: new Date('2027-01-31'),
         nextDueDate: new Date('2027-01-31'),
-        name: 'Existing',
+        name: 'Existing',branchId:FIXTURE_BRANCH,
         frequencyUnit: 'MONTH',
         frequencyValue: 3,
         status: 'PAUSED',

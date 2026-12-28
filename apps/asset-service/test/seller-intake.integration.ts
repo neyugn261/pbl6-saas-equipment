@@ -153,6 +153,15 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       })
     ).id;
   });
+  beforeAll(async()=>{
+    await db.catalogueWarranty.create({data:{tenantId,modelId,code:'BH-01',revision:'1',isCurrent:true,createdBy:actorId,
+      body:{status:'YES',startBasis:'HANDOVER',durationMonths:'12',scope:'Private terms per serial'}}});
+  });
+  async function importModel(model:object){
+    const response=await request(app.getHttpServer()).post('/service-catalogue/import').set(header())
+      .send({rows:[{...model,policyCode:'BH-TEST',policyVersion:'1',warranty:{status:'NO'}}]}).expect(201);
+    expect(response.body.imported).toBe(1);
+  }
   beforeEach(() => {
     recipientStatus = 'ACTIVE';
     membershipStatus = 'ACTIVE';
@@ -164,7 +173,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     await new Promise<void>((resolve) => upstream?.close(() => resolve()));
   });
   const terms = (w = 'YES', m = 'UNKNOWN') => ({
-    source: 'SELLER_WORKBOOK',
+    source: 'SELLER_WORKBOOK', batchCode:'TEST-SELLER',
     documentNo: 'SIGNED-42',
     documentDate: '2026-11-01',
     deliveryEvidence: 'Signed paper checked',
@@ -247,6 +256,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     expect(resolved.body.errors).toEqual([]);
     expect(resolved.body.rows[0]).toMatchObject({ modelCatalog, customerId, customerSiteId: siteId });
     const batch = { customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: resolved.body.rows };
+    await importModel(modelCatalog);
     const importKey = randomUUID();
     const imported = await request(app.getHttpServer()).post('/bulk-handovers').set(header())
       .set('Idempotency-Key', importKey).send(batch).expect(201);
@@ -287,7 +297,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     const warranty = { mode: 'CREATE', startDate: '2026-11-01', endDate: '2027-11-01', warrantyType: 'SELLER_COMMITMENT', terms: 'Scope from seller' };
     const delivered = {
       modelId, handoverDate: '2026-11-01', warranty,
-      serviceCommitment: { ...terms('YES', 'YES'), sellerHandoverStatus: 'DELIVERED' },
+      serviceCommitment: { ...terms('YES', 'NO'), sellerHandoverStatus: 'DELIVERED' },
     };
     const pending = { modelId, assetCode: `${code}-pending`, serialNumber: `${code}-three`, serviceCommitment: { ...terms('UNKNOWN', 'UNKNOWN'), sellerHandoverStatus: 'PENDING' } };
     const rows = [
@@ -309,15 +319,15 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       } else {
         expect(eq).toMatchObject({ status: 'ACTIVE',
           warranties: [{ policySnapshot: { schema: 'seller-warranty.v1', startDate: warranty.startDate } }],
-          registration: { handoverId: null, sellerWorkflow: null, maintenancePlanId: null } });
+          registration: { sellerWorkflow: null, maintenancePlanId: null } });
       }
     }
     const detail = await request(app.getHttpServer()).get(`/equipment/${equipmentIds[1]}`).set(header()).expect(200);
-    expect(detail.body.sellerImport).toMatchObject({ handoverStatus: 'DELIVERED', deliveryMethod: 'CUSTOMER_SITE', warrantyStatus: 'YES', maintenanceStatus: 'YES' });
+    expect(detail.body.sellerImport).toMatchObject({ handoverStatus: 'DELIVERED', deliveryMethod: 'CUSTOMER_SITE', warrantyStatus: 'YES', maintenanceStatus: 'NO' });
     const listing = await request(app.getHttpServer()).get('/equipment').query({ q: code, deliveryMethod: 'CUSTOMER_SITE', sellerHandoverStatus: 'DELIVERED' }).set(header()).expect(200);
     expect(listing.body.items.map((eq: { id: string }) => eq.id)).toEqual([equipmentIds[1]]);
     const entitlements = await request(app.getHttpServer()).get(`/equipment/${equipmentIds[1]}/service-entitlements`).set(header()).expect(200);
-    expect(entitlements.body).toMatchObject({ handoverDate: '2026-11-01', warrantyEndDate: '2027-11-01', status: 'COMPLETED' });
+    expect(entitlements.body).toMatchObject({ handoverDate: '2026-11-01', warrantyEndDate: '2027-10-31', status: 'COMPLETED' });
     const repeat = await upload();
     expect(repeat.body.registrations.map((row: { equipmentId: string }) => row.equipmentId)).toEqual(equipmentIds);
     expect(await db.warranty.count({ where: { equipmentId: { in: equipmentIds } } })).toBe(2);
@@ -366,10 +376,11 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
     const previous = await db.equipmentModel.create({ data: {
       tenantId, manufacturer: modelCatalog.manufacturerName, modelCode: modelCatalog.modelCode, name: modelCatalog.modelName,
     } });
-    const row = { sourceRow: 2, modelCatalog, assetCode: `LEGACY-${code}`, serialNumber: '00023' };
+    const row = { serviceCommitment:{...terms('NO','NO'),sellerHandoverStatus:'PENDING'}, sourceRow: 2, modelCatalog, assetCode: `LEGACY-${code}`, serialNumber: '00023' };
     const preview = await request(app.getHttpServer()).post('/bulk-handovers/catalog-preview').set(header())
       .send({ rows: [{ sourceRow: row.sourceRow, modelCatalog }] }).expect(201);
     expect(preview.body.rows[0]).toMatchObject({ modelId: previous.id, linkModel: true, createModel: false });
+    await importModel(modelCatalog);
     await request(app.getHttpServer()).post('/bulk-handovers').set(header())
       .set('Idempotency-Key', randomUUID()).send({ customerId, customerSiteId: siteId, deliveryMethod: 'STORE', rows: [row] }).expect(201);
     const current = await db.equipmentModel.findUniqueOrThrow({ where: { id: previous.id }, include: { manufacturerRef: true, categoryRef: true } });
@@ -389,7 +400,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
 describe('Seller finite maintenance terms', () => {
   it('does not silently manufacture schedules for unknown commitments', () => {
     const raw = {
-      source: 'SELLER_WORKBOOK',
+      source: 'SELLER_WORKBOOK', batchCode:'TEST-SELLER',
       warranty: { status: 'NO' },
       maintenance: { status: 'UNKNOWN' },
     };
@@ -399,7 +410,7 @@ describe('Seller finite maintenance terms', () => {
   });
   it('rejects duplicate dates and mismatched promised counts', () => {
     const raw = {
-      source: 'SELLER_WORKBOOK',
+      source: 'SELLER_WORKBOOK', batchCode:'TEST-SELLER',
       warranty: { status: 'NO' },
       maintenance: {
         status: 'YES',

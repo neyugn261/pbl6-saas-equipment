@@ -53,7 +53,7 @@ const otherTenantAdmin = signTestAccessToken({
 });
 const unlinkedCustomerAdmin = signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId });
 const foreign = signTestAccessToken({
-  role: 'CUSTOMER_USER',
+  role: 'CUSTOMER_ADMIN',
   tenantId,
   customerId: randomUUID(),
 });
@@ -205,6 +205,7 @@ it('authorizes equipment before upstream calls and validates query filters', asy
     .get(`/equipment/${equipmentId}/dossier`)
     .set(headers(foreign))
     .expect(404);
+  await request(app.getHttpServer()).get(`/equipment/${equipmentId}/dossier`).set(headers(customer)).expect(403);
   expect(fetchMock).not.toHaveBeenCalled();
   await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-requests?pageSize=101`)
@@ -230,7 +231,7 @@ it('reads a stable printable QR in the manager dossier and restricts the custome
     expect(responseHeaders['cache-control']).toBe('no-store');
   }
   const { body: customerDossier } = await request(app.getHttpServer())
-    .get(`/equipment/${equipmentId}/dossier`).set(headers(customer)).expect(200);
+    .get(`/equipment/${equipmentId}/dossier`).set(headers(customerAdmin)).expect(200);
   expect(customerDossier.qr).toEqual({ status: 'RESTRICTED', data: null });
   expect(JSON.stringify(customerDossier)).not.toContain(issued.token);
   expect(await db.equipmentHistory.count({ where: { tenantId, equipmentId } })).toBe(histories);
@@ -239,7 +240,7 @@ it('reads a stable printable QR in the manager dossier and restricts the custome
   const { body: revoked } = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/qr-codes`).set(headers()).expect(200);
   expect(revoked).toMatchObject({ state: 'REVOKED', code: null, canPrint: false });
-  await request(app.getHttpServer()).get(`/qr/${issued.token}`).set(headers(customer)).expect(404);
+  await request(app.getHttpServer()).get(`/qr/${issued.token}`).set(headers(customerAdmin)).expect(404);
 });
 
 it('lets only the customer admin print an existing scoped QR without giving control of it', async () => {
@@ -311,7 +312,7 @@ it('composes customer service parts with an allowlist and distinguishes unavaila
   );
   const view = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-parts`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(view.body.status).toBe('AVAILABLE');
   expect(view.body.data.items[0].part).toEqual({
@@ -321,7 +322,7 @@ it('composes customer service parts with an allowlist and distinguishes unavaila
   });
   expect(JSON.stringify(view.body)).not.toMatch(/private|unitCost|warehouseId/);
   expect(fetchMock.mock.calls[0][1].headers.authorization).toBe(
-    `Bearer ${customer}`,
+    `Bearer ${customerAdmin}`,
   );
   fetchMock.mockClear();
   await request(app.getHttpServer())
@@ -332,7 +333,7 @@ it('composes customer service parts with an allowlist and distinguishes unavaila
   fetchMock.mockRejectedValue(new Error('private connection details'));
   const outage = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-parts`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(outage.body).toEqual({ status: 'UNAVAILABLE', data: null });
   fetchMock.mockResolvedValue(
@@ -343,11 +344,11 @@ it('composes customer service parts with an allowlist and distinguishes unavaila
   );
   const mismatch = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-parts`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(mismatch.body.status).toBe('NOT_FOUND');
 });
-it('keeps customer WO/Maintenance restricted and hides internal audit reasons', async () => {
+it('keeps customer WO restricted and permits admin maintenance and hides internal audit reasons', async () => {
   await request(app.getHttpServer())
     .patch(`/equipment/${equipmentId}`)
     .set(headers())
@@ -360,23 +361,22 @@ it('keeps customer WO/Maintenance restricted and hides internal audit reasons', 
   fetchMock = fakeSources();
   const { body } = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/dossier`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(body.workOrders.status).toBe('RESTRICTED');
   expect(body.equipment.operationalStatusUpdatedBy).toBeNull();
-  expect(body.maintenance.status).toBe('RESTRICTED');
+  expect(body.maintenance.status).toBe('AVAILABLE');
   expect(
     fetchMock.mock.calls.some(
       ([url]) =>
-        String(url).includes('workorder.test') ||
-        String(url).includes('maintenance.test'),
+        String(url).includes('workorder.test'),
     ),
   ).toBe(false);
   const feed = await request(app.getHttpServer())
     .get(
       `/equipment/${equipmentId}/timeline?eventType=OPERATIONAL_STATUS_CONFIRMED`,
     )
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(feed.body.items[0]).toMatchObject({
     reasonInternal: null,
@@ -425,7 +425,7 @@ it('keeps claim snapshot separate from current calendar coverage and forwards so
   fetchMock = fakeSources();
   const { body } = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-requests/${refId}`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(body.data.warrantyCheck.result).toBe('IN_WARRANTY');
   expect(body.data.calendarCoverageNow.result).toBe('NO_WARRANTY');
@@ -450,7 +450,7 @@ it('uses the Request PROCESSING status to explain responsibility after WO creati
   });
   const { body } = await request(app.getHttpServer())
     .get(`/equipment/${equipmentId}/service-requests/${refId}`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(body.data.request).toMatchObject({
     status: 'PROCESSING',
@@ -472,13 +472,14 @@ it('requires a condition reason, validates specs and preserves original context 
     where: { tenantId, equipmentId, eventType: 'REGISTERED' },
   });
   const nextSite = randomUUID();
+  const admin=signTestAccessToken({role:"TENANT_ADMIN",tenantId});
   await db.equipment.update({
     where: { id: equipmentId },
     data: { customerSiteId: nextSite },
   });
   const { body } = await request(app.getHttpServer())
     .get(`/equipment-history/${previous.id}`)
-    .set(headers())
+    .set(headers(admin))
     .expect(200);
   expect(body.context.customerSiteId).toBe(siteId);
   expect(body.actorRoles).toContain('SERVICE_MANAGER');
@@ -542,7 +543,7 @@ it('records model history, warranty creation/void snapshots, and redacts legacy 
   });
   const feed = await request(app.getHttpServer())
     .get(`/warranties/${warranty.body.id}/history`)
-    .set(headers(customer))
+    .set(headers(customerAdmin))
     .expect(200);
   expect(feed.body.history.total).toBe(3);
   expect(JSON.stringify(feed.body)).not.toContain('private reason');
