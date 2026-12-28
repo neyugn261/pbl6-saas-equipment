@@ -144,11 +144,7 @@ export interface RequestDetail extends RequestRecord {
     cause: string;
     reason: string;
   } | null;
-  appliedWarrantyPolicy?: {
-    terms: string;
-    coveredCauses: string[];
-    exclusions: { code: string; text: string }[];
-  } | null;
+  appliedWarrantyPolicy?: Record<string, unknown> | null;
   resolutionResult?: "RESOLVED" | "PARTIALLY_RESOLVED" | "UNRESOLVED" | null;
   resolutionSummary?: string | null;
   resolvedWorkOrderNo?: string | null;

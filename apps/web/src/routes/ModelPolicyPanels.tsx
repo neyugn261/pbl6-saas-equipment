@@ -1,3 +1,4 @@
+import { AppliedRequestTerms } from "../features/workspace/service-request/AppliedRequestTerms";
 import "./maintenance-checks.css";
 import { maintenanceLabel } from "../features/equipment/maintenance-label";
 import { serviceLabels } from "../features/workspace/service-detail-data";
@@ -722,11 +723,7 @@ interface RequestCoverage {
     cause: string;
     reason: string;
   } | null;
-  appliedWarrantyPolicy?: {
-    terms: string;
-    coveredCauses: string[];
-    exclusions: { code: string; text: string }[];
-  } | null;
+  appliedWarrantyPolicy?: Record<string, unknown> | null;
 }
 export function WarrantyAssessmentPanel({
   request,
@@ -751,16 +748,7 @@ export function WarrantyAssessmentPanel({
               : "Hồ sơ bảo hành được ghi nhận theo luồng hiện hành."}
         </p>
         {request.appliedWarrantyPolicy && (
-          <>
-            <p className="request-policy-terms">{request.appliedWarrantyPolicy.terms}</p>
-            <ul className="model-policy-list">
-              {request.appliedWarrantyPolicy.exclusions.map((e) => (
-                <li key={e.code}>
-                  {e.code} · {e.text}
-                </li>
-              ))}
-            </ul>
-          </>
+          <AppliedRequestTerms policy={request.appliedWarrantyPolicy} />
         )}
         {error && (
           <p className="m1-error" role="alert">

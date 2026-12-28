@@ -548,17 +548,19 @@ export function ManagerOrderActions({
 }
 
 type OrderViewProps = {
+  resultSection?: string;
   embeddedId?: string;
   requestId?: string;
   readOnly?: boolean;
   changed?: () => void;
 };
 export default function ServiceManagerWorkOrder({
-  embeddedId, requestId, readOnly, changed,
+  embeddedId, requestId, readOnly, changed, resultSection,
 }: OrderViewProps = {}) {
   const params = useParams();
   const id = embeddedId ?? params.id ?? "";
   const embedded = !!embeddedId;
+  const visible = (key:string) => !resultSection || resultSection === key;
   const { profile } = useSession();
   const manager =
     profile?.userType === "TENANT_STAFF" &&
@@ -647,11 +649,11 @@ export default function ServiceManagerWorkOrder({
   const isMaintenance = row?.type === "MAINTENANCE";
   useEffect(() => {
     const key = new URLSearchParams(location.hash?.slice(1)).get("section");
-    if (key && row)
+    if (!resultSection && key && row)
       document
         .getElementById("order-" + (key === "files" ? "report" : key))
         ?.scrollIntoView();
-  }, [location.hash, row, detail.data, parts.data]);
+  }, [location.hash, row, detail.data, parts.data, resultSection]);
   if (redirect) return <Navigate replace state={location.state} to={{
     pathname: "/app/service-requests/" + redirect,
     search: "?order=" + encodeURIComponent(id),
@@ -744,7 +746,7 @@ export default function ServiceManagerWorkOrder({
               id="order-overview"
             >
               <div className="sm-request-main">
-                <ServiceCard
+                {visible("overview") && <ServiceCard
                   title={embedded ? value(row.workOrderNo) + " · " + (serviceLabels[String(row.type)] ?? value(row.type)) : "Nội dung công việc"}
                   actions={
                     embedded ? <Badge status={row.status} /> : <PriorityBadge priority={value(row.priority, "NORMAL")} />
@@ -862,7 +864,7 @@ export default function ServiceManagerWorkOrder({
                       nhận.
                     </small>
                   )}
-                </ServiceCard>
+                </ServiceCard>}
                 {canCoordinate && !readOnly && (
                   <ManagerOrderActions
                     key={id + ":" + revision}
@@ -871,7 +873,8 @@ export default function ServiceManagerWorkOrder({
                     refresh={refresh}
                   />
                 )}
-                {showExecution && (hasChecklist || !!logs.length) && (
+                {resultSection==="execution" && !(showExecution && (hasChecklist || logs.length)) && !detail.loading && !detail.error && <p>Chưa có nhật ký thực hiện.</p>}
+                {visible("execution") && showExecution && (hasChecklist || !!logs.length) && (
                   <div id="order-execution" className="sd-stack">
                     {hasChecklist && (
                       <WorkOrderChecklist key={id} id={id} changed={refresh} />
@@ -883,7 +886,8 @@ export default function ServiceManagerWorkOrder({
                     )}
                   </div>
                 )}
-                {hasReport && (
+                {resultSection==="report" && !hasReport && !detail.loading && !detail.error && <p>Chưa có báo cáo kỹ thuật.</p>}
+                {visible("report") && hasReport && (
                   <div id="order-report">
                     <ServiceCard title="Báo cáo kỹ thuật">
                       <DataState
@@ -962,7 +966,7 @@ export default function ServiceManagerWorkOrder({
                   </div>
                 )}
                 {(showExecution || hasReport || Boolean(quote.signatureId)) && (
-                  <div className="sd-stack sq-report">
+                  <div hidden={!visible("report")} className="sd-stack sq-report">
                     <AttachmentsPanel
                       kind="WORK_ORDER"
                       workOrderId={id}
@@ -1112,7 +1116,7 @@ export default function ServiceManagerWorkOrder({
                     {null}
                   </DataState>
                 )}
-                {(!!history.length || hasAssignments) && (
+                {visible("history") && (!!history.length || hasAssignments) && (
                   <div id="order-history" className="sd-stack">
                     {!!history.length && (
                       <ServiceCard title={embedded ? "Lịch sử lệnh" : "Lịch sử xử lý"}>
@@ -1195,7 +1199,7 @@ export default function ServiceManagerWorkOrder({
                 {!embedded && <RelatedRecords key={id} order={row} orderId={id} refresh={refresh} />}
               </aside>
             </div>
-            {(completed || hasReport) && (
+            {visible("overview") && (completed || hasReport) && (
               <ServiceCard
                 title={
                   isMaintenance ? "Kết quả bảo trì" : "Kết quả và xác nhận"
@@ -1209,7 +1213,7 @@ export default function ServiceManagerWorkOrder({
                 />
               </ServiceCard>
             )}
-            {(hasParts || (manager && executing) || Boolean(parts.error)) && (
+            {(resultSection==="parts" || (!resultSection && (hasParts || (manager && executing) || Boolean(parts.error)))) && (
               <div id="order-parts" className="sd-stack">
                 {manager && (
                   <details className="sm-request-fold" open={hasParts}>

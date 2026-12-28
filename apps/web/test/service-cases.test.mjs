@@ -64,7 +64,7 @@ test("previous orders open inline, only the current one offers coordination, bac
   let params=new URLSearchParams(), options;
   const mod=tab.load("features/workspace/service-request/ManagerOrderSummary.tsx",{
     "react/jsx-runtime":h.jsx,
-    "react-router-dom":{useLocation:()=>({state:{returnTo:"/app/service-requests?stage=working"}}),useSearchParams:()=>[params,(next,opts)=>{params=next;options=opts}]},
+    "react-router-dom":{useLocation:()=>({state:{returnTo:"/app/service-requests?stage=working"},hash:"#section=report"}),useSearchParams:()=>[params],useNavigate:()=>(next,opts)=>{assert.equal(next.hash,"#section=report");params=new URLSearchParams(next.search);options=opts}},
     "../ServiceManagerWorkOrder":{__esModule:true,default:"order"},
     "../workspace-data":{statusNames:{}},
     "../service-detail-data":{serviceLabels:{}},

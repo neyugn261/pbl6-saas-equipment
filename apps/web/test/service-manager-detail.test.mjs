@@ -405,3 +405,18 @@ test("related records open a dialog in place and keep the current work order", (
     assert.equal(nodes(render(), n => n.type === "order-record-dialog").length, 0);
   }
 });
+
+test("completed request sections isolate the report, log, history and inventory", () => {
+  const s = setup({equipmentId:"eq", status:"COMPLETED", serviceRequestId:"sr", allowedActions:[]}, undefined, {
+    report:{status:"AVAILABLE",data:{result:"RESOLVED"}},
+    logs:{status:"AVAILABLE",data:[{id:"log"}]},
+    assignments:{status:"AVAILABLE",data:[{technicianId:"t"}]},
+  });
+  const ids = ["report", "execution", "history", "parts"];
+  for (const resultSection of ["overview", ...ids]) {
+    const page = s.page({embeddedId:"order", requestId:"sr", readOnly:true, resultSection});
+    for (const key of ids) {
+      assert.equal(nodes(page, n=>n.props.id==="order-"+key).length, Number(key===resultSection), resultSection+" / "+key);
+    }
+  }
+});

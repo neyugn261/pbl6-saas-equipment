@@ -54,7 +54,7 @@ const request = { id: 'sr', requestNo: 'SR-01', status: 'REVIEWING', type: 'REPA
 
 test('assessment never preselects cause/coverage, saves expected version and actual evidence', async () => {
   const s = setup(), saved = [];
-  const { default: Panel } = s.tab.load('features/workspace/service-request/ManagerAssessmentStep.tsx', { ...s.imports, '../service-detail-data': { serviceLabels: {} }, '../workspace-data': { asRow: v => v ?? {} } });
+  const { default: Panel } = s.tab.load('features/workspace/service-request/ManagerAssessmentStep.tsx', { ...s.imports, './AppliedRequestTerms': { AppliedRequestTerms: 'terms' }, '../service-detail-data': { serviceLabels: {} }, '../workspace-data': { asRow: v => v ?? {} } });
   const props = { request: { ...request, assessmentVersion: 4 }, busy: false, save: async b => saved.push(b) };
   let tree = s.h.render(Panel, props);
   const selects = nodes(tree, n => n.type === 'select');

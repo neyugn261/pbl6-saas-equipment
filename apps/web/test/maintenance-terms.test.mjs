@@ -108,6 +108,7 @@ test('model policy selectors keep all versions and label active and retired poli
 test('applied maintenance terms distinguish finite years, warranty end and legacy unlimited', () => {
   const tab = webTab(() => { throw Error('No HTTP in a policy summary') }), host = hooks()
   const mod = tab.load('routes/ModelPolicyPanels.tsx', {
+    '../features/workspace/service-request/AppliedRequestTerms': { AppliedRequestTerms: 'terms' },
     '../features/workspace/service-detail-data': { serviceLabels: {} },
     '../features/workspace/maintenance-term': tab.load('features/workspace/maintenance-term.ts'),
     react: host.react, 'react/jsx-runtime': host.jsx,

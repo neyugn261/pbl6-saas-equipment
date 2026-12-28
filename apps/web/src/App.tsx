@@ -1115,7 +1115,7 @@ function RequestDetailPage() {
   ];
   const assessmentPanel = current && (
     <WarrantyAssessmentPanel
-      key={`${sessionGeneration}:${current.id}`}
+      key={`WarrantyAssessmentPanel:${sessionGeneration}:${current.id}`}
       request={current}
       changed={async () => {
         const refreshed = await refreshRequest();
@@ -1125,7 +1125,7 @@ function RequestDetailPage() {
   );
   const estimatePanel = current && (
     <EstimatePanel
-      key={`${sessionGeneration}:${current.id}`}
+      key={`EstimatePanel:${sessionGeneration}:${current.id}`}
       requestNo={current.requestNo}
       equipmentSummary={
         equipmentLabel.value
@@ -1151,6 +1151,7 @@ function RequestDetailPage() {
     />
   );
   const customerView = profile?.userType === "CUSTOMER";
+  const customerAdmin = customerView && profile.roles.includes("CUSTOMER_ADMIN");
   const overviewTab = useRef<HTMLButtonElement>(null);
   const decisionTab = useRef<HTMLButtonElement>(null);
   const moreActions = useRef<HTMLDetailsElement>(null);
@@ -1245,6 +1246,20 @@ function RequestDetailPage() {
       )}
     </div>
   );
+  const publishedChecklist = current && current.resolutionChecklist && (
+    <ServiceCard title="Kết quả công việc đã công bố">
+      <ul className="request-resolution-checklist">
+        {current.resolutionChecklist.map((item) => (
+          <li key={item.itemId}>
+            <span>{item.title}</span>
+            <span className="ws-pill">
+              {serviceLabels[item.status] ?? item.status}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </ServiceCard>
+  );
   const customerHeader =
     customerView && current ? (
       <header className="customer-request">
@@ -1280,6 +1295,15 @@ function RequestDetailPage() {
             });
           }}
           onEstimate={() => {
+            if (customerAdmin) {
+              overviewTab.current?.click();
+              requestAnimationFrame(() => {
+                const estimate = document.getElementById("customer-pending-estimate");
+                estimate?.focus();
+                estimate?.scrollIntoView({ block: "center" });
+              });
+              return;
+            }
             decisionTab.current?.click();
             decisionTab.current?.focus();
             decisionTab.current?.scrollIntoView({ block: "center" });
@@ -1800,6 +1824,10 @@ function RequestDetailPage() {
                             />
                           </ServiceCard>
                         )}
+                        {customerAdmin && publishedChecklist}
+                        {customerAdmin && current.status === "AWAITING_CUSTOMER_APPROVAL" && (
+                          <div id="customer-pending-estimate" tabIndex={-1}>{estimatePanel}</div>
+                        )}
                         {current.onsite && customerView && (
                           <OnsiteSummary
                             key={version}
@@ -1817,7 +1845,7 @@ function RequestDetailPage() {
                     </div>
                   ),
                 },
-                {
+                ...(customerAdmin ? [] : [{
                   key: "decision",
                   buttonRef: decisionTab,
                   label: customerView
@@ -1832,20 +1860,7 @@ function RequestDetailPage() {
                         requestId={current.id}
                         revision={version}
                       />
-                      {current.resolutionChecklist && (
-                        <ServiceCard title="Kết quả công việc đã công bố">
-                          <ul className="request-resolution-checklist">
-                            {current.resolutionChecklist.map((item) => (
-                              <li key={item.itemId}>
-                                <span>{item.title}</span>
-                                <span className="ws-pill">
-                                  {serviceLabels[item.status] ?? item.status}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </ServiceCard>
-                      )}
+                      {publishedChecklist}
                       {!intake && (
                         <>
                           {assessmentPanel}
@@ -1854,7 +1869,7 @@ function RequestDetailPage() {
                       )}
                     </div>
                   ),
-                },
+                }]),
                 {
                   key: "history",
                   label: customerView ? "Lịch sử" : "Lịch sử xử lý",

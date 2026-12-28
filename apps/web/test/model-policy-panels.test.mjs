@@ -62,7 +62,12 @@ function setup(fetch, changed = () => {}, availability = {}) {
     '../api/client': tab.client,
     '../auth/session': tab.session,
   })
-  const panel = tab.load('routes/ModelPolicyPanels.tsx', {
+  const panels = tab.load('routes/ModelPolicyPanels.tsx', {
+    '../features/workspace/service-request/AppliedRequestTerms': tab.load('features/workspace/service-request/AppliedRequestTerms.tsx', {
+      '../service-detail-data': { serviceLabels: {} },
+      '../workspace-data': { asRow: value => value ?? {} },
+      'react/jsx-runtime': host.jsx,
+    }),
     '../features/workspace/service-detail-data':tab.load('features/workspace/service-detail-data.ts'),
     '../features/workspace/maintenance-term':tab.load('features/workspace/maintenance-term.ts'),
     '../features/workspace/workspace-data': tab.load('features/workspace/workspace-data.ts', { react: host.react, '../../auth/session': tab.session, '../../api/client': tab.client }),
@@ -78,7 +83,7 @@ function setup(fetch, changed = () => {}, availability = {}) {
     './registration-data': data,
     './registration-shared': { LoadState: 'load' },
     './policy-summary.css': {},
-  }).HandoverPolicyPanel
+  })
   const props = {
     id: 'registration',
     modelId: 'model',
@@ -87,7 +92,7 @@ function setup(fetch, changed = () => {}, availability = {}) {
     snapshot,
     changed,
   }
-  return { host, props, render: () => host.render(panel, props) }
+  return { host, props, panels, render: () => host.render(panels.HandoverPolicyPanel, props) }
 }
 const text = (node) =>
   typeof node === 'string'
@@ -341,4 +346,19 @@ test('an unsubmitted draft saves customer, equipment and delivery changes before
   button(tree, 'Hoàn tất ghi nhận').props.onClick()
   await settle()
   assert.deepEqual(requests.at(-1), { expectedVersion: 9 })
+})
+
+test('request warranty renders seller terms, model exclusions and incomplete snapshots', () => {
+  const { host, panels } = setup(() => assert.fail('unexpected request'))
+  const render = policy => text(expand(host.render(panels.WarrantyAssessmentPanel, {
+    request: { id: 'sr', allowedActions: [], appliedWarrantyPolicy: policy },
+    changed() {},
+  })))
+  const seller = render({ schema: 'seller-warranty.v1', terms: {
+    scope: 'Dàn nóng', coveredCauses: 'Lỗi sản xuất', exclusions: 'Hao mòn', customerTerms: 'Cam kết toàn máy',
+  } })
+  for (const field of ['Dàn nóng', 'Lỗi sản xuất', 'Hao mòn', 'Cam kết toàn máy']) assert.ok(seller.includes(field))
+  assert.match(render({ terms: 'Điều khoản', exclusions: [{ code: 'WEAR', text: 'Hao mòn' }] }), /WEAR · Hao mòn/)
+  assert.match(render({ terms: 'Điều khoản' }), /Điều khoản/)
+  assert.doesNotThrow(() => render({ schema: 'seller-warranty.v1', terms: null }))
 })
