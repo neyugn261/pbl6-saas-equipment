@@ -145,3 +145,50 @@ test("missing artifacts, manual overrides and interrupted builds", async (t) => 
   await run("web");
   assert.equal(runs.web, 3);
 });
+
+const { domainOrigin } = require("./domain.cjs");
+const { namedTunnel } = require("./public.cjs");
+
+test("fixed domain uses one HTTPS origin for signed URLs, CORS and equipment QR", () => {
+  const origin = domainOrigin("https://Servio.example.org/");
+  assert.equal(origin, "https://servio.example.org");
+  const env = settings(origin, {});
+  assert.equal(env.MINIO_PUBLIC_ENDPOINT, origin);
+  assert.equal(env.ASSET_QR_PORTAL_BASE_URL, origin + "/");
+  assert.equal(env.CORS_ORIGINS, origin);
+  for (const invalid of [
+    undefined,
+    "http://example.org",
+    origin + "/api",
+    origin + "?a",
+    origin + "#x",
+    "https://user@example.org",
+    origin + ":8088",
+  ])
+    assert.throws(() => domainOrigin(invalid), /DEMO_PUBLIC_URL/);
+});
+
+test("named tunnel accepts a managed or existing connector, separate from Quick Tunnel", () => {
+  const managed = options(["--domain"]);
+  assert.ok(managed.domain && !managed.external);
+  assert.ok(options(["--domain", "--external-tunnel"]).external);
+  assert.throws(() => options(["--domain", "--local"]));
+  assert.throws(() => options(["--external-tunnel"]));
+  assert.throws(() => namedTunnel("http2", "", {}));
+  const command = namedTunnel(managed.protocol, "private-value", {
+    DATABASE_URL: "secret",
+  });
+  assert.deepEqual(command.args, [
+    "tunnel",
+    "--no-autoupdate",
+    "--protocol",
+    "http2",
+    "run",
+  ]);
+  assert.equal(command.env.TUNNEL_TOKEN, "private-value");
+  assert.equal(command.env.DATABASE_URL, undefined);
+  assert.doesNotMatch(
+    redact("TUNNEL_TOKEN=private-value --token private-value"),
+    /private-value/,
+  );
+});

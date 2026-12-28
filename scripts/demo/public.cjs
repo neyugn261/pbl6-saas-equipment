@@ -10,6 +10,7 @@ const net = require("node:net");
 const path = require("node:path");
 const { names, root, req, targets, pause } = require("./runtime.cjs");
 const qr = createRequire(path.join(root, "apps/web/package.json"))("qrcode");
+const { domainOrigin } = require("./domain.cjs");
 const local = "http://127.0.0.1:8088";
 const directory = path.join(root, ".local/quick-tunnel");
 const children = new Set();
@@ -21,8 +22,11 @@ const logFile = path.join(
   new Date().toISOString().replaceAll(":", "-") + "-" + process.pid + ".log",
 );
 let log;
+let tunnelSecret;
 function redact(line) {
+  if (tunnelSecret) line = line.replaceAll(tunnelSecret, "***");
   return stripVTControlCharacters(line)
+    .replace(/((?:TUNNEL_TOKEN|--token)[= ]+)[^\s"]+/gi, "$1***")
     .replace(/(\b(?:postgres(?:ql)?|amqps?|rediss?):\/\/)[^\s@]+@/gi, "$1***@")
     .replace(/(Bearer\s+)[^\s"]+/gi, "$1***")
     .replace(/([?&](?:x-amz-[^=]+|token|signature)=)[^&\s"]+/gi, "$1***")
@@ -46,7 +50,11 @@ function progress(message, done = false) {
   else if (done) console.log("  ✓ " + message);
 }
 function options(args) {
+  const domain = args.includes("--domain");
+  const external = args.includes("--external-tunnel");
   const allowed = [
+    "--domain",
+    "--external-tunnel",
     "--local",
     "--skip-build",
     "--force-build",
@@ -54,14 +62,18 @@ function options(args) {
     "--protocol=http2",
   ];
   if (
+    (domain && args.includes("--local")) ||
+    (external && !domain) ||
     args.some((x) => !allowed.includes(x)) ||
     args.filter((x) => x.startsWith("--protocol=")).length > 1 ||
     (args.includes("--skip-build") && args.includes("--force-build"))
   )
     throw Error(
-      "pnpm demo:public [--local] [--skip-build | --force-build] [--protocol=http2|auto]",
+      "pnpm demo:public [--local] hoặc pnpm demo:domain [--external-tunnel] [--skip-build | --force-build] [--protocol=http2|auto]",
     );
   return {
+    domain,
+    external,
     offline: args.includes("--local"),
     protocol: args.includes("--protocol=auto") ? "auto" : "http2",
     mode: args.includes("--skip-build")
@@ -73,6 +85,15 @@ function options(args) {
 }
 function tunnelArgs(protocol) {
   return ["tunnel", "--protocol", protocol, "--url", local, "--no-autoupdate"];
+}
+
+function namedTunnel(protocol, token, env) {
+  if (!token || /\s/.test(token))
+    throw Error("Kiểm tra CLOUDFLARE_TUNNEL_TOKEN trong .env");
+  return {
+    args: ["tunnel", "--no-autoupdate", "--protocol", protocol, "run"],
+    env: { PATH: env.PATH, HOME: env.HOME, TUNNEL_TOKEN: token },
+  };
 }
 
 function tunnelOrigin(line) {
@@ -265,10 +286,10 @@ async function main(args) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 });
   log = fs.createWriteStream(logFile, { flags: "wx", mode: 0o600 });
   log.once("error", (e) => stop(1, "Không ghi được log (" + e.code + ")"));
-  const { offline, protocol, mode } = options(args);
+  const { offline, protocol, mode, domain, external } = options(args);
   console.log(
     "\n  SERVIO — " +
-      (offline ? "LOCAL" : "PUBLIC") +
+      (offline ? "LOCAL" : domain ? "DOMAIN" : "PUBLIC") +
       " DEMO\n  ─────────────────────────────────────",
   );
   progress("Kiểm tra cấu hình");
@@ -278,6 +299,12 @@ async function main(args) {
   });
   if (error) throw Error("Cần cấu hình .env trong thư mục gốc");
   const env = process.env;
+  tunnelSecret = env.CLOUDFLARE_TUNNEL_TOKEN;
+  delete env.CLOUDFLARE_TUNNEL_TOKEN;
+  delete env.TUNNEL_TOKEN;
+  const fixed = domain ? domainOrigin(env.DEMO_PUBLIC_URL) : null;
+  const connector =
+    domain && !external ? namedTunnel(protocol, tunnelSecret, env) : null;
   const urls = targets(env);
   const config = nginxConfig(env);
   const apps = ["api-gateway", ...names.map((name) => name + "-service")];
@@ -299,7 +326,7 @@ async function main(args) {
       socket.listen(number, "127.0.0.1", () => socket.close(resolve));
     });
   }
-  if (!offline) {
+  if (!offline && !external) {
     await launch("cloudflared", ["--version"]);
   }
   progress("Docker");
@@ -395,9 +422,9 @@ async function main(args) {
     10,
   );
   progress("Nginx", true);
-  if (!offline) progress("Cloudflare Quick Tunnel");
-  const origin = offline ? local : await tunnel(protocol);
-  if (!offline)
+  if (!offline && !domain) progress("Cloudflare Quick Tunnel");
+  const origin = offline ? local : (fixed ?? (await tunnel(protocol)));
+  if (!offline && !domain)
     progress(
       "Cloudflare Tunnel · " + (protocol === "http2" ? "HTTP/2" : "auto"),
       true,
@@ -417,7 +444,26 @@ async function main(args) {
     ),
   );
   await until("Gateway qua Nginx", () => healthy(local));
-  if (!offline) await until("HTTPS công khai", () => healthy(origin));
+  if (connector) {
+    launch("cloudflared", connector.args, {
+      background: true,
+      env: connector.env,
+    });
+  }
+  if (!offline) {
+    await until(
+      "HTTPS công khai tại " + origin + " · kiểm tra route HTTP tới " + local,
+      () => healthy(origin),
+    );
+    if (domain)
+      progress(
+        external
+          ? "HTTPS · dùng tunnel có sẵn"
+          : "HTTPS · Named Tunnel · " +
+              (protocol === "http2" ? "HTTP/2" : "auto"),
+        true,
+      );
+  }
   progress("Dịch vụ                   9/9", true);
   console.log("\n  ● SERVER ONLINE\n  " + origin + "\n");
   if (!offline) {
@@ -438,6 +484,7 @@ if (require.main === module) {
   });
 }
 module.exports = {
+  namedTunnel,
   tunnelOrigin,
   settings,
   nginxConfig,

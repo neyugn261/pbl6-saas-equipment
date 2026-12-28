@@ -251,3 +251,9 @@ Bằng chứng và cách nghiệm thu: [kiểm thử session M2](../../docs/test
 
 Android toolchain có thể sẵn sàng dù `flutter doctor` còn báo thiếu công cụ
 Chrome/Linux desktop; các target đó không nằm trong phạm vi Android M2.
+
+## Checklist bảo trì
+
+Chọn Đạt hoặc Không đạt cho từng mục. Ghi kết quả cho phép đo đạt, lý do cho mục không đạt hoặc không áp dụng. Có thể lưu tiến độ khi còn mục chưa thực hiện. Kết quả Đã thực hiện đã lưu từ phiên bản cũ vẫn hiển thị. Lệnh sửa chữa tiếp tục dùng Đã thực hiện.
+
+Từ thư mục gốc, chạy `pnpm demo:apk` để tạo APK release dùng `DEMO_PUBLIC_URL` trong `.env` làm địa chỉ mặc định. Cấu hình đã lưu trên điện thoại vẫn được ưu tiên. Dùng bánh răng trên màn hình đăng nhập để đổi địa chỉ.
