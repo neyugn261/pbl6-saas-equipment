@@ -247,6 +247,11 @@ model PublicQrReport {
 }
 
 model PublicQrInquiry {
+  customerId String @map("customer_id") @db.Uuid
+  customerSiteId String @map("customer_site_id") @db.Uuid
+  serviceRequestId String? @map("service_request_id") @db.Uuid
+  forwardPriority String? @map("forward_priority") @db.VarChar(10)
+  @@index([tenantId,customerId,customerSiteId,status],map:"qr_customer_review")
   issueType String? @map("issue_type") @db.VarChar(80)
   browserHash String? @map("browser_hash") @db.Char(64)
   reports PublicQrReport[]

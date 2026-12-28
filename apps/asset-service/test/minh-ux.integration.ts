@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { type INestApplication } from '@nestjs/common';
 import { BranchAccessClient } from '@pbl6/auth';
 import { fixtureBranchContext, signTestAccessToken } from '@pbl6/testing';
-import { configureApp } from '@pbl6/service-kit';
+import { configureApp,ServiceHttpClient } from '@pbl6/service-kit';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -600,7 +600,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       description: 'Equipment has stopped operating', consent: true,
     }).expect(404);
   });
-  it('records a pending inquiry once; protects contact details, branch access and the form capability', async () => {
+  it('records a pending inquiry once; protects contact details, customer and site access and the form capability', async () => {
     const landing = await request(app.getHttpServer())
       .get(`/public/equipment-by-qr/${token}`)
       .expect(200);
@@ -642,9 +642,26 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .send({ ...body, description: 'Different report under same token' })
       .expect(409);
     await request(app.getHttpServer()).get('/public-qr-inquiries').expect(401);
+    const reviewer=signTestAccessToken({role:'CUSTOMER_ADMIN',tenantId,customerId});
+    const otherCustomer=signTestAccessToken({role:'CUSTOMER_ADMIN',tenantId,customerId:secondCustomerId});
+    await request(app.getHttpServer()).get('/public-qr-inquiries').set(headers()).expect(403);
+    await request(app.getHttpServer()).post(`/public-qr-inquiries/${id}/decision`).set(headers(otherCustomer))
+      .send({status:'REJECTED',note:'Outside customer scope'}).expect(404);
+    const userId=randomUUID();
+    const asManager=(customerSiteId:string)=>signTestAccessToken({role:'CUSTOMER_SITE_MANAGER',tenantId,customerId,userId,customerSiteId,assignmentRevision:1});
+    const assignment=jest.spyOn(ServiceHttpClient.prototype,'get');
+    try{
+      for(const assigned of [siteId,secondSiteId]){
+        assignment.mockResolvedValue({tenantId,customerId,userId,customerSiteId:assigned,revision:1});
+        const visible=await request(app.getHttpServer()).get('/public-qr-inquiries').set(headers(asManager(assigned))).expect(200);
+        expect(visible.body.items.some((i:{id:string})=>i.id===id)).toBe(assigned===siteId);
+        if(assigned!==siteId)await request(app.getHttpServer()).post(`/public-qr-inquiries/${id}/decision`).set(headers(asManager(assigned)))
+          .send({status:'REJECTED',note:'Outside site scope'}).expect(404);
+      }
+    }finally{assignment.mockRestore()}
     const listed = await request(app.getHttpServer())
       .get('/public-qr-inquiries')
-      .set(headers())
+      .set(headers(reviewer))
       .expect(200);
     expect(listed.body.items.some((r: { id: string }) => r.id === id)).toBe(
       true,
@@ -654,13 +671,13 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       (
         await request(app.getHttpServer())
           .get('/public-qr-inquiries')
-          .set(headers(otherBranch))
+          .set(headers(otherCustomer))
           .expect(200)
       ).body.total,
     ).toBe(0);
     await request(app.getHttpServer())
       .post(`/public-qr-inquiries/${id}/decision`)
-      .set(headers())
+      .set(headers(reviewer))
       .send({
         status: 'ACKNOWLEDGED',
         note: 'Called contact and verified machine',
@@ -668,9 +685,21 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .expect(201);
     await request(app.getHttpServer())
       .post(`/public-qr-inquiries/${id}/decision`)
-      .set(headers())
+      .set(headers(reviewer))
       .send({ status: 'REJECTED', note: 'Cannot overwrite prior decision' })
       .expect(409);
+    const serviceRequestId=randomUUID();
+    const post=jest.spyOn(ServiceHttpClient.prototype,'post').mockRejectedValueOnce(new Error('timeout')).mockResolvedValue({serviceRequestId});
+    const forward=()=>request(app.getHttpServer()).post(`/public-qr-inquiries/${id}/decision`).set(headers(reviewer))
+      .send({status:'FORWARD',note:'Please repair this machine',priority:'HIGH'});
+    try{
+      await forward().expect(503);
+      const context=await request(app.getHttpServer()).get(`/public-qr-inquiries/${id}/forward-context`).set(headers(reviewer)).expect(200);
+      expect(context.body).not.toHaveProperty('contactPhone');
+      expect(context.body.resolutionNote).toBe('Please repair this machine');
+      for(let n=0;n<2;n++) expect((await forward().expect(201)).body.serviceRequestId).toBe(serviceRequestId);
+      expect(post).toHaveBeenCalledTimes(2);
+    }finally{post.mockRestore()}
   });
   it('invalidates public access on equipment movement and QR revocation', async () => {
     await db.equipment.update({

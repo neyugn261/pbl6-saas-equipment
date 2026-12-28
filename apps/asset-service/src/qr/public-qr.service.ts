@@ -1,6 +1,7 @@
 import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
+  ServiceUnavailableException,
   BadRequestException,
   HttpException,
   ForbiddenException,
@@ -15,13 +16,8 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import {
-  assertBranchAccess,
-  dataScope,
-  staffBranchId,
-  type Principal,
-} from '@pbl6/auth';
-import { toPage, toSkipTake } from '@pbl6/service-kit';
+import { assertBranchAccess, dataScope, type Principal } from '@pbl6/auth';
+import { ServiceHttpClient, toPage, toSkipTake } from '@pbl6/service-kit';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   EquipmentRepository,
@@ -262,6 +258,8 @@ export class PublicQrService {
               where: {
                 tenantId: qr.tenantId,
                 equipmentId: qr.equipmentId,
+                customerId: qr.equipment.customerId,
+                customerSiteId: qr.equipment.customerSiteId,
                 branchId: qr.publicBranchId,
                 status: 'NEW',
                 issueType: {
@@ -410,7 +408,12 @@ export class PublicQrService {
       }
       if (decoded.exp < Date.now() || decoded.exp > Date.now() + 16 * 60 * 1000)
         throw missing();
-      const scope = { tenantId: qr.tenantId, equipmentId: qr.equipmentId };
+      const scope = {
+        tenantId: qr.tenantId,
+        equipmentId: qr.equipmentId,
+        customerId: active.equipment.customerId,
+        customerSiteId: active.equipment.customerSiteId,
+      };
       if (browserHash) {
         const createdAt = { gt: new Date(Date.now() - 900000) };
         if (
@@ -464,8 +467,7 @@ export class PublicQrService {
       // The equipment lock above makes this check safe for concurrent submits.
       const openReports = await tx.publicQrInquiry.findMany({
         where: {
-          tenantId: qr.tenantId,
-          equipmentId: qr.equipmentId,
+          ...scope,
           branchId: active.publicBranchId,
           issueType: input.issueType ?? null,
           status: { in: input.issueType ? ['NEW'] : [...openInquiryStatuses] },
@@ -486,8 +488,7 @@ export class PublicQrService {
         });
       const created = await tx.publicQrInquiry.create({
         data: {
-          tenantId: qr.tenantId,
-          equipmentId: qr.equipmentId,
+          ...scope,
           branchId: active.publicBranchId,
           browserHash,
           issueType: input.issueType,
@@ -503,8 +504,8 @@ export class PublicQrService {
   }
   async list(p: Principal, query: InquiryQuery) {
     const where = {
-      tenantId: dataScope(p).tenantId,
-      ...(staffBranchId(p) ? { branchId: staffBranchId(p) } : {}),
+      ...this.reviewScope(p),
+      ...(query.siteId ? { AND: [{ customerSiteId: query.siteId }] } : {}),
       status: query.status,
     };
     const [rows, total] = await this.db.$transaction([
@@ -558,6 +559,9 @@ export class PublicQrService {
     return toPage(
       rows.map(
         ({
+          branchId: _branch,
+          tenantId: _tenant,
+          customerId: _customer,
           tokenHash: _tokenHash,
           requestHash: _requestHash,
           browserHash: _browser,
@@ -572,31 +576,104 @@ export class PublicQrService {
       query,
     );
   }
-  async decide(p: Principal, id: string, input: InquiryDecision) {
-    const existing = await this.db.publicQrInquiry.findFirst({
-      where: { id, tenantId: dataScope(p).tenantId },
-    });
-    if (!existing) throw new NotFoundException();
-    assertBranchAccess(p, existing.branchId);
-    if (!p.permissions.has('service_request:review'))
+  private reviewScope(p: Principal) {
+    const { tenantId, customerId, customerSiteId } = dataScope(p);
+    if (
+      p.userType !== 'CUSTOMER' ||
+      !customerId ||
+      !p.permissions.has('issue_report:review') ||
+      !(
+        p.roles.includes('CUSTOMER_ADMIN') ||
+        (p.roles.includes('CUSTOMER_SITE_MANAGER') && customerSiteId)
+      )
+    )
       throw new ForbiddenException();
-    const changed = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id=${existing.tenantId}::uuid AND id=${existing.equipmentId}::uuid FOR UPDATE`;
-      return tx.publicQrInquiry.updateMany({
-        where: { id, tenantId: existing.tenantId, status: 'NEW' },
+    return {
+      tenantId,
+      customerId,
+      customerSiteId,
+      equipment: { customerId, customerSiteId },
+    };
+  }
+
+  async forwardContext(p: Principal, id: string) {
+    const row = await this.db.publicQrInquiry.findFirst({
+      where: { ...this.reviewScope(p), id, status: 'FORWARDING' },
+      select: {
+        equipmentId: true,
+        customerSiteId: true,
+        issueType: true,
+        resolutionNote: true,
+        forwardPriority: true,
+      },
+    });
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
+  async decide(p: Principal, id: string, input: InquiryDecision) {
+    const where = { ...this.reviewScope(p), id };
+    const forwarding = input.status === 'FORWARD';
+    const row = await this.db.$transaction(async (tx) => {
+      const initial = await tx.publicQrInquiry.findFirst({ where });
+      if (!initial) throw new NotFoundException();
+      await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id=${where.tenantId}::uuid AND id=${initial.equipmentId}::uuid FOR UPDATE`;
+      const current = await tx.publicQrInquiry.findFirst({ where });
+      if (!current) throw new NotFoundException();
+      if (forwarding && ['FORWARDING', 'FORWARDED'].includes(current.status))
+        return current;
+      if (
+        current.status !== 'NEW' &&
+        !(
+          current.status === 'ACKNOWLEDGED' &&
+          (forwarding || input.status === 'CLOSED_INTERNAL')
+        )
+      )
+        throw new ConflictException({
+          code: 'INQUIRY_ALREADY_HANDLED',
+          message: 'Báo lỗi đã được xử lý. Hãy cập nhật danh sách.',
+        });
+      return tx.publicQrInquiry.update({
+        where: { id },
         data: {
-          status: input.status,
+          status: forwarding ? 'FORWARDING' : input.status,
           resolutionNote: input.note,
+          forwardPriority: forwarding ? input.priority : null,
           resolvedBy: p.userId,
           resolvedAt: new Date(),
         },
       });
     });
-    if (!changed.count)
-      throw new ConflictException({
-        code: 'INQUIRY_ALREADY_HANDLED',
-        message: 'Reload inquiry',
+    if (!forwarding || row.serviceRequestId)
+      return { id, status: row.status, serviceRequestId: row.serviceRequestId };
+    try {
+      const client = new ServiceHttpClient({
+        name: 'service-request-service',
+        baseUrl: this.config.getOrThrow<string>('SERVICE_REQUEST_SERVICE_URL'),
       });
-    return { id, status: input.status };
+      const result = await client.post<{ serviceRequestId: string }>(
+        '/issue-reports/public-qr/' + id + '/forward',
+        {},
+        { accessToken: p.accessToken },
+      );
+      if (!result.serviceRequestId) throw new Error('Missing service request');
+      await this.db.publicQrInquiry.updateMany({
+        where: { ...where, status: 'FORWARDING' },
+        data: {
+          status: 'FORWARDED',
+          serviceRequestId: result.serviceRequestId,
+          resolvedAt: new Date(),
+        },
+      });
+      return {
+        id,
+        status: 'FORWARDED',
+        serviceRequestId: result.serviceRequestId,
+      };
+    } catch {
+      throw new ServiceUnavailableException(
+        'Chưa xác nhận được kết quả chuyển. Mở mục Chờ chuyển để thử lại cùng hồ sơ.',
+      );
+    }
   }
 }

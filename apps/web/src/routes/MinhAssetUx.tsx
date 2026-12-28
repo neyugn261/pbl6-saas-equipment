@@ -2583,13 +2583,9 @@ function PublicQrLanding({ token }: { token: string }) {
         { code: tracking.trim().toUpperCase() },
       );
       setResult(
-        r.issueType +
+        (r.issueType || "Báo lỗi thiết bị") +
           " · " +
-          (r.status === "NEW"
-            ? "Chờ xác minh"
-            : r.status === "ACKNOWLEDGED"
-              ? "Đã liên hệ xác minh"
-              : "Không tiếp nhận"),
+          qrLabel(r.status),
       );
     } catch (e) {
       setResult(
@@ -2934,8 +2930,7 @@ function PublicQrLanding({ token }: { token: string }) {
                           name="consent"
                           required={mode !== "DETAILS"}
                         />{" "}
-                        Tôi đồng ý để nhân viên dùng thông tin liên hệ đã cung
-                        cấp nhằm xác minh sự cố.
+                        Tôi đồng ý để quản trị viên của đơn vị sử dụng thiết bị và người quản lý cơ sở liên hệ xác minh sự cố.
                       </label>
                       <button disabled={busy}>
                         {busy
@@ -3127,7 +3122,21 @@ export function PublicQrSettingsPage() {
   );
 }
 
+const qrStates: Record<string, string> = {
+  NEW: "Chờ xác minh",
+  ACKNOWLEDGED: "Đã xác minh",
+  CLOSED_INTERNAL: "Đã xử lý nội bộ",
+  REJECTED: "Đã từ chối",
+  FORWARDING: "Chờ chuyển",
+  FORWARDED: "Đã chuyển nhà cung cấp",
+};
+function qrLabel(status: string) {
+  return qrStates[status] ?? "Đã ghi nhận";
+}
 type Inquiry = {
+  customerSiteId: string;
+  serviceRequestId: string | null;
+  forwardPriority: string | null;
   equipment: { assetCode: string; displayName: string | null };
   issueType: string | null;
   reportCount: number;
@@ -3148,35 +3157,62 @@ type Inquiry = {
   createdAt: string;
   resolutionNote: string | null;
 };
-function InquiryCard({ row, onSaved }: { row: Inquiry; onSaved: () => void }) {
+function InquiryCard({
+  row,
+  onSaved,
+  site,
+}: {
+  site?: string;
+  row: Inquiry;
+  onSaved: (text: string) => void;
+}) {
+  const [choice, choose] = useState("");
+  const [priority, setPriority] = useState(row.forwardPriority ?? "NORMAL");
+  const retry = row.status === "FORWARDING";
+  const forward = choice === "FORWARD" || retry;
   const [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function decide(status: string) {
-    if (!note.trim()) {
-      setError("Ghi kết quả xác minh hoặc lý do từ chối.");
+    const content = retry ? row.resolutionNote : note.trim();
+    if (!content) {
+      setError("Vui lòng nhập nội dung trước khi xác nhận.");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await api.asset(`/public-qr-inquiries/${row.id}/decision`, {
+      const result = await api.asset<{
+        status: string;
+        serviceRequestId?: string;
+      }>(`/public-qr-inquiries/${row.id}/decision`, {
         method: "POST",
-        body: { status, note },
+        body: { status, note: content, ...(forward ? { priority } : {}) },
       });
-      onSaved();
+      onSaved(row.equipment.assetCode + " · " + qrLabel(result.status));
     } catch (cause) {
-      setError(errorText(cause));
+      setError(
+        cause instanceof ApiError && cause.status === 409
+          ? "Hồ sơ vừa được xử lý. Hãy làm mới danh sách."
+          : forward
+            ? "Chưa xác nhận được kết quả. Hãy làm mới và kiểm tra mục Chờ chuyển trước khi thử lại."
+            : errorText(cause),
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
-    <article className="m1-card minh-ux-card">
+    <article className="m1-card minh-ux-card qr-review">
+      <div className="qr-review-meta">
+        <strong>{qrLabel(row.status)}</strong>
+        <time>{new Date(row.createdAt).toLocaleString("vi-VN")}</time>
+      </div>
       <div className="qr-signal">
         <div>
           <small>
             {row.equipment.assetCode} · {row.equipment.displayName}
+            {site && " · " + site}
           </small>
           <h2>{row.issueType || "Báo lỗi thiết bị"}</h2>
         </div>
@@ -3211,8 +3247,7 @@ function InquiryCard({ row, onSaved }: { row: Inquiry; onSaved: () => void }) {
       <p>
         <a href={`tel:${row.contactPhone.replace(/[^+0-9]/g, "")}`}>
           {row.contactPhone}
-        </a>{" "}
-        · {new Date(row.createdAt).toLocaleString("vi-VN")}
+        </a>
       </p>
       <p className="minh-preserve-text">{row.description}</p>
       {!!row.reports.length && (
@@ -3230,81 +3265,222 @@ function InquiryCard({ row, onSaved }: { row: Inquiry; onSaved: () => void }) {
           ))}
         </details>
       )}
-      <Link to={`/app/equipment/${row.equipmentId}`}>
-        Đối chiếu hồ sơ thiết bị
-      </Link>
-      {row.status === "NEW" ? (
-        <>
-          <label>
-            Kết quả liên hệ / lý do xử lý
-            <textarea
-              value={note}
-              maxLength={2000}
-              disabled={busy}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
-          <div className="registration-actions">
-            <button disabled={busy} onClick={() => void decide("ACKNOWLEDGED")}>
-              Đã liên hệ xác minh
-            </button>
-            <button disabled={busy} onClick={() => void decide("REJECTED")}>
-              Không tiếp nhận
-            </button>
-          </div>
-          <p>
-            Sau khi xác minh, tạo yêu cầu dịch vụ bằng tài khoản nhân viên và
-            ghi mã tham chiếu này: {row.id}. Đánh dấu đã liên hệ chưa tự tạo yêu
-            cầu hoặc WO.
-          </p>
-        </>
+      <div className="qr-review-links">
+        <Link to={`/portal/equipment/${row.equipmentId}`}>Xem thiết bị</Link>
+        {row.serviceRequestId && (
+          <Link to={`/portal/requests/${row.serviceRequestId}`}>
+            Theo dõi yêu cầu dịch vụ →
+          </Link>
+        )}
+      </div>
+      {row.resolutionNote && (
+        <div className="qr-review-note">
+          <strong>
+            {retry || row.serviceRequestId
+              ? "Nội dung gửi nhà cung cấp"
+              : "Ghi chú xử lý"}
+          </strong>
+          <p>{row.resolutionNote}</p>
+        </div>
+      )}
+      {retry ? (
+        <button
+          className="ws-button"
+          disabled={busy}
+          onClick={() => void decide("FORWARD")}
+        >
+          Thử chuyển lại
+        </button>
       ) : (
-        <p>
-          {row.status === "ACKNOWLEDGED"
-            ? "Đã liên hệ xác minh"
-            : "Không tiếp nhận"}{" "}
-          · {row.resolutionNote}
-        </p>
+        (row.status === "NEW" || row.status === "ACKNOWLEDGED") && (
+          <>
+            <div className="qr-choices">
+              {[
+                ["FORWARD", "Chuyển nhà cung cấp"],
+                ["CLOSED_INTERNAL", "Đóng nội bộ"],
+                ...(row.status === "NEW"
+                  ? [
+                      ["ACKNOWLEDGED", "Đánh dấu đã xác minh"],
+                      ["REJECTED", "Từ chối"],
+                    ]
+                  : []),
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={choice === key}
+                  onClick={() => {
+                    if (choice !== key) {
+                      choose(key);
+                      setNote("");
+                      setError("");
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {choice && (
+              <div className="qr-decision">
+                {forward && (
+                  <label>
+                    Mức ưu tiên
+                    <select
+                      disabled={busy}
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value)}
+                    >
+                      <option value="LOW">Thấp</option>
+                      <option value="NORMAL">Bình thường</option>
+                      <option value="HIGH">Cao</option>
+                      <option value="URGENT">Khẩn cấp</option>
+                    </select>
+                  </label>
+                )}
+                <label>
+                  {forward
+                    ? "Mô tả sự cố gửi nhà cung cấp"
+                    : choice === "REJECTED"
+                      ? "Lý do từ chối"
+                      : "Kết quả xác minh nội bộ"}
+                  <textarea
+                    rows={3}
+                    value={note}
+                    maxLength={2000}
+                    disabled={busy}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder={
+                      forward
+                        ? "Tóm tắt hiện tượng đã kiểm tra và đề nghị hỗ trợ…"
+                        : "Ghi nhận kết quả kiểm tra và hướng xử lý…"
+                    }
+                  />
+                </label>
+                {forward && (
+                  <small>
+                    Hệ thống sẽ tạo một yêu cầu sửa chữa. Thông tin liên hệ và
+                    các phản ánh gốc được giữ nội bộ.
+                  </small>
+                )}
+                <div className="qr-review-links">
+                  <button
+                    className="ws-button"
+                    disabled={busy || !note.trim()}
+                    onClick={() => void decide(choice)}
+                  >
+                    {busy
+                      ? "Đang lưu…"
+                      : forward
+                        ? "Xác nhận gửi yêu cầu"
+                        : "Xác nhận xử lý"}
+                  </button>
+                  <button
+                    className="ws-button ws-button--secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      choose("");
+                      setError("");
+                      setNote("");
+                    }}
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )
       )}
       {error && <p role="alert">{error}</p>}
     </article>
   );
 }
 export function PublicQrInquiriesPage() {
+  const [notice, notify] = useState("");
+  const [site, setSite] = useState("");
+  const sites =
+    useDirectory<{ sites: { id: string; name: string }[] }>(
+      "organization",
+      "/site-members/directory",
+    ).value?.sites ?? [];
   const [status, setStatus] = useState("NEW"),
     [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
   const state = useDirectory<Page<Inquiry>>(
     "assetM2",
-    `/public-qr-inquiries?page=${page}&pageSize=20&status=${status}`,
+    `/public-qr-inquiries?page=${page}&pageSize=20&status=${status}${site ? "&siteId=" + encodeURIComponent(site) : ""}`,
     revision,
   );
   return (
     <SetupPage
-      title="Báo lỗi QR chờ xác minh"
-      description="Thông tin từ người quét QR chưa được xác thực. Liên hệ người gửi và đối chiếu thiết bị trước khi tiếp nhận dịch vụ."
+      title="Báo lỗi QR"
+      description="Kiểm tra phản ánh từ người quét QR. Chỉ chuyển sự cố cần hỗ trợ đến nhà cung cấp."
     >
-      <label>
-        Trạng thái
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
+      <div className="qr-inbox-bar">
+        {sites.length > 1 && (
+          <label>
+            Cơ sở
+            <select
+              value={site}
+              onChange={(e) => {
+                setSite(e.target.value);
+                setPage(1);
+                notify("");
+              }}
+            >
+              <option value="">Tất cả cơ sở</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Trạng thái
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+              notify("");
+            }}
+          >
+            {Object.entries(qrStates).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="ws-button ws-button--secondary"
+          disabled={state.loading}
+          onClick={() => setRevision((v) => v + 1)}
         >
-          <option value="NEW">Chờ liên hệ</option>
-          <option value="ACKNOWLEDGED">Đã liên hệ xác minh</option>
-          <option value="REJECTED">Không tiếp nhận</option>
-        </select>
-      </label>
+          Làm mới
+        </button>
+      </div>
+      {notice && (
+        <p role="status" className="qr-review-note">
+          {notice}
+        </p>
+      )}
       {state.loading && <p role="status">Đang tải…</p>}
       {state.error && <p role="alert">{state.error}</p>}
       {state.value?.items.map((row) => (
         <InquiryCard
-          key={row.id}
+          site={sites.find((s) => s.id === row.customerSiteId)?.name}
+          key={row.id + row.status}
           row={row}
-          onSaved={() => setRevision((v) => v + 1)}
+          onSaved={(message) => {
+            notify(message);
+            if (page > 1 && state.value?.items.length === 1) setPage(page - 1);
+            setRevision((v) => v + 1);
+          }}
         />
       ))}
       {state.value && !state.value.items.length && (

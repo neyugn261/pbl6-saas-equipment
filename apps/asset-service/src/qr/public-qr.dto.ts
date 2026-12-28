@@ -67,10 +67,24 @@ export class PublicInquiryInput {
 }
 export class InquiryQuery extends PaginationQueryDto {
   @ValidateIf((_, value) => value !== undefined)
-  @IsIn(['NEW', 'ACKNOWLEDGED', 'REJECTED'])
+  @Matches(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
+  siteId?: string;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn([
+    'NEW',
+    'ACKNOWLEDGED',
+    'REJECTED',
+    'CLOSED_INTERNAL',
+    'FORWARDING',
+    'FORWARDED',
+  ])
   status?: string;
 }
 export class InquiryDecision {
-  @IsIn(['ACKNOWLEDGED', 'REJECTED']) status: 'ACKNOWLEDGED' | 'REJECTED';
+  @IsIn(['ACKNOWLEDGED', 'REJECTED', 'CLOSED_INTERNAL', 'FORWARD']) status:
+    'ACKNOWLEDGED' | 'REJECTED' | 'CLOSED_INTERNAL' | 'FORWARD';
+  @ValidateIf((o) => o.status === 'FORWARD')
+  @IsIn(['LOW', 'NORMAL', 'HIGH', 'URGENT'])
+  priority?: string;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(2000) note: string;
 }

@@ -33,6 +33,7 @@ function serviceRequest(
   overrides: Partial<ServiceRequest> = {},
 ): ServiceRequest {
   return {
+    qrInquiryId: null,
     onsite: false,
     resolutionChecklist: null,
     infoRequest: null,
