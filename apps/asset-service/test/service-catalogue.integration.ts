@@ -36,10 +36,10 @@ describe('Model catalogue → selected package → actual service schedules (two
     plans: MaintenanceDb,
     modelId: string;
   const header = (
-    role: 'SERVICE_MANAGER' | 'CUSTOMER_USER' = 'SERVICE_MANAGER',
+    role: 'SERVICE_MANAGER' | 'CUSTOMER_USER' | 'CUSTOMER_ADMIN' = 'SERVICE_MANAGER',
     tenant = tenantId,
   ) => ({
-    authorization: `Bearer ${signTestAccessToken({ role, tenantId: tenant, userId, ...(role === 'CUSTOMER_USER' ? { customerId } : {}) })}`,
+    authorization: `Bearer ${signTestAccessToken({ role, tenantId: tenant, userId, ...(role !== 'SERVICE_MANAGER' ? { customerId } : {}) })}`,
   });
   const catalogueRow = (_serialNumber?: string) => ({
     manufacturerCode: 'TEST-MFG',
@@ -253,6 +253,7 @@ describe('Model catalogue → selected package → actual service schedules (two
       await db.equipmentRegistration.deleteMany({ where: { tenantId } });
       await db.equipmentHistory.deleteMany({ where: { tenantId } });
       await db.warranty.deleteMany({ where: { tenantId } });
+      await db.equipmentQrCode.deleteMany({ where: { tenantId } });
       await db.equipment.deleteMany({ where: { tenantId } });
       await db.equipmentModelHistory.deleteMany({ where: { tenantId } });
       await db.equipmentModel.deleteMany({ where: { tenantId } });
@@ -499,11 +500,11 @@ describe('Model catalogue → selected package → actual service schedules (two
     }
     const options = await request(app.getHttpServer()).get('/equipment/filter-options').set(header()).expect(200);
     expect(options.body.models.map((row: { id: string }) => row.id)).toContain(modelId);
-    const customerView = await request(app.getHttpServer()).get('/equipment').query({ ...query, customerId: randomUUID() }).set(header('CUSTOMER_USER')).expect(200);
+    const customerView = await request(app.getHttpServer()).get('/equipment').query({ ...query, customerId: randomUUID() }).set(header('CUSTOMER_ADMIN')).expect(200);
     expect(customerView.body.total).toBe(2);
     expect(customerView.body.items[0]).not.toHaveProperty('registrationId');
     expect(customerView.body.items[0].maintenanceChoice.packageCode).toBe('BT-TEST');
-    const outsider = { authorization: `Bearer ${signTestAccessToken({ role: 'CUSTOMER_USER', tenantId, userId, customerId: randomUUID() })}` };
+    const outsider = { authorization: `Bearer ${signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId, userId, customerId: randomUUID() })}` };
     const hidden = await request(app.getHttpServer()).get('/equipment/filter-options').query({ customerId }).set(outsider).expect(200);
     expect(hidden.body.models).toEqual([]);
     const foreign = await request(app.getHttpServer()).get('/equipment/filter-options').set(header('SERVICE_MANAGER', randomUUID())).expect(200);
