@@ -51,9 +51,15 @@ test("Field Desk covers responsibility queues and never sends unsupported sort t
     );
     assert.equal(url.searchParams.get("status"), queue.status);
     const list = new URL(queueListPath(queue, "createdAt"), "http://local");
-    assert.equal(list.searchParams.get("status"), queue.status);
-    if (queue.kind === "task")
-      assert.equal(list.searchParams.get("tab"), "tasks");
+    if (queue.kind === "task") {
+      assert.equal(list.pathname, "/app/maintenance");
+      assert.equal(list.searchParams.get("tab"), "plans");
+      assert.equal(list.searchParams.get("taskStatus"), queue.status);
+      assert.equal(list.searchParams.has("status"), false);
+      assert.equal(list.searchParams.has("sort"), false);
+    } else {
+      assert.equal(list.searchParams.get("status"), queue.status);
+    }
   }
   const dispatchQueue = decisionQueues.find((q) => q.key === "dispatch");
   assert.equal(

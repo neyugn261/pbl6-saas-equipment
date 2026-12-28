@@ -107,6 +107,9 @@ export default function RoleDashboard() {
   const { profile } = useSession();
   const [params] = useSearchParams();
   if (!profile) return null;
+  // Match the route guard before primaryRole can fall back to CUSTOMER_ADMIN.
+  if (profile.roles.includes("CUSTOMER_USER"))
+    return <Navigate to="/403" replace />;
   const role = primaryRole(profile.roles);
   if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
   if (profile.userType === "CUSTOMER") {

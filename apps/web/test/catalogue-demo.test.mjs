@@ -155,7 +155,7 @@ test("file 2 references configured model/package keys and mixes existing and new
   assert.ok(xml.includes(">000009360001</t>"));
   assert.ok(xml.includes("customerAdminEmail"));
 });
-test("every seeded customer/contact email has its corresponding login and customer membership fixture", () => {
+test("customer admin logins match their organization and secondary contacts remain contact-only", () => {
   const customers = [...seed.customers, seed.administration.customer];
   for (const customer of customers)
     assert.ok(
@@ -167,13 +167,16 @@ test("every seeded customer/contact email has its corresponding login and custom
       ),
       customer.code,
     );
-  for (const contact of [...seed.contacts, seed.administration.contact])
-    assert.ok(
-      seed.users.some(
-        (user) =>
-          user.email === contact.email &&
-          user.customerId === contact.customerId,
-      ),
-      contact.email,
-    );
+  const sites = [...seed.sites, seed.administration.handoverSite, seed.administration.factorySite];
+  for (const contact of [...seed.contacts, seed.administration.contact]) {
+    assert.ok(sites.some(site => site.id === contact.customerSiteId &&
+      site.customerId === contact.customerId), contact.email);
+    const account = seed.users.find(user => user.email === contact.email);
+    if (contact.isPrimary === false) {
+      assert.equal(account, undefined, contact.email);
+    } else {
+      assert.equal(account?.role, "CUSTOMER_ADMIN", contact.email);
+      assert.equal(account.customerId, contact.customerId, contact.email);
+    }
+  }
 });

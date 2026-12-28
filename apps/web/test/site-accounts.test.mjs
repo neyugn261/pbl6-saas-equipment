@@ -68,7 +68,8 @@ test('pending invitation retries only assignment at the chosen site', async () =
 
 test('occupied sites do not offer a new invitation', async () => {
   const {render} = await setup('SYNCING', true)
-  assert.match(JSON.stringify(render()), /Không có cơ sở/)
+  assert.match(JSON.stringify(render()), /Không có chi nhánh đang hoạt động còn trống/)
+  assert.equal(nodes(render(), n => n.type === 'option').length, 0)
   assert.equal(nodes(render(), n => n.props.type === 'submit').length, 0)
 })
 

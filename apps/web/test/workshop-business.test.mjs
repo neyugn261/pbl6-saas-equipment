@@ -300,7 +300,7 @@ test("dashboard keeps staff desks separate from customer work", () => {
     "features/workspace/RoleDashboard.tsx",
     {
       "react/jsx-runtime": h.jsx,
-      "react-router-dom": { Link: "a", useSearchParams: () => [params] },
+      "react-router-dom": { Link: "a", Navigate: "redirect", useSearchParams: () => [params] },
       "lucide-react": {},
       "../../auth/session": session,
       "./OperationsDesk": { default: "OperationsDesk" },
@@ -386,13 +386,20 @@ test("dashboard keeps staff desks separate from customer work", () => {
     assert.equal(customer.props.role, "CUSTOMER_ADMIN");
     assert.equal(customer.props.siteId, desk === "manager" ? "a" : undefined);
   }
-  for (const role of ["CUSTOMER_USER", "CUSTOMER_SITE_MANAGER"]) {
-    session.useSession = () => ({
-      profile: { roles: [role], userType: "CUSTOMER" },
-    });
-    assert.equal(Dashboard().type, "customer-desk");
-    assert.equal(Dashboard().props.role, role);
-  }
+  session.useSession = () => ({
+    profile: { roles: ["CUSTOMER_SITE_MANAGER"], userType: "CUSTOMER" },
+  });
+  const site = Dashboard();
+  assert.equal(site.type, "customer-desk");
+  assert.equal(site.props.role, "CUSTOMER_SITE_MANAGER");
+
+  session.useSession = () => ({
+    profile: { roles: ["CUSTOMER_USER"], userType: "CUSTOMER" },
+  });
+  const blocked = Dashboard();
+  assert.equal(blocked.type, "redirect");
+  assert.equal(blocked.props.to, "/403");
+  assert.equal(blocked.props.replace, true);
 });
 
 test("work order addresses preserve parent order and omit absent levels or an absent location", () => {
