@@ -43,7 +43,7 @@ try {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         tenantCode: catalog.tenant.code,
-        email: 'service.manager@demo.local',
+        email: process.env.PBL6_M3_TECHNICIAN_EMAIL || 'technician@demo.local',
         password,
       }),
       signal: AbortSignal.timeout(20_000),

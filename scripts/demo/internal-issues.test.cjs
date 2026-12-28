@@ -30,7 +30,7 @@ test("An Phúc inbox uses existing requests and preserves decisions on reseed", 
       customerLink: { status: "ACTIVE", customerSiteId: catalog.id(n) },
     })),
     cases: Object.fromEntries(catalog.cases.map(c => [c.key, { id: c.key }])),
-    member: { id: "member", fullName: "Mai" }, admin: { id: "admin" }, strict: true,
+    admin: { id: "admin", fullName: "Customer Admin" }, strict: true,
   };
   await seedInternalIssues(db, input);
   const all = [...rows.values()];
@@ -44,7 +44,7 @@ test("An Phúc inbox uses existing requests and preserves decisions on reseed", 
   const pending = rows.get(catalog.id(8307));
   assert.equal(pending.status, "PENDING");
   assert.equal(pending.siteReview, null);
-  assert.equal(pending.reportedBy, "member");
+  assert.equal(pending.reportedBy, "admin");
   pending.status = "CLOSED_INTERNAL";
   await seedInternalIssues(db, input);
   assert.equal(lastValue, 18n);

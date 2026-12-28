@@ -7,12 +7,11 @@ import { AdminDialog, Feedback, Field } from './administration-ui'
 import { useMutation, values } from './administration-form'
 import { ActivationLink, type AccountInvitation } from './TenantProvisioning'
 
-export default function StaffCreateDialog({ close, onCreated, customerSite, defaultRole, defaultBranchId }: {
+export default function StaffCreateDialog({ close, onCreated, defaultRole, defaultBranchId }: {
   defaultBranchId?: string | null
   defaultRole?: 'INVENTORY_STAFF'
   close: () => void
   onCreated: () => void
-  customerSite?: { id: string; name: string; customerId: string }
 }) {
   const [branch, selectBranch] = useState<Branch | null>(null)
   const [invitation, setInvitation] = useState<AccountInvitation | null>(null)
@@ -30,8 +29,8 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
     return () => { active = false }
   }, [defaultBranchId])
   const action = useMutation()
-  const branchId = customerSite?.id ?? branch?.id
-  const branchName = customerSite?.name ?? branch?.name
+  const branchId = branch?.id
+  const branchName = branch?.name
 
   async function provision(input: Record<string, string>, branchId: string) {
     const generation = getSessionGeneration()
@@ -40,22 +39,21 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
       body: {
         email: input.email,
         fullName: input.fullName,
-        userType: customerSite ? 'CUSTOMER' : 'TENANT_STAFF',
-        roles: [customerSite ? 'CUSTOMER_USER' : input.role],
+        userType: 'TENANT_STAFF',
+        roles: [input.role],
       },
     })
     if (generation !== getSessionGeneration()) return
     if (!invitation) {
       setInvitation(account)
-      if (!customerSite) onCreated()
+      onCreated()
     }
-    await api.organization(customerSite ? `/customers/${customerSite.customerId}/memberships` : `/branches/${branchId}/users`, {
+    await api.organization(`/branches/${branchId}/users`, {
       method: 'POST',
-      body: customerSite ? { userId: account.user.id, customerSiteId: branchId } : { userId: account.user.id, isPrimary: true },
+      body: { userId: account.user.id, isPrimary: true },
     })
     if (generation === getSessionGeneration()) {
       setAssigned(true)
-      if (customerSite) onCreated()
     }
   }
 
@@ -68,7 +66,7 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
             Cơ sở <strong>{branchName}</strong>.
           </p>
           <ActivationLink token={invitation.activationToken} />
-          {!customerSite && role === 'INVENTORY_STAFF' && (
+          {role === 'INVENTORY_STAFF' && (
             <p className="admin-dialog-context">Sau khi nhân viên kích hoạt tài khoản, vào danh sách kho và chọn “Phân công thủ kho” hoặc “Thay đổi thủ kho” tại kho của cơ sở này.</p>
           )}
           <div className="ws-form-actions admin-form-actions">
@@ -80,34 +78,34 @@ export default function StaffCreateDialog({ close, onCreated, customerSite, defa
           event.preventDefault()
           if (!branchId) return
           const input = values(event)
-          if (!invitation && (!input.fullName || (!customerSite && !staffCreationRoles.some(role => role === input.role)))) return
+          if (!invitation && (!input.fullName || !staffCreationRoles.some(role => role === input.role))) return
           void action.run(() => provision(input, branchId))
         }}>
           <Feedback action={action} />
           {invitation && <p className="admin-dialog-context" role="status">
-            Đã tạo tài khoản <strong>{invitation.user.email}</strong>. Hãy hoàn tất gán cơ sở{customerSite ? '.' : ' chính ở dưới. Bạn cũng có thể gán cơ sở từ danh sách nhân sự.'}
+            Đã tạo tài khoản <strong>{invitation.user.email}</strong>. Hãy hoàn tất gán cơ sở chính ở dưới. Bạn cũng có thể gán cơ sở từ danh sách nhân sự.
           </p>}
           <fieldset disabled={action.busy || Boolean(invitation)} className="ws-form-grid">
             <Field name="fullName" label="Họ tên" required max={150} />
             <Field name="email" label="Email nhận lời mời" type="email" required max={255} />
-            {!customerSite && <label className="ws-full">
+            <label className="ws-full">
               <span>Vai trò <span className="admin-required" aria-hidden="true">*</span></span>
               <select name="role" value={role} onChange={event => setRole(event.target.value)} required>
                 <option value="" disabled>Chọn vai trò</option>
                 {staffCreationRoles.map(role => <option value={role} key={role}>{roleNames[role]}</option>)}
               </select>
-            </label>}
+            </label>
           </fieldset>
-          {customerSite ? <p className="admin-dialog-context">Cơ sở <strong>{customerSite.name}</strong></p> : <fieldset disabled={action.busy}>
+          <fieldset disabled={action.busy}>
             {loadingBranch ? <p role="status">Đang tải cơ sở…</p> :
               <StaffBranchPicker selected={branch} onSelect={selectBranch} disabled={action.busy} />}
-          </fieldset>}
+          </fieldset>
           <div className="ws-form-actions admin-form-actions">
             <button type="button" className="ws-button ws-button--secondary" disabled={action.busy} onClick={close}>
               {invitation ? 'Về danh sách' : 'Hủy'}
             </button>
             <button type="submit" className="ws-button" disabled={!branchId || action.busy}>
-              {action.busy ? 'Đang lưu…' : invitation ? 'Gán cơ sở' : customerSite ? 'Gửi lời mời' : 'Thêm nhân viên'}
+              {action.busy ? 'Đang lưu…' : invitation ? 'Gán cơ sở' : 'Thêm nhân viên'}
             </button>
           </div>
         </form>

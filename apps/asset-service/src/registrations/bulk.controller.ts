@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import {
   Body,
   Controller,
@@ -9,7 +10,6 @@ import {
 } from '@nestjs/common';
 import {
   AllowUserTypes,
-  BranchScoped,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -23,9 +23,9 @@ import { BulkHandoverService } from './bulk.service';
 import { CatalogueService } from '../catalogue/catalogue.service';
 
 @Controller('bulk-handovers')
-@BranchScoped()
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
+@EquipmentScoped()
 export class BulkHandoverController {
   constructor(
     private readonly bulk: BulkHandoverService,

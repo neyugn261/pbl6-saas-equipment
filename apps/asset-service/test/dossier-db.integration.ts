@@ -1,3 +1,5 @@
+import { BranchAccessClient } from '@pbl6/auth';
+import { fixtureBranchContext } from '@pbl6/testing';
 import { randomUUID } from 'node:crypto';
 import { Logger, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -118,8 +120,10 @@ const fakeSources = () =>
   });
 beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(BranchAccessClient).useValue(fixtureBranchContext())
     .overrideProvider(ORGANIZATION_CLIENT)
     .useValue({
+      equipmentSites: async () => ({ assigned: [siteId], unassigned: [] }),
       getCustomer: async () => ({ id: customerId }),
       getSite: async () => ({ customerId, siteId }),
     })

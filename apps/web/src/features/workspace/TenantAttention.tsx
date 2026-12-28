@@ -165,15 +165,9 @@ export default function TenantAttention() {
                           <Link to={"/app/work-orders/" + x.workOrderId}>
                             Mở lệnh công việc
                           </Link>
-                        ) : x.equipmentId ? (
-                          <Link
-                            to={
-                              "/app/equipment/" +
-                              x.equipmentId +
-                              "/maintenance-tasks"
-                            }
-                          >
-                            Mở lịch bảo trì thiết bị
+                        ) : x.id ? (
+                          <Link to={"/app/maintenance/" + x.id + "?kind=task"}>
+                            Mở kỳ bảo trì
                           </Link>
                         ) : (
                           "—"

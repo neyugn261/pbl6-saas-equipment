@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import {
   Body,
   Controller,
@@ -23,6 +24,7 @@ import {
 import { WarrantyService } from './warranty.service';
 
 @Controller('equipment/:equipmentId')
+@EquipmentScoped()
 export class EquipmentWarrantyController {
   constructor(
     private readonly warranties: WarrantyService,
@@ -63,6 +65,7 @@ export class EquipmentWarrantyController {
 }
 
 @Controller('warranties')
+@EquipmentScoped()
 export class WarrantyController {
   constructor(private readonly warranties: WarrantyService) {}
 

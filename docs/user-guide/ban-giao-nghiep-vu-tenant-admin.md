@@ -41,6 +41,12 @@ Ví dụ, doanh nghiệp đang dùng 4/5 chi nhánh và dự kiến mở thêm 2
 3. Chọn file, kiểm tra dữ liệu và xác nhận nhập. Người nhập không cần điền mã chi nhánh thủ công vào từng dòng Excel.
 4. Kiểm tra thiết bị, khách hàng, cơ sở sử dụng và chi nhánh phụ trách sau khi nhập. Khi khách hàng gửi yêu cầu dịch vụ, kiểm tra yêu cầu được chuyển về đúng chi nhánh.
 
+**Gói bảo trì theo model** nằm trong **Chính sách hậu mãi**. Tenant Admin và Quản lý dịch vụ đều có thể tạo gói, tạo phiên bản mới và ngừng áp dụng gói trên toàn doanh nghiệp. Thiết bị đã bàn giao giữ phiên bản đã chốt.
+
+**Bảo trì định kỳ** dùng để theo dõi kế hoạch và công việc của từng thiết bị. Tenant Admin xem toàn doanh nghiệp, Quản lý dịch vụ xem chi nhánh được giao. Tab **Lịch sử tổng hợp** tra cứu nhiều thiết bị. **Lịch sử kế hoạch** gồm các kỳ của kế hoạch đang mở. Trong bảng **Các kỳ bảo trì**, chọn **Chi tiết** để xem nội dung thực hiện, lệnh, kết quả và **Lịch sử kỳ**. Dùng bộ lọc **Trạng thái kỳ** trên danh sách kế hoạch để tìm các kế hoạch có kỳ cần xử lý.
+
+Hệ thống tự cấp QR cho mỗi thiết bị mới nhập thành công từ file 02, kể cả máy đang chờ bàn giao. Người quét có thể xem model và tình trạng bảo hành. Khi đã có chi nhánh tiếp nhận, người quét có thể gửi báo lỗi. Mở **Hồ sơ thiết bị → Mã QR thiết bị** để in tem hoặc tắt tra cứu công khai. Nhập lại cùng thiết bị giữ nguyên mã và quyền tra cứu.
+
 Nhập thiết bị ghi nhận dữ liệu bàn giao. Yêu cầu dịch vụ phát sinh khi khách hàng gửi yêu cầu trực tiếp hoặc chuyển báo lỗi cho nhà cung cấp. Với ca sửa chữa hoặc bảo hành, quản lý dịch vụ xem xét yêu cầu trước khi tạo lệnh và phân công kỹ thuật viên.
 
 **Ba nhóm đã bỏ khỏi bàn làm việc** gồm yêu cầu chưa có chi nhánh, lệnh chưa có chi nhánh và nhân viên chưa gán chi nhánh. Nếu gặp hồ sơ cũ thiếu thông tin, kiểm tra lại phân công nhân viên hoặc quan hệ giữa thiết bị, cơ sở khách hàng và chi nhánh phụ trách. Việc bỏ các nhóm theo dõi không đồng nghĩa với xóa hồ sơ.

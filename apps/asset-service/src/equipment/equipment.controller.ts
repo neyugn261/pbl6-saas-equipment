@@ -1,3 +1,4 @@
+import { EquipmentScoped } from './equipment-scope';
 import {ActivityWindow,activityWindow,toSkipTake,auditFields} from '@pbl6/service-kit';
 import { PrismaService as GovernanceDb } from '../prisma/prisma.service';
 import { Param as Key, ParseUUIDPipe as Uuid, ForbiddenException as Denied } from '@nestjs/common';
@@ -16,7 +17,6 @@ import {
   Query,
 } from '@nestjs/common';
 import {
-  BranchScoped,
   SiteManagerAccess,
   AllowUserTypes,
   CurrentUser,
@@ -40,6 +40,7 @@ class CustomerCountsQuery {
 }
 
 @Controller('equipment')
+@EquipmentScoped()
 export class EquipmentController {
   constructor(private readonly governanceDb:GovernanceDb,private readonly equipment: EquipmentService) {}
   @Get('tenant-review/names')
@@ -104,7 +105,6 @@ export class EquipmentController {
   }
 
   @Post()
-  @BranchScoped()
   @RequirePermissions('equipment:manage')
   @AllowUserTypes('TENANT_STAFF')
   create(

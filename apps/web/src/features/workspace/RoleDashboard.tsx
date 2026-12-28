@@ -9,7 +9,7 @@ import {
   PlatformAdministrationDashboard,
   TenantAdministrationDashboard,
 } from "../../routes/AdministrationDashboard";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   Building2,
   CheckCircle2,
@@ -110,8 +110,9 @@ export default function RoleDashboard() {
   const role = primaryRole(profile.roles);
   if (role === "PLATFORM_ADMIN") return <PlatformAdministrationDashboard />;
   if (profile.userType === "CUSTOMER") {
-    if (role !== "CUSTOMER_ADMIN")
+    if (role === "CUSTOMER_SITE_MANAGER")
       return <CustomerDashboard key={role} role={role} />;
+    if (role !== "CUSTOMER_ADMIN") return <Navigate to="/portal" replace />;
     const desk = params.get("desk") === "manager" ? "manager" : "admin";
     return (
       <div className="staff-desk">

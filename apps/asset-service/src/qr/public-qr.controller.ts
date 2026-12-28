@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import {
   Body,
   Controller,
@@ -30,6 +31,9 @@ import { PublicQrService } from './public-qr.service';
 
 @Controller('public/equipment-by-qr')
 export class PublicQrController {
+  private static readonly READ_LIMIT = 30;
+  private static readonly WRITE_LIMIT = 5;
+  private static readonly WINDOW_MS = 60_000;
   private windows = new Map<string, { count: number; until: number }>();
   constructor(private readonly qr: PublicQrService) {}
   private limit(request: Request, token: string, write = false) {
@@ -37,10 +41,16 @@ export class PublicQrController {
     for (const [key, row] of this.windows)
       if (row.until <= now) this.windows.delete(key);
     const key = `${write ? 'write' : 'read'}:${request.ip}:${token.slice(0, 50)}`;
-    const row = this.windows.get(key) ?? { count: 0, until: now + 60000 };
+    const row = this.windows.get(key) ?? {
+      count: 0,
+      until: now + PublicQrController.WINDOW_MS,
+    };
+    const limit = write
+      ? PublicQrController.WRITE_LIMIT
+      : PublicQrController.READ_LIMIT;
     if (
       (!this.windows.has(key) && this.windows.size >= 10000) ||
-      ++row.count > (write ? 5 : 30)
+      ++row.count > limit
     )
       throw new HttpException(
         {
@@ -77,6 +87,7 @@ export class PublicQrController {
 export class PublicQrManagementController {
   constructor(private readonly qr: PublicQrService) {}
   @Get('equipment/:id/qr-codes/public')
+  @EquipmentScoped()
   @RequirePermissions('qr:manage')
   settings(
     @CurrentUser() p: Principal,
@@ -85,6 +96,7 @@ export class PublicQrManagementController {
     return this.qr.settings(p, id);
   }
   @Put('equipment/:id/qr-codes/public')
+  @EquipmentScoped()
   @RequirePermissions('qr:manage')
   setting(
     @CurrentUser() p: Principal,

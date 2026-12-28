@@ -1,3 +1,4 @@
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   Injectable,
   BadRequestException,
@@ -6,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { type Principal } from '@pbl6/auth';
 import { ServiceHttpClient, UpstreamError } from '@pbl6/service-kit';
 import {
   policyUuid,
@@ -53,7 +54,7 @@ export class ModelSetupService {
   }
   private async registration(p: Principal, id: string) {
     const row = await this.db.equipmentRegistration.findFirst({
-      where: { id, tenantId: dataScope(p).tenantId },
+      where: { id, tenantId: equipmentScope(p).tenantId, equipment: equipmentWhere(equipmentScope(p)) },
     });
     if (!row)
       throw new NotFoundException({
@@ -388,7 +389,7 @@ export class ModelSetupService {
       if (warranty.revisionId !== null && warranty.body.mode === 'APPLY')
         warrantyId = (
           await this.warranties.add(
-            dataScope(p),
+            equipmentScope(p),
             eq.id,
             p.userId,
             {
@@ -468,9 +469,9 @@ export class ModelSetupService {
     return saved.status === 'PENDING_MAINTENANCE' ? this.resume(p, id) : saved;
   }
   async disclosure(p: Principal, id: string) {
-    const scope = dataScope(p),
+    const scope = equipmentScope(p),
       eq = await this.db.equipment.findFirst({
-        where: { ...scopeWhere(scope), id },
+        where: { ...equipmentWhere(scope), id },
       });
     if (!eq)
       throw new NotFoundException({

@@ -51,6 +51,7 @@ class AttachmentAttempt {
     authorityId = data['authorityId'] as String?;
     uploadedBy = data['uploadedBy'] as String?;
     putSucceeded = data['putSucceeded'] == true;
+    shareWithCustomer = data['shareWithCustomer'] == true && !isSignature;
     prepareStarted = data['prepareStarted'] == true;
     finalizeStarted = data['finalizeStarted'] == true;
     localReady = data['localReady'] == true;
@@ -68,6 +69,7 @@ class AttachmentAttempt {
   final int sizeBytes;
   final String scope, prepareKey, finalizeKey;
   String? authorityId, uploadedBy;
+  bool shareWithCustomer = false;
   bool prepareStarted = false,
       finalizeStarted = false,
       localReady = false,
@@ -90,6 +92,7 @@ class AttachmentAttempt {
     'authorityId': authorityId,
     'uploadedBy': uploadedBy,
     'putSucceeded': putSucceeded,
+    'shareWithCustomer': shareWithCustomer,
     'prepareStarted': prepareStarted,
     'finalizeStarted': finalizeStarted,
     'localReady': localReady,
@@ -375,6 +378,9 @@ class AttachmentClient {
               'mimeType': attempt.mimeType,
               'sizeBytes': attempt.sizeBytes,
               'checksumSha256': attempt.checksumSha256,
+              'visibility': attempt.shareWithCustomer && !attempt.isSignature
+                  ? 'CUSTOMER'
+                  : 'INTERNAL',
             },
             idempotencyKey: attempt.prepareKey,
           ),

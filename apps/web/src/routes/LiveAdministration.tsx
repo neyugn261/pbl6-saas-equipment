@@ -1,4 +1,3 @@
-import InvitePage from "./InvitePage";
 import { SiteEquipment } from "./SiteIssues";
 import { SiteLocations } from "./SiteMembers";
 import DirectoryExport from "../components/DirectoryExport";
@@ -438,8 +437,8 @@ export function TenantListPage() {
 }
 export function TenantCreatePage() {
   const action = useMutation();
-  const navigate = useNavigate();
   const [createdTenant, setCreatedTenant] = useState<Tenant>();
+  const navigate = useNavigate();
 
   async function createAndInvite(body: Record<string, string>) {
     if (!body.adminFullName || !body.adminEmail)
@@ -920,9 +919,9 @@ export function BranchesPage() {
   );
   return (
     <SetupPage
-      title="Cơ sở"
+      title="Chi nhánh"
       className="portal-org portal-branch-page"
-      description="Chọn cơ sở để xem nhân sự, địa điểm khách hàng, yêu cầu dịch vụ và kho phụ tùng."
+      description="Chọn chi nhánh để xem nhân sự, địa điểm khách hàng, yêu cầu dịch vụ và kho phụ tùng."
       wide
       actions={
         <>
@@ -937,7 +936,7 @@ export function BranchesPage() {
             className="ws-button ws-button--primary"
             onClick={() => setEditing("new")}
           >
-            <Plus size={16} aria-hidden="true" /> Thêm cơ sở
+            <Plus size={16} aria-hidden="true" /> Thêm chi nhánh
           </button>
         </>
       }
@@ -955,7 +954,7 @@ export function BranchesPage() {
       )}
       <section
         className="m1-card registration-directory"
-        aria-label="Danh sách cơ sở"
+        aria-label="Danh sách chi nhánh"
       >
         <TableToolbar
           query={q}
@@ -963,7 +962,7 @@ export function BranchesPage() {
             setQ(value);
             setPage(1);
           }}
-          placeholder="Tìm theo tên hoặc mã cơ sở…"
+          placeholder="Tìm theo tên hoặc mã chi nhánh…"
           onReset={() => {
             setQ("");
             setStatus("");
@@ -994,8 +993,8 @@ export function BranchesPage() {
             columns={[
               { key: "primaryStaffCount", label: "Nhân viên gán chính" },
               { key: "servicedSiteCount", label: "Địa điểm khách hàng" },
-              { key: "code", label: "Mã cơ sở" },
-              { key: "name", label: "Tên cơ sở" },
+              { key: "code", label: "Mã chi nhánh" },
+              { key: "name", label: "Tên chi nhánh" },
               { key: "address", label: "Địa chỉ" },
               { key: "email", label: "Email" },
               { key: "phone", label: "Điện thoại" },
@@ -1014,13 +1013,13 @@ export function BranchesPage() {
               <div
                 className="ws-table-wrap"
                 role="region"
-                aria-label="Bảng cơ sở"
+                aria-label="Bảng chi nhánh"
                 tabIndex={0}
               >
                 <table className="ws-table portal-branch-table">
                   <thead>
                     <tr>
-                      <th scope="col">Cơ sở</th>
+                      <th scope="col">Chi nhánh</th>
                       <th scope="col">Địa chỉ</th>
                       <th scope="col">Phạm vi phụ trách</th>
                       <th scope="col">Liên hệ</th>
@@ -1058,7 +1057,7 @@ export function BranchesPage() {
                               className="row-icon-action"
                               onClick={() => setEditing(row)}
                               aria-label={`Chỉnh sửa ${row.name}`}
-                              title="Chỉnh sửa cơ sở"
+                              title="Chỉnh sửa chi nhánh"
                             >
                               <Pencil size={16} aria-hidden="true" />
                             </button>
@@ -1079,14 +1078,14 @@ export function BranchesPage() {
               </div>
             ) : (
               <p className="registration-directory__empty">
-                Chưa có cơ sở phù hợp.
+                Chưa có chi nhánh phù hợp.
               </p>
             )}
             {(data.value.total > 0 || page > 1) && (
               <DirectoryPagination
                 page={page}
                 total={data.value.total}
-                label="cơ sở"
+                label="chi nhánh"
                 onChange={setPage}
               />
             )}
@@ -1108,7 +1107,7 @@ export function BranchForm({
   const action = useMutation();
   return (
     <AdminDialog
-      title={row ? "Chỉnh sửa cơ sở" : "Thêm cơ sở"}
+      title={row ? "Chỉnh sửa chi nhánh" : "Thêm chi nhánh"}
       className="portal-site-dialog"
       close={close}
       busy={action.busy}
@@ -1138,7 +1137,7 @@ export function BranchForm({
             {!row && (
               <Field
                 name="code"
-                label="Mã cơ sở"
+                label="Mã chi nhánh"
                 required
                 max={50}
                 example="DN"
@@ -1146,11 +1145,11 @@ export function BranchForm({
             )}
             <Field
               name="name"
-              label="Tên cơ sở"
+              label="Tên chi nhánh"
               value={row?.name}
               required
               max={150}
-              example={row ? undefined : "Cơ sở Đà Nẵng"}
+              example={row ? undefined : "Chi nhánh Đà Nẵng"}
               className={row ? "ws-full" : undefined}
             />
             <Field
@@ -1198,7 +1197,7 @@ export function BranchForm({
               Hủy
             </button>
             <button type="submit" className="ws-button ws-button--primary">
-              {action.busy ? "Đang lưu…" : "Lưu cơ sở"}
+              {action.busy ? "Đang lưu…" : "Lưu chi nhánh"}
             </button>
           </div>
         </fieldset>
@@ -1219,13 +1218,11 @@ type PersonnelRow = ManagedUser & {
 export function UsersPage({
   site,
   branch,
-  inviting = false,
   personnelRevision = 0,
   managerChanged,
 }: {
   site?: Site;
   branch?: Branch;
-  inviting?: boolean;
   personnelRevision?: number;
   managerChanged?: () => void;
 } = {}) {
@@ -1272,7 +1269,6 @@ export function UsersPage({
         .includes(q.trim().toLowerCase()),
   );
   const [showInvitations, setShowInvitations] = useState(false);
-  const [invite, setInvite] = useState(false);
   const [assignment, setAssignment] = useState<{
     sites: StaffSite[];
     people: Personnel[];
@@ -1281,7 +1277,6 @@ export function UsersPage({
   const admin = profile?.roles.includes("CUSTOMER_ADMIN");
   const [remove, setRemove] = useState<PersonnelRow | null>(null);
   const revoke = useMutation();
-  const navigate = useNavigate();
   const selected =
     site?.id ||
     (manager ? profile?.customerSiteId : params.get("siteId")) ||
@@ -1373,11 +1368,6 @@ export function UsersPage({
     setParams(id ? { siteId: id } : {}, { replace: true });
     setPage(1);
   }
-  const inviteLabel = (
-    <>
-      <UserPlus size={16} aria-hidden="true" /> Mời nhân viên
-    </>
-  );
   function assignManager(target?: StaffSite) {
     if (!admin || !people.value) return;
     manageUser(null);
@@ -1400,27 +1390,7 @@ export function UsersPage({
           <UserCog size={16} aria-hidden="true" /> Gán quản lý
         </button>
       )}
-      {site || manager ? (
-        <button
-          type="button"
-          className="ws-button ws-button--primary personnel-invite"
-          disabled={site?.status === "INACTIVE"}
-          onClick={() => setInvite(true)}
-        >
-          {inviteLabel}
-        </button>
-      ) : (
-        <Link
-          className="ws-button ws-button--primary personnel-invite"
-          aria-haspopup="dialog"
-          to={
-            "/portal/users/invite" +
-            (selected ? "?siteId=" + encodeURIComponent(selected) : "")
-          }
-        >
-          {inviteLabel}
-        </Link>
-      )}
+      <p className="admin-dialog-context">Người phát hiện sự cố có thể quét QR trên thiết bị, không cần tài khoản thành viên.</p>
     </>
   ) : (
     <>
@@ -1447,22 +1417,6 @@ export function UsersPage({
   );
   const table = (
     <>
-      {customer && (inviting || invite) && people.value && (
-        <InvitePage
-          sites={site ? [site] : sites}
-          initial={selected}
-          changed={() => refresh((n) => n + 1)}
-          close={() =>
-            inviting
-              ? navigate(
-                  "/portal/users" +
-                    (selected ? "?siteId=" + encodeURIComponent(selected) : ""),
-                  { replace: true },
-                )
-              : setInvite(false)
-          }
-        />
-      )}
       {assignment && (
         <ManagerInviteDialog
           sites={assignment.sites}
@@ -1477,14 +1431,14 @@ export function UsersPage({
       )}
       {remove && (
         <AdminDialog
-          title="Gỡ nhân viên khỏi cơ sở"
+          title="Gỡ nhân viên khỏi chi nhánh"
           busy={revoke.busy}
           close={() => setRemove(null)}
         >
           <div className="admin-stack">
             <p>
               Gỡ <strong>{remove.fullName}</strong> khỏi {branch?.name ?? remove.location?.name}
-              ? {branch ? "Tài khoản vẫn được giữ lại." : "Nhân viên sẽ mất quyền báo lỗi tại cơ sở này."}
+              ? {branch ? "Tài khoản vẫn được giữ lại." : "Nhân viên sẽ mất quyền báo lỗi tại chi nhánh này."}
             </p>
             {revoke.error && <p role="alert">{revoke.error}</p>}
             <div className="admin-actions site-dialog-actions">
@@ -1513,7 +1467,7 @@ export function UsersPage({
                   })
                 }
               >
-                Gỡ khỏi cơ sở
+                Gỡ khỏi chi nhánh
               </button>
             </div>
           </div>
@@ -1645,12 +1599,12 @@ export function UsersPage({
         >
           {customer && !manager && !site && (
             <label>
-              Cơ sở
+              Chi nhánh
               <select
                 value={selected}
                 onChange={(e) => filterSite(e.target.value)}
               >
-                <option value="">Tất cả cơ sở</option>
+                <option value="">Tất cả chi nhánh</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -1692,7 +1646,6 @@ export function UsersPage({
                     "TENANT_ADMIN",
                     ...staffCreationRoles,
                     "CUSTOMER_ADMIN",
-                    "CUSTOMER_USER",
                   ] as const
                 ).map((value) => (
                   <option key={value} value={value}>
@@ -1751,7 +1704,7 @@ export function UsersPage({
                   <thead>
                     <tr>
                       {customer && !site && !manager && (
-                        <th scope="col">Cơ sở</th>
+                        <th scope="col">Chi nhánh</th>
                       )}
                       <th scope="col">{branch ? "Nhân viên" : "Người dùng"}</th>
                       <th scope="col">Vai trò</th>
@@ -1773,12 +1726,7 @@ export function UsersPage({
                             !row.roles.includes("CUSTOMER_ADMIN") &&
                             ((admin &&
                               row.roles.includes("CUSTOMER_SITE_MANAGER") &&
-                              row.location?.status === "ACTIVE") ||
-                              (row.roles.includes("CUSTOMER_USER") &&
-                                (admin ||
-                                  (manager &&
-                                    row.memberId &&
-                                    row.location?.status === "ACTIVE"))))));
+                              row.location?.status === "ACTIVE"))));
                       return (
                         <tr key={row.id + (row.location?.id ?? "")}>
                           {customer && !site && !manager && (
@@ -1787,7 +1735,7 @@ export function UsersPage({
                                 {row.location?.name ??
                                   (row.roles.includes("CUSTOMER_ADMIN")
                                     ? "Toàn doanh nghiệp"
-                                    : "Chưa gắn cơ sở")}
+                                    : "Chưa gắn chi nhánh")}
                               </strong>
                             </td>
                           )}
@@ -1806,7 +1754,7 @@ export function UsersPage({
                               )
                               .join(", ") || "Chưa gán vai trò"}
                           </td>
-                          {branch && <td>{assigned.get(row.id) ? "Cơ sở chính" : "Cơ sở bổ sung"}</td>}
+                          {branch && <td>{assigned.get(row.id) ? "Chi nhánh chính" : "Chi nhánh bổ sung"}</td>}
                           <td>
                             <StatusBadge status={row.status} />
                             {scope === "suspended" && (
@@ -1864,11 +1812,11 @@ export function UsersPage({
       description={
         customer
           ? manager
-            ? "Mời nhân viên và quản lý quyền báo lỗi tại " +
-              (byId.get(selected)?.name ?? "cơ sở của bạn") +
+            ? "Xem quản lý chi nhánh và xử lý báo lỗi tại " +
+              (byId.get(selected)?.name ?? "chi nhánh của bạn") +
               "."
-            : "Nhân viên có thể quét QR để báo lỗi cho quản lý tại cơ sở được mời."
-          : "Quản lý tài khoản, vai trò và phân công nhân viên tại các cơ sở."
+            : "Gán quản lý chi nhánh và theo dõi báo lỗi từ mã QR công khai."
+          : "Quản lý tài khoản, vai trò và phân công nhân viên tại các chi nhánh."
       }
     >
       {table}
@@ -1948,7 +1896,7 @@ function SiteDialog({ site, customerId, done, close }: SiteEdit) {
   return (
     <AdminDialog
       className="portal-site-dialog"
-      title={site ? "Chỉnh sửa cơ sở" : "Thêm cơ sở"}
+      title={site ? "Chỉnh sửa chi nhánh" : "Thêm chi nhánh"}
       close={close}
       busy={busy}
     >
@@ -1971,11 +1919,11 @@ function SiteDialog({ site, customerId, done, close }: SiteEdit) {
       >
         {site && (
           <p>
-            Mã cơ sở <strong>{site.code}</strong>
+            Mã chi nhánh <strong>{site.code}</strong>
           </p>
         )}
         <Field
-          label="Tên cơ sở"
+          label="Tên chi nhánh"
           name="name"
           value={site?.name ?? ""}
           required
@@ -2000,7 +1948,7 @@ function SiteDialog({ site, customerId, done, close }: SiteEdit) {
         {site && (
           <p>
             Hãy thu hồi quyền nhân viên trước. Ngừng hoạt động sẽ thu hồi phân
-            công quản lý cơ sở. Lịch sử thiết bị được giữ lại.
+            công quản lý chi nhánh. Lịch sử thiết bị được giữ lại.
           </p>
         )}
         {error && (
@@ -2022,7 +1970,7 @@ function SiteDialog({ site, customerId, done, close }: SiteEdit) {
             className="ws-button ws-button--primary"
             disabled={busy}
           >
-            {site ? "Lưu thay đổi" : "Tạo cơ sở"}
+            {site ? "Lưu thay đổi" : "Tạo chi nhánh"}
           </button>
         </div>
       </form>
@@ -2120,7 +2068,7 @@ export function PortalCompanyPage() {
                 <dd>{company.address || "Chưa cập nhật"}</dd>
               </div>
               <div>
-                <dt>Cơ sở</dt>
+                <dt>Chi nhánh</dt>
                 <dd>
                   <Link to={tenant ? "/app/organization/branches" : "/portal/locations"}>
                     Xem danh sách <ArrowRight size={15} aria-hidden="true" />
@@ -2201,10 +2149,10 @@ export function PortalLocationsPage() {
   }
   return (
     <SetupPage
-      title="Cơ sở"
+      title="Chi nhánh"
       className="portal-org portal-branch-page"
       wide
-      description="Chọn cơ sở để xem thiết bị, vị trí lắp đặt và nhân viên."
+      description="Chọn chi nhánh để xem thiết bị, vị trí lắp đặt và nhân viên."
       actions={
         canManageUsers &&
         profile?.customerId && (
@@ -2222,7 +2170,7 @@ export function PortalLocationsPage() {
               className="ws-button ws-button--primary"
               onClick={() => setEditing("new")}
             >
-              <Plus size={16} /> Thêm cơ sở
+              <Plus size={16} /> Thêm chi nhánh
             </button>
           </>
         )
@@ -2257,11 +2205,11 @@ export function PortalLocationsPage() {
           {data.value && (
             <section
               className="m1-card registration-directory"
-              aria-label="Danh sách cơ sở"
+              aria-label="Danh sách chi nhánh"
             >
               <TableToolbar
                 query={query}
-                placeholder="Tìm theo tên, mã cơ sở hoặc địa chỉ…"
+                placeholder="Tìm theo tên, mã chi nhánh hoặc địa chỉ…"
                 onQuery={(value) => {
                   search(value);
                   go(1);
@@ -2292,7 +2240,7 @@ export function PortalLocationsPage() {
                   <table className="ws-table portal-branch-table">
                     <thead>
                       <tr>
-                        <th scope="col">Cơ sở</th>
+                        <th scope="col">Chi nhánh</th>
                         <th scope="col">Địa chỉ</th>
                         <th scope="col">Thiết bị đã lắp đặt</th>
                         {canManageUsers && <th scope="col">Người quản lý</th>}
@@ -2312,17 +2260,17 @@ export function PortalLocationsPage() {
               ) : (
                 <p className="registration-directory__empty">
                   {data.value.length
-                    ? "Không tìm thấy cơ sở phù hợp."
+                    ? "Không tìm thấy chi nhánh phù hợp."
                     : canManageUsers
-                      ? "Chưa có cơ sở được ghi nhận."
-                      : "Tài khoản chưa được gắn với cơ sở."}
+                      ? "Chưa có chi nhánh được ghi nhận."
+                      : "Tài khoản chưa được gắn với chi nhánh."}
                 </p>
               )}
               {rows.length > 20 && (
                 <DirectoryPagination
                   page={current}
                   total={rows.length}
-                  label="cơ sở"
+                  label="chi nhánh"
                   onChange={go}
                 />
               )}
@@ -2408,12 +2356,12 @@ export function ManagedSitePage() {
   const site = data.value;
   return (
     <SetupPage
-      title={site?.name ?? "Cơ sở của tôi"}
+      title={site?.name ?? "Chi nhánh của tôi"}
       wide
       className="portal-org portal-branch-page portal-branch-page--detail"
     >
       <State {...data} retry={() => refresh((n) => n + 1)} />
-      {!siteId && <p role="alert">Tài khoản chưa được phân công cơ sở.</p>}
+      {!siteId && <p role="alert">Tài khoản chưa được phân công chi nhánh.</p>}
       {site && site.id === siteId && (
         <div className="admin-stack portal-branch-detail">
           <ServiceSections
@@ -2422,7 +2370,7 @@ export function ManagedSitePage() {
             items={[
               {
                 key: "information",
-                label: "Thông tin cơ sở",
+                label: "Thông tin chi nhánh",
                 content: <SiteFacts site={site} />,
               },
               {
@@ -2431,11 +2379,6 @@ export function ManagedSitePage() {
                 content: (
                   <SiteEquipmentPanel site={site} canEditLocations manager />
                 ),
-              },
-              {
-                key: "users",
-                label: "Nhân sự",
-                content: <UsersPage site={site} />,
               },
             ]}
           />
@@ -2455,13 +2398,13 @@ export function SiteFacts({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="branch-profile" aria-label="Thông tin cơ sở">
+    <section className="branch-profile" aria-label="Thông tin chi nhánh">
       <header>
         <div>
           <span className="branch-profile__icon">
             <MapPin size={21} aria-hidden="true" />
           </span>
-          <h2>Thông tin cơ sở</h2>
+          <h2>Thông tin chi nhánh</h2>
         </div>
         {onEdit && (
           <button
@@ -2475,11 +2418,11 @@ export function SiteFacts({
       </header>
       <dl>
         <div>
-          <dt>Mã cơ sở</dt>
+          <dt>Mã chi nhánh</dt>
           <dd>{site.code}</dd>
         </div>
         <div>
-          <dt>Tên cơ sở</dt>
+          <dt>Tên chi nhánh</dt>
           <dd>{site.name}</dd>
         </div>
         <div>
@@ -2568,7 +2511,6 @@ function SiteEquipmentPanel({
 }
 
 export function PortalBranchDetailPage() {
-  const [personnelRevision, updatePersonnel] = useState(0);
   const [managerRevision, updateManager] = useState(0);
   const { siteId } = useParams();
   const { profile } = useSession();
@@ -2582,15 +2524,15 @@ export function PortalBranchDetailPage() {
   const canManageUsers = profile?.roles.includes("CUSTOMER_ADMIN") === true;
   return (
     <SetupPage
-      title={site?.name ?? "Chi tiết cơ sở"}
+      title={site?.name ?? "Chi tiết chi nhánh"}
       className="portal-org portal-branch-page portal-branch-page--detail"
       wide
-      back={{ to: "/portal/locations", label: "Về danh sách cơ sở" }}
+      back={{ to: "/portal/locations", label: "Về danh sách chi nhánh" }}
     >
       <State {...data} retry={() => refresh((value) => value + 1)} />
       {(!directory || (data.value && !site)) && (
         <p className="m1-error" role="alert">
-          Không tìm thấy cơ sở trong phạm vi tài khoản.
+          Không tìm thấy chi nhánh trong phạm vi tài khoản.
         </p>
       )}
       {site && (
@@ -2602,7 +2544,7 @@ export function PortalBranchDetailPage() {
                 site={site}
                 detail
                 revision={managerRevision}
-                changed={() => updatePersonnel((n) => n + 1)}
+                changed={() => updateManager((n) => n + 1)}
               />
             </div>
           )}
@@ -2611,7 +2553,7 @@ export function PortalBranchDetailPage() {
             items={[
               {
                 key: "information",
-                label: "Thông tin cơ sở",
+                label: "Thông tin chi nhánh",
                 content: (
                   <SiteFacts
                     site={site}
@@ -2629,21 +2571,6 @@ export function PortalBranchDetailPage() {
                   />
                 ),
               },
-              ...(canManageUsers
-                ? [
-                    {
-                      key: "users",
-                      label: "Nhân viên",
-                      content: (
-                        <UsersPage
-                          site={site}
-                          personnelRevision={personnelRevision}
-                          managerChanged={() => updateManager((n) => n + 1)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
             ]}
           />
           {canManageUsers && profile?.customerId && editing && (

@@ -51,11 +51,11 @@ paths:
       x-implementation-status: IMPLEMENTED_M3_A2_A3
       summary: Prepare an attachment upload for a non-terminal WO (default INTERNAL)
       description: |
-        TENANT_STAFF only. work_order:manage, or work_order:execute for the
+        TENANT_STAFF only. Requires work_order:execute for the
         current ACCEPTED assignment in ACCEPTED/TRAVELLING/IN_PROGRESS/ON_HOLD.
         Other-tenant/unassigned WO is 404 after account-type/permission checks.
-        COMPLETED/CANCELLED is 409. Only work_order:manage may request CUSTOMER
-        visibility; technician uploads remain INTERNAL until a manager publishes.
+        COMPLETED/CANCELLED is 409. The technician selects INTERNAL (default) or
+        CUSTOMER at upload. No approval step is required.
         Authorize target before looking up the key, then compare fingerprint
         before quota/new-state checks. INITIATED replay needs mutation scope and
         returns 201 with the same uploadId/headers/expiresAt, without renewing TTL.
@@ -98,7 +98,7 @@ paths:
         with service_report:submit and work_order:execute. WO must be COMPLETED;
         report must exist. Past assignees who did not submit this report cannot
         mutate it. This adds a file, never changes the report/result or emits a
-        second WorkOrderCompleted event. Technician visibility is INTERNAL only.
+        second WorkOrderCompleted event. The uploader may select INTERNAL or CUSTOMER.
         Prepare replay follows the same state/key rules as WO prepare: no new
         slot or TTL; terminal-intent replay uses current read scope and uploader
         identity. PREPARE uses one namespace across both target types; parent
@@ -312,7 +312,7 @@ paths:
         TENANT_STAFF with work_order:manage and tenant scope; no Technician or
         CUSTOMER publication. Visibility changes are separate from upload and
         never disclose a raw WO/report to CUSTOMER. Source may be terminal;
-        publication always requires the same manager authorization.
+        only a manager can change visibility after upload.
       parameters:
         - $ref: "#/components/parameters/AttachmentId"
       requestBody:
@@ -366,6 +366,41 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "503":
+          $ref: "#/components/responses/Error"
+  /maintenance-tasks/{taskId}/shared-attachments:
+    get:
+      operationId: listSharedMaintenanceAttachments
+      x-user-types: [CUSTOMER]
+      x-permissions: [maintenance:read]
+      summary: List verified CUSTOMER files for the customer and site of a maintenance visit
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Shared files only, with an empty page when no order matches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishedPage"
+        "403":
+          $ref: "#/components/responses/Error"
+  /maintenance-tasks/{taskId}/shared-attachments/{attachmentId}/download:
+    get:
+      operationId: downloadSharedMaintenanceAttachment
+      x-user-types: [CUSTOMER]
+      x-permissions: [maintenance:read]
+      summary: Download a shared file after rechecking visit and customer scope
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/AttachmentId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Download"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /internal/service-request-attachments/{serviceRequestId}:
     get:

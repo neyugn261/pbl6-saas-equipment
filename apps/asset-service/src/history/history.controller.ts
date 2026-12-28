@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   AllowUserTypes,
@@ -9,6 +10,7 @@ import { PaginationQueryDto } from '@pbl6/service-kit';
 import { HistoryFeedQuery, HistoryService } from './history.service';
 
 @Controller()
+@EquipmentScoped()
 export class HistoryController {
   constructor(private readonly history: HistoryService) {}
   @Get('equipment-history')

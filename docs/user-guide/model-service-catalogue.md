@@ -4,7 +4,7 @@
 
 Bộ demo thao tác hiện tại tải trên UI gồm **4 model (3 mới, 1 trùng)** và **6 thiết bị (khách cũ và khách mới)**. Xem [hướng dẫn chạy demo từng bước](catalogue-demo-walkthrough.md).
 
-Mở **Chính sách và gói dịch vụ** (`/app/service-catalogue`). Quyền nhập danh mục: quản trị doanh nghiệp hoặc quản lý dịch vụ; quyền tạo gói: quản lý dịch vụ.
+Mở **Chính sách và gói dịch vụ** (`/app/service-catalogue`). Tenant Admin và Quản lý dịch vụ đều được nhập danh mục, tạo gói, tạo phiên bản mới và ngừng áp dụng gói. Danh mục gói của model dùng chung cho các chi nhánh trong cùng doanh nghiệp. Thay đổi gói chỉ ảnh hưởng đến lựa chọn mới. Thiết bị đã bàn giao giữ quyền lợi của phiên bản đã chốt.
 
 Trang có ba mục **Tất cả hãng**, **Tất cả loại**, **Tất cả model**. Bấm một hãng để xem các loại thuộc hãng; bấm một loại để xem model, giữ hãng đang chọn nếu có. Bấm lại một mục “Tất cả” để mở toàn bộ danh sách của mục đó và bỏ các bộ lọc liên kết. Từ danh sách model, bấm tên hoặc nút xem để mở trang thông tin model, chính sách bảo hành và gói bảo trì; nút quay lại giữ bộ lọc trước đó.
 
@@ -47,7 +47,7 @@ Ví dụ: model đã có `BH-01`, phiên bản `1`, bảo hành 24 tháng. Muố
 - Bảng **Tất cả model** có cột **Số thiết bị**, lấy số hồ sơ thiết bị đã ghi nhận và gắn với model trong tenant. Nhập file 01 chưa tạo thiết bị nên có thể hiển thị 0; nhập file 02 thành công sẽ tăng số này. Nhập lại serial đã có không tạo thêm thiết bị để tăng số đếm.
 - Sau khi nhập có model mới, popup nhắc **Đã thêm lô model mới**, kèm nút **Đến Bàn làm việc**. Quản lý dịch vụ cũng nhận thông báo chung qua cơ chế sự kiện hiện có; bấm thông báo mở mục **Model cần gói bảo trì**.
 - Bàn làm việc quản lý dịch vụ gồm **Model cần gói bảo trì**, **Dịch vụ cần xử lý**, **Kiểm tra điều phối** và **Lô cần hoàn tất lịch**. Chọn thẻ để xem danh sách. Bấm vào bất kỳ vị trí nào trên dòng model, yêu cầu, lệnh hoặc lô để mở trang xử lý tương ứng.
-- Danh sách model cần gói chỉ gồm model hoạt động, đã có bảo hành danh mục và chưa có gói bảo trì hoạt động, kể cả model có 0 thiết bị. Tạo gói từ model rồi quay lại Bàn làm việc: model ra khỏi hàng chờ. Nếu ngừng toàn bộ gói của model, model sẽ xuất hiện lại. Tài khoản quản trị doanh nghiệp có thể xem hàng chờ theo liên kết; quyền tạo gói vẫn thuộc quản lý dịch vụ.
+- Danh sách model cần gói chỉ gồm model hoạt động, đã có bảo hành danh mục và chưa có gói bảo trì hoạt động, kể cả model có 0 thiết bị. Tạo gói từ model rồi quay lại Bàn làm việc: model ra khỏi hàng chờ. Nếu ngừng toàn bộ gói của model, model sẽ xuất hiện lại. Tenant Admin có thể xem hàng chờ theo liên kết và quản lý gói ngay tại chi tiết model.
 - Lô cần hoàn tất lịch lấy những nhóm lô/model đã chọn gói nhưng còn chờ lập lịch. Không yêu cầu tạo bảo trì riêng trên từng thiết bị. Model cần cấu hình gói và thiết bị đã chọn gói cần hoàn tất lịch là hai công việc khác nhau.
 
 ### Chạy bản cập nhật

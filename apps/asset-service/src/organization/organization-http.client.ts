@@ -2,6 +2,7 @@ import type { Principal } from '@pbl6/auth';
 import { ServiceHttpClient } from '@pbl6/service-kit';
 import type {
   CustomerRef,
+  EquipmentSites,
   OrganizationClient,
   SiteRef,
 } from './organization-client';
@@ -9,6 +10,11 @@ import type {
 /** No fallback: 404 is a missing reference; other upstream failures propagate. */
 export class OrganizationHttpClient implements OrganizationClient {
   constructor(private readonly http: ServiceHttpClient) {}
+  equipmentSites(id: string, p: Principal) {
+    return this.http.get<EquipmentSites>(`/internal/branches/${id}/equipment-sites`, {
+      accessToken: p.accessToken,
+    });
+  }
   getBranch(id: string, p: Principal) {
     return this.http.getOrNull<{
       id: string;

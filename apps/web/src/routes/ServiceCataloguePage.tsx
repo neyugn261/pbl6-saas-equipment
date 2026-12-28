@@ -146,7 +146,7 @@ export function ServiceCataloguePage() {
       actions={
         canWrite && (
           <>
-            {import.meta.env.DEV && profile?.roles.includes("SERVICE_MANAGER") && (
+            {import.meta.env.DEV && (
               <DemoPackageButton onCreated={() => refresh((v) => v + 1)} />
             )}
             <button

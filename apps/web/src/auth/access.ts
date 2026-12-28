@@ -10,7 +10,6 @@ export const menu: { path: string; label: string; roles: Role[] }[] = [
       'DISPATCHER',
       'TECHNICIAN',
       'CUSTOMER_ADMIN',
-      'CUSTOMER_USER',
     ],
   },
   {
@@ -23,7 +22,6 @@ export const menu: { path: string; label: string; roles: Role[] }[] = [
       'INVENTORY_STAFF',
       'TECHNICIAN',
       'CUSTOMER_ADMIN',
-      'CUSTOMER_USER',
     ],
   },
   {
@@ -35,7 +33,6 @@ export const menu: { path: string; label: string; roles: Role[] }[] = [
       'DISPATCHER',
       'TECHNICIAN',
       'CUSTOMER_ADMIN',
-      'CUSTOMER_USER',
     ],
   },
   { path: '/tenants', label: 'Doanh nghiệp', roles: ['PLATFORM_ADMIN'] },
@@ -54,6 +51,5 @@ export const has = (roles: readonly string[], allowed: readonly string[]) =>
   roles.some((role) => allowed.includes(role))
 export const home = (roles: string[]) =>
   roles.includes('PLATFORM_ADMIN') ? '/admin/dashboard'
-    : roles.includes('CUSTOMER_USER') ? '/portal/member'
     : roles.includes('CUSTOMER_SITE_MANAGER') ? '/portal/site'
     : menu.some((item) => has(roles, item.roles)) ? '/dashboard' : '/403'

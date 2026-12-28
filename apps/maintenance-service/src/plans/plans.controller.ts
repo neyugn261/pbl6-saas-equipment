@@ -141,12 +141,12 @@ export class PlansController {
     return this.service.patch(p, id, input);
   }
 }
+@BranchScoped()
 @Controller('maintenance-tasks')
 export class TasksController {
   constructor(private readonly service: PlansService) {}
   @SiteManagerAccess('maintenance:read')
   @Get()
-  @BranchScoped()
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('maintenance:read')
   list(@CurrentUser() p: Principal, @Query() q: ListTasksDto) {

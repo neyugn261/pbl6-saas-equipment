@@ -118,12 +118,12 @@ async function seed(options = {}) {
     for (const eq of catalog.equipment) {
       const mark = "qr:" + eq.id;
       if (!r.state.markers[mark]) {
-        const row = await api("GET", A + "/equipment/" + eq.id, manager("HCM"));
+        const row = await api("GET", A + "/equipment/" + eq.id, admin);
         if (!row.hasActiveQr)
           await api(
             "POST",
             A + "/equipment/" + eq.id + "/qr-codes",
-            manager("HCM"),
+            admin,
             {},
             201,
           );
@@ -373,7 +373,7 @@ async function seed(options = {}) {
           "WORK_ORDER",
           "kiem-tra-ky-thuat.pdf",
           "HCM refrigerator inspection - internal technician notes.",
-          actor,
+          techToken,
           "INTERNAL",
         );
       } else {
@@ -521,7 +521,6 @@ async function seed(options = {}) {
     await seedInternalIssues(r.dbs["service-request"], {
       equipment: hospitalAssets.items, managers: siteManagers, cases: r.state.cases,
       admin: sessions.get("customer.admin@demo.local").user,
-      member: sessions.get("customer.user@demo.local").user,
       strict: options.strict,
     });
     await seedTechnicianCalendar(r, admin, manager, token);

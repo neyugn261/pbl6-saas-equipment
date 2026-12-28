@@ -1,3 +1,4 @@
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
   ForbiddenException,
@@ -43,6 +44,9 @@ const missing = () =>
   });
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
+const openInquiryStatuses = ['NEW', 'ACKNOWLEDGED'] as const;
+const normalizeDescription = (value: string) =>
+  value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
 @Injectable()
 export class PublicQrService {
   constructor(
@@ -62,7 +66,7 @@ export class PublicQrService {
   }
   async settings(p: Principal, id: string) {
     const eq = await this.db.equipment.findFirst({
-      where: { id, tenantId: dataScope(p).tenantId },
+      where: { ...equipmentWhere(equipmentScope(p)), id },
     });
     if (!eq) throw missing();
     const site = await this.organization.getSite(
@@ -72,13 +76,14 @@ export class PublicQrService {
       p,
     );
     if (!site) throw missing();
-    assertBranchAccess(p, site.defaultServicingBranchId);
+    const responsible = eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
+    assertBranchAccess(p, responsible);
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId: eq.tenantId, equipmentId: id, revokedAt: null },
     });
     const enabled = !!qr?.publicEnabled &&
       qr.publicEquipmentVersion === eq.snapshotVersion && eq.status !== 'RETIRED';
-    const branchId = site.siteStatus === 'ACTIVE' ? site.defaultServicingBranchId : null;
+    const branchId = site.siteStatus === 'ACTIVE' ? responsible : null;
     return {
       enabled,
       hasQr: !!qr,
@@ -98,7 +103,7 @@ export class PublicQrService {
   }
   async setting(p: Principal, id: string, enabled: boolean) {
     const tenantId = dataScope(p).tenantId;
-    const eq = await this.db.equipment.findFirst({ where: { tenantId, id } });
+    const eq = await this.db.equipment.findFirst({ where: { ...equipmentWhere(equipmentScope(p)), id } });
     if (!eq || eq.status === 'RETIRED') throw missing();
     const site = await this.organization.getSite(
       eq.customerId,
@@ -107,7 +112,8 @@ export class PublicQrService {
       p,
     );
     if (!site) throw missing();
-    assertBranchAccess(p, site.defaultServicingBranchId);
+    const responsible = eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
+    assertBranchAccess(p, responsible);
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId, equipmentId: id, revokedAt: null },
     });
@@ -116,8 +122,9 @@ export class PublicQrService {
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id=${tenantId}::uuid AND id=${id}::uuid FOR UPDATE`;
       const current = await tx.equipment.findFirst({
         where: {
-          tenantId,
+          ...equipmentWhere(equipmentScope(p)),
           id,
+          serviceBranchId: eq.serviceBranchId,
           snapshotVersion: eq.snapshotVersion,
           status: { not: 'RETIRED' },
         },
@@ -131,7 +138,7 @@ export class PublicQrService {
         where: { id: qr.id, tenantId, revokedAt: null },
         data: {
           publicEnabled: enabled,
-          publicBranchId: enabled && site.siteStatus === 'ACTIVE' ? site.defaultServicingBranchId : null,
+          publicBranchId: enabled && site.siteStatus === 'ACTIVE' ? responsible : null,
           publicEquipmentVersion: eq.snapshotVersion,
         },
       });
@@ -264,6 +271,27 @@ export class PublicQrService {
       }
       if (decoded.exp < Date.now() || decoded.exp > Date.now() + 16 * 60 * 1000)
         throw missing();
+      // Anonymous QR reports do not have an account identity. Treat the same
+      // normalized description for the same equipment as one open report.
+      // The equipment lock above makes this check safe for concurrent submits.
+      const openReports = await tx.publicQrInquiry.findMany({
+        where: {
+          tenantId: qr.tenantId,
+          equipmentId: qr.equipmentId,
+          status: { in: [...openInquiryStatuses] },
+        },
+        select: { id: true, description: true },
+        take: 25,
+        orderBy: { createdAt: 'desc' },
+      });
+      const duplicate = openReports.find(
+        (row) => normalizeDescription(row.description) === normalizeDescription(input.description),
+      );
+      if (duplicate)
+        throw new ConflictException({
+          code: 'PUBLIC_QR_DUPLICATE_OPEN_INQUIRY',
+          message: 'This equipment already has the same open report',
+        });
       const created = await tx.publicQrInquiry.create({
         data: {
           tenantId: qr.tenantId,

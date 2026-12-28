@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import {
   AllowUserTypes,
@@ -9,6 +10,7 @@ import { ModelSetupService } from './model-setup.service';
 @Controller('equipment')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 @RequirePermissions('equipment:read')
+@EquipmentScoped()
 export class AppliedPoliciesController {
   constructor(private readonly service: ModelSetupService) {}
   @Get(':id/applied-policies') get(

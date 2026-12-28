@@ -360,7 +360,11 @@ class JobAttachmentsState extends State<JobAttachments> {
                   for (final file in files)
                     ListTile(
                       title: Text(text(file, 'fileName')),
-                      subtitle: Text(text(file, 'visibility')),
+                      subtitle: Text(
+                        file['visibility'] == 'CUSTOMER'
+                            ? 'Nội bộ và khách hàng'
+                            : 'Chỉ nội bộ',
+                      ),
                       trailing: const Icon(Icons.open_in_new),
                       onTap: () => _open(text(file, 'id')),
                     ),
@@ -445,6 +449,28 @@ class JobAttachmentsState extends State<JobAttachments> {
             fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
           ),
+        if (!_pending!.prepareStarted) ...[
+          const Text('Ai có thể xem tệp này?'),
+          SegmentedButton<bool>(
+            key: const Key('attachment-audience'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('Chỉ nội bộ')),
+              ButtonSegment(value: true, label: Text('Nội bộ và khách hàng')),
+            ],
+            selected: {_pending!.shareWithCustomer},
+            onSelectionChanged: busy
+                ? null
+                : (values) => setState(() {
+                    _pending!.shareWithCustomer = values.single;
+                  }),
+          ),
+          if (_pending!.shareWithCustomer)
+            const Text('Khách hàng có quyền xem hồ sơ có thể xem và tải tệp ngay sau khi gửi.'),
+        ] else
+          Text(_pending!.shareWithCustomer
+              ? 'Nội bộ và khách hàng'
+              : 'Chỉ nội bộ'),
         if (!_pending!.prepareStarted)
           const Text('Đang lưu trên máy · Chưa gửi lên máy chủ'),
         if (_busy) ...[

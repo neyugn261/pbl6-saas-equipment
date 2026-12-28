@@ -2,6 +2,8 @@
 
 Gateway prefixes: Asset `/api/assets`, Maintenance `/api/maintenance`. JWT tenant scope is mandatory. Management routes accept TENANT_STAFF only. Permission checks run on the backend.
 
+Both TENANT_ADMIN and SERVICE_MANAGER can create, revise and retire maintenance packages. Packages are shared by all branches of the tenant. Operational plans, tasks and history follow the branch and customer scopes documented in maintenance.yaml and maintenance-history.yaml.
+
 | Owner | Method/path | Permission | Contract |
 | --- | --- | --- | --- |
 | Asset | GET `/equipment-catalog/manufacturers?q=` | equipment:read | Tenant manufacturer directory for the warranty/package browser |

@@ -7,12 +7,12 @@ import { S3AttachmentStorage } from './s3-attachment.storage';
 import { AttachmentCleanupRepository } from './attachment-cleanup.repository';
 import { AttachmentCleanupService } from './attachment-cleanup.service';
 import { AttachmentErrorInterceptor } from './attachment-error.interceptor';
-import { PublishedAttachmentsController } from './published-attachments.controller';
+import { MaintenanceAttachmentsController, PublishedAttachmentsController } from './published-attachments.controller';
 import { PublishedAttachmentsRepository } from './published-attachments.repository';
 import { PublishedAttachmentsService } from './published-attachments.service';
 
 @Module({
-  controllers: [AttachmentsController, PublishedAttachmentsController],
+  controllers: [AttachmentsController, PublishedAttachmentsController, MaintenanceAttachmentsController],
   providers: [
     AttachmentErrorInterceptor,
     PublishedAttachmentsRepository,

@@ -38,7 +38,10 @@ for (const group of [
   "cases",
 ]) {
   for (const [i, row] of legacy[group].entries()) {
-    const current = catalog[group][i];
+    const current = group === "users"
+      ? catalog.users.find((user) => user.email === row.email)
+      : catalog[group][i];
+    if (!current) continue;
     for (const field of [
       "fullName",
       "code",
@@ -78,6 +81,7 @@ async function refreshOwnedLabels(db, service) {
     });
     for (const old of legacy.users) {
       const current = catalog.users.find((user) => user.email === old.email);
+      if (!current) continue;
       await db.user.updateMany({
         where: {
           email: old.email,
@@ -95,9 +99,7 @@ async function refreshOwnedLabels(db, service) {
       ['customer', 102, 'contact@hoalong.example', 'factory.admin@demo.local'],
       ['customer', 103, 'lienhe@binhminh.example', 'binhminh.admin@demo.local'],
       ['customerContact', 601, 'an.nguyen@anphuc.example', 'customer.admin@demo.local'],
-      ['customerContact', 602, 'mai.tran@anphuc.example', 'customer.user@demo.local'],
       ['customerContact', 603, 'binh.tran@hoalong.example', 'factory.admin@demo.local'],
-      ['customerContact', 604, 'thanh.le@hoalong.example', 'factory.user@demo.local'],
     ];
     for (const [model, suffix, previous, email] of emailUpgrades) {
       await db[model].updateMany({ where: { tenantId, id: catalog.id(suffix), email: previous }, data: { email } });

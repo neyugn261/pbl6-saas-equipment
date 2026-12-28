@@ -88,7 +88,9 @@ test('dossier preview uses the scoped QR read, hides customer settings and print
     h.render(DossierQr, props); await settle()
     const tree = h.render(DossierQr, props)
     assert.deepEqual(reads, [[`/equipment/asset/qr-codes${customerView ? '/printable' : ''}`]])
-    assert.equal(nodes(tree, node => node.props.to?.endsWith('/public-qr')).length, customerView ? 0 : 1)
+    assert.equal(nodes(tree, node => node.props.to?.endsWith('/public-qr')).length, !customerView && state === 'ACTIVE' ? 1 : 0)
+    assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'Cấp mã QR').length,
+      !customerView && ['NOT_ISSUED', 'REVOKED'].includes(state) ? 1 : 0)
     assert.equal(nodes(tree, node => node.type === 'button' && node.props.children === 'In tem QR').length, state === 'ACTIVE' ? 1 : 0)
   }
 })

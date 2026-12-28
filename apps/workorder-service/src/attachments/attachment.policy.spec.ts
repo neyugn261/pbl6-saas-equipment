@@ -74,7 +74,23 @@ describe('Attachment policy and actual-byte verification', () => {
       }),
     ).toThrow();
   });
-  it('allows manager WO nonterminal and accepted current technician only', () => {
+  it('allows only the accepted current technician to upload field evidence', () => {
+    const parent = {
+      type: 'WORK_ORDER',
+      report: null,
+      order: { status: 'IN_PROGRESS', assignments: [{ status: 'ACCEPTED', technician: { userId } }] },
+    } as unknown as AttachmentParent;
+    expect(() => assertMutation(manager, parent, 'upload')).toThrow('not permitted');
+    expect(() => assertMutation(technician, parent, 'upload')).not.toThrow();
+    parent.order.assignments[0].technician.userId = 'other';
+    expect(() => assertMutation(technician, parent, 'upload')).toThrow('not permitted');
+    parent.order.assignments[0].technician.userId = userId;
+    parent.order.assignments[0].status = 'ASSIGNED';
+    expect(() => assertMutation(technician, parent, 'upload')).toThrow('not permitted');
+    parent.order.status = 'COMPLETED';
+    expect(() => assertMutation(technician, parent, 'upload')).toThrow('no longer permits');
+  });
+  it('allows manager WO nonterminal moderation and accepted current technician only', () => {
     const parent = {
       type: 'WORK_ORDER',
       report: null,

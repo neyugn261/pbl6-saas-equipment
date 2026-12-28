@@ -82,7 +82,7 @@ function LocationEditor({ current, rows, close, saved }: {
       <label>Vị trí cấp trên<select name="parentId" value={validParent ? parentId : 'invalid'}
         onChange={e => setParent(e.target.value)}>
         {!validParent && <option value="invalid" disabled>Chọn lại vị trí cấp trên</option>}
-        <option value="">Trực thuộc cơ sở</option>
+        <option value="">Trực thuộc chi nhánh</option>
         {parents.map(r => <option key={r.id} value={r.id}>{r.code ? r.code + ' · ' : ''}{r.name}</option>)}
       </select></label>
       <label>Trạng thái<select name="status" defaultValue={current.status}>
@@ -101,11 +101,11 @@ export function MemberEquipment() {
   }>('assetM2', '/qr/member/equipment/list');
   return (
     <section className="site-work">
-      <PageTitle title="Thiết bị của cơ sở" />
+      <PageTitle title="Thiết bị của chi nhánh" />
       <article>
         <h2>Báo sự cố bằng mã QR</h2>
         <p>
-          Dùng camera điện thoại quét mã trên thiết bị. Nếu chưa có quyền tại cơ sở, hãy liên hệ quản lý cơ sở hoặc quản trị viên doanh nghiệp.
+          Dùng camera điện thoại quét mã trên thiết bị. Nếu chưa có quyền tại chi nhánh, hãy liên hệ quản lý chi nhánh hoặc quản trị viên doanh nghiệp.
         </p>
         <Link to="/portal/issues">Theo dõi báo lỗi của tôi →</Link>
       </article>
@@ -230,14 +230,14 @@ export function MemberQr({ token }: { token: string }) {
                   </label>
                   <IssueImages busy={busy} />
                   <button disabled={busy}>
-                    {busy ? 'Đang gửi…' : item.hasManager ? 'Gửi báo lỗi cho quản lý cơ sở' : 'Gửi báo lỗi cho quản trị khách hàng'}
+                    {busy ? 'Đang gửi…' : item.hasManager ? 'Gửi báo lỗi cho quản lý chi nhánh' : 'Gửi báo lỗi cho quản trị khách hàng'}
                   </button>
                 </form>
               )}
             </>
           ) : (
             <>
-              <h2>Bạn chưa có quyền tại cơ sở này</h2>
+              <h2>Bạn chưa có quyền tại chi nhánh này</h2>
               <p>Liên hệ quản trị viên doanh nghiệp để được mời hoặc cấp quyền. Sau khi có quyền, hãy quét lại mã QR trên thiết bị.</p>
             </>
           )}

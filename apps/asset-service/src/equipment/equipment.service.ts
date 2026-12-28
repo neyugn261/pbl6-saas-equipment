@@ -1,3 +1,4 @@
+import { assertEquipmentDestination, equipmentScope } from './equipment-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -7,7 +8,7 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { assertInScope, dataScope, type Principal } from '@pbl6/auth';
+import { assertInScope, type Principal } from '@pbl6/auth';
 import {
   DisplayNameLookup,
   toPage,
@@ -26,6 +27,7 @@ import { EquipmentModelRepository } from '../equipment-models/equipment-model.re
 import {
   ORGANIZATION_CLIENT,
   type OrganizationClient,
+  type SiteRef,
 } from '../organization/organization-client';
 import type {
   CreateEquipmentDto,
@@ -261,7 +263,7 @@ export class EquipmentService {
     query: EquipmentFilterOptionsQueryDto,
   ) {
     return {
-      models: await this.repository.filterModels(dataScope(principal), query),
+      models: await this.repository.filterModels(equipmentScope(principal), query),
     };
   }
 
@@ -318,7 +320,7 @@ export class EquipmentService {
       });
     }
     const { rows, total, asOfDate, summary } = await this.repository.list(
-      dataScope(principal),
+      equipmentScope(principal),
       query,
     );
     const [customers, sites, locations] = this.names
@@ -393,7 +395,7 @@ export class EquipmentService {
       query,
     );
     const counts = principal.customerSiteId
-      ? await this.repository.locationCounts(dataScope(principal))
+      ? await this.repository.locationCounts(equipmentScope(principal))
       : [];
     return {
       ...page,
@@ -415,7 +417,7 @@ export class EquipmentService {
     return branch?.status === 'ACTIVE' ? id : null;
   }
   customerCounts(p: Principal, ids: string[]) {
-    return this.repository.customerCounts(dataScope(p).tenantId, ids);
+    return this.repository.customerCounts(equipmentScope(p), ids);
   }
   async create(
     principal: Principal,
@@ -426,7 +428,7 @@ export class EquipmentService {
       return equipmentResponse(
         await this.catalogue.createEquipment(principal, input, this.repository),
       );
-    const { tenantId } = dataScope(principal);
+    const { tenantId } = equipmentScope(principal);
     return equipmentResponse(
       await this.repository.createWithHistory(
         tenantId,
@@ -440,8 +442,8 @@ export class EquipmentService {
   async validateCreate(
     principal: Principal,
     input: CreateEquipmentDto,
-  ): Promise<void> {
-    const { tenantId } = dataScope(principal);
+  ): Promise<SiteRef> {
+    const { tenantId } = equipmentScope(principal);
     const model = await this.models.findScoped(tenantId, input.modelId);
     if (!model) invalidReference('MODEL_NOT_FOUND');
     if (model.status !== 'ACTIVE') invalidReference('MODEL_INACTIVE');
@@ -451,13 +453,13 @@ export class EquipmentService {
         input.modelId,
         input.serialNumber,
       );
-    await this.validateCreateDetails(principal, input);
+    return this.validateCreateDetails(principal, input);
   }
 
   async validateCreateDetails(
     principal: Principal,
     input: Omit<CreateEquipmentDto, 'modelId'>,
-  ): Promise<void> {
+  ): Promise<SiteRef> {
     if (
       principal.userType === 'TENANT_STAFF' &&
       principal.branchId &&
@@ -479,12 +481,13 @@ export class EquipmentService {
         invalidReference('BRANCH_OUT_OF_SCOPE');
     }
     await this.validateCustomer(input.customerId, principal);
-    await this.validateSite(
+    const site = await this.validateSite(
       input.customerId,
       input.customerSiteId,
       input.locationId,
       principal,
     );
+    assertEquipmentDestination(principal, input.customerSiteId, input);
     if (input.displayName !== undefined && !input.displayName.trim())
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
@@ -495,10 +498,11 @@ export class EquipmentService {
         code: 'INVALID_PURCHASE_DATE',
         message: 'Purchase date cannot be in the future',
       });
+    return site;
   }
 
   async move(p: Principal, id: string, locationId: string) {
-    const scope = dataScope(p);
+    const scope = equipmentScope(p);
     if (!scope.customerId) throw new ForbiddenException();
     const equipment = assertInScope(
       scope,
@@ -539,7 +543,7 @@ export class EquipmentService {
   }
 
   async detail(principal: Principal, id: string) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const row = assertInScope(
       scope,
       await this.repository.findDetail(scope, id),
@@ -571,7 +575,7 @@ export class EquipmentService {
     id: string,
     date = todayInVietnam(),
   ) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     assertInScope(
       scope,
       await this.repository.findScoped(scope, id),
@@ -639,7 +643,7 @@ export class EquipmentService {
         message: 'At least one equipment field is required',
       });
     }
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const before = assertInScope(
       scope,
       await this.repository.findScoped(scope, id),
@@ -666,6 +670,7 @@ export class EquipmentService {
         principal,
       );
     }
+    if (input.customerSiteId) assertEquipmentDestination(principal, input.customerSiteId, before);
     // A location-only PATCH was validated against this site. Detect a site
     // change between the Organization lookup and the locked database write.
     const validatedSiteId =
@@ -693,7 +698,7 @@ export class EquipmentService {
     input: PatchEquipmentDto,
     expectedUpdatedAt: string,
   ) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const before = assertInScope(
       scope,
       await this.repository.findScoped(scope, id),
@@ -722,15 +727,16 @@ export class EquipmentService {
         input.locationId ?? undefined,
         principal,
       );
+    if (input.customerSiteId) assertEquipmentDestination(principal, input.customerSiteId, before);
     return { id: before.id, assetCode: before.assetCode };
   }
 
   workContext(p: Principal, ids: string[]) {
-    return this.repository.workContext(dataScope(p).tenantId, ids);
+    return this.repository.workContext(equipmentScope(p).tenantId, ids);
   }
 
   async reference(principal: Principal, id: string) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const row = assertInScope(
       scope,
       await this.repository.findDetail(scope, id),
@@ -772,7 +778,7 @@ export class EquipmentService {
 
   async history(principal: Principal, id: string, query: HistoryQueryDto) {
     const { rows, total } = await this.repository.history(
-      dataScope(principal),
+      equipmentScope(principal),
       id,
       query.page,
       query.pageSize,
@@ -801,7 +807,7 @@ export class EquipmentService {
     siteId: string,
     locationId: string | undefined,
     principal: Principal,
-  ): Promise<void> {
+  ): Promise<SiteRef> {
     const site = await this.organization.getSite(
       customerId,
       siteId,
@@ -827,5 +833,6 @@ export class EquipmentService {
         invalidReference('LOCATION_NOT_IN_SITE');
       }
     }
+    return site;
   }
 }

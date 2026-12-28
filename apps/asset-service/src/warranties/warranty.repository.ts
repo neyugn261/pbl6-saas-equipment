@@ -1,10 +1,10 @@
+import { equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { DataScope } from '@pbl6/auth';
-import { scopeWhere } from '@pbl6/auth';
 import type { Prisma, Warranty } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
 import { dbDate } from '../equipment/equipment.repository';
@@ -28,7 +28,7 @@ export class WarrantyRepository {
 
   async list(scope: DataScope, equipmentId: string): Promise<Warranty[]> {
     const equipment = await this.prisma.equipment.findFirst({
-      where: { ...scopeWhere(scope), id: equipmentId },
+      where: { ...equipmentWhere(scope), id: equipmentId },
     });
     if (!equipment) throw equipmentMissing();
     return this.prisma.warranty.findMany({
@@ -49,7 +49,7 @@ export class WarrantyRepository {
     const write = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${equipmentId}::uuid FOR UPDATE`;
       const equipment = await tx.equipment.findFirst({
-        where: { ...scopeWhere(scope), id: equipmentId },
+        where: { ...equipmentWhere(scope), id: equipmentId },
       });
       if (!equipment) throw equipmentMissing();
       if (equipment.status === 'RETIRED') {
@@ -141,7 +141,7 @@ export class WarrantyRepository {
       });
       if (!warranty) throw warrantyMissing();
       const equipment = await tx.equipment.findFirst({
-        where: { ...scopeWhere(scope), id: warranty.equipmentId },
+        where: { ...equipmentWhere(scope), id: warranty.equipmentId },
       });
       if (!equipment) throw warrantyMissing();
       if (warranty.status !== 'ACTIVE') {

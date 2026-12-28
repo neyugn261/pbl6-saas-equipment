@@ -201,34 +201,6 @@
   max-width: none;
   -webkit-line-clamp: 2;
 }
-.workshop-shell .maintenance-record-history dialog.admin-dialog.history-event-dialog {
-  width: min(960px, calc(100vw - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 40px);
-  padding: 0;
-  overflow: auto;
-  border-radius: 12px;
-}
-.maintenance-record-history .history-event-dialog::backdrop {
-  background: color-mix(in srgb, var(--shop-canvas) 80%, transparent);
-  backdrop-filter: blur(2px);
-}
-.maintenance-record-history .registration-modal-header {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  margin: 0;
-  padding: 16px 22px;
-  background: var(--shop-paper);
-}
-.maintenance-record-history .history-event-body {
-  grid-template-columns: minmax(0, 1fr);
-}
-.maintenance-record-history .history-event-facts {
-  background: var(--shop-soft);
-  border-radius: 8px;
-  padding: 16px;
-}
 @container (max-width: 860px) {
   .record-history-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -327,7 +299,144 @@
   flex-wrap: wrap;
   gap: 10px;
   border-top: 1px solid var(--shop-line);
-  padding-top: 18px;
+  padding: 18px 22px;
+}
+/* The same event opens from a plan, a task or the maintenance directory. */
+.workshop-shell dialog.admin-dialog.maintenance-event-dialog {
+  --event-gutter: clamp(14px, 3vw, 24px);
+  width: min(1000px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+.workshop-shell dialog.maintenance-event-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.workshop-shell dialog.maintenance-event-dialog::backdrop {
+  background: color-mix(in srgb, var(--shop-canvas) 78%, transparent);
+  backdrop-filter: blur(2px);
+}
+.workshop-shell .maintenance-event-dialog > .registration-modal-header {
+  flex: none;
+  margin: 0;
+  padding: 14px var(--event-gutter);
+}
+.maintenance-event-dialog .history-event-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px var(--event-gutter);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.maintenance-event-dialog .history-event-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+}
+.maintenance-event-dialog .history-event-facts:has(> :nth-child(5)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.maintenance-event-dialog .history-event-facts:has(> :nth-child(5)) > :last-child {
+  grid-column: span 2;
+}
+.maintenance-event-dialog .history-event-facts :is(dt, small) {
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+.maintenance-event-dialog .history-event-facts dd {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.maintenance-event-dialog .history-event-facts small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.maintenance-event-dialog .history-event-body h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.maintenance-event-dialog .history-event-changes,
+.maintenance-event-dialog .sd-history-details {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--shop-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.maintenance-event-dialog .sd-history-changes { margin: 0; }
+.workshop-shell .maintenance-event-dialog .sd-change-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.workshop-shell .maintenance-event-dialog .sd-change-table tbody td:last-child {
+  background: color-mix(in srgb, var(--shop-accent) 5%, var(--shop-paper));
+  font-weight: 600;
+}
+.maintenance-event-dialog .sd-history-details > summary {
+  padding: 12px 14px;
+  cursor: pointer;
+  color: var(--shop-ink);
+  font-weight: 600;
+}
+.maintenance-event-dialog .sd-history-details[open] > summary,
+.maintenance-event-dialog .sd-history-details > summary:hover {
+  background: var(--shop-soft);
+}
+.maintenance-event-dialog .sd-history-details > .sd-business-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px;
+  margin: 0;
+  gap: 14px 20px;
+}
+.maintenance-event-dialog .sd-business-values > div { min-width: 0; }
+.maintenance-event-dialog .sd-business-values dt {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--shop-muted);
+}
+.maintenance-event-dialog .sd-business-values dd { margin: 0; font-size: 13px; }
+.maintenance-event-dialog .history-event-links {
+  flex: none;
+  justify-content: flex-end;
+  padding: 12px var(--event-gutter);
+}
+.maintenance-event-dialog .history-event-links .ws-button {
+  min-height: 38px;
+  text-align: center;
+  white-space: normal;
+}
+@media (max-width: 850px) {
+  .maintenance-event-dialog .history-event-body .history-event-facts,
+  .maintenance-event-dialog .sd-history-details > .sd-business-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .maintenance-event-dialog .history-event-body .history-event-facts,
+  .maintenance-event-dialog .sd-history-details > .sd-business-values {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .maintenance-event-dialog .history-event-facts:has(> :nth-child(5)) > :last-child {
+    grid-column: auto;
+  }
+  .maintenance-event-dialog .history-event-links .ws-button { width: 100%; }
+}
+@media (max-height: 480px) {
+  .workshop-shell dialog.maintenance-event-dialog[open] { display: block; overflow: auto; }
 }
 .equipment-history-filter-controls {
   display: flex;

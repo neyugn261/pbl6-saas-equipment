@@ -2,6 +2,7 @@ import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   SiteManagerAccess,
   AllowUserTypes,
+  BranchScoped,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -13,6 +14,7 @@ class SummaryQuery {
   @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
 }
+@BranchScoped()
 @Controller()
 @SiteManagerAccess('maintenance:read')
 @RequirePermissions('maintenance:read')

@@ -1,5 +1,6 @@
+import { equipmentScope } from '../equipment/equipment-scope';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { dataScope, type Principal } from '@pbl6/auth';
+import { type Principal } from '@pbl6/auth';
 import type { Warranty } from '../generated/prisma/client.js';
 import { dateString, todayInVietnam } from '../equipment/equipment.repository';
 import type { CreateWarrantyDto } from './warranty.dto';
@@ -25,7 +26,7 @@ export class WarrantyService {
   constructor(private readonly repository: WarrantyRepository) {}
 
   async list(principal: Principal, equipmentId: string) {
-    const rows = await this.repository.list(dataScope(principal), equipmentId);
+    const rows = await this.repository.list(equipmentScope(principal), equipmentId);
     const today = todayInVietnam();
     return rows.map((row) => warrantyResponse(row, today));
   }
@@ -43,7 +44,7 @@ export class WarrantyService {
     }
     return warrantyResponse(
       await this.repository.add(
-        dataScope(principal),
+        equipmentScope(principal),
         equipmentId,
         principal.userId,
         input,
@@ -60,7 +61,7 @@ export class WarrantyService {
   ) {
     return warrantyResponse(
       await this.repository.void(
-        dataScope(principal),
+        equipmentScope(principal),
         warrantyId,
         principal.userId,
         reason,

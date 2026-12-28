@@ -45,16 +45,24 @@ Runtime/kiểm thử: [bàn giao A2/A3](../planning/m3-khuong-a2-a3.md).
 | Thao tác | Actor/trạng thái |
 | --- | --- |
 | Read WO/report files | TENANT_STAFF + work_order:read, giữ scope Technician từng/đang được giao như API WO |
-| Upload WO | work_order:manage, hoặc Technician hiện có assignment ACCEPTED với work_order:execute; WO ACCEPTED/TRAVELLING/IN_PROGRESS/ON_HOLD đối với Technician; manager được WO non-terminal |
+| Upload WO | Chỉ kỹ thuật viên có work_order:execute đang nhận việc (assignment ACCEPTED) khi lệnh ở ACCEPTED, TRAVELLING, IN_PROGRESS hoặc ON_HOLD |
 | Upload report | WO COMPLETED, report đã tồn tại; work_order:manage hoặc Technician tác giả report có service_report:submit + work_order:execute |
 | Finalize mới | Chính uploader và quyền/state còn hợp lệ; đổi assignment hoặc parent terminal sai target → từ chối, không attach |
 | Finalize đã ATTACHED | Chính uploader còn staff read scope; trả metadata hiện tại của cùng ID kể cả WO đã terminal; file deleted → 404 |
-| Publish CUSTOMER / đổi visibility | work_order:manage; Technician upload INTERNAL; manager có thể publish sau completion |
+| Phạm vi xem | Người tải chọn INTERNAL hoặc CUSTOMER khi gửi tệp. Chỉ người có work_order:manage được đổi phạm vi sau khi lưu |
 | Delete | Manager hoặc uploader còn quyền mutation của target; WO non-terminal, report COMPLETED; audit/tombstone và cleanup retry |
-| CUSTOMER | Chỉ đọc CUSTOMER files qua SR composition; không gọi staff WO/report API, không đếm INTERNAL |
+| CUSTOMER | Khách có quyền xem yêu cầu hoặc kỳ bảo trì chỉ thấy tệp CUSTOMER đã xác minh thuộc đúng hồ sơ. Không được truy cập API tệp dành cho nhân viên |
 
-Default INTERNAL theo ADR 0006. FileName cũng là nội dung được công bố khi manager
-chọn CUSTOMER; UI phải hiển thị rõ trước khi publish. Không đổi catalog role/quyền.
+Mặc định INTERNAL theo ADR 0006. Chọn CUSTOMER cho phép khách xem tên và nội dung tệp ngay khi lưu, không cần duyệt. Giữ nguyên danh mục quyền.
+
+### Tệp chia sẻ trong kỳ bảo trì
+
+Work Order Service cung cấp hai đường dẫn dành cho khách hàng có quyền `maintenance:read` qua tiền tố `/api/workorders`.
+
+- `GET /maintenance-tasks/{taskId}/shared-attachments` nhận page và pageSize, trả danh sách tệp lệnh và báo cáo đã chia sẻ trong kỳ.
+- `GET /maintenance-tasks/{taskId}/shared-attachments/{attachmentId}/download` kiểm tra lại phạm vi trước và sau khi ký đường dẫn tải xuống.
+
+Chỉ lấy lệnh MAINTENANCE có đúng mã kỳ, tenant, khách hàng và cơ sở được giao nếu là Site Manager. Loại tệp đã xóa, chưa xác minh và INTERNAL trước khi đếm. Dùng thông tin liên kết kỳ trên lệnh đã xác thực khi tiếp nhận sự kiện. Không trộn tệp bảo trì vào kết quả sửa chữa. Đường dẫn tải đã cấp có thể còn hiệu lực tối đa 60 giây khi chuyển tệp về nội bộ.
 
 ## Error codes để client xử lý
 
@@ -92,7 +100,7 @@ chọn CUSTOMER; UI phải hiển thị rõ trước khi publish. Không đổi 
 
 ## Xem ảnh trong báo cáo công việc
 
-Web nội bộ lấy ảnh qua `GET /attachments/{attachmentId}/preview` với quyền đọc của tệp gốc. Work Order Service kiểm tra phạm vi lệnh, loại ảnh PNG hoặc JPEG, dung lượng và checksum trước khi trả dữ liệu ảnh với `Cache-Control: private, no-store`. Web dùng mã tệp từ phương án đã ký và biên bản nghiệm thu để phân biệt chữ ký, không suy ra từ tên tệp. Tab Báo cáo giữ riêng nguồn tệp của lệnh và nguồn tệp của báo cáo. API công bố cho khách hàng giữ nguyên.
+Web nội bộ lấy ảnh qua `GET /attachments/{attachmentId}/preview` với quyền đọc của tệp gốc. Work Order Service kiểm tra phạm vi lệnh, loại ảnh PNG hoặc JPEG, dung lượng và checksum trước khi trả dữ liệu ảnh với `Cache-Control: private, no-store`. Web dùng mã tệp từ phương án đã ký và biên bản nghiệm thu để phân biệt chữ ký, không suy ra từ tên tệp. Tab Báo cáo giữ riêng nguồn tệp của lệnh và nguồn tệp của báo cáo. Ảnh chia sẻ cho khách dùng đường dẫn tải có thời hạn của hồ sơ tương ứng.
 
 ## Q1 — Replay đã chốt phía owner
 

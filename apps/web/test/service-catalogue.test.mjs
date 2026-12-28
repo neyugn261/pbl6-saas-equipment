@@ -161,6 +161,8 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
   env.DEV = true;
   assert.equal(demoButtons(), 1);
   roles[0] = "TENANT_ADMIN";
+  assert.equal(demoButtons(), 1);
+  roles[0] = "DISPATCHER";
   assert.equal(demoButtons(), 0);
   roles[0] = "SERVICE_MANAGER";
   env.DEV = false;
@@ -249,7 +251,7 @@ test("catalogue drilldown preserves mapped filters, all tabs reset them, and mod
   assert.equal(nodes(render(), (n) => n.type === "import-dialog").length, 0);
 });
 
-test("model detail shows manufacturer, category, name and warranty without exposing package creation to tenant admin", () => {
+test("model detail shows manufacturer, category, name and warranty and enables package management for tenant admin", () => {
   const h = hooks(),
     tab = webTab(async () => {
       throw Error("Unexpected fetch");
@@ -278,6 +280,7 @@ test("model detail shows manufacturer, category, name and warranty without expos
           ? {
               id: "model",
               name: "Tên model dài ".repeat(15),
+              status: "ACTIVE",
               manufacturerName: "Samsung",
               categoryName: "Tivi",
               modelCode: "TV-01",
@@ -322,7 +325,11 @@ test("model detail shows manufacturer, category, name and warranty without expos
       (n) => n.type === "card" && n.props.title === "Gói bảo trì theo model",
     ).length,
   );
-  assert.equal(nodes(tree, (n) => n.type === "form").length, 0);
+  const packageCard = nodes(tree, n => n.type === "card" && n.props.title === "Gói bảo trì theo model")[0];
+  assert.equal(packageCard.props.actions.type, "button");
+  packageCard.props.actions.props.onClick();
+  const opened = h.render(Component, { modelId: "model", back: "/app/service-catalogue" });
+  assert.equal(nodes(opened, n => n.type === "package-editor").length, 1);
 });
 
 test("import popup has only model warranty download, previews before enabling import, and displays the committed result", async () => {

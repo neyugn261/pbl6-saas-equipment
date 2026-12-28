@@ -3,6 +3,7 @@ import type { Principal, DataScope } from '@pbl6/auth';
 import type { PrismaService } from '../prisma/prisma.service';
 import { PlansRepository } from './plans.repository';
 import { PlansService } from './plans.service';
+import { JourneyService } from './journey.service';
 import type { AssetClient } from '../asset/asset.client';
 import { ListTasksDto } from './dto';
 
@@ -17,6 +18,90 @@ const principal = (admin: boolean) =>
     roles: [admin ? 'TENANT_ADMIN' : 'SERVICE_MANAGER'],
   }) as unknown as Principal;
 describe('Tenant overview maintenance filters', () => {
+  it('filters plans and counts by matching visit inside the authorized branch', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const repo = new PlansRepository({
+      maintenancePlan: { findMany, count },
+    } as unknown as PrismaService);
+    const service = new PlansService(repo, {} as AssetClient);
+    const page = { page: 1, pageSize: 20 };
+    await service.list(principal(false), { ...page, taskStatus: 'FAILED' });
+    const where = findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ tenantId, branchId, tasks: { some: { status: 'FAILED' } } });
+    expect(count).toHaveBeenCalledWith({ where });
+    await service.list(principal(false), { ...page, taskStatus: 'FAILED_CHECKS' });
+    expect(findMany.mock.calls[1][0].where.tasks.some).toEqual({
+      status: 'COMPLETED',
+      completionSummary: { path: ['checklist'], array_contains: [{ status: 'FAILED' }] },
+    });
+  });
+  it('applies the primary branch to tasks, detail and replacements without a query filter', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const tx = { maintenanceTask: { findMany, count, findFirst }, $queryRaw: jest.fn() };
+    const repo = new PlansRepository({
+      ...tx, $transaction: (work: (client: typeof tx) => unknown) => work(tx),
+    } as unknown as PrismaService);
+    const service = new PlansService(repo, {} as AssetClient);
+    const manager = principal(false);
+    await service.tasks(manager, { page: 1, pageSize: 20 });
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.maintenancePlan).toEqual({ tenantId, branchId });
+    expect(count).toHaveBeenCalledWith({ where });
+    await expect(service.task(manager, 'task')).rejects.toMatchObject({ status: 404 });
+    await expect(service.replacement(manager, 'task', 'request')).rejects.toMatchObject({ status: 404 });
+    expect(findFirst).toHaveBeenCalledTimes(2);
+    for (const [args] of findFirst.mock.calls)
+      expect(args.where.maintenancePlan).toEqual({ tenantId, branchId });
+    await service.tasks(principal(true), { page: 1, pageSize: 20 });
+    expect(findMany.mock.calls[1][0].where.maintenancePlan).toEqual({ tenantId });
+  });
+  it('enforces plan scope on history, counts and task journeys while preserving customer sites', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const plan = jest.fn().mockResolvedValue(null);
+    const task = jest.fn().mockResolvedValue(null);
+    const service = new JourneyService({
+      maintenanceHistory: { findMany, count },
+      maintenancePlan: { findFirst: plan },
+      maintenanceTask: { findFirst: task },
+    } as unknown as PrismaService);
+    const page = { page: 1, pageSize: 20 };
+    const manager = principal(false);
+    await service.history(manager, page);
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.plan).toEqual({ tenantId, branchId });
+    expect(count).toHaveBeenCalledWith({ where });
+    await expect(service.history(manager, { ...page, branchId: other })).rejects.toMatchObject({ status: 404 });
+    await expect(service.history({ ...manager, branchId: null }, page)).rejects.toMatchObject({ status: 403 });
+    await expect(service.history(manager, page, 'plan')).rejects.toMatchObject({ status: 404 });
+    expect(plan.mock.calls[0][0].where).toEqual({ tenantId, branchId, id: 'plan' });
+    await expect(service.task(manager, 'task', page)).rejects.toMatchObject({ status: 404 });
+    expect(task.mock.calls[0][0].where.maintenancePlan).toEqual({ tenantId, branchId });
+    await service.history(principal(true), page);
+    expect(findMany.mock.calls[1][0].where.plan).toEqual({ tenantId });
+    await service.history(principal(true), { ...page, branchId: other });
+    expect(findMany.mock.calls[2][0].where.plan).toEqual({ tenantId, branchId: other });
+    await service.history({
+      ...manager, userType: 'CUSTOMER', roles: ['CUSTOMER_SITE_MANAGER'],
+      customerId: 'customer', customerSiteId: 'site', assignmentRevision: 1,
+    }, { ...page, siteId: 'other' });
+    expect(findMany.mock.calls[3][0].where.plan).toEqual({ tenantId, customerId: 'customer', customerSiteId: 'site' });
+  });
+  it('uses the same plan scope for summary counts and previews', async () => {
+    const plans = jest.fn().mockResolvedValue([]);
+    const tasks = jest.fn().mockResolvedValue([]);
+    const service = new JourneyService({
+      maintenancePlan: { groupBy: plans, fields: { endDate: {} }, findFirst: jest.fn(), count: jest.fn() },
+      maintenanceTask: { groupBy: tasks, findMany: tasks, count: jest.fn() },
+    } as unknown as PrismaService);
+    await service.summary(principal(false));
+    expect(plans.mock.calls[0][0].where).toEqual({ tenantId, branchId });
+    for (const [args] of tasks.mock.calls)
+      expect(args.where.maintenancePlan).toEqual({ tenantId, branchId });
+  });
   it('keeps overdue rows and counts on the same tenant and branch predicate', async () => {
     const findMany = jest.fn().mockResolvedValue([]),
       count = jest.fn().mockResolvedValue(0);

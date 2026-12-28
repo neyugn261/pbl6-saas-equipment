@@ -78,12 +78,13 @@ test('historical custom count is preserved during a price revision and errors le
 });
 
 test('model page opens package creation only on demand and passes existing revisions to the editor',()=>{
+  let modelStatus = 'ACTIVE';
   const h=hooks(),tab=webTab(async()=>{throw Error('Unexpected fetch');});const existing={id:'package',code:'BT-01',revision:1,status:'ACTIVE',body:{name:'Gói chuẩn',durationMonths:12,frequencyUnit:'MONTH',frequencyValue:3,occurrenceCount:4,price:'1200000',plans:[]}};
   const Component=tab.load('routes/ServiceModelDetail.tsx',{
     react:h.react,'react/jsx-runtime':h.jsx,'lucide-react':{Plus:'plus'},'./ServicePackageEditor':{ServicePackageEditor:'package-editor'},
     '../components/Badges':{StatusBadge:'badge'},'../features/workspace/ServiceDetailUI':{ServiceCard:'card',ServiceFacts:'facts'},'../api/client':{api:{}},
     '../auth/session':{...tab.session,useSession:()=>({profile:{roles:['SERVICE_MANAGER']}})},
-    './registration-data':{errorText:e=>e.message,useDirectory:(_area,path)=>({loading:false,error:'',value:path.startsWith('/equipment-models/')?{name:'Model test'}:path.startsWith('/maintenance-packages/')?{items:[existing]}:{items:[]}})},
+    './registration-data':{errorText:e=>e.message,useDirectory:(_area,path)=>({loading:false,error:'',value:path.startsWith('/equipment-models/')?{name:'Model test',status:modelStatus}:path.startsWith('/maintenance-packages/')?{items:[existing]}:{items:[]}})},
     './registration-shared':{SetupPage:'page',LoadState:'load'},
   }).ServiceModelDetail;
   const render=()=>h.render(Component,{modelId:'model',back:'/app/service-catalogue'});
@@ -91,4 +92,9 @@ test('model page opens package creation only on demand and passes existing revis
   const card=nodes(render(),n=>n.type==='card'&&n.props.title==='Gói bảo trì theo model')[0];card.props.actions.props.onClick();
   let editor=nodes(render(),n=>n.type==='package-editor')[0];assert.ok(editor);assert.equal(editor.props.existing,undefined);editor.props.close();
   nodes(render(),n=>n.type==='button'&&n.props.children==='Tạo phiên bản mới')[0].props.onClick();editor=nodes(render(),n=>n.type==='package-editor')[0];assert.equal(editor.props.existing.code,'BT-01');
+  modelStatus = 'INACTIVE';
+  const inactive = render();
+  assert.equal(nodes(inactive, n => n.type === 'package-editor').length, 0);
+  assert.equal(nodes(inactive, n => n.type === 'button' && n.props.children === 'Tạo phiên bản mới').length, 0);
+  assert.equal(nodes(inactive, n => n.type === 'card' && n.props.title === 'Gói bảo trì theo model')[0].props.actions, false);
 });

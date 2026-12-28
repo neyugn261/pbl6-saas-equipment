@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import {
   AllowUserTypes,
@@ -52,6 +53,7 @@ export class CatalogueController {
   ) {
     return this.service.import(p, dto.rows);
   }
+  @EquipmentScoped()
   @Post('resolve') resolve(
     @CurrentUser() p: Principal,
     @Body() dto: CatalogueResolveDto,

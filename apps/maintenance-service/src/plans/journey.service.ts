@@ -3,7 +3,8 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { dataScope, siteScopeWhere, type Principal } from '@pbl6/auth';
+import { assertBranchAccess, branchDataScope, dataScope, type Principal } from '@pbl6/auth';
+import { planScopeWhere } from './plan-scope';
 import {
   ServiceHttpClient,
   PaginationQueryDto,
@@ -23,6 +24,7 @@ import { calendarDate, dateText, vietnamToday } from '../common/calendar';
 import { planResponse, taskResponse } from './plans.service';
 
 export class JourneyQuery extends PaginationQueryDto {
+  @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsUUID() siteId?: string;
   @IsOptional() @IsUUID() equipmentId?: string;
   @IsOptional() @IsUUID() planId?: string;
@@ -41,8 +43,13 @@ export class JourneyService {
     planId?: string,
     taskId?: string,
   ) {
-    const scope = dataScope(p);
+    const scope = branchDataScope(p);
     scope.customerSiteId ??= q.siteId;
+    if (q.branchId) {
+      if (p.userType !== 'TENANT_STAFF') throw new ForbiddenException();
+      assertBranchAccess(p, q.branchId);
+    }
+    const planScope = planScopeWhere(scope, q.branchId);
     if (q.from && q.to && new Date(q.from) > new Date(q.to))
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
@@ -51,7 +58,7 @@ export class JourneyService {
     if (
       planId &&
       !(await this.db.maintenancePlan.findFirst({
-        where: { ...siteScopeWhere(scope), id: planId },
+        where: { ...planScope, id: planId },
       }))
     )
       throw missing();
@@ -61,7 +68,7 @@ export class JourneyService {
         where: {
           tenantId: scope.tenantId,
           id: taskId,
-          maintenancePlan: siteScopeWhere(scope),
+          maintenancePlan: planScope,
         },
       }))
     )
@@ -72,7 +79,7 @@ export class JourneyService {
         : {}),
       tenantId: scope.tenantId,
       plan: {
-        ...siteScopeWhere(scope),
+        ...planScope,
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
       },
       ...((planId ?? q.planId) ? { planId: planId ?? q.planId } : {}),
@@ -116,12 +123,12 @@ export class JourneyService {
     );
   }
   async task(p: Principal, id: string, q: JourneyQuery) {
-    const scope = dataScope(p);
+    const scope = branchDataScope(p);
     const row = await this.db.maintenanceTask.findFirst({
       where: {
         id,
         tenantId: scope.tenantId,
-        maintenancePlan: siteScopeWhere(scope),
+        maintenancePlan: planScopeWhere(scope),
       },
       include: {
         maintenancePlan: true,
@@ -220,11 +227,10 @@ export class JourneyService {
   ) {
     if (branchId && !p.roles.includes('TENANT_ADMIN'))
       throw new ForbiddenException();
-    const scope = dataScope(p);
+    const scope = branchDataScope(p);
     scope.customerSiteId ??= siteId;
     const where: Prisma.MaintenancePlanWhereInput = {
-      ...siteScopeWhere(scope),
-      ...(branchId ? { branchId } : {}),
+      ...planScopeWhere(scope, branchId),
       ...(equipmentId ? { equipmentId } : {}),
     };
     const tasks: Prisma.MaintenanceTaskWhereInput = {

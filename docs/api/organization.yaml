@@ -1358,6 +1358,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /internal/branches/{branchId}/equipment-sites:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Internal]
+      summary: Resolve site routing for the caller's active primary branch
+      x-permissions: [equipment:read]
+      x-user-types: [TENANT_STAFF]
+      responses:
+        '200':
+          description: Site IDs assigned to this branch and sites without a default servicing branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assigned, unassigned]
+                properties:
+                  assigned: { type: array, items: { type: string, format: uuid } }
+                  unassigned: { type: array, items: { type: string, format: uuid } }
+        '404': { description: Branch outside the active staff assignment }
   /internal/branches/{branchId}:
     parameters:
       - $ref: '#/components/parameters/BranchId'

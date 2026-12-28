@@ -59,7 +59,7 @@ void main() {
   );
   tearDown(() => dir.delete(recursive: true));
   Future<XFile> photo() async {
-    final file = File('${dir.path}/original.png');
+    final file = File('${dir.path}${Platform.pathSeparator}original.png');
     await file.writeAsBytes(testPng());
     return XFile(file.path);
   }

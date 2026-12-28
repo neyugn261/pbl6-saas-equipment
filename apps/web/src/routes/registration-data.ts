@@ -42,6 +42,7 @@ export function useDirectory<T>(
     | "requestsLive",
   path: string | null,
   revision = 0,
+  formatError: (error: unknown) => string = errorText,
 ) {
   const generation = getSessionGeneration();
   const key = `${area}:${path}:${revision}:${generation}:${getViewKey()}`;
@@ -60,13 +61,13 @@ export function useDirectory<T>(
         },
         (error) => {
           if (active && generation === getSessionGeneration())
-            setState({ key, value: null, error: errorText(error) });
+            setState({ key, value: null, error: formatError(error) });
         },
       );
     return () => {
       active = false;
     };
-  }, [area, path, key, generation]);
+  }, [area, path, key, generation, formatError]);
   return path === null
     ? { value: null, error: "", loading: false }
     : state.key === key

@@ -11,9 +11,7 @@ For REPAIR and WARRANTY, record the on-site diagnosis and obtain signed approval
    start, hold/resume, or complete. Only valid `allowedActions` are displayed.
 3. Before completion, enter the problem description, solution, result, and
    customer-facing summary. Submit the report with the completion action.
-4. Add JPEG, PNG, or PDF evidence within the displayed size limit. Technician
-   uploads are INTERNAL; a Service Manager controls publication to customers.
-   Report evidence is attached after the WO is completed and its report exists.
+4. After accepting a job, upload JPEG, PNG or PDF evidence under **Ảnh hiện trường và tệp công việc** on the web or **Tệp** on mobile. Choose **Chỉ nội bộ** (the default) for internal notes or **Nội bộ và khách hàng** for files the customer may see and download immediately. Check the file name and image for private information first. No manager approval is required. Report files can be attached separately after completion.
 5. If an action returns 409, refresh the WO and use the new available actions.
    Do not repeat a transition based on a stale screen. A network timeout is not
    proof that the action failed; reload the WO and report before retrying.

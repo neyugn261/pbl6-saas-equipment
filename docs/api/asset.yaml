@@ -377,6 +377,11 @@ paths:
       tags: [Equipment]
       summary: List equipment
       description: |
+        Only Tenant Admin has tenant-wide staff access. Other staff need an active primary
+        branch matching the equipment override, otherwise the site's servicing branch,
+        otherwise the selling branch. Unallocated equipment is admin-only for staff.
+        This scope also governs dossier, registration, warranty, history and QR management.
+        Out-of-scope equipment IDs return 404.
         CUSTOMER accounts only receive equipment of the customer_id in their
         token; their customerId query value is ignored. Staff may filter by a
         customer of their tenant. Search covers assetCode, serialNumber and
@@ -749,9 +754,15 @@ paths:
         First issue writes QR_CREATED history; re-print writes QR_REPRINTED
         history. Never store the token in history metadata. RETIRED equipment
         cannot receive a new code (409 EQUIPMENT_RETIRED).
+      parameters:
+        - name: If-None-Match
+          in: header
+          description: Use '*' to issue only if there is no active code. Existing labels stay valid.
+          schema: { type: string, enum: ['*'] }
       x-permissions: [qr:manage]
       x-user-types: [TENANT_STAFF]
       responses:
+        '412': { description: QR_ALREADY_ACTIVE when the conditional issue would replace a code }
         '201':
           description: New active code
           content:
@@ -811,12 +822,13 @@ paths:
       tags: [QR codes]
       summary: Resolve a scanned QR token to equipment
       description: |
-        CUSTOMER_USER uses /qr/member/{token}. This route requires equipment:read.
-        The QR only identifies equipment; the caller must still be logged in
-        and the equipment must be in the caller's scope (else 404, also for a
-        revoked or unknown token). An existing QR remains readable after
-        equipment retirement; Service Request rejects RETIRED equipment from
-        EquipmentRef when creating new work.
+        This authenticated route is used by Customer Admin and Customer Site
+        Manager after opening a QR. Anonymous reporters use
+        /public/equipment-by-qr/{token} and do not need an account. The QR only
+        identifies equipment; an authenticated caller must still be in scope
+        (else 404, also for a revoked or unknown token). An existing QR remains
+        readable after equipment retirement; Service Request rejects RETIRED
+        equipment from EquipmentRef when creating new work.
       x-permissions: [equipment:read]
       x-user-types: [TENANT_STAFF, CUSTOMER]
       responses:

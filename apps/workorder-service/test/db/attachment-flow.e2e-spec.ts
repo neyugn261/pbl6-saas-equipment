@@ -139,6 +139,13 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
       data: [
         {
           tenantId,
+          workOrderId: secondOrderId,
+          technicianId: tech.id,
+          assignedBy: actorId,
+          status: 'ACCEPTED',
+        },
+        {
+          tenantId,
           workOrderId: orderId,
           technicianId: tech.id,
           assignedBy: actorId,
@@ -172,10 +179,10 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
       .post(
         `/work-orders/${options.id ?? orderId}/${options.report ? 'service-report/' : ''}attachment-uploads`,
       )
-      .auth(options.token ?? manager, { type: 'bearer' })
+      .auth(options.token ?? technician, { type: 'bearer' })
       .set('Idempotency-Key', options.key ?? randomUUID())
       .send(options.body ?? metadata);
-  const complete = (id: string, token = manager, key = randomUUID()) =>
+  const complete = (id: string, token = technician, key = randomUUID()) =>
     request(app.getHttpServer())
       .post(`/attachment-uploads/${id}/complete`)
       .auth(token, { type: 'bearer' })
@@ -187,7 +194,7 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
         `/work-orders/${orderId}/${report ? 'service-report/' : ''}attachments`,
       )
       .auth(token, { type: 'bearer' });
-  async function attached(token = manager, report = false) {
+  async function attached(token = technician, report = false) {
     const ticket = await prepare({ token, report }).expect(201);
     await storage.put(ticket.body, bytes);
     return (await complete(ticket.body.uploadId, token).expect(200)).body;
@@ -239,7 +246,7 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     const finalKey = randomUUID();
     const response = await complete(
       ticket.body.uploadId,
-      manager,
+      technician,
       finalKey,
     ).expect(200);
     expect(response.body.visibility).toBe('INTERNAL');
@@ -248,7 +255,7 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     expect(response.body).not.toHaveProperty('uploadUrl');
     const again = await complete(
       ticket.body.uploadId,
-      manager,
+      technician,
       finalKey,
     ).expect(200);
     expect(again.body.id).toBe(response.body.id);
@@ -315,10 +322,10 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     ).toBe('IDEMPOTENCY_KEY_REUSED');
     await storage.put(first.body, bytes);
     const completeKey = randomUUID();
-    await complete(first.body.uploadId, manager, completeKey).expect(200);
+    await complete(first.body.uploadId, technician, completeKey).expect(200);
     const second = await prepare().expect(201);
     expect(
-      (await complete(second.body.uploadId, manager, completeKey).expect(409))
+      (await complete(second.body.uploadId, technician, completeKey).expect(409))
         .body.code,
     ).toBe('IDEMPOTENCY_KEY_REUSED');
   });
@@ -343,8 +350,8 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     await storage.put(ticket.body, bytes);
     const key = randomUUID();
     const results = await Promise.all([
-      complete(ticket.body.uploadId, manager, key),
-      complete(ticket.body.uploadId, manager, key),
+      complete(ticket.body.uploadId, technician, key),
+      complete(ticket.body.uploadId, technician, key),
     ]);
     expect(results.some((r) => r.status === 200)).toBe(true);
     expect(results.every((r) => [200, 409].includes(r.status))).toBe(true);
@@ -363,6 +370,7 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     await prepare({ token: customer }).expect(403);
     await prepare({ token: admin }).expect(403);
     await prepare({ token: otherManager }).expect(404);
+    await prepare({ token: manager }).expect(403);
     await prepare({ token: past }).expect(403);
     const ticket = await prepare({ token: technician }).expect(201);
     await storage.put(ticket.body, bytes);
@@ -391,6 +399,9 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     await complete(ticket.body.uploadId, technician).expect(403);
     expect((await list().expect(200)).body.total).toBe(0);
     storage.afterRead = undefined;
+    await db.workOrderAssignment.create({
+      data: { tenantId, workOrderId: orderId, technicianId: techId, assignedBy: actorId, status: 'ACCEPTED' },
+    });
     const next = await prepare().expect(201);
     await storage.put(next.body, bytes);
     storage.afterWrite = async () => {
@@ -422,7 +433,7 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     }
     expect((await list().expect(200)).body.total).toBe(0);
   });
-  it('validates headers/DTO/filename/type/size and prevents technician publication at prepare', async () => {
+  it('validates headers/DTO/filename/type/size and allows immediate technician publication at prepare', async () => {
     await request(app.getHttpServer())
       .post(`/work-orders/${orderId}/attachment-uploads`)
       .auth(manager, { type: 'bearer' })
@@ -439,10 +450,12 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
       ).body.code,
     ).toBe('ATTACHMENT_TYPE_UNSUPPORTED');
     await prepare({ body: { ...metadata, sizeBytes: 10_485_761 } }).expect(413);
-    await prepare({
+    const shared = await prepare({
       token: technician,
       body: { ...metadata, visibility: 'CUSTOMER' },
-    }).expect(403);
+    }).expect(201);
+    await storage.put(shared.body, bytes);
+    expect((await complete(shared.body.uploadId).expect(200)).body.visibility).toBe('CUSTOMER');
     const ticket = await prepare().expect(201);
     await request(app.getHttpServer())
       .post(`/attachment-uploads/${ticket.body.uploadId}/complete`)
@@ -555,11 +568,11 @@ describe(`M3 A2/A3 attachment HTTP + PostgreSQL (${real ? 'REAL MinIO' : 'explic
     const key = randomUUID();
     storage.failRead = true;
     expect(
-      (await complete(ticket.body.uploadId, manager, key).expect(503)).body
+      (await complete(ticket.body.uploadId, technician, key).expect(503)).body
         .code,
     ).toBe('ATTACHMENT_STORAGE_UNAVAILABLE');
     storage.failRead = false;
-    const file = await complete(ticket.body.uploadId, manager, key).expect(200);
+    const file = await complete(ticket.body.uploadId, technician, key).expect(200);
     const row = await db.workOrderAttachment.findUniqueOrThrow({
       where: { id: file.body.id },
     });

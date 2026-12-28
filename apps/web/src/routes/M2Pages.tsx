@@ -37,7 +37,7 @@ import {
   AppliedPolicyPanel,
 } from "./ModelPolicyPanels";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { getSessionGeneration, useSession } from "../auth/session";
 import type { Page } from "../types/domain";
@@ -173,7 +173,7 @@ function useRemote<T>(key: string, load: () => Promise<T>) {
             error:
               error instanceof ApiError
                 ? `${error.status} · ${error.message}`
-                : String(error),
+                : error instanceof Error ? error.message : String(error),
             loading: false,
           });
       },
@@ -379,17 +379,17 @@ function HistoryRows({
                 </Link>
               </p>
             )}
-          {Boolean(item.planId) && (
+          {Boolean(item.planId) && !item.taskId && (
             <p>
-              <Link to={`/app/maintenance/${item.planId}?kind=plan`}>
+              <Link to={`${base}/maintenance/${item.planId}?kind=plan`}>
                 Mở kế hoạch liên quan
               </Link>
             </p>
           )}
           {Boolean(item.taskId) && (
             <p>
-              <Link to={`/app/maintenance/${item.taskId}?kind=task`}>
-                Mở công việc bảo trì liên quan
+              <Link to={`${base}/maintenance/${item.taskId}?kind=task`}>
+                Mở kỳ bảo trì liên quan
               </Link>
             </p>
           )}
@@ -847,7 +847,11 @@ export function DossierPage() {
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const state = useRemote<Dossier>(`dossier:${id}:${revision}`, () =>
-    api.assetM2(`/equipment/${id}/dossier`),
+    api.assetM2<Dossier>(`/equipment/${id}/dossier`).catch((error) => {
+      if (error instanceof ApiError && [403, 404].includes(error.status))
+        throw new Error("Thiết bị không tồn tại hoặc nằm ngoài phạm vi quản lý của bạn.");
+      throw error;
+    }),
   );
   const dossier = state.value;
   const sellerImport = dossier?.equipment.sellerImport;
@@ -1428,14 +1432,9 @@ export function DossierPage() {
                                 aria-label="Tra cứu bảo trì"
                               >
                                 <Link
-                                  to={`${base}/equipment/${id}/maintenance-plans`}
+                                  to={`${base}/maintenance?equipmentId=${id}`}
                                 >
-                                  Xem kế hoạch
-                                </Link>
-                                <Link
-                                  to={`${base}/equipment/${id}/maintenance-tasks`}
-                                >
-                                  Xem công việc
+                                  Xem kế hoạch và các kỳ bảo trì
                                 </Link>
                               </nav>
                             )}
@@ -1645,7 +1644,7 @@ const emptyHistoryFilter: HistoryFilter = {
   to: "",
   sort: "-occurredAt",
 };
-export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
+export function HistoryFeedPage({ equipmentId, embedded = false }: { equipmentId?: string; embedded?: boolean }) {
   const { pathname } = useLocation();
   const { profile } = useSession();
   const [draft, setDraft] = useState<HistoryFilter>(emptyHistoryFilter);
@@ -1686,7 +1685,7 @@ export function HistoryFeedPage({ equipmentId }: { equipmentId?: string }) {
     "Các sự kiện đã ghi nhận từ hồ sơ thiết bị, bàn giao, bảo hành và lịch sử dịch vụ. Phạm vi này không bao gồm toàn bộ nhật ký của mọi phân hệ.";
   return (
     <div className="m2-page equipment-history-page">
-      {equipmentId ? (
+      {embedded ? null : equipmentId ? (
         <ServiceHeader
           back={`${base}/equipment/${equipmentId}`}
           backLabel="Về hồ sơ thiết bị"
@@ -2497,6 +2496,7 @@ function WorkOrderControls({
 }
 
 export function WorkOrderPage() {
+  const { profile } = useSession();
   const { id } = useParams();
   const [revision, setRevision] = useState(0);
   const state = useRemote<Row>(`wo:${id}:${revision}`, () =>
@@ -2509,6 +2509,10 @@ export function WorkOrderPage() {
         ? api.assetM2(`/equipment/${state.value.equipmentId}/work-orders/${id}`)
         : Promise.resolve({ status: "NOT_FOUND", data: null }),
   );
+  const assignment = state.value?.currentAssignment as Row | null | undefined;
+  const canUploadEvidence = Boolean(profile?.roles.includes("TECHNICIAN") && profile.id &&
+    assignment?.technicianUserId === profile.id && assignment?.status === "ACCEPTED" &&
+    ["ACCEPTED", "TRAVELLING", "IN_PROGRESS", "ON_HOLD"].includes(String(state.value?.status)));
   return (
     <div className="m2-page sd-page">
       <ServiceHeader
@@ -2563,6 +2567,12 @@ export function WorkOrderPage() {
           id={id}
           changed={() => setRevision((v) => v + 1)}
         />
+      )}
+      {state.value && id && (
+        <div className="sq-report">
+          <AttachmentsPanel key={id} kind="WORK_ORDER" workOrderId={id} refreshKey={revision}
+            title="Ảnh hiện trường và tệp công việc" canUpload={canUploadEvidence} />
+        </div>
       )}
       {state.value && id && (
         <WorkOrderControls
@@ -2655,6 +2665,10 @@ export function WorkOrderPage() {
                         {id && (
                           <AttachmentsPanel
                             kind="SERVICE_REPORT"
+                            canUpload={state.value?.status === "COMPLETED" &&
+                              Boolean(profile?.id && profile.roles.includes("TECHNICIAN") &&
+                                (row.assignments as Section<Row[]> | undefined)?.data?.some(item =>
+                                  item.technicianUserId === profile.id && item.technicianId === report.technicianId))}
                             workOrderId={id}
                           />
                         )}
@@ -3245,16 +3259,6 @@ function PlanOverview({ plan, equipment }: { plan: Row; equipment?: Row | null }
           ...(plan.lastCompletedAt ? [{ label: "Hoàn tất gần nhất", value: date(plan.lastCompletedAt) }] : []),
           { label: "Ngày kết thúc", value: plan.endDate ? date(plan.endDate) : plan.termMode === "UNLIMITED" ? "Không giới hạn" : "Chưa xác định" },
         ]}/>
-        {dates.length > 0 && <ol className="maintenance-occurrences" aria-label="Các kỳ bảo trì">
-          {dates.map((day, index) => {
-            const next = hasNext && day === plan.nextDueDate;
-            return <li key={day} aria-current={next ? "date" : undefined}>
-              <span>Kỳ {index + 1}</span>
-              <time dateTime={day}>{date(day)}</time>
-              {next && <small>Tiếp theo</small>}
-            </li>;
-          })}
-        </ol>}
         <p className="maintenance-schedule-note">Hoàn tất muộn không làm dời kỳ kế tiếp. Điều chỉnh chỉ áp dụng cho các kỳ chưa tạo công việc.</p>
       </ServiceCard>
       <MaintenancePolicyDetails record={plan} planOverview />
@@ -3264,43 +3268,110 @@ function PlanOverview({ plan, equipment }: { plan: Row; equipment?: Row | null }
 
 const emptyMaintenanceHistoryFilter = { eventType: "", from: "", to: "" };
 
-export function MaintenanceRecordPage() {
-  const { id } = useParams();
-  const { search, pathname, state: entry } = useLocation();
-  const { profile } = useSession();
-  const [revision, setRevision] = useState(0);
+type MaintenanceVisit = { day: string; task?: Row };
+
+async function loadPlanTasks(planId: string) {
+  const tasks: Row[] = [];
+  for (let page = 1; ; page++) {
+    const params = new URLSearchParams({ planId, page: String(page), pageSize: "100" });
+    const result = await api.maintenance<Page<Row>>("/maintenance-tasks?" + params);
+    tasks.push(...result.items);
+    if (tasks.length >= result.total || result.items.length === 0) return tasks;
+  }
+}
+
+function planVisits(plan: Row, tasks: Row[]): MaintenanceVisit[] {
+  const days = new Map<string, MaintenanceVisit>();
+  // For recurring schedules only the next date is authoritative until more tasks exist.
+  const fixed = Array.isArray(plan.fixedDates) ? plan.fixedDates.map(String) : [];
+  for (const day of fixed) days.set(day, { day });
+  if (plan.hasNextOccurrence !== false && plan.nextDueDate) {
+    const day = String(plan.nextDueDate);
+    days.set(day, { day });
+  }
+  for (const task of tasks) {
+    const day = String(task.scheduledDate);
+    days.set(day, { day, task });
+  }
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+function VisitStatus({ plan, visit }: { plan: Row; visit: MaintenanceVisit }) {
+  const status = visit.task ? String(visit.task.status) : String(plan.status);
+  if (visit.task)
+    return <StatusBadge status={status} label={statusLabel[status] ?? "Đã tạo công việc"} />;
+  if (status !== "ACTIVE")
+    return <StatusBadge status={status} label={statusLabel[status] ?? "Chưa tạo công việc"} />;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  if (visit.day <= today) return <StatusBadge status="NEW" label="Chờ tạo công việc" />;
+  return plan.nextDueDate === visit.day
+    ? <StatusBadge status="REVIEWING" label="Kỳ tiếp theo" />
+    : <StatusBadge status="UPCOMING" label="Chưa đến hạn" />;
+}
+
+function PlanVisits({ plan, revision, staff, open }: {
+  plan: Row; revision: number; staff: boolean; open: (id: string) => void;
+}) {
+  const tasks = useRemote<Row[]>("plan-visits:" + plan.id + ":" + revision,
+    () => loadPlanTasks(String(plan.id)));
+  const [page, setPage] = useState(1);
+  const visits = planVisits(plan, tasks.value ?? []);
+  const pageSize = 10;
+  const current = Math.min(page, Math.max(1, Math.ceil(visits.length / pageSize)));
+  const offset = (current - 1) * pageSize;
+  return (
+    <div className="maintenance-visits">
+      <ServiceCard title="Các kỳ bảo trì" flushBody>
+        <Result state={tasks}>
+          {visits.length ? <>
+            <div className="ws-table-wrap">
+              <table className="ws-table" aria-label="Các kỳ bảo trì">
+                <thead><tr>
+                  <th>Kỳ</th><th>Ngày bảo trì</th><th>Trạng thái</th>
+                  {staff && <th>Lệnh công việc</th>}<th>Thao tác</th>
+                </tr></thead>
+                <tbody>
+                  {visits.slice(offset, offset + pageSize).map((visit, index) => {
+                    const { day, task } = visit;
+                    const next = !task && plan.hasNextOccurrence !== false && day === plan.nextDueDate;
+                    return (
+                      <tr key={day} aria-current={next ? "date" : undefined}>
+                        <td data-label="Kỳ">{String(offset + index + 1).padStart(2, "0")}</td>
+                        <td data-label="Ngày bảo trì"><time dateTime={day}>{date(day)}</time></td>
+                        <td data-label="Trạng thái"><VisitStatus plan={plan} visit={visit} /></td>
+                        {staff && <td data-label="Lệnh công việc">
+                          {task?.workOrderId ? <RelatedName area="workorders"
+                            path={"/work-orders/" + task.workOrderId}
+                            to={"/app/work-orders/" + task.workOrderId}
+                            fallback="Xem lệnh" /> : "—"}
+                        </td>}
+                        <td data-label="Thao tác">
+                          {task ? <button className="ws-button ws-button--secondary" type="button"
+                            aria-label={"Chi tiết kỳ " + date(day)} onClick={() => open(String(task.id))}>
+                            <Eye size={15} aria-hidden="true" /> Chi tiết
+                          </button> : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {visits.length > pageSize &&
+              <Pagination page={current} total={visits.length} pageSize={pageSize} onChange={setPage} />}
+          </> : <p>Chưa có kỳ bảo trì nào được lên lịch.</p>}
+        </Result>
+      </ServiceCard>
+    </div>
+  );
+}
+
+function useRecordHistory(kind: "plan" | "task", id: string, revision: number, open?: (id: string) => void) {
+  const path = "/" + (kind === "plan" ? "maintenance-plans" : "maintenance-tasks") + "/" + id;
   const [historyPageNo, setHistoryPageNo] = useState(1);
   const [historyDraft, setHistoryDraft] = useState(emptyMaintenanceHistoryFilter);
   const [historyFilter, setHistoryFilter] = useState(emptyMaintenanceHistoryFilter);
   const invalidDates = Boolean(historyDraft.from && historyDraft.to && historyDraft.from > historyDraft.to);
-  const [actionError, setActionError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [actionResult, setActionResult] = useState("");
-  const replacementRequestId = useRef<string | null>(null);
-  const replacementKey = `pbl6.m2.replacement.${profile?.tenantId ?? "none"}.${profile?.id ?? "none"}.${id ?? "none"}`;
-  useEffect(() => {
-    replacementRequestId.current = sessionStorage.getItem(replacementKey);
-  }, [replacementKey]);
-  const kind =
-    new URLSearchParams(search).get("kind") === "task" ? "task" : "plan";
-  const path = `/${kind === "task" ? "maintenance-tasks" : "maintenance-plans"}/${id}`;
-  const state = useRemote<Row>(`${path}:${revision}`, () =>
-    api.maintenance(path),
-  );
-  const equipmentLabel = useRemote<Row | null>(
-    `maintenance-equipment:${state.value?.equipmentId}:${revision}`,
-    () =>
-      state.value?.equipmentId
-        ? api.assetM2(`/equipment/${state.value.equipmentId}`)
-        : Promise.resolve(null),
-  );
-  const workOrderLabel = useRemote<Row | null>(
-    `maintenance-order:${state.value?.workOrderId}:${revision}`,
-    () =>
-      state.value?.workOrderId && profile?.userType === "TENANT_STAFF"
-        ? api.workorders(`/work-orders/${state.value.workOrderId}`)
-        : Promise.resolve(null),
-  );
   const historyParams = new URLSearchParams({
     page: String(historyPageNo),
     pageSize: "20",
@@ -3312,8 +3383,8 @@ export function MaintenanceRecordPage() {
   if (historyFilter.to)
     historyParams.set("to", historyFilter.to + "T23:59:59.999+07:00");
   const historyPath = `${path}/${kind === "task" ? "journey" : "history"}?${historyParams}`;
-  const history = useRemote<Row | Page<Row> | null>(`${historyPath}:${revision}:${state.value?.id}`, () =>
-    state.value ? api.maintenance(historyPath) : Promise.resolve(null),
+  const history = useRemote<Row | Page<Row> | null>(`${historyPath}:${revision}`, () =>
+    api.maintenance(historyPath),
   );
   const journey =
     kind === "task" ? (history.value as Row | undefined) : undefined;
@@ -3321,9 +3392,187 @@ export function MaintenanceRecordPage() {
     kind === "task"
       ? (journey?.history as Page<Row> | undefined)
       : (history.value as Page<Row> | undefined);
-  const pendingReplacement =
-    Array.isArray(journey?.replacements) &&
-    journey.replacements.some((row: Row) => row.status === "PENDING");
+  const panel = (
+    <section className="ws-card maintenance-record-history" aria-label="Lịch sử bảo trì">
+      <form
+        className="record-history-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (invalidDates) return;
+          setHistoryFilter(historyDraft);
+          setHistoryPageNo(1);
+        }}
+      >
+        <label>
+          Loại sự kiện
+          <select
+            value={historyDraft.eventType}
+            onChange={(event) =>
+              setHistoryDraft((current) => ({
+                ...current,
+                eventType: event.target.value,
+              }))
+            }
+          >
+            <option value="">Tất cả sự kiện</option>
+            {Object.entries(maintenanceHistoryNames).map(
+              ([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+        <label>
+          Từ ngày
+          <input
+            type="date"
+            value={historyDraft.from}
+            onChange={(event) =>
+              setHistoryDraft((current) => ({
+                ...current,
+                from: event.target.value,
+              }))
+            }
+          />
+        </label>
+        <label>
+          Đến ngày
+          <input
+            type="date"
+            aria-invalid={invalidDates}
+            value={historyDraft.to}
+            onChange={(event) =>
+              setHistoryDraft((current) => ({
+                ...current,
+                to: event.target.value,
+              }))
+            }
+          />
+        </label>
+        <div className="record-history-actions">
+          <button className="ws-button" type="submit" disabled={invalidDates}>
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            Lọc
+          </button>
+          <button
+            className="ws-button ws-button--secondary"
+            type="button"
+            onClick={() => {
+              setHistoryDraft(emptyMaintenanceHistoryFilter);
+              setHistoryFilter(emptyMaintenanceHistoryFilter);
+              setHistoryPageNo(1);
+            }}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+        {invalidDates && <p role="alert">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
+      </form>
+      <Result state={history}>
+        {historyPage && (historyPage.items.length ? (
+          <>
+            <HistoryTable
+              label="Lịch sử bảo trì"
+              items={historyPage.items}
+              eventLabel={eventLabel}
+              recordKind={kind}
+              openVisit={open}
+              visibleChangeFields={maintenanceHistoryChangeFields}
+            />
+            <Pagination
+              page={historyPageNo}
+              total={historyPage.total}
+              onChange={setHistoryPageNo}
+            />
+          </>
+        ) : (
+          <EmptyState
+            title="Chưa có hoạt động bảo trì"
+            description={historyFilter.eventType || historyFilter.from || historyFilter.to
+              ? "Thử đổi khoảng ngày hoặc xóa bộ lọc để xem các hoạt động khác."
+              : "Các thay đổi của hồ sơ sẽ xuất hiện tại đây."}
+          />
+        ))}
+      </Result>
+    </section>
+  );
+  return { history, journey, panel };
+}
+
+function PlanHistory({ id, revision, open }: { id: string; revision: number; open: (id: string) => void }) {
+  return useRecordHistory("plan", id, revision, open).panel;
+}
+
+export function OrderRecordDialog({ kind, id, orderId, close }: {
+  kind: "request" | "maintenance" | "equipment";
+  id: string;
+  orderId: string;
+  close: (refresh?: boolean) => void;
+}) {
+  const { profile } = useSession();
+  if (kind === "maintenance")
+    return <MaintenanceVisitDialog id={id} sourceOrderId={orderId} staff={profile?.userType === "TENANT_STAFF"} close={close} />;
+  return (
+    <AdminDialog className="wo-record-dialog" close={() => close()}
+      title={kind === "equipment" ? "Lịch sử thiết bị đã ghi nhận" : "Yêu cầu dịch vụ gốc"}>
+      <div className="wo-record-body">
+        {kind === "equipment" ? <HistoryFeedPage equipmentId={id} embedded /> : <OrderRequestDetails id={id} />}
+      </div>
+    </AdminDialog>
+  );
+}
+
+function OrderRequestDetails({ id }: { id: string }) {
+  const path = "/service-requests/" + id;
+  const state = useRemote<Row>(path, () => api.requestsLive(path));
+  const request = state.value;
+  return (
+    <Result state={state}>
+      {request && <>
+        <h3>{asText(request.title)}</h3>
+        <ServiceFacts items={[
+          { label: "Mã yêu cầu", value: asText(request.requestNo) },
+          { label: "Trạng thái", value: <StatusBadge status={String(request.status)} /> },
+          { label: "Ngày gửi", value: date(request.createdAt) },
+        ]} />
+        <ServiceCard title="Mô tả sự cố" actions={<PriorityBadge priority={String(request.priority)} />}>
+          <p className="sd-prose">{asText(request.description)}</p>
+        </ServiceCard>
+      </>}
+    </Result>
+  );
+}
+
+function MaintenanceVisitDialog({ id, plan, staff, close, sourceOrderId }: {
+  id: string; plan?: Row; staff: boolean; close: (refresh: boolean) => void; sourceOrderId?: string;
+}) {
+  const { profile } = useSession();
+  const [revision, setRevision] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const path = "/maintenance-tasks/" + id;
+  const { journey, history, panel } = useRecordHistory("task", id, revision);
+  const task = journey?.task as Row | undefined;
+  const orderId = staff ? task?.workOrderId : null;
+  const order = useRemote<Row | null>("visit-order:" + orderId + ":" + revision, () =>
+    orderId ? api.workorders("/work-orders/" + orderId) : Promise.resolve(null),
+  );
+  const previous = staff && Array.isArray(journey?.workOrders)
+    ? journey.workOrders.filter((link: Row) => link.workOrderId !== orderId && link.workOrderId !== sourceOrderId)
+    : [];
+  const replacements = staff && Array.isArray(journey?.replacements) ? journey.replacements : [];
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [actionResult, setActionResult] = useState("");
+  const replacementRequestId = useRef<string | null>(null);
+  const replacementKey = `pbl6.m2.replacement.${profile?.tenantId ?? "none"}.${profile?.id ?? "none"}.${id ?? "none"}`;
+  useEffect(() => {
+    replacementRequestId.current = sessionStorage.getItem(replacementKey);
+  }, [replacementKey]);
+  const pendingReplacement = replacements.some((row: Row) => row.status === "PENDING");
+  const canReplace = staff && Array.isArray(journey?.allowedActions) &&
+    journey.allowedActions.includes("request-replacement");
   useEffect(() => {
     if (!pendingReplacement) return;
     const timer = window.setInterval(
@@ -3343,7 +3592,7 @@ export function MaintenanceRecordPage() {
     ) {
       sessionStorage.removeItem(replacementKey);
       replacementRequestId.current = null;
-      setActionResult("Work Order thay thế đã được liên kết.");
+      setActionResult("Đã liên kết lệnh thay thế.");
     }
   }, [journey, replacementKey]);
   async function replace() {
@@ -3359,7 +3608,7 @@ export function MaintenanceRecordPage() {
         body: { requestId: replacementRequestId.current },
       });
       setActionResult(
-        "Đã ghi nhận yêu cầu thay thế; đang chờ Work Order Service xử lý.",
+        "Đã ghi nhận yêu cầu tạo lệnh thay thế.",
       );
       setRevision((value) => value + 1);
     } catch (error) {
@@ -3368,282 +3617,132 @@ export function MaintenanceRecordPage() {
       setBusy(false);
     }
   }
+  const current = order.value;
+  const workOrder = orderId === sourceOrderId ? asText(current?.workOrderNo ?? "Lệnh đang mở") : orderId ? (
+    <Link className="ws-text-link" to={"/app/work-orders/" + orderId}>
+      {asText(current?.workOrderNo ?? "Xem lệnh")}
+    </Link>
+  ) : null;
+  return (
+    <AdminDialog className="maintenance-visit-dialog" close={() => close(revision > 0)} busy={busy}
+      title={task ? "Kỳ bảo trì ngày " + date(task.scheduledDate) : "Chi tiết kỳ bảo trì"}
+      description={maintenanceLabel(String(plan?.name ?? (journey?.plan as Row | undefined)?.name ?? ""))}>
+      <div className="maintenance-visit-tabs" role="group" aria-label="Nội dung kỳ bảo trì">
+        <button type="button" aria-pressed={!showHistory} onClick={() => setShowHistory(false)}>Thông tin thực hiện</button>
+        <button type="button" aria-pressed={showHistory} onClick={() => setShowHistory(true)}>Lịch sử kỳ</button>
+        <RefreshButton refresh={() => setRevision(value => value + 1)} busy={busy || history.loading} />
+      </div>
+      <div className="maintenance-visit-body">
+        {showHistory ? panel : (
+          <Result state={history}>
+            {task && <>
+              <ServiceFacts items={[
+                { label: "Trạng thái kỳ", value: <StatusBadge status={String(task.status)} label={statusLabel[String(task.status)]} /> },
+                ...(orderId ? [{ label: "Lệnh công việc", value: workOrder }] : []),
+                ...(current ? [
+                  { label: "Trạng thái lệnh", value: statusLabel[String(current.status)] ?? "Chưa cập nhật" },
+                  { label: "Kỹ thuật viên", value: current.currentTechnicianId
+                    ? technicianName(current.currentTechnicianName, current.currentTechnicianEmployeeCode)
+                    : "Chưa phân công" },
+                ] : []),
+                ...(current?.scheduledStart ? [{ label: "Bắt đầu dự kiến", value: date(current.scheduledStart) }] : []),
+                ...(current?.scheduledEnd ? [{ label: "Kết thúc dự kiến", value: date(current.scheduledEnd) }] : []),
+                ...(task.completedAt ? [{ label: "Hoàn tất lúc", value: date(task.completedAt) }] : []),
+              ]} />
+              <MaintenancePolicyDetails record={task} />
+              {!staff && profile?.userType === "CUSTOMER" && (
+                <AttachmentsPanel kind="MAINTENANCE_RESULT" taskId={id} refreshKey={revision} standalone />
+              )}
+              {staff && (canReplace || previous.length > 0 || replacements.length > 0 || journey?.waitingFor || actionResult || actionError) && (
+                <div className="maintenance-visit-progress">
+                  {Boolean(journey?.waitingFor) && <p>Đang chờ {statusLabel[String(journey?.waitingFor)] ?? "xử lý lệnh công việc"}</p>}
+                  {previous.map((link: Row, index: number) => (
+                    <Link className="ws-text-link" key={String(link.workOrderId)} to={"/app/work-orders/" + link.workOrderId}>
+                      {asText(link.workOrderNo ?? "Lệnh trước " + (index + 1))} · {statusLabel[String(link.state)] ?? "Đã ghi nhận"}
+                    </Link>
+                  ))}
+                  {replacements.map((item: Row) => (
+                    <p key={String(item.requestId)}>
+                      {item.status === "LINKED" ? "Đã liên kết lệnh thay thế" :
+                        item.status === "PENDING" ? "Đang chờ xác nhận tạo lệnh thay thế" :
+                          statusLabel[String(item.status)] ?? "Chưa tạo được lệnh thay thế"}
+                    </p>
+                  ))}
+                  {canReplace && (
+                    <button className="ws-button" type="button" disabled={busy || !replacementConsumerReady} onClick={replace}>
+                      Yêu cầu lệnh công việc thay thế
+                    </button>
+                  )}
+                  {actionError && <p role="alert" className="m1-error">{actionError}</p>}
+                  {actionResult && <p role="status">{actionResult}</p>}
+                </div>
+              )}
+            </>}
+          </Result>
+        )}
+      </div>
+    </AdminDialog>
+  );
+}
+
+export function MaintenanceRecordPage() {
+  const { id = "" } = useParams();
+  const { search, pathname, state: entry } = useLocation();
+  const navigate = useNavigate();
+  const { profile } = useSession();
   const directory = pathname.startsWith("/portal") ? "/portal/maintenance" : "/app/maintenance";
   const back = typeof entry?.returnTo === "string" && entry.returnTo.split("?")[0] === directory
-    ? entry.returnTo : directory + (kind === "task" ? "?tab=tasks" : "");
+    ? entry.returnTo : directory;
+  const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState<{ planId: string; taskId: string } | null>(null);
+  const directTask = new URLSearchParams(search).get("kind") === "task" ? id : "";
+  // Existing links from work orders and notifications carry only the task ID.
+  const state = useRemote<Row>("maintenance-record:" + pathname + ":" + directTask + ":" + revision, async () => {
+    const task = directTask ? await api.maintenance<Row>("/maintenance-tasks/" + directTask) : null;
+    const planId = directTask ? task?.maintenancePlanId : id;
+    if (!planId) throw new Error("Không tìm thấy kế hoạch của kỳ bảo trì.");
+    return api.maintenance<Row>("/maintenance-plans/" + planId);
+  });
+  const plan = state.value;
+  const planId = String(plan?.id ?? "");
+  const equipmentLabel = useRemote<Row | null>(
+    "maintenance-equipment:" + plan?.equipmentId + ":" + revision,
+    () => plan?.equipmentId ? api.assetM2("/equipment/" + plan.equipmentId) : Promise.resolve(null),
+  );
+  const staff = profile?.userType === "TENANT_STAFF";
+  const taskId = directTask || (selected?.planId === planId ? selected.taskId : "");
+  const open = (taskId: string) => setSelected({ planId, taskId });
+  function close(refresh: boolean) {
+    setSelected(null);
+    if (directTask) navigate(directory + "/" + planId + "?kind=plan", { replace: true, state: entry });
+    else if (refresh) setVisitRevision(value => value + 1);
+  }
+  const [visitRevision, setVisitRevision] = useState(0);
   return (
-    <div className={kind === "plan" ? "sd-page maintenance-record" : "m2-page"}>
-      <ServiceHeader
-        back={back}
-        backLabel="Bảo trì định kỳ"
-        code={kind === "task" ? "CÔNG VIỆC BẢO TRÌ" : "KẾ HOẠCH BẢO TRÌ"}
-        title={maintenanceLabel(
-          asText(
-            state.value?.name ??
-              (kind === "task"
-                ? "Chi tiết công việc bảo trì"
-                : "Chi tiết kế hoạch bảo trì"),
-          ),
-        )}
-        description={kind === "task" ? "Theo dõi kỳ đến hạn và lịch sử thực hiện của thiết bị." : undefined}
-        status={state.value?.status}
-        actions={
-          kind === "plan" &&
-          state.value &&
-          state.value.status !== "INACTIVE" ? (
-            <MaintenanceAdjustmentButton
-              planId={id}
-              onSaved={() => setRevision((value) => value + 1)}
-            />
-          ) : undefined
-        }
+    <div className="sd-page maintenance-record">
+      <ServiceHeader back={back} backLabel="Bảo trì định kỳ" code="KẾ HOẠCH BẢO TRÌ"
+        title={maintenanceLabel(asText(plan?.name ?? "Chi tiết kế hoạch bảo trì"))}
+        status={plan?.status}
+        actions={plan && plan.status !== "INACTIVE" ? (
+          <MaintenanceAdjustmentButton planId={planId} onSaved={() => setRevision(value => value + 1)} />
+        ) : undefined}
       />
-      {kind === "task" && <ServiceNotice title="Theo dõi công việc đến hạn">
-        <p>Kiểm tra lệnh công việc liên quan để theo dõi phân công, thực hiện và báo cáo. Ngày dự kiến chưa phải lịch hẹn xác nhận.</p>
-      </ServiceNotice>}
       {state.error ? <div className="ws-error" role="alert">
         <p>{state.error.startsWith("404") ? "Không tìm thấy hồ sơ trong phạm vi được phép. Hãy kiểm tra chi nhánh phụ trách." : state.error}</p>
         <Link className="ws-text-link" to={back}>Quay lại danh sách</Link>
-      </div> : <ServiceSections
-        items={[
-          {
-            key: "overview",
-            label: kind === "plan" ? "Tổng quan" : "Thông tin công việc",
-            content: kind === "plan" ? (
-              <Result state={state}>
-                {state.value && <PlanOverview plan={state.value} equipment={equipmentLabel.value} />}
-              </Result>
-            ) : (
-              <>
-                <Result state={state}>
-                  {state.value && (
-                    <Card title="Thông tin">
-                      <Fields
-                        row={{
-                          ...state.value,
-                          equipmentName:
-                            equipmentLabel.value?.displayName ??
-                            (equipmentLabel.value?.model as Row | undefined)
-                              ?.name,
-                          assetCode: equipmentLabel.value?.assetCode,
-                          workOrderNo: workOrderLabel.value?.workOrderNo,
-                        }}
-                        fields={[
-                          ["name", "Tên"],
-                          ["status", "Trạng thái"],
-                          ["equipmentId", "Thiết bị"],
-                          ["nextDueDate", "Lần kế tiếp"],
-                          ["frequencyValue", "Chu kỳ"],
-                          ["frequencyUnit", "Đơn vị chu kỳ"],
-                          ["lastCompletedAt", "Hoàn tất gần nhất"],
-                          ["scheduledDate", "Hạn thực hiện"],
-                          ["workOrderId", "Lệnh công việc"],
-                        ]}
-                      />
-                      <p>Ngày dự kiến chưa phải lịch hẹn đã xác nhận.</p>
-                    </Card>
-                  )}
-                </Result>
-                {state.value && (
-                  <MaintenancePolicyDetails record={state.value} />
-                )}
-                {journey && (
-                  <Card title="Hành trình công việc">
-                    <button
-                      type="button"
-                      onClick={() => setRevision((value) => value + 1)}
-                    >
-                      Làm mới
-                    </button>
-                    <p>
-                      Đang chờ:{" "}
-                      {statusLabel[String(journey.waitingFor)] ??
-                        (journey.waitingFor
-                          ? "Xử lý lệnh công việc liên quan"
-                          : "Không có bước chờ")}
-                    </p>
-                    <p>
-                      Lệnh công việc:{" "}
-                      {Array.isArray(journey.workOrders)
-                        ? journey.workOrders.map(
-                            (order: Row, index: number) => (
-                              <Link
-                                key={String(order.workOrderId)}
-                                to={`/app/work-orders/${order.workOrderId}`}
-                              >
-                                {asText(
-                                  order.workOrderNo ?? `Mở lệnh ${index + 1}`,
-                                )}{" "}
-                              </Link>
-                            ),
-                          )
-                        : "—"}
-                    </p>
-                    <p>
-                      Yêu cầu thay thế:{" "}
-                      {Array.isArray(journey.replacements)
-                        ? journey.replacements.length
-                        : "—"}
-                    </p>
-                    {Array.isArray(journey.replacements) &&
-                      journey.replacements.map((item: Row) => (
-                        <p key={String(item.requestId)}>
-                          {statusLabel[String(item.status)] ??
-                            asText(item.status)}{" "}
-                          ·{" "}
-                          {item.status === "LINKED" &&
-                          item.replacementWorkOrderId ? (
-                            <Link
-                              to={`/app/work-orders/${item.replacementWorkOrderId}`}
-                            >
-                              Mở lệnh thay thế
-                            </Link>
-                          ) : (
-                            "Đang chờ xác nhận tạo lệnh thay thế"
-                          )}
-                        </p>
-                      ))}
-                    {Array.isArray(journey.allowedActions) &&
-                      journey.allowedActions.includes(
-                        "request-replacement",
-                      ) && (
-                        <>
-                          <button
-                            disabled={busy || !replacementConsumerReady}
-                            onClick={replace}
-                          >
-                            Yêu cầu lệnh công việc thay thế
-                          </button>
-                          {!replacementConsumerReady && (
-                            <p>
-                              Đang chờ Work Order Service hỗ trợ tạo lệnh thay
-                              thế.
-                            </p>
-                          )}
-                        </>
-                      )}
-                    {actionError && (
-                      <p role="alert" className="m1-error">
-                        {actionError}
-                      </p>
-                    )}
-                    {actionResult && <p role="status">{actionResult}</p>}
-                  </Card>
-                )}
-              </>
-            ),
-          },
-          {
-            key: "history",
-            label: "Lịch sử bảo trì",
-            content: (
-              <section className="ws-card maintenance-record-history" aria-label="Lịch sử bảo trì">
-                <form
-                  className="record-history-filters"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (invalidDates) return;
-                    setHistoryFilter(historyDraft);
-                    setHistoryPageNo(1);
-                  }}
-                >
-                  <label>
-                    Loại sự kiện
-                    <select
-                      value={historyDraft.eventType}
-                      onChange={(event) =>
-                        setHistoryDraft((current) => ({
-                          ...current,
-                          eventType: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Tất cả sự kiện</option>
-                      {Object.entries(maintenanceHistoryNames).map(
-                        ([code, label]) => (
-                          <option key={code} value={code}>
-                            {label}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <label>
-                    Từ ngày
-                    <input
-                      type="date"
-                      value={historyDraft.from}
-                      onChange={(event) =>
-                        setHistoryDraft((current) => ({
-                          ...current,
-                          from: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    Đến ngày
-                    <input
-                      type="date"
-                      aria-invalid={invalidDates}
-                      value={historyDraft.to}
-                      onChange={(event) =>
-                        setHistoryDraft((current) => ({
-                          ...current,
-                          to: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <div className="record-history-actions">
-                    <button className="ws-button" type="submit" disabled={invalidDates}>
-                      <SlidersHorizontal size={15} aria-hidden="true" />
-                      Lọc
-                    </button>
-                    <button
-                      className="ws-button ws-button--secondary"
-                      type="button"
-                      onClick={() => {
-                        setHistoryDraft(emptyMaintenanceHistoryFilter);
-                        setHistoryFilter(emptyMaintenanceHistoryFilter);
-                        setHistoryPageNo(1);
-                      }}
-                    >
-                      Xóa bộ lọc
-                    </button>
-                  </div>
-                  {invalidDates && <p role="alert">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
-                </form>
-                <Result state={history}>
-                  {historyPage && (historyPage.items.length ? (
-                    <>
-                      <HistoryTable
-                        label="Lịch sử bảo trì"
-                        items={historyPage.items}
-                        eventLabel={eventLabel}
-                        recordKind={kind}
-                        visibleChangeFields={maintenanceHistoryChangeFields}
-                      />
-                      <Pagination
-                        page={historyPageNo}
-                        total={historyPage.total}
-                        onChange={setHistoryPageNo}
-                      />
-                    </>
-                  ) : (
-                    <EmptyState
-                      title="Chưa có hoạt động bảo trì"
-                      description={historyFilter.eventType || historyFilter.from || historyFilter.to
-                        ? "Thử đổi khoảng ngày hoặc xóa bộ lọc để xem các hoạt động khác."
-                        : "Các thay đổi của hồ sơ sẽ xuất hiện tại đây."}
-                    />
-                  ))}
-                </Result>
-              </section>
-            ),
-          },
-        ]}
-      />}
+      </div> : <Result state={state}>
+        {plan && <>
+          <ServiceSections key={planId} items={[
+            { key: "overview", label: "Tổng quan", content: <>
+              <PlanOverview plan={plan} equipment={equipmentLabel.value} />
+              <PlanVisits plan={plan} revision={revision + visitRevision} staff={staff} open={open} />
+            </> },
+            { key: "history", label: "Lịch sử kế hoạch", content:
+              <PlanHistory id={planId} revision={revision + visitRevision} open={open} /> },
+          ]} />
+          {taskId && <MaintenanceVisitDialog key={taskId} id={taskId} plan={plan} staff={staff} close={close} />}
+        </>}
+      </Result>}
     </div>
   );
 }

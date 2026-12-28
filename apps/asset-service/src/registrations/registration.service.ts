@@ -1,3 +1,5 @@
+import { createEquipmentQr, newQrToken } from '../qr/qr.repository';
+import { assertEquipmentDestination, equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId } from '@pbl6/service-kit';
 import { importedWarranty, sellerTerms, maintenanceCommitment, sellerWarrantySnapshot } from './seller-terms';
@@ -15,7 +17,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { type Principal } from '@pbl6/auth';
 import { ServiceHttpClient, toPage, UpstreamError } from '@pbl6/service-kit';
 import { isUUID } from 'class-validator';
 import {
@@ -36,6 +38,7 @@ import { WarrantyRepository } from '../warranties/warranty.repository';
 import {
   ORGANIZATION_CLIENT,
   type OrganizationClient,
+  type SiteRef,
 } from '../organization/organization-client';
 import { auditContext, changedFields, json } from '../history/audit';
 import {
@@ -209,7 +212,7 @@ export class RegistrationService {
   }
   private async load(p: Principal, id: string, tx: Tx = this.db) {
     const row = await tx.equipmentRegistration.findFirst({
-      where: { id, tenantId: dataScope(p).tenantId },
+      where: { id, tenantId: equipmentScope(p).tenantId, equipment: equipmentWhere(equipmentScope(p)) },
     });
     if (!row) throw missing();
     return row;
@@ -218,9 +221,11 @@ export class RegistrationService {
     return this.view(await this.load(p, id), p);
   }
   async list(p: Principal, q: RegistrationQuery) {
-    const { tenantId } = dataScope(p);
+    const { tenantId } = equipmentScope(p);
+    const visible = equipmentWhere(equipmentScope(p));
     const baseWhere: Prisma.EquipmentRegistrationWhereInput = {
       tenantId,
+      equipment: visible,
       ...(q.deliveryMethod ? { deliveryMethod: q.deliveryMethod } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
@@ -229,7 +234,7 @@ export class RegistrationService {
         : {}),
     };
     const where: Prisma.EquipmentRegistrationWhereInput = q.equipmentStatus
-      ? { ...baseWhere, equipment: { is: { status: q.equipmentStatus } } }
+      ? { ...baseWhere, equipment: { is: { ...visible, status: q.equipmentStatus } } }
       : baseWhere;
     const [rows, total, grouped] = await this.db.$transaction([
       this.db.equipmentRegistration.findMany({
@@ -292,11 +297,11 @@ export class RegistrationService {
     )
       invalidInput('Actual equipment dates cannot be in the future');
   }
-  async create(p: Principal, raw: CreateRegistrationDto, key: string, transaction?: Tx, catalogueVerified = false) {
+  async create(p: Principal, raw: CreateRegistrationDto, key: string, transaction?: Tx, importSite?: SiteRef) {
     if (!isUUID(key)) invalidInput('Idempotency-Key must be a UUID');
     let normalized = canonical(raw) as CreateRegistrationDto;
     const requestedSource = equipmentSource(normalized.equipment);
-    if (this.catalogue && requestedSource.mode === 'NEW' && !catalogueVerified) {
+    if (this.catalogue && requestedSource.mode === 'NEW' && !importSite) {
       if (!normalized.serviceCommitment) invalidInput('Tiếp nhận thiết bị từ danh mục bằng Excel và mã gói đã chọn.');
       const mapped = await this.catalogue.resolveRow(p, { ...requestedSource.data,
         commissionedDate: requestedSource.data.commissionedDate ?? undefined,
@@ -304,11 +309,11 @@ export class RegistrationService {
         serviceCommitment: normalized.serviceCommitment });
       normalized = { ...normalized, warranty: mapped.warranty, serviceCommitment: mapped.serviceCommitment };
     }
-    if (this.catalogue && requestedSource.mode === 'EXISTING' && !catalogueVerified) {
-      const registered = await this.db.catalogueDevice.findFirst({ where: { tenantId: dataScope(p).tenantId, equipmentId: requestedSource.id } });
+    if (this.catalogue && requestedSource.mode === 'EXISTING' && !importSite) {
+      const registered = await this.db.catalogueDevice.findFirst({ where: { tenantId: equipmentScope(p).tenantId, equipmentId: requestedSource.id, equipment: equipmentWhere(equipmentScope(p)) } });
       if (registered) {
         if (!normalized.serviceCommitment) invalidInput('Thiết bị thuộc danh mục; tiếp nhận bằng Excel và gói đã chọn.');
-        const equipment = await this.db.equipment.findFirst({ where: { ...scopeWhere(dataScope(p)), id: requestedSource.id } });
+        const equipment = await this.db.equipment.findFirst({ where: { ...equipmentWhere(equipmentScope(p)), id: requestedSource.id } });
         if (!equipment) throw referenceError('EQUIPMENT_NOT_FOUND');
         const mapped = await this.catalogue.resolveRow(p, { modelId: equipment.modelId, assetCode: equipment.assetCode, serialNumber: equipment.serialNumber,
           purchaseDate: dateString(equipment.purchaseDate) ?? undefined, handoverDate: dateString(equipment.handoverDate) ?? undefined, serviceCommitment: normalized.serviceCommitment });
@@ -321,7 +326,7 @@ export class RegistrationService {
       normalized.warranty,
       normalized.maintenance,
     );
-    const tenantId = dataScope(p).tenantId;
+    const tenantId = equipmentScope(p).tenantId;
     const deliveryMethod = normalized.deliveryMethod;
     const importedCommitment = normalized.serviceCommitment === undefined
       ? undefined
@@ -365,7 +370,7 @@ export class RegistrationService {
           'IDEMPOTENCY_KEY_REUSED',
           'This key belongs to another request',
         );
-      return this.view(prior, p);
+      return this.view(await this.load(p, prior.id), p);
     }
     if (source.mode === 'NEW') {
       this.checkDates(source.data);
@@ -390,7 +395,7 @@ export class RegistrationService {
             'IDEMPOTENCY_KEY_REUSED',
             'This key belongs to another request',
           );
-        return replay;
+        return this.load(p, replay.id, tx);
       }
       const eq =
         source.mode === 'NEW'
@@ -464,13 +469,25 @@ export class RegistrationService {
         },
       });
       await this.audit(tx, eq, p, 'SERVICE_SETUP_DRAFT_CREATED', created.id);
+      if (importSite && source.mode === 'NEW') {
+        if (importSite.siteId !== eq.customerSiteId || importSite.customerId !== eq.customerId)
+          throw referenceError('SITE_NOT_OF_CUSTOMER');
+        await createEquipmentQr(tx, eq, {
+          actorId: p.userId,
+          roles: p.roles,
+          token: newQrToken(),
+          publicBranchId: importSite.siteStatus === 'ACTIVE'
+            ? eq.serviceBranchId ?? importSite.defaultServicingBranchId ?? eq.soldBranchId
+            : null,
+        });
+      }
       return created;
     };
     const row = transaction ? await write(transaction) : await this.db.$transaction(write);
     return this.view(row, p);
   }
   async confirmReceipt(p: Principal, equipmentId: string) {
-    if (!p.permissions.has('equipment_handover:respond') || (!p.roles.includes('CUSTOMER_ADMIN') && !p.roles.includes('CUSTOMER_SITE_MANAGER')) || !dataScope(p).customerId) throw new NotFoundException();
+    if (!p.permissions.has('equipment_handover:respond') || (!p.roles.includes('CUSTOMER_ADMIN') && !p.roles.includes('CUSTOMER_SITE_MANAGER')) || !equipmentScope(p).customerId) throw new NotFoundException();
     return this.db.$transaction(async tx => {
       const eq = await this.lockEquipment(p,equipmentId,tx);
       const row = await tx.equipmentRegistration.findUnique({
@@ -573,10 +590,10 @@ export class RegistrationService {
     return this.view(saved, p);
   }
   private async lockEquipment(p: Principal, id: string, tx: Tx) {
-    const scope = dataScope(p);
+    const scope = equipmentScope(p);
     await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     const eq = await tx.equipment.findFirst({
-      where: { ...scopeWhere(scope), ...(scope.customerSiteId ? { customerSiteId: scope.customerSiteId } : {}), id },
+      where: { ...equipmentWhere(scope), ...(scope.customerSiteId ? { customerSiteId: scope.customerSiteId } : {}), id },
     });
     if (!eq)
       throw new NotFoundException({
@@ -638,11 +655,12 @@ export class RegistrationService {
       const draft = await this.load(p, id);
       this.assertDraft(draft, expectedVersion);
       const eq = await this.db.equipment.findFirst({
-        where: { ...scopeWhere(dataScope(p)), id: draft.equipmentId },
+        where: { ...equipmentWhere(equipmentScope(p)), id: draft.equipmentId },
       });
       if (!eq) throw referenceError('EQUIPMENT_NOT_FOUND');
       this.assertDraftIdentity(draft, eq);
       validatedLocation = locationFor(eq);
+      assertEquipmentDestination(p, validatedLocation.customerSiteId, eq);
       const { customerId, customerSiteId, locationId } = validatedLocation;
       const [customer, site] = await Promise.all([
         this.organization.getCustomer(customerId, p),
@@ -850,7 +868,7 @@ export class RegistrationService {
       if (w.mode === 'CREATE')
         warrantyId = (
           await this.warrantyRepo.add(
-            dataScope(p),
+            equipmentScope(p),
             eq.id,
             p.userId,
             w,

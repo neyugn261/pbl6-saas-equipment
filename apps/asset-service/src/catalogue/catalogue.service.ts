@@ -1,3 +1,4 @@
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -509,7 +510,7 @@ export class CatalogueService {
     // A re-import must use the previously frozen package even after it is retired.
     if (device?.equipmentId) {
       const existing = await this.db.equipmentRegistration.findFirst({
-        where: { tenantId, equipmentId: device.equipmentId },
+        where: { tenantId, equipmentId: device.equipmentId, equipment: equipmentWhere(equipmentScope(p)) },
       });
       if (existing?.importedCommitment) {
         const frozen = sellerTerms(existing.importedCommitment);

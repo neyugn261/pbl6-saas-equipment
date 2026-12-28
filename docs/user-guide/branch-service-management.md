@@ -13,6 +13,8 @@ Với vai trò Service Manager, vào **Dịch vụ kỹ thuật → Quản lý d
 
 ## Điều phối bảo trì trên bàn làm việc của Service Manager
 
+Tại **Bảo trì định kỳ → Kế hoạch bảo trì**, lọc theo trạng thái kỳ và mở kế hoạch. Bảng **Các kỳ bảo trì** hiển thị ngày cố định, các kỳ đã tạo và ngày tiếp theo đã xác định. Chọn **Chi tiết** để xem công việc của kỳ trong cửa sổ, gồm lệnh liên quan, kỹ thuật viên, nội dung áp dụng, kết quả và lịch sử kỳ. Chỉ kỳ đã có công việc mới mở được chi tiết. Liên kết công việc cũ vẫn mở đúng kỳ trên kế hoạch.
+
 1. Mở **Bàn làm việc → Đến hạn bảo trì**. Danh sách gồm lệnh bảo trì chưa hoàn tất của chi nhánh có lịch bắt đầu đến hết hôm nay theo giờ Việt Nam, kể cả lệnh quá hạn.
 2. Lọc **Chờ phân công**, bấm vào dòng của thiết bị để mở **Phân công kỹ thuật viên**.
 3. Chọn kỹ thuật viên cùng chi nhánh, kiểm tra lịch, nhập giờ bắt đầu và kết thúc dự kiến rồi bấm **Xác nhận phân công**.
@@ -32,12 +34,14 @@ Với vai trò Service Manager, vào **Dịch vụ kỹ thuật → Quản lý d
 
 ## Quy tắc đơn giản của MVP
 
-- Customer, Equipment, Model và Maintenance Plan/Task dùng chung tenant; Customer Portal vẫn giới hạn theo customer. Địa điểm khách không phải chi nhánh nhà cung cấp.
+- Danh mục khách hàng, model và gói bảo trì dùng chung trong doanh nghiệp. Kế hoạch bảo trì, công việc theo kỳ và lịch sử thuộc phạm vi chi nhánh phụ trách kế hoạch. Customer Admin xem trong doanh nghiệp khách hàng, quản lý chi nhánh khách hàng xem trong địa điểm được giao.
+- Phía nhà cung cấp, chỉ Tenant Admin được xem thiết bị toàn doanh nghiệp. Nhân viên có quyền xem hoặc quản lý thiết bị chỉ thao tác trong chi nhánh chính. Hệ thống ưu tiên chi nhánh chỉ định trên thiết bị, tiếp đến chi nhánh phụ trách địa điểm khách hàng, cuối cùng là chi nhánh bán. Máy chưa phân bổ chỉ hiện với Tenant Admin.
+- Phạm vi trên áp dụng cho danh sách, số liệu, hồ sơ, biên nhận, bảo hành, lịch sử và quản lý QR. Mỗi thiết bị mới nhập thành công từ Excel được cấp một mã QR. Mở **Hồ sơ thiết bị → Mã QR thiết bị** để in tem hoặc cấu hình tra cứu công khai. Nhập lại giữ nguyên mã, kể cả khi đã tắt tra cứu hoặc thu hồi mã. Với thiết bị cũ chưa có mã, chọn **Cấp mã QR**.
 - Một nhân viên vận hành dùng một **chi nhánh chính**. Các liên kết chi nhánh phụ cũ không cấp thêm phạm vi. Tài khoản nhiều vai trò vẫn chịu giới hạn này; Tenant Admin là ngoại lệ toàn tenant.
 - Tenant Admin quản trị/xem tổng và phân bổ hồ sơ. Các quyền duyệt yêu cầu/xuất kho vẫn theo catalog, không tự cấp toàn bộ nghiệp vụ cho admin.
 - SERVICE_MANAGER có sẵn toàn bộ quyền tiếp nhận và điều phối. DISPATCHER giữ cho tài khoản cũ, không nhận lời mời hay người giữ role mới; muốn chuyển người cũ sang SERVICE_MANAGER thì admin đổi role rõ ràng.
 - Thay site routing ảnh hưởng ca mới; không sửa chi nhánh, thời hạn bảo hành hoặc lịch sử ca đã có. Chưa triển khai điều chuyển ca đang làm hoặc mượn kỹ thuật viên chéo chi nhánh.
-- Danh sách kế hoạch bảo trì của Service Manager chỉ hiện kế hoạch thuộc chi nhánh được giao, cùng phạm vi với xem chi tiết và điều chỉnh. Kế hoạch tạo thủ công bởi Service Manager nhận chi nhánh của người tạo. Tenant Admin xem toàn doanh nghiệp. Khách hàng xem theo quyền doanh nghiệp và cơ sở. WO phát sinh mới được giao về chi nhánh. Khi chưa nhận routing, WO vào hàng chờ; bản routing đầu tiên có thể phân bổ WO maintenance còn CREATED/chưa có assignment. Consumer không gọi HTTP bằng token giả.
+- Danh sách kế hoạch bảo trì của Service Manager chỉ hiện kế hoạch thuộc chi nhánh được giao, cùng phạm vi với xem chi tiết và điều chỉnh. Công việc, yêu cầu lệnh thay thế, lịch sử và số liệu tổng hợp dùng cùng chi nhánh của kế hoạch. Quản lý dịch vụ chỉ thấy các dòng thuộc chi nhánh phụ trách trong hàng chờ lập lịch. Tenant Admin thấy cả các dòng chưa xác định chi nhánh. Kế hoạch tạo thủ công bởi Service Manager nhận chi nhánh của người tạo. Tenant Admin xem toàn doanh nghiệp. Khách hàng xem theo quyền doanh nghiệp và cơ sở. WO phát sinh mới được giao về chi nhánh. Khi chưa nhận routing, WO vào hàng chờ; bản routing đầu tiên có thể phân bổ WO maintenance còn CREATED/chưa có assignment. Consumer không gọi HTTP bằng token giả.
 
 ## Cập nhật môi trường
 
@@ -86,3 +90,7 @@ pnpm test:branch-scope
 ```
 
 Browser dùng backend/Identity thật, không fixture HTTP. Playwright nằm ngoài dependency ứng dụng. Ảnh/kết quả mặc định ở `/tmp/pbl6-branch-browser/results`.
+
+## Hồ sơ và ảnh hiện trường
+
+Trong lệnh công việc, mở **Hồ sơ liên quan** để xem kỳ bảo trì, yêu cầu gốc hoặc lịch sử thiết bị trong cửa sổ. Kỹ thuật viên đã nhận lệnh chọn phạm vi khi gửi ảnh. Quản lý dịch vụ xem, tải xuống và dùng **Chia sẻ với khách hàng** hoặc **Chuyển về nội bộ** trên từng tệp. Quản lý không gửi ảnh thay kỹ thuật viên ở mục hiện trường. Quyền đính kèm tài liệu báo cáo sau khi hoàn tất được giữ riêng.

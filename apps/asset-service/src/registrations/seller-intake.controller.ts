@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import {
   Body,
   Controller,
@@ -21,6 +22,7 @@ import {
 @Controller('seller-intake')
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
+@EquipmentScoped()
 export class SellerIntakeController {
   constructor(private readonly service: SellerIntakeService) {}
   @Post('resolve-codes') resolve(
@@ -42,6 +44,7 @@ export class SellerIntakeController {
 @Controller('seller-intake/customers')
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('customer:read')
+@EquipmentScoped()
 export class ImportedCustomerRepresentativeController {
   constructor(private readonly service: SellerIntakeService) {}
 
@@ -53,6 +56,7 @@ export class ImportedCustomerRepresentativeController {
 @Controller('equipment')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
 @RequirePermissions('equipment:read')
+@EquipmentScoped()
 export class SellerEntitlementController {
   constructor(private readonly service: SellerIntakeService) {}
   @Get(':id/service-entitlements') get(

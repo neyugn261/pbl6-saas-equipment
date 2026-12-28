@@ -6,11 +6,8 @@ import { creators, has } from '../auth/access'
 import { useSession } from '../auth/session'
 import type { EquipmentRecord } from '../types/domain'
 
-import { MemberQr } from './SiteMembers'
 export default function QrPage() {
-  const {profile}=useSession()
-  const {token}=useParams()
-  return profile?.roles.includes('CUSTOMER_USER') && token ? <MemberQr key={token} token={token}/> : <EquipmentQr/>
+  return <EquipmentQr/>
 }
 function EquipmentQr() {
   const { token } = useParams()

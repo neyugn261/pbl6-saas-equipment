@@ -1,3 +1,5 @@
+import type { SiteRef } from '../organization/organization-client';
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
   HttpException,
@@ -157,7 +159,7 @@ export class BulkHandoverService {
       where: {
         tenantId: dataScope(p).tenantId,
         importedCommitment: { not: Prisma.DbNull },
-        equipment: { modelId },
+        equipment: { ...equipmentWhere(equipmentScope(p)), modelId },
       },
       include: {
         equipment: {
@@ -369,7 +371,7 @@ export class BulkHandoverService {
     // Read all matches: code and model/serial may collide with two different machines.
     const matches = await db.equipment.findMany({
       where: {
-        tenantId: dataScope(p).tenantId,
+        ...equipmentWhere(equipmentScope(p)),
         OR: [
           { assetCode: { equals: row.assetCode.trim(), mode: 'insensitive' } },
           ...(row.modelId
@@ -498,7 +500,7 @@ export class BulkHandoverService {
       }),
     };
   }
-  async preview(p: Principal, input: BulkInput) {
+  async preview(p: Principal, input: BulkInput, validatedSites?: Map<string, SiteRef>) {
     const packages: PackageResolutionCache = new Map();
     const rows = this.rows(input);
     const catalog = await planWorkbookCatalog(
@@ -768,9 +770,10 @@ export class BulkHandoverService {
           serialNumber: undefined,
         });
         if (!validatedInputs.has(validationKey)) {
-          if (modelId)
-            await this.equipment.validateCreate(p, { ...details, modelId });
-          else await this.equipment.validateCreateDetails(p, details);
+          const site = modelId
+            ? await this.equipment.validateCreate(p, { ...details, modelId })
+            : await this.equipment.validateCreateDetails(p, details);
+          validatedSites?.set(details.customerSiteId, site);
           validatedInputs.add(validationKey);
         }
         const match = await this.existing(p, input, {
@@ -859,8 +862,10 @@ export class BulkHandoverService {
     const prior = await this.db.bulkHandover.findFirst({
       where: { id: key, tenantId, actorId: p.userId },
     });
-    if (prior) return this.replay(prior, hash);
-    const check = await this.preview(p, input);
+    if (prior) return this.replay(p, prior, hash);
+    // Reuse live routing from commit-time validation without remote calls inside the transaction.
+    const validatedSites = new Map<string, SiteRef>();
+    const check = await this.preview(p, input, validatedSites);
     if (!check.valid && !input.allowPartial) {
       throw new UnprocessableEntityException({
         code: 'BULK_VALIDATION_FAILED',
@@ -881,7 +886,7 @@ export class BulkHandoverService {
         const replay = await tx.bulkHandover.findFirst({
           where: { id: key, tenantId, actorId: p.userId },
         });
-        if (replay) return this.replay(replay, hash);
+        if (replay) return this.replay(p, replay, hash, tx);
         const catalog = await planWorkbookCatalog(
           tx,
           tenantId,
@@ -996,6 +1001,8 @@ export class BulkHandoverService {
                 key,
                 tx,
               );
+            const site = validatedSites.get(row.customerSiteId ?? input.customerSiteId);
+            if (!site) throw new Error('Thiếu thông tin địa điểm đã xác thực.');
             let registration = match?.eq.registration
               ? this.registrations.view(match.eq.registration, p)
               : await this.registrations.create(
@@ -1029,7 +1036,7 @@ export class BulkHandoverService {
                   },
                   randomUUID(),
                   tx,
-                  true,
+                  site,
                 );
             const priorWarrantyId = registration.warrantyId;
             if (row.serviceCommitment && row.handoverDate) {
@@ -1149,20 +1156,36 @@ export class BulkHandoverService {
       { timeout: 180000 },
     );
   }
-  private replay(row: { requestHash: string; result: unknown }, hash: string) {
+  private async visibleResult(
+    p: Principal, result: Prisma.JsonValue, db: Pick<PrismaService, 'equipment'> = this.db,
+  ) {
+    const scope = equipmentScope(p);
+    if (!scope.routing) return result;
+    // The importing employee or a machine may have changed branches since the import.
+    const batch = result as { registrations?: { equipmentId: string }[]; rows?: { equipmentId?: string; valid: boolean }[] };
+    const ids = [...new Set([
+      ...(batch.registrations ?? []).map(item => item.equipmentId),
+      ...(batch.rows ?? []).flatMap(item => item.valid && item.equipmentId ? [item.equipmentId] : []),
+    ])];
+    if (ids.length && await db.equipment.count({
+      where: { ...equipmentWhere(scope), id: { in: ids } },
+    }) !== ids.length) throw new NotFoundException();
+    return result;
+  }
+  private replay(p: Principal, row: { requestHash: string; result: Prisma.JsonValue }, hash: string, db?: Pick<PrismaService, 'equipment'>) {
     if (row.requestHash !== hash)
       throw new ConflictException({
         code: 'IDEMPOTENCY_KEY_REUSED',
         message: 'Key belongs to another batch',
       });
-    return row.result;
+    return this.visibleResult(p, row.result, db);
   }
   async result(p: Principal, id: string) {
     const row = await this.db.bulkHandover.findFirst({
       where: { id, tenantId: dataScope(p).tenantId, actorId: p.userId },
     });
     if (!row) throw new NotFoundException();
-    return row.result;
+    return this.visibleResult(p, row.result);
   }
 
   async previewUpdate(p: Principal, input: BulkEquipmentUpdateInput) {
@@ -1221,7 +1244,7 @@ export class BulkHandoverService {
     const prior = await this.db.bulkHandover.findFirst({
       where: { id: key, tenantId, actorId: p.userId },
     });
-    if (prior) return this.replay(prior, hash);
+    if (prior) return this.replay(p, prior, hash);
     const check = await this.previewUpdate(p, input);
     const results = [];
     for (const [index, row] of input.rows.entries()) {

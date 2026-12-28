@@ -11,19 +11,19 @@ const stages = [
     number: '01',
     title: 'Khách hàng xem thiết bị',
     description: 'Xem thiết bị đã bàn giao, số sê-ri và thông tin bảo hành trong phạm vi khách hàng.',
-    role: 'Customer User',
+    role: 'Customer Admin',
     path: '/equipment',
     action: 'Mở danh sách thiết bị',
-    allowed: ['CUSTOMER_USER', 'CUSTOMER_ADMIN'],
+    allowed: ['CUSTOMER_ADMIN'],
   },
   {
     number: '02',
     title: 'Tạo yêu cầu sửa chữa',
     description: 'Chọn thiết bị, nhập triệu chứng và gửi yêu cầu. Yêu cầu mới có trạng thái NEW.',
-    role: 'Customer User',
+    role: 'Customer Admin',
     path: '/requests/new',
     action: 'Tạo yêu cầu',
-    allowed: ['CUSTOMER_USER', 'CUSTOMER_ADMIN'],
+    allowed: ['CUSTOMER_ADMIN'],
   },
   {
     number: '03',
@@ -37,11 +37,11 @@ const stages = [
   {
     number: '04',
     title: 'Khách hàng theo dõi kết quả',
-    description: 'Đăng nhập lại bằng Customer User để xem trạng thái, lịch sử và bình luận của yêu cầu.',
-    role: 'Customer User',
+    description: 'Khách hàng quản trị xem trạng thái, lịch sử và trao đổi của yêu cầu.',
+    role: 'Customer Admin',
     path: '/requests',
     action: 'Xem yêu cầu',
-    allowed: ['CUSTOMER_USER', 'CUSTOMER_ADMIN'],
+    allowed: ['CUSTOMER_ADMIN'],
   },
 ] as const
 

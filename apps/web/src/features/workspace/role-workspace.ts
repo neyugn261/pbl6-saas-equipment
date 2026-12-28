@@ -6,8 +6,7 @@ export type WorkspaceRole =
   | "TECHNICIAN"
   | "INVENTORY_STAFF"
   | "CUSTOMER_ADMIN"
-  | "CUSTOMER_SITE_MANAGER"
-  | "CUSTOMER_USER";
+  | "CUSTOMER_SITE_MANAGER";
 export type NavigationItem = {
   path: string;
   label: string;
@@ -23,8 +22,7 @@ export const roleNames: Record<WorkspaceRole, string> = {
   TECHNICIAN: "Kỹ thuật viên",
   INVENTORY_STAFF: "Nhân viên kho",
   CUSTOMER_ADMIN: "Quản trị khách hàng",
-  CUSTOMER_SITE_MANAGER: "Quản lý cơ sở",
-  CUSTOMER_USER: "Người dùng khách hàng",
+  CUSTOMER_SITE_MANAGER: "Quản lý chi nhánh",
 };
 export const staffCreationRoles = [
   "SERVICE_MANAGER",
@@ -66,12 +64,8 @@ export const roleDescriptions: Record<
       "Theo dõi dịch vụ, xem hồ sơ và xử lý những xác nhận đang chờ bạn.",
   },
   CUSTOMER_SITE_MANAGER: {
-    title: "Cơ sở của tôi",
+    title: "Chi nhánh của tôi",
     description: "Theo dõi thiết bị và báo lỗi nội bộ.",
-  },
-  CUSTOMER_USER: {
-    title: "Chúng tôi có thể hỗ trợ gì cho bạn?",
-    description: "Tìm thiết bị, gửi yêu cầu và theo dõi từng bước xử lý.",
   },
 };
 const staff: WorkspaceRole[] = [
@@ -85,28 +79,14 @@ const equipment: WorkspaceRole[] = [...staff, "INVENTORY_STAFF"];
 const links: NavigationItem[] = [
   {
     path: "/portal/site-info",
-    label: "Cơ sở của tôi",
+    label: "Chi nhánh của tôi",
     group: "Doanh nghiệp của bạn",
     icon: "MapPin",
     roles: ["CUSTOMER_SITE_MANAGER"],
   },
   {
-    path: "/portal/member/equipment",
-    label: "Thiết bị của cơ sở",
-    group: "Cơ sở",
-    icon: "MapPin",
-    roles: ["CUSTOMER_USER"],
-  },
-  {
     path: "/portal/issues",
-    label: "Báo lỗi của tôi",
-    group: "Cơ sở",
-    icon: "ClipboardList",
-    roles: ["CUSTOMER_USER"],
-  },
-  {
-    path: "/portal/issues",
-    label: "Báo lỗi cơ sở",
+    label: "Báo lỗi chi nhánh",
     group: "Dịch vụ của bạn",
     icon: "ClipboardList",
     roles: ["CUSTOMER_SITE_MANAGER"],
@@ -261,7 +241,7 @@ const links: NavigationItem[] = [
   },
   {
     path: "/app/organization/branches",
-    label: "Cơ sở",
+    label: "Chi nhánh",
     group: "Quản lý doanh nghiệp",
     icon: "MapPin",
     roles: ["TENANT_ADMIN"],
@@ -296,16 +276,9 @@ const links: NavigationItem[] = [
   },
   {
     path: "/portal/locations",
-    label: "Cơ sở",
+    label: "Chi nhánh",
     group: "Quản lý doanh nghiệp",
     icon: "MapPin",
-    roles: customer,
-  },
-  {
-    path: "/portal/users",
-    label: "Nhân sự",
-    group: "Quản lý doanh nghiệp",
-    icon: "Users",
     roles: customer,
   },
   {
@@ -355,7 +328,7 @@ const links: NavigationItem[] = [
     label: "Thông báo",
     group: "Tiện ích",
     icon: "Bell",
-    roles: [...customer, "CUSTOMER_USER", "CUSTOMER_SITE_MANAGER"],
+    roles: [...customer, "CUSTOMER_SITE_MANAGER"],
   },
   {
     path: "/admin/notifications",
@@ -376,7 +349,7 @@ const links: NavigationItem[] = [
     label: "Tài khoản của tôi",
     group: "Tiện ích",
     icon: "UserCog",
-    roles: [...customer, "CUSTOMER_USER", "CUSTOMER_SITE_MANAGER"],
+    roles: [...customer, "CUSTOMER_SITE_MANAGER"],
   },
   {
     path: "/admin/profile",
@@ -434,8 +407,7 @@ export function primaryRole(roles: readonly string[]): WorkspaceRole {
         "TECHNICIAN",
         "CUSTOMER_ADMIN",
         "CUSTOMER_SITE_MANAGER",
-        "CUSTOMER_USER",
       ] as const
-    ).find((role) => roles.includes(role)) ?? "CUSTOMER_USER"
+    ).find((role) => roles.includes(role)) ?? "CUSTOMER_ADMIN"
   );
 }
