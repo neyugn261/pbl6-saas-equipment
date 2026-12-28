@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { toPage, toSkipTake } from '@pbl6/service-kit';
 import { Prisma, type InventoryOperation } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
-import { conflict, decimal, json, notFound, snapshotPart } from '../inventory/policy';
+import { conflict, invalid, decimal, json, notFound, snapshotPart } from '../inventory/policy';
 import type { WorkOrderReference } from '../inventory/references.client';
 import type {
   CreatePartRequestInput,
@@ -174,6 +174,7 @@ export class InventoryRequestsRepository {
     ctx: CommandContext,
     wo: WorkOrderReference,
     input: CreatePartRequestInput,
+    modelId: string,
   ) {
     return this.command(ctx, async (tx) => {
       const parts = await tx.part.findMany({
@@ -188,6 +189,9 @@ export class InventoryRequestsRepository {
           'INVALID_REQUEST_PARTS',
           'Every requested part must be unique, active and in this tenant',
         );
+      if (parts.some(part => !part.compatibleModels.includes(modelId))) {
+        throw invalid('PART_INCOMPATIBLE', 'Phụ tùng không tương thích với model thiết bị.');
+      }
       const id = randomUUID();
       const row = await tx.partRequest.create({
         data: {

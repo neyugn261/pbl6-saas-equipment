@@ -81,6 +81,9 @@ export interface RequestBusinessContext {
   supportSourceBranchId?: string;
   custodianUserId?: string;
   handoverReference?: string;
+  handoverKey?: string;
+  handoverKeys?: string[];
+  planId?: string;
 }
 export interface ConfirmationSource {
   workOrderId: string;
@@ -942,24 +945,43 @@ export class InventoryRepository {
     return row;
   }
   async prepareIssue(ctx: OperationContext) {
-    return this.db.$transaction(async (tx) => {
-      await this.keyLock(tx, ctx.tenantId, ctx.key);
-      const row = await this.existing(tx, ctx);
-      if (row) return row;
-      await prepareFulfillment(tx, ctx);
-      return tx.inventoryOperation.create({
-        data: {
-          tenantId: ctx.tenantId,
-          key: ctx.key,
-          actorId: ctx.actorId,
-          operation: 'ISSUE',
-          fingerprint: fingerprint('ISSUE', ctx.request),
-          request: json(ctx.request),
-          workOrderId: ctx.request.workOrderId,
-          partRequestLineId: ctx.businessContext?.partRequestLineId,
-          businessContext: ctx.businessContext ? json(ctx.businessContext) : Prisma.DbNull,
-        },
-      });
+    return this.db.$transaction((tx) => this.prepareLine(tx, ctx));
+  }
+  async prepareHandover(contexts: OperationContext[]) {
+    return this.db.$transaction(
+      async (tx) => {
+        const first = contexts[0];
+        await this.keyLock(tx, first.tenantId, first.key);
+        const saved = await tx.inventoryOperation.findUnique({
+          where: { tenantId_key: { tenantId: first.tenantId, key: first.key } },
+        });
+        if (saved) return saved;
+        const root = await this.prepareLine(tx, first);
+        for (const ctx of contexts.slice(1)) await this.prepareLine(tx, ctx);
+        return root;
+      },
+      { timeout: 30000 },
+    );
+  }
+  private async prepareLine(tx: Tx, ctx: OperationContext) {
+    await this.keyLock(tx, ctx.tenantId, ctx.key);
+    const row = await this.existing(tx, ctx);
+    if (row) return row;
+    await prepareFulfillment(tx, ctx);
+    return tx.inventoryOperation.create({
+      data: {
+        tenantId: ctx.tenantId,
+        key: ctx.key,
+        actorId: ctx.actorId,
+        operation: 'ISSUE',
+        fingerprint: fingerprint('ISSUE', ctx.request),
+        request: json(ctx.request),
+        workOrderId: ctx.request.workOrderId,
+        partRequestLineId: ctx.businessContext?.partRequestLineId,
+        businessContext: ctx.businessContext
+          ? json(ctx.businessContext)
+          : Prisma.DbNull,
+      },
     });
   }
   /** The remote hold stays durable after this local transaction commits or rolls back. */
@@ -967,35 +989,94 @@ export class InventoryRepository {
     ctx: OperationContext,
     reserve: (row: InventoryOperation) => Promise<void>,
   ) {
+    return this.db.$transaction((tx) => this.issueLine(tx, ctx, reserve), {
+      timeout: 15000,
+      maxWait: 15000,
+    });
+  }
+  handover(
+    contexts: OperationContext[],
+    reserve: (row: InventoryOperation) => Promise<void>,
+    failure?: { status: number; body: Prisma.InputJsonValue },
+  ) {
     return this.db.$transaction(
       async (tx) => {
-        await this.keyLock(tx, ctx.tenantId, ctx.key);
-        const row = await this.existing(tx, ctx);
-        if (!row) throw notFound();
-        if (row.state !== 'PENDING') return row;
-        await lockFulfillment(tx, ctx);
-        await reserve(row);
-        if (ctx.businessContext?.supportTransferId) {
-          const id=ctx.businessContext.supportTransferId;
-          await tx.$queryRaw`SELECT id FROM warehouse_transfers WHERE tenant_id=${ctx.tenantId}::uuid AND id=${id}::uuid FOR UPDATE`;
-          const transfer=await tx.warehouseTransfer.findUniqueOrThrow({where:{id}});
-          if(transfer.status!=='APPROVED')throw conflict('TRANSFER_STATE','Phiếu không còn chờ xuất.');
-          await this.lockStock(tx,ctx.tenantId,transfer.sourceWarehouseId,transfer.partId,false);
-          await this.holdTrace(tx,transfer,transfer.quantityApproved.negated());
-          await tx.stock.update({where:{warehouseId_partId:{warehouseId:transfer.sourceWarehouseId,partId:transfer.partId}},data:{quantityHeld:{decrement:transfer.quantityApproved}}});
-          const after=await tx.warehouseTransfer.update({where:{id},data:{quantityShipped:transfer.quantityApproved,status:'IN_TRANSIT',version:{increment:1},sourceConfirmedBy:ctx.executedBy??ctx.actorId}});
-          await requestAudit(tx,ctx.tenantId,ctx.executedBy??ctx.actorId,'TRANSFER',id,'SHIP_DIRECT',transfer,after);
+        const results: InventoryOperation[] = [];
+        for (const ctx of contexts) {
+          results.push(
+            failure
+              ? await this.abortLine(tx, ctx, failure.status, failure.body)
+              : await this.issueLine(tx, ctx, reserve),
+          );
         }
-        const response = await this.move(tx, { ...ctx, actorId: row.actorId });
-        const committed = await tx.inventoryOperation.update({
-          where: { id: row.id },
-          data: { state: 'COMMITTED', response, httpStatus: 201 },
-        });
-        await fulfillmentOutcome(tx, { ...ctx, actorId: row.actorId }, 'COMMITTED');
-        return committed;
+        return results;
       },
-      { timeout: 15000, maxWait: 15000 },
+      { timeout: 60000, maxWait: 15000 },
     );
+  }
+  private async issueLine(
+    tx: Tx,
+    ctx: OperationContext,
+    reserve: (row: InventoryOperation) => Promise<void>,
+  ) {
+    await this.keyLock(tx, ctx.tenantId, ctx.key);
+    const row = await this.existing(tx, ctx);
+    if (!row) throw notFound();
+    if (row.state !== 'PENDING') return row;
+    await lockFulfillment(tx, ctx);
+    await reserve(row);
+    if (ctx.businessContext?.supportTransferId) {
+      const id = ctx.businessContext.supportTransferId;
+      await tx.$queryRaw`SELECT id FROM warehouse_transfers WHERE tenant_id=${ctx.tenantId}::uuid AND id=${id}::uuid FOR UPDATE`;
+      const transfer = await tx.warehouseTransfer.findUniqueOrThrow({
+        where: { id },
+      });
+      if (transfer.status !== 'APPROVED')
+        throw conflict('TRANSFER_STATE', 'Phiếu không còn chờ xuất.');
+      await this.lockStock(
+        tx,
+        ctx.tenantId,
+        transfer.sourceWarehouseId,
+        transfer.partId,
+        false,
+      );
+      await this.holdTrace(tx, transfer, transfer.quantityApproved.negated());
+      await tx.stock.update({
+        where: {
+          warehouseId_partId: {
+            warehouseId: transfer.sourceWarehouseId,
+            partId: transfer.partId,
+          },
+        },
+        data: { quantityHeld: { decrement: transfer.quantityApproved } },
+      });
+      const after = await tx.warehouseTransfer.update({
+        where: { id },
+        data: {
+          quantityShipped: transfer.quantityApproved,
+          status: 'IN_TRANSIT',
+          version: { increment: 1 },
+          sourceConfirmedBy: ctx.executedBy ?? ctx.actorId,
+        },
+      });
+      await requestAudit(
+        tx,
+        ctx.tenantId,
+        ctx.executedBy ?? ctx.actorId,
+        'TRANSFER',
+        id,
+        'SHIP_DIRECT',
+        transfer,
+        after,
+      );
+    }
+    const response = await this.move(tx, { ...ctx, actorId: row.actorId });
+    const committed = await tx.inventoryOperation.update({
+      where: { id: row.id },
+      data: { state: 'COMMITTED', response, httpStatus: 201 },
+    });
+    await fulfillmentOutcome(tx, { ...ctx, actorId: row.actorId }, 'COMMITTED');
+    return committed;
   }
   /** Re-read under the same key lock: never release a hold for a concurrent committed issue. */
   abortIssue(
@@ -1004,21 +1085,27 @@ export class InventoryRepository {
     response: Prisma.InputJsonValue,
   ) {
     return this.db.$transaction(
-      async (tx) => {
-        await this.keyLock(tx, ctx.tenantId, ctx.key);
-        const row = await this.existing(tx, ctx);
-        if (!row) throw notFound();
-        if (row.state !== 'PENDING') return row;
-        await lockFulfillment(tx, ctx);
-        const aborted = await tx.inventoryOperation.update({
-          where: { id: row.id },
-          data: { state: 'ABORTED', httpStatus, response },
-        });
-        await fulfillmentOutcome(tx, { ...ctx, actorId: row.actorId }, 'ABORTED');
-        return aborted;
-      },
+      (tx) => this.abortLine(tx, ctx, httpStatus, response),
       { maxWait: 15000 },
     );
+  }
+  private async abortLine(
+    tx: Tx,
+    ctx: OperationContext,
+    httpStatus: number,
+    response: Prisma.InputJsonValue,
+  ) {
+    await this.keyLock(tx, ctx.tenantId, ctx.key);
+    const row = await this.existing(tx, ctx);
+    if (!row) throw notFound();
+    if (row.state !== 'PENDING') return row;
+    await lockFulfillment(tx, ctx);
+    const aborted = await tx.inventoryOperation.update({
+      where: { id: row.id },
+      data: { state: 'ABORTED', httpStatus, response },
+    });
+    await fulfillmentOutcome(tx, { ...ctx, actorId: row.actorId }, 'ABORTED');
+    return aborted;
   }
   async settled(row: InventoryOperation, actorId = row.actorId) {
     await this.db.$transaction(async (tx) => {

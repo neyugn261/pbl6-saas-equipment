@@ -22,6 +22,8 @@ import {
 import type { Response } from 'express';
 import { InventoryRequestsService } from './requests.service';
 import {
+  CompatibleQuery,
+  HandoverInput,
   CreatePartRequestInput,
   CreateReturnRequestInput,
   FulfillmentInput,
@@ -61,6 +63,30 @@ export class InventoryRequestsController {
     @Query() q: RequestQuery,
   ) {
     return this.service.history(p, 'PART_REQUEST', id, q);
+  }
+  @Get('work-orders/:id/compatible-parts')
+  compatible(
+    @CurrentUser() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() q: CompatibleQuery,
+  ) {
+    return this.service.compatible(p, id, q);
+  }
+  @Post('part-requests/:id/handover')
+  @RequirePermissions('inventory:issue')
+  async handover(
+    @CurrentUser() p: Principal,
+    @Headers('idempotency-key') key: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: HandoverInput,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const op = await this.service.handover(p, key, id, input);
+    res.status(op.httpStatus ?? 503);
+    res.setHeader('Idempotency-Key', op.key);
+    return op.state === 'COMMITTED'
+      ? { requestId: id, state: op.state }
+      : op.response;
   }
   @Post('part-requests/:id/fulfillments')
   @RequirePermissions('inventory:issue')

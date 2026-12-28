@@ -54,12 +54,23 @@ export class OnsiteController {
     if (!baseUrl) throw new ServiceUnavailableException('Chưa kết nối kho.');
     return new ServiceHttpClient({ name: 'inventory-service', baseUrl });
   }
-  private async catalog(p: Principal, parts: PartChoice[]) {
+  private async catalog(
+    p: Principal,
+    parts: PartChoice[],
+    equipmentId: string,
+  ) {
     if (!parts.length) return [];
+    const equipment = await this.refs.equipment(equipmentId, p.accessToken);
+    if (!equipment?.modelId)
+      throw invalid('MODEL_REQUIRED', 'Không xác định được model thiết bị.');
     return (
       await this.inventory().get<{ items: CatalogPart[] }>('/parts', {
         accessToken: p.accessToken,
-        query: { ids: parts.map((l) => l.partId).join(','), pageSize: 50 },
+        query: {
+          compatibleModelId: equipment.modelId,
+          ids: parts.map((l) => l.partId).join(','),
+          pageSize: 50,
+        },
       })
     ).items;
   }
@@ -119,7 +130,7 @@ export class OnsiteController {
             evidence: evidence.map((e) => e.id),
             ...price(
               parts,
-              await this.catalog(p, parts),
+              await this.catalog(p, parts,order.equipmentId),
               covered || input.decision === 'REVIEW',
             ),
           };
@@ -164,7 +175,7 @@ export class OnsiteController {
             throw invalid('SIGNATURE_INVALID', 'Chữ ký không hợp lệ.');
           const current = price(
             q!.lines,
-            await this.catalog(p, q!.lines),
+            await this.catalog(p, q!.lines,order.equipmentId),
             false,
           );
           if (

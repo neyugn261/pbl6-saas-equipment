@@ -25,7 +25,9 @@ Inventory is not a purchasing, procurement, or accounting system.
 ## Phiếu phụ tùng trên Web
 
 - Vào **Kho phụ tùng → Phiếu phụ tùng**, chọn **Xin cấp phụ tùng** hoặc **Đề nghị trả kho**. Có thể lọc theo trạng thái và lệnh công việc. Service Manager cũng có thể mở phiếu theo lệnh từ hồ sơ công việc và lập phiếu xin cấp khi lệnh đủ điều kiện.
-- Khi cấp, chọn dòng phụ tùng, kho thuộc chi nhánh, số lượng giao và mã biên nhận đã ký. Người nhận lấy từ kỹ thuật viên hiện tại đã nhận lệnh. Nếu cấp thiếu, phiếu tiếp tục hiển thị lượng có thể cấp. Từ chối hoặc đóng phần còn lại cần lý do.
+- Khi tạo phiếu, danh mục chỉ hiển thị phụ tùng đang hoạt động tương thích với model thiết bị. Có thể yêu cầu cả hàng hết tồn. Tạo phiếu chưa trừ kho.
+- Kiểm tra người nhận, số lượng còn cần cấp và tồn khả dụng từng dòng. Nếu thiếu hàng, chờ bổ sung hoặc mở hỗ trợ liên kho. Nhân viên kho không từ chối hay đóng phần chưa giao.
+- Khi đã giao đủ, đối chiếu lô, hạn dùng và serial hiển thị rồi chọn **Xác nhận bàn giao toàn phiếu → Xác nhận đã giao**. Hệ thống dùng mã phiếu để truy vết và xuất toàn bộ phần còn thiếu trong một giao dịch kho. Nếu lô hoặc tồn thay đổi, tải lại và đối chiếu trước khi xác nhận.
 - Khi nhận trả, kiểm tra kho xuất gốc rồi ghi số lượng thực nhận và tình trạng. Hàng hỏng hoặc cần kiểm tra vào tồn cách ly. Đóng phần chưa nhận giữ phần còn phải đối soát trên lệnh.
 - Nếu chưa rõ kết quả sau khi gửi, dùng **Thử lại thao tác đã lưu**. Nếu phiếu báo cần đối soát, mở **Giao dịch & đối soát** của lệnh. Trong **Thông tin phiếu**, mở **Lịch sử phiếu** để xem thời điểm và số lượng từng lần cấp, nhận hoặc lý do đóng phiếu.
 

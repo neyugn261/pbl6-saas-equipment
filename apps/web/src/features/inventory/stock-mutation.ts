@@ -21,7 +21,7 @@ function validIntent(value: unknown): value is Intent {
     ISSUE: /^\/work-orders\/[^/]+\/parts$/,
     RETURN: /^\/work-order-parts\/[^/]+\/return$/,
     REQUEST_PARTS: /^\/work-orders\/[\da-f-]{36}\/part-requests$/i,
-    FULFILL: /^\/part-requests\/[\da-f-]{36}\/fulfillments$/i,
+    FULFILL: /^\/part-requests\/[\da-f-]{36}\/(?:fulfillments|handover)$/i,
     RECEIPT: /^\/return-requests\/[\da-f-]{36}\/receipts$/i,
   }
   return typeof item.key === 'string' && /^[\da-f-]{36}$/i.test(item.key)

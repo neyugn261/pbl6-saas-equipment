@@ -383,3 +383,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.handover-panel {
+  padding: 1rem;
+  border: 1px solid var(--ws-border, #d0d7ce);
+  border-radius: 8px;
+  background: var(--ws-surface, #fff);
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+}
+.handover-panel p { margin: 0; line-height: 1.55; }
+.handover-panel .ws-actions { margin-top: .75rem; flex-wrap: wrap; }
+.handover-support > summary { cursor: pointer; padding: 1rem; font-weight: 600; }

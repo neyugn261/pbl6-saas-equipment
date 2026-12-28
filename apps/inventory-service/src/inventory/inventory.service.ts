@@ -859,6 +859,89 @@ export class InventoryService {
         'Record the actual current accepted Technician receiving the parts; reconcile an old pending issue before creating a replacement',
       );
   }
+  private async reserveLine(p: Principal, operation: InventoryOperation) {
+    const reservation = await this.refs.reserve(
+      operation.workOrderId!,
+      { requestId: operation.key, fingerprint: operation.fingerprint },
+      p,
+    );
+    if (reservation.state !== 'HELD')
+      throw new ServiceUnavailableException({
+        code: 'RESERVATION_STATE_CONFLICT',
+        message:
+          'Reservation is not held; reconcile this operation before starting another issue',
+      });
+  }
+  // Every line has its own WO proof. A retry or abort of any member must
+  // process the complete group under the same ordered locks.
+  async runHandover(p: Principal, member: InventoryOperation, abort = false) {
+    const group = (member.businessContext as RequestBusinessContext)
+      .handoverKey!;
+    const root =
+      member.key === group
+        ? member
+        : await this.repo.operation(member.tenantId, group);
+    const keys = (root.businessContext as RequestBusinessContext).handoverKeys!;
+    const rows = await this.repo.db.inventoryOperation.findMany({
+      where: { tenantId: member.tenantId, key: { in: keys } },
+    });
+    const contexts: OperationContext[] = keys.map((key) => {
+      const row = rows.find((r) => r.key === key);
+      const b = row?.businessContext as RequestBusinessContext | null;
+      if (
+        !row ||
+        b?.handoverKey !== group ||
+        row.workOrderId !== root.workOrderId
+      )
+        throw notFound();
+      return {
+        key,
+        tenantId: row.tenantId,
+        actorId: row.actorId,
+        executedBy: p.userId,
+        operation: 'ISSUE',
+        request: row.request as unknown as Movement,
+        businessContext: b,
+      };
+    });
+    const reserve = async (row: InventoryOperation) => {
+      if (row.key === group)
+        await this.validateFulfillmentRecipient(p, contexts[0]);
+      await this.reserveLine(p, row);
+    };
+    let completed: InventoryOperation[];
+    try {
+      completed = await this.repo.handover(
+        contexts,
+        reserve,
+        abort
+          ? {
+              status: 409,
+              body: {
+                code: 'ISSUE_ABORTED',
+                message: 'Đã hủy thao tác bàn giao.',
+              },
+            }
+          : undefined,
+      );
+    } catch (e) {
+      if (
+        !(e instanceof HttpException) ||
+        ![400, 404, 409, 422].includes(e.getStatus())
+      )
+        throw e;
+      completed = await this.repo.handover(contexts, reserve, {
+        status: e.getStatus(),
+        body: json(e.getResponse()),
+      });
+    }
+    let result = member;
+    for (const row of completed) {
+      const settled = await this.settle(p, row);
+      if (row.key === member.key) result = settled;
+    }
+    return result;
+  }
   private async runIssue(p: Principal, ctx: OperationContext) {
     let row: InventoryOperation;
     try {
@@ -870,17 +953,7 @@ export class InventoryService {
             !ctx.businessContext.supportTransferId
           )
             await this.validateFulfillmentRecipient(p, ctx);
-          const reservation = await this.refs.reserve(
-            operation.workOrderId!,
-            { requestId: operation.key, fingerprint: operation.fingerprint },
-            p,
-          );
-          if (reservation.state !== 'HELD')
-            throw new ServiceUnavailableException({
-              code: 'RESERVATION_STATE_CONFLICT',
-              message:
-                'Reservation is not held; reconcile this operation before starting another issue',
-            });
+          await this.reserveLine(p, operation);
         },
       );
     } catch (error) {
@@ -948,6 +1021,7 @@ export class InventoryService {
         'NOT_AN_ISSUE_OPERATION',
         'Only issue reservations require recovery',
       );
+    if ((row.businessContext as RequestBusinessContext|null)?.handoverKey) return this.runHandover(p,row);
     return this.runIssue(p, {
       tenantId: row.tenantId,
       key: row.key,
@@ -972,6 +1046,7 @@ export class InventoryService {
         'OPERATION_CORRUPT',
         'Operation must be reconciled by an operator',
       );
+    if ((row.businessContext as RequestBusinessContext|null)?.handoverKey) return this.runHandover(p,row,true);
     const aborted = await this.repo.abortIssue(
       {
         tenantId: row.tenantId,

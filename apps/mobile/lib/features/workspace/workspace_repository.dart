@@ -524,6 +524,7 @@ class WorkspaceRepository extends ChangeNotifier {
 
   Future<PartRequest> createPartRequest(
     String workOrderId, {
+    String? warehouseId,
     required String reason,
     required List<Map<String, dynamic>> lines,
   }) async {
@@ -531,7 +532,7 @@ class WorkspaceRepository extends ChangeNotifier {
     if (write == null) throw const ApiException('READ_ONLY');
     final result = await _doWrite(
       '/api/inventory/work-orders/${Uri.encodeComponent(workOrderId)}/part-requests',
-      {'reason': reason, 'lines': lines},
+      {'reason': reason, 'lines': lines, 'warehouseId': ?warehouseId},
       idempotencyKey: newUuid(),
     );
     if (_closed) throw const ApiException('SESSION_CHANGED');
@@ -618,24 +619,24 @@ class WorkspaceRepository extends ChangeNotifier {
     return PartReturnRequest.fromJson(object(result));
   }
 
-  Future<List<CatalogPart>> searchPartsCatalog(String query) async {
+  Future<Json> compatibleParts(
+    String workOrderId,
+    String query, {
+    String? warehouseId,
+  }) async {
     if (_closed) throw const ApiException('SESSION_CHANGED');
-    final queryParams = <String, String>{
-      'status': 'ACTIVE',
-      'pageSize': '50',
-      if (query.trim().isNotEmpty) 'q': query.trim(),
-    };
-    final result = await read(path('/api/inventory/parts', queryParams));
+    final result = await get(
+      path(
+        '/api/inventory/work-orders/${Uri.encodeComponent(workOrderId)}/compatible-parts',
+        {
+          'pageSize': '50',
+          'warehouseId': ?warehouseId,
+          if (query.trim().isNotEmpty) 'q': query.trim(),
+        },
+      ),
+    );
     if (_closed) throw const ApiException('SESSION_CHANGED');
-    if (result is List) {
-      return result.map((e) => CatalogPart.fromJson(object(e))).toList();
-    }
-    final obj = object(result);
-    final items = obj['items'];
-    if (items is List) {
-      return items.map((e) => CatalogPart.fromJson(object(e))).toList();
-    }
-    return const [];
+    return result;
   }
 
   Future<Json> serviceReport(String workOrderId) async =>

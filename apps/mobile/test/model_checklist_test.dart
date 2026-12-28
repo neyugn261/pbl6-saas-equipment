@@ -49,6 +49,50 @@ Widget app(WorkspaceRepository repo) => MaterialApp(
   ),
 );
 void main() {
+  testWidgets(
+    'maintenance cards wrap long text on narrow screens at large font size',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final checklist = data()..['maintenance'] = true;
+      final item = (checklist['items'] as List).first;
+      item['title'] = 'Kiểm tra đường thoát nước và vệ sinh dàn lạnh điều hòa';
+      item['instructions'] = 'Rửa sạch lưới lọc. Kiểm tra lại tình trạng đường ống sau khi vệ sinh.';
+      final repo = WorkspaceRepository(
+        (path) async =>
+            path.endsWith('/checklist') ? checklist : await readChecklist(path),
+        user,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 680),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: ChecklistPanel(repo: repo, orderId: 'order'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getBottomLeft(find.text(item['title'])).dy,
+        lessThan(tester.getTopLeft(find.text(item['instructions'])).dy),
+      );
+      expect(
+        tester.getBottomLeft(find.text(item['instructions'])).dy,
+        lessThan(tester.getTopLeft(find.text('Đạt')).dy),
+      );
+    },
+  );
+
   testWidgets('maintenance measurements and failures need notes', (
     tester,
   ) async {
@@ -70,7 +114,7 @@ void main() {
       'Đạt': 'Nhập kết quả đo.',
       'Không đạt': 'Ghi rõ lý do không đạt.',
     }.entries) {
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.ensureVisible(find.text(entry.key));
       await tester.pumpAndSettle();
       await tester.tap(find.text(entry.key).last);
       await tester.pumpAndSettle();
@@ -135,7 +179,8 @@ void main() {
     final repo = WorkspaceRepository(readChecklist, user);
     await tester.pumpWidget(app(repo));
     await tester.pumpAndSettle();
-    expect(find.text('Kiểm tra · Inspect filter'), findsOneWidget);
+    expect(find.textContaining('Kiểm tra'), findsOneWidget);
+    expect(find.text('Inspect filter'), findsOneWidget);
   });
   testWidgets('server edit permission disables controls and hides save', (
     tester,

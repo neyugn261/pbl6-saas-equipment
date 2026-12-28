@@ -30,6 +30,7 @@ export interface RequestRef {
   title: string;
 }
 export interface EquipmentRef {
+  modelId?: string;
   id: string;
   customerId: string;
   customerSiteId: string | null;

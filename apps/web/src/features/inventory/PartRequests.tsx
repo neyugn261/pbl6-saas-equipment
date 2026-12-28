@@ -89,6 +89,9 @@ type IssueLine = {
   id: string;
   partSnapshot: PartInfo;
   quantityRequested: string;
+  stockAvailable?: string;
+  enough?: boolean;
+  allocations?: {quantity:string;lotNumber?:string;serialNumber?:string;expiresOn?:string}[];
   quantityIssued: string;
   quantityHeld?: string;
   quantityReturned?: string;
@@ -98,6 +101,7 @@ type IssueLine = {
   quantityClosedWithoutIssue: string;
 };
 type Issue = Summary & {
+  planId?:string;
   lines: IssueLine[];
   fulfillmentStatus: string;
   pendingRecovery: boolean;
@@ -388,7 +392,7 @@ function CatalogSelect<T extends { id: string }>({
   const [revision, setRevision] = useState(0);
   const state = useWorkspaceData<Page<T>>(
     area,
-    path + "&page=" + page + "&pageSize=20",
+    path + (path.includes("?") ? "&" : "?") + "page=" + page + "&pageSize=20",
     revision,
   );
   const items = state.data?.items ?? [];
@@ -438,7 +442,7 @@ function CatalogSelect<T extends { id: string }>({
   );
 }
 
-function History({ path, revision }: { path: string; revision: number }) {
+function History({ path, revision, requestNo }: { path: string; revision: number; requestNo:string }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -462,7 +466,7 @@ function History({ path, revision }: { path: string; revision: number }) {
                   const movement = [
                     details?.quantity ? `Số lượng ${quantityText(details.quantity)}` : null,
                     condition,
-                    details?.handoverReference ? `Biên nhận ${details.handoverReference}` : null,
+                    details?.handoverReference && details.handoverReference !== requestNo ? `Biên nhận ${details.handoverReference}` : null,
                   ].filter(Boolean).join(" · ");
                   return (
                     <li key={entry.id}>
@@ -489,35 +493,107 @@ function History({ path, revision }: { path: string; revision: number }) {
   );
 }
 
-function MovementForm({
+function Handover({
   item,
-  line,
   order,
   submit,
-}: (
-  | { item: Issue; line: IssueLine; order: Order }
-  | { item: Receipt; line?: never; order?: never }
-) & { submit: (request: StockRequest) => void }) {
-  const [warehouse, setWarehouse] = useState<Warehouse>();
-  const [error, setError] = useState("");
-  const issuing = "lines" in item;
-  const part = issuing ? line?.partSnapshot : item.usage.partSnapshot;
-  const limit = issuing
-    ? line?.quantityAvailableToFulfill
-    : item.quantityReceivableNow;
-  const assignment = order?.currentAssignment;
+}: {
+  item: Issue;
+  order: Order;
+  submit: (request: StockRequest) => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const assignment = order.currentAssignment;
+  const recipient = technicianName(
+    order.currentTechnicianName,
+    order.currentTechnicianEmployeeCode,
+  );
   if (
-    issuing &&
-    (!order ||
-      assignment?.status !== "ACCEPTED" ||
-      !eligible.includes(order.status))
+    !assignment ||
+    assignment.status !== "ACCEPTED" ||
+    !eligible.includes(order.status)
   )
     return (
-      <p>
-        Lệnh cần có kỹ thuật viên đã nhận việc và đang ở trạng thái được cấp phụ
-        tùng.
+      <p role="status">
+        Chỉ bàn giao khi kỹ thuật viên đã nhận lệnh đang hoạt động.
       </p>
     );
+  if (!item.planId || !item.lines.length || item.lines.some((l) => !l.enough))
+    return (
+      <ServiceNotice title="Chưa đủ hàng để bàn giao">
+        Chờ bổ sung hoặc yêu cầu hỗ trợ liên kho rồi làm mới phiếu. Kho chưa bị
+        trừ hàng.
+      </ServiceNotice>
+    );
+  return (
+    <div className="handover-panel">
+      <strong>
+        Đủ hàng ·{" "}
+        {
+          item.lines.filter((l) => Number(l.quantityAvailableToFulfill) > 0)
+            .length
+        }{" "}
+        loại cần giao
+      </strong>
+      <p>Người nhận · {recipient}</p>
+      {confirm ? (
+        <div role="group" aria-label="Xác nhận bàn giao">
+          <p>
+            Bạn đã giao đủ linh kiện trên phiếu {item.requestNo} cho {recipient}
+            ? Hệ thống sẽ trừ tồn kho và ghi nhận linh kiện người nhận đang giữ.
+          </p>
+          <div className="ws-actions">
+            <button
+              type="button"
+              className="ws-button ws-button--secondary"
+              onClick={() => setConfirm(false)}
+            >
+              Quay lại
+            </button>
+            <button
+              type="button"
+              className="ws-button"
+              onClick={() => {
+                setConfirm(false);
+                submit({
+                  mode: "FULFILL",
+                  label: item.requestNo,
+                  path: "/part-requests/" + item.id + "/handover",
+                  body: {
+                    expectedVersion: item.version,
+                    planId: item.planId,
+                    custodianUserId: assignment.technicianUserId,
+                  },
+                });
+              }}
+            >
+              Xác nhận đã giao
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="ws-button"
+          onClick={() => setConfirm(true)}
+        >
+          Xác nhận bàn giao toàn phiếu
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MovementForm({
+  item,
+  submit,
+}: {
+  item: Receipt;
+  submit: (request: StockRequest) => void;
+}) {
+  const [error, setError] = useState("");
+  const part = item.usage.partSnapshot;
+  const limit = item.quantityReceivableNow;
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -532,83 +608,50 @@ function MovementForm({
     }
     setError("");
     const body = { expectedVersion: item.version, quantity };
-    if (issuing && line && warehouse && assignment) {
-      submit({
-        mode: "FULFILL",
-        label: item.requestNo,
-        path: "/part-requests/" + item.id + "/fulfillments",
-        body: {
-          ...body,
-          lineId: line.id,
-          warehouseId: warehouse.id,
-          custodianUserId: assignment.technicianUserId,
-          handoverReference: note,
-          lotNumber:data.get('lotNumber')||undefined,serialNumber:data.get('serialNumber')||undefined,expiresOn:data.get('expiresOn')||undefined,
-        },
-      });
-    } else if (!issuing) {
-      submit({
-        mode: "RECEIPT",
-        label: item.requestNo,
-        path: "/return-requests/" + item.id + "/receipts",
-        body: { ...body, condition: String(data.get("condition")), note },
-      });
-    }
+    submit({
+      mode: "RECEIPT",
+      label: item.requestNo,
+      path: "/return-requests/" + item.id + "/receipts",
+      body: { ...body, condition: String(data.get("condition")), note },
+    });
   }
   return (
     <form className="ws-form-grid part-request-movement-form" onSubmit={send}>
-      {issuing && (
-        <>
-          <p className="ws-full part-request-recipient">
-            Người nhận{" "}
-            <strong>
-              {technicianName(
-                order?.currentTechnicianName,
-                order?.currentTechnicianEmployeeCode,
-              )}
-            </strong>
-          </p>
-          <CatalogSelect<Warehouse>
-            path={"/warehouses?status=ACTIVE&branchId=" + item.branchId}
-            label="Kho cấp (đúng kho trên phiếu)"
-            onChange={setWarehouse}
-            describe={(w) => recordLabel(w.code, w.name, "Kho chưa có tên")}
-          />
-        </>
-      )}
       <label className="ws-label">
-        {issuing ? "Số lượng cấp" : "Số lượng thực nhận"}
+        Số lượng thực nhận
         <input name="quantity" inputMode="decimal" required />
       </label>
-      {!issuing && (
-        <label className="ws-label">
-          Tình trạng
-          <select name="condition" required defaultValue="">
-            <option value="" disabled>
-              Chọn tình trạng
-            </option>
-            <option value="GOOD">Hàng tốt</option>
-            <option value="DAMAGED">Hàng hỏng, đưa vào cách ly</option>
-            <option value="PENDING_INSPECTION">
-              Cần kiểm tra, đưa vào cách ly
-            </option>
-          </select>
-        </label>
-      )}
-      <label className="ws-label ws-full">
-        {issuing ? "Mã biên nhận đã ký" : "Ghi chú"}
-        <input name="note" required maxLength={issuing ? 150 : 2000} />
+
+      <label className="ws-label">
+        Tình trạng
+        <select name="condition" required defaultValue="">
+          <option value="" disabled>
+            Chọn tình trạng
+          </option>
+          <option value="GOOD">Hàng tốt</option>
+          <option value="DAMAGED">Hàng hỏng, đưa vào cách ly</option>
+          <option value="PENDING_INSPECTION">
+            Cần kiểm tra, đưa vào cách ly
+          </option>
+        </select>
       </label>
-      {error && <p role="alert" className="m1-error ws-full">{error}</p>}
+      <label className="ws-label ws-full">
+        Ghi chú
+        <input name="note" required maxLength={2000} />
+      </label>
+      {error && (
+        <p role="alert" className="m1-error ws-full">
+          {error}
+        </p>
+      )}
       <div className="ws-actions ws-full">
-        <button type="submit" className="ws-button" disabled={issuing && !warehouse}>
-          {issuing ? "Ghi nhận cấp" : "Ghi nhận thực nhận"}
+        <button type="submit" className="ws-button">
+          Ghi nhận thực nhận
         </button>
       </div>
     </form>
   );
 }
-
 export function PartRequestDetail() {
   const { kind, id } = useParams();
   return (
@@ -634,7 +677,7 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
     : { to: queue + (queueQuery ? `?${queueQuery}` : ""), label: "Về hàng chờ phiếu phụ tùng" };
   const [revision, setRevision] = useState(0);
   const [decision, setDecision] = useState<keyof typeof decisions>();
-  const [lineId, setLineId] = useState<string>();
+
   const reload = () => setRevision((v) => v + 1);
   const path =
     id && (kind === "part-requests" || kind === "return-requests")
@@ -690,10 +733,9 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                 ]} />
               </div>
               {profile?.roles.includes("INVENTORY_STAFF") && <Link className="ws-text-link" to={`/app/inventory/transactions?workOrderId=${item.workOrderId}`}>Đối chiếu giao dịch của lệnh</Link>}
-              <History path={path} revision={revision} />
+              <History path={path} revision={revision} requestNo={item.requestNo} />
             </ServiceCard>
             {"lines" in item&&profile?.roles.includes("TENANT_ADMIN")&&!item.warehouseId&&<LegacyRequestWarehouse id={item.id} branchId={item.branchId} onSaved={reload}/>}
-            {"lines" in item&&profile?.roles.includes("INVENTORY_STAFF")&&item.warehouseId&&<WarehouseSupport warehouseId={item.warehouseId} partRequestId={item.id}/>}
             <ServiceCard title={"lines" in item ? "Phụ tùng xin cấp" : "Phụ tùng trả kho"}>
               <fieldset disabled={operation.blocked} className="part-request-actions part-request-detail-actions" aria-label="Xử lý phiếu">
                 {"lines" in item ? (
@@ -705,8 +747,6 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                     )}
                     <ul className="part-request-detail-lines">
                       {item.lines.map((line) => {
-                        const canFulfill = item.allowedActions?.includes("fulfill") && Number(line.quantityAvailableToFulfill) > 0;
-                        const expanded = lineId === line.id;
                         return (
                           <li key={line.id}>
                             <div className="part-request-line-heading">
@@ -714,36 +754,29 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                                 <h3>{line.partSnapshot.name || "Phụ tùng chưa có tên"}</h3>
                                 <p>{[line.partSnapshot.sku, line.partSnapshot.unit].filter(Boolean).join(" · ")}</p>
                               </div>
-                              {canFulfill && (
-                                <button type="button" className="ws-button ws-button--secondary" aria-expanded={expanded}
-                                  onClick={() => setLineId(expanded ? undefined : line.id)}>
-                                  {expanded ? "Ẩn biểu mẫu cấp" : "Cấp phụ tùng"}
-                                </button>
-                              )}
+                              {line.enough!==undefined&&<strong className={line.enough?"":"m1-error"}>{line.enough?"Đủ hàng":"Thiếu hàng"}</strong>}
                             </div>
                             <div className="part-request-amounts">
                               <ServiceFacts items={[
                                 { label: "Đề nghị", value: quantityText(line.quantityRequested) },
-                                ...(line.quantityHeld != null ? [{ label: "Kho hỗ trợ đang giữ", value: quantityText(line.quantityHeld) }] : []),
+                                ...(Number(line.quantityHeld) > 0 && line.quantityHeld != null ? [{ label: "Kho hỗ trợ đang giữ", value: quantityText(line.quantityHeld) }] : []),
                                 { label: "Đã cấp", value: quantityText(line.quantityIssued) },
-                                ...(line.quantityReturned != null ? [{ label: "Đã trả", value: quantityText(line.quantityReturned) }] : []),
-                                ...(line.recipients?.length ? [{ label: "Người nhận và chứng từ", value: line.recipients.map(r => [r.name, r.reference].filter(Boolean).join(" · ")).join(", ") }] : []),
-                                { label: "Có thể cấp", value: quantityText(line.quantityAvailableToFulfill) },
-                                { label: "Đang đối soát", value: quantityText(line.quantityPendingIssue) },
-                                { label: "Đã đóng chưa cấp", value: quantityText(line.quantityClosedWithoutIssue) },
+                                ...(Number(line.quantityReturned) > 0 && line.quantityReturned != null ? [{ label: "Đã trả", value: quantityText(line.quantityReturned) }] : []),
+                                ...(line.recipients?.length ? [{ label: "Người nhận", value: [...new Set(line.recipients.map(r => [r.name, r.reference!==item.requestNo?r.reference:null].filter(Boolean).join(" · ")))].join(", ") }] : []),
+                                { label: "Còn cần cấp", value: quantityText(line.quantityAvailableToFulfill) },
+                                ...(line.stockAvailable!=null?[{label:"Tồn khả dụng",value:quantityText(line.stockAvailable)}]:[]),
+                                ...(Number(line.quantityPendingIssue)>0?[{ label: "Đang đối soát", value: quantityText(line.quantityPendingIssue) }]:[]),
+                                ...(Number(line.quantityClosedWithoutIssue)>0?[{ label: "Đã đóng chưa cấp", value: quantityText(line.quantityClosedWithoutIssue) }]:[]),
                               ]} />
                             </div>
-                            {canFulfill && expanded && (
-                              <DataState {...order} retry={reload}>
-                                {order.data && (
-                                  <MovementForm key={item.version + ":" + line.id} item={item} line={line} order={order.data} submit={submit} />
-                                )}
-                              </DataState>
-                            )}
+                            {line.allocations?.map((a,i)=>a.serialNumber||a.lotNumber||a.expiresOn?
+                              <p key={i}>{[a.serialNumber&&"Serial "+a.serialNumber,a.lotNumber&&"Lô "+a.lotNumber,a.expiresOn&&"HSD "+a.expiresOn,"SL "+quantityText(a.quantity)].filter(Boolean).join(" · ")}</p>:null)}
                           </li>
                         );
                       })}
                     </ul>
+                    {item.allowedActions?.includes("fulfill")&&!item.pendingRecovery&&
+                      <DataState {...order} retry={reload}>{order.data&&<Handover key={[item.id,item.version,item.planId,order.data.currentAssignment?.technicianUserId].join(":")} item={item} order={order.data} submit={submit}/>}</DataState>}
                   </>
                 ) : (
                   <div className="part-request-return">
@@ -814,6 +847,11 @@ function RequestDetail({ kind, id }: { kind?: string; id?: string }) {
                 )}
               </fieldset>
             </ServiceCard>
+            {"lines" in item&&profile?.roles.includes("INVENTORY_STAFF")&&item.warehouseId&&
+              <details className="handover-support" open={item.lines.some(line=>line.enough===false)}>
+                <summary>Hỗ trợ liên kho</summary>
+                <WarehouseSupport warehouseId={item.warehouseId} partRequestId={item.id}/>
+              </details>}
           </>
         )}
       </DataState>
@@ -941,7 +979,7 @@ export function WorkOrderPartRequests({
               {lines.map((line, index) => (
                 <div className="part-request-fields part-request-create-line" key={line.key}>
                   <CatalogSelect<Part>
-                    path="/parts?status=ACTIVE"
+                    path={"/work-orders/"+workOrderId+"/compatible-parts"}
                     label={"Phụ tùng " + (index + 1)}
                     selectedItem={line.part}
                     onChange={(part) =>

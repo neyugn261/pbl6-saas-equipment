@@ -93,7 +93,9 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     status: woStatus,
     currentAssignment: { technicianUserId: assignedUser, status: 'ACCEPTED' },
   });
+  const modelId = randomUUID();
   const refs = {
+    equipment: async () => ({id:equipmentId,customerId,modelId}),
     branch: async () => ({ id: branchId, status: 'ACTIVE' }),
     workOrder: async (id: string, p: Principal) =>
       id === workOrderId && p.tenantId === tenantId ? wo() : null,
@@ -241,6 +243,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
       await tx.workOrderPart.deleteMany({ where: { tenantId } });
       await tx.stockTransaction.deleteMany({ where: { tenantId } });
       await tx.stockPosition.deleteMany({where:{tenantId}});
+      await tx.stockBatch.deleteMany({where:{tenantId}});
       await tx.stock.deleteMany({ where: { tenantId } });
       await tx.outboxEvent.deleteMany({ where: { tenantId } });
       await tx.warehouseAssignment.deleteMany({where:{tenantId}});
@@ -286,6 +289,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
         unit: 'cái',
       }).expect(201)
     ).body.id;
+    await db.part.update({where:{id:partId},data:{compatibleModels:[modelId]}});
     warehouseId = (
       await api('post', '/warehouses', {
         branchId,
@@ -318,6 +322,198 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     await app?.close();
   });
 
+it('filters the live equipment model and rejects incompatible parts and stock staff rejection', async () => {
+  const wrong = await db.part.create({
+    data: {
+      tenantId,
+      name: 'Wrong',
+      sku: 'BAD',
+      unit: 'cái',
+      compatibleModels: [randomUUID()],
+    },
+  });
+  const list = await api(
+    'get',
+    `/work-orders/${workOrderId}/compatible-parts`,
+    undefined,
+    technician,
+  ).expect(200);
+  expect(list.body.items).toMatchObject([
+    { id: partId, stockAvailable: '20.00' },
+  ]);
+  await api(
+    'post',
+    `/work-orders/${workOrderId}/part-requests`,
+    { reason: 'test', lines: [{ partId: wrong.id, quantity: '1' }] },
+    technician,
+    randomUUID(),
+  ).expect(422);
+  const row = (await create()).body;
+  await api('post', `/part-requests/${row.id}/reject`, {
+    expectedVersion: row.version,
+    reason: 'test',
+  }).expect(403);
+});
+
+async function pair() {
+  const second = await db.part.create({
+    data: {
+      tenantId,
+      name: 'Second',
+      sku: 'SECOND',
+      unit: 'cái',
+      compatibleModels: [modelId],
+    },
+  });
+  await api(
+    'post',
+    '/stock-transactions/receive',
+    {
+      partId: second.id,
+      warehouseId,
+      quantity: '4',
+      documentReference: 'PAIR',
+    },
+    staff,
+    randomUUID(),
+  ).expect(201);
+  const created = await api(
+    'post',
+    `/work-orders/${workOrderId}/part-requests`,
+    {
+      reason: 'test',
+      lines: [
+        { partId, quantity: '3' },
+        { partId: second.id, quantity: '2' },
+      ],
+    },
+    technician,
+    randomUUID(),
+  ).expect(201);
+  const row = await detail(created.body.id);
+  const path = `/part-requests/${row.id}/handover`;
+  const body = {
+    expectedVersion: row.version,
+    planId: row.planId,
+    custodianUserId: techId,
+  };
+  return { path, body, row, second };
+}
+it('hands over both lines once, even on replay, and blocks another confirmation', async () => {
+  const { path, body, row } = await pair();
+  const key = randomUUID();
+  await api('post', path, body, staff, key).expect(201);
+  await api('post', path, body, staff, key).expect(201);
+  await api('post', path, body, staff, randomUUID()).expect(409);
+  expect((await detail(row.id)).status).toBe('CLOSED');
+  expect((await stock()).quantity.toNumber()).toBe(17);
+  expect(
+    await db.workOrderPart.count({ where: { tenantId, workOrderId } }),
+  ).toBe(2);
+  expect([...holds.values()]).toEqual(['COMMITTED', 'COMMITTED']);
+});
+it('blocks all lines when stock changes and no longer covers the ticket', async () => {
+  const { path, body, second } = await pair();
+  await db.stock.updateMany({
+    where: { tenantId, partId: second.id },
+    data: { quantityHeld: 3 },
+  });
+  await api('post', path, body, staff, randomUUID()).expect(409);
+  expect((await stock()).quantity.toNumber()).toBe(20);
+  expect(
+    await db.workOrderPart.count({ where: { tenantId, workOrderId } }),
+  ).toBe(0);
+});
+it('recovers all lines after a lost WO hold response', async () => {
+  const { path, body, row } = await pair();
+  const key = randomUUID();
+  loseReserveResponse = true;
+  await api('post', path, body, staff, key).expect(503);
+  expect((await stock()).quantity.toNumber()).toBe(20);
+  loseReserveResponse = false;
+  await api('post', path, body, staff, key).expect(201);
+  expect((await detail(row.id)).status).toBe('CLOSED');
+  expect((await stock()).quantity.toNumber()).toBe(17);
+});
+it('rolls back the first stock movement if the second WO reservation fails', async () => {
+  const { path, body, row } = await pair();
+  let calls = 0;
+  reserveCallback = () => {
+    if (++calls === 2)
+      throw new ConflictException({
+        code: 'WO_CHANGED',
+        message: 'Assignment changed',
+      });
+  };
+  await api('post', path, body, staff, randomUUID()).expect(409);
+  expect((await stock()).quantity.toNumber()).toBe(20);
+  expect(
+    await db.workOrderPart.count({ where: { tenantId, workOrderId } }),
+  ).toBe(0);
+  expect([...holds.values()]).toEqual(['RELEASED', 'RELEASED']);
+  expect((await detail(row.id)).pendingRecovery).toBe(false);
+});
+it('serializes concurrent confirmations with different keys', async () => {
+  const { path, body } = await pair();
+  const results = await Promise.all([
+    api('post', path, body, staff, randomUUID()),
+    api('post', path, body, staff, randomUUID()),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect((await stock()).quantity.toNumber()).toBe(17);
+});
+it('picks separate serials, with one issue and proof per serial', async () => {
+  const tracked = await db.part.create({
+    data: {
+      tenantId,
+      name: 'Motor',
+      sku: 'TRACKED',
+      unit: 'cái',
+      compatibleModels: [modelId],
+      trackingMode: 'SERIAL',
+    },
+  });
+  for (const serialNumber of ['M02', 'M01']) {
+    await api(
+      'post',
+      '/stock-transactions/receive',
+      {
+        partId: tracked.id,
+        warehouseId,
+        quantity: '1',
+        documentReference: 'TRACKED',
+        serialNumber,
+      },
+      staff,
+      randomUUID(),
+    ).expect(201);
+  }
+  const created = await api(
+    'post',
+    `/work-orders/${workOrderId}/part-requests`,
+    { reason: 'test', lines: [{ partId: tracked.id, quantity: '2' }] },
+    technician,
+    randomUUID(),
+  ).expect(201);
+  const row = await detail(created.body.id);
+  expect(row.lines[0].allocations).toMatchObject([
+    { serialNumber: 'M01' },
+    { serialNumber: 'M02' },
+  ]);
+  await api(
+    'post',
+    `/part-requests/${row.id}/handover`,
+    {
+      expectedVersion: row.version,
+      planId: row.planId,
+      custodianUserId: techId,
+    },
+    staff,
+    randomUUID(),
+  ).expect(201);
+  expect((await detail(row.id)).status).toBe('CLOSED');
+  expect([...holds.values()]).toEqual(['COMMITTED', 'COMMITTED']);
+});
   it('accepts only the exact onsite demand and replays the same ticket',async()=>{
     const key=randomUUID();
     const spy=jest.spyOn(refs,'workOrderDetail').mockImplementation(async()=>({
@@ -528,7 +724,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     await api('post', `/part-requests/${row.id}/close`, {
       expectedVersion: 1,
       reason: 'stale',
-    }).expect(409);
+    },manager).expect(409);
     const current = await detail(row.id);
     await api(
       'post',
@@ -539,7 +735,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     await api('post', `/part-requests/${row.id}/close`, {
       expectedVersion: current.version,
       reason: 'No further demand',
-    }).expect(200);
+    },manager).expect(200);
     expect((await detail(row.id)).lines[0]).toMatchObject({
       quantityRemainingToIssue: '1.00',
       quantityClosedWithoutIssue: '1.00',
@@ -563,7 +759,7 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     await api('post', `/part-requests/${row.id}/close`, {
       expectedVersion: current.version,
       reason: 'Cannot continue',
-    }).expect(409);
+    },manager).expect(409);
     await api('post', `/inventory-operations/${key}/abort`).expect(200);
     current = await detail(row.id);
     expect(current.pendingRecovery).toBe(true);
@@ -777,11 +973,11 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
     await api('post', `/part-requests/${row.id}/reject`, {
       expectedVersion: 1,
       reason: 'Unavailable model',
-    }).expect(200);
+    },manager).expect(200);
     await api('post', `/part-requests/${row.id}/reject`, {
       expectedVersion: 1,
       reason: 'Unavailable model',
-    }).expect(200);
+    },manager).expect(200);
     const history = await api(
       'get',
       `/part-requests/${row.id}/history?pageSize=1`,
@@ -1002,8 +1198,9 @@ describe('Part requests: real HTTP/PostgreSQL, existing WO proof contract', () =
       undefined,
       recoveryStaff,
     ).expect(201);
+    await api("get", `/part-requests/${row.id}/history`).expect(403);
     const history = (
-      await api('get', `/part-requests/${row.id}/history`).expect(200)
+      await api('get', `/part-requests/${row.id}/history`, undefined, recoveryStaff).expect(200)
     ).body.items;
     expect(
       history.find(

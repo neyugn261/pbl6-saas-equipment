@@ -12,6 +12,43 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /work-orders/{id}/compatible-parts:
+    get:
+      summary: Active parts compatible with the equipment of this assigned work order
+      description: Inventory resolves the live Asset model. An empty stock balance does not exclude a compatible part. Without an unambiguous warehouse stockAvailable is null.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: warehouseId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200': { description: 'items with stockAvailable, warehouses, total, page and pageSize' }
+        '404': { description: Outside assignment or warehouse scope }
+        '422': { description: Cannot resolve equipment model }
+  /part-requests/{id}/handover:
+    post:
+      summary: Confirm all outstanding quantities to the currently assigned technician
+      description: Copy planId and expectedVersion from the latest detail. Inventory selects nonexpired batches by earliest expiry and records the request number as reference. All stock movements commit together. Retry with the original key after a lost response.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, custodianUserId, planId]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                custodianUserId: { type: string, format: uuid }
+                planId: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '201': { description: All lines committed }
+        '409': { description: Stock, assignment, version or picking plan changed }
+        '503': { description: Retry the saved operation or reconcile }
   /work-orders/{id}/part-requests:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -114,7 +151,7 @@ paths:
     post:
       summary: Reasoned optimistic decision preserving all issued stock obligations
       description: >-
-        reject/close requires inventory:issue or work_order:manage; cancel requires
+        reject/close requires work_order:manage; cancel requires
         original requester with execute permission or Service Manager. Reject and
         cancel require zero committed issues. Any PENDING or unsettled ABORTED
         issue blocks the decision. Same completed decision/version/reason can replay.
@@ -298,6 +335,7 @@ components:
         fulfillmentStatus: { type: string, enum: [NOT_ISSUED, PARTIALLY_ISSUED, FULLY_ISSUED] }
         stockReservedByRequest: { type: boolean, enum: [false] }
         pendingRecovery: { type: boolean }
+        planId: { type: string, description: Current warehouse picking plan identifier }
         allowedActions: { type: array, items: { type: string, enum: [fulfill, close, reject, cancel] }, description: Detail hints; API still checks current WO/permissions/version. }
         fulfillmentRequiresLiveWorkOrderValidation: { type: boolean }
         createdAt: { type: string, format: date-time }
@@ -316,6 +354,9 @@ components:
               quantityIssued: { $ref: '#/components/schemas/Quantity' }
               quantityPendingIssue: { $ref: '#/components/schemas/Quantity' }
               quantityRemainingToIssue: { $ref: '#/components/schemas/Quantity' }
+              stockAvailable: { $ref: '#/components/schemas/Quantity' }
+              enough: { type: boolean }
+              allocations: { type: array, items: { type: object }, description: 'Quantity, lotNumber, serialNumber and expiresOn when applicable' }
               quantityAvailableToFulfill: { $ref: '#/components/schemas/Quantity' }
               quantityClosedWithoutIssue: { $ref: '#/components/schemas/Quantity', description: Unfulfilled quantity closed by a reasoned decision; not an active queue item }
               pendingRecovery: { type: boolean }
