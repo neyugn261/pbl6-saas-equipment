@@ -36,6 +36,10 @@ test("proxy web, app and signed objects only through the local listener", () => 
   for (const value of [
     "listen 127.0.0.1:8088",
     "location = /health",
+    "location /assets/ { try_files $uri =404; }",
+    "location = /index.html { expires -1; }",
+    '404 "no-store";',
+    "add_header Cache-Control $asset_error_cache always;",
     "/gateway/api/",
     "location /api/",
     "127.0.0.1:3030/api/",

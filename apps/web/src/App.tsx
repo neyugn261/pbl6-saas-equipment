@@ -466,7 +466,7 @@ function Layout({ children }: { children: ReactNode }) {
   }, [pagePath, profile?.userType]);
   return profile ? (
     <ServiceManagerShell>
-      <WorkspaceRouteBoundary>
+      <WorkspaceRouteBoundary routeKey={location.key}>
         <Suspense fallback={<Loading />}>{children}</Suspense>
       </WorkspaceRouteBoundary>
     </ServiceManagerShell>
