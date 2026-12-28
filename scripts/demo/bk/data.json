@@ -2285,5 +2285,76 @@
       "title": "Dàn lạnh rung khi chạy quạt tốc độ cao",
       "description": "Khi chạy thử tại phòng làm việc, dàn lạnh rung và phát tiếng rè ở mức quạt cao. Nhờ kiểm tra ngàm vỏ và giá treo."
     }
+  },
+  "Chất lượng dịch vụ": [
+    [
+      1,
+      5,
+      1,
+      45000,
+      "Máy chạy êm sau khi căn lại chân đế. Kỹ thuật viên có hướng dẫn kiểm tra rung."
+    ],
+    [
+      3,
+      4,
+      2,
+      60000,
+      "Phòng mát đều hơn sau vệ sinh. Mong nhận lịch hẹn sớm hơn."
+    ],
+    [
+      7,
+      5,
+      1,
+      50000,
+      "Đã thử vắt đầy tải, không còn rung lắc."
+    ],
+    [
+      16,
+      3,
+      2,
+      70000,
+      "Ngăn mát đã khô. Đội kỹ thuật đến muộn và chưa gọi báo."
+    ],
+    [
+      21,
+      4,
+      1,
+      55000,
+      "Đã xử lý tiếng ồn, khu vực làm việc được dọn sạch."
+    ],
+    [
+      26,
+      5,
+      1,
+      45000,
+      "Gioăng tủ đã kín, không còn đọng sương."
+    ],
+    [
+      27,
+      4,
+      1,
+      65000,
+      "Máy cấp nước nhanh hơn. Đã được hướng dẫn vệ sinh lưới lọc."
+    ],
+    [
+      31,
+      5,
+      2,
+      80000,
+      "Đường thoát nước đã thông, điều hòa chạy ổn định."
+    ]
+  ],
+  "Điều phối": {
+    "directService": [
+      "BK-DN-0004",
+      "BK-HCM-0023"
+    ],
+    "slots": [
+      "08:00",
+      "10:00",
+      "13:30",
+      "15:30"
+    ],
+    "minutes": 90
   }
 }

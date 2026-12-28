@@ -49,6 +49,43 @@ Widget app(WorkspaceRepository repo) => MaterialApp(
   ),
 );
 void main() {
+  testWidgets('maintenance measurements and failures need notes', (
+    tester,
+  ) async {
+    final checklist = data()..['maintenance'] = true;
+    (checklist['items'] as List).first['action'] = 'MEASURE';
+    final repo = WorkspaceRepository(
+      (path) async =>
+          path.endsWith('/checklist') ? checklist : await readChecklist(path),
+      user,
+      write: (path, body) async {
+        expect(path, endsWith('/checklist'));
+        expect((body['results'] as List).single['status'], 'FAILED');
+        return {...data(version: 1), 'results': body['results']};
+      },
+    );
+    await tester.pumpWidget(app(repo));
+    await tester.pumpAndSettle();
+    for (final entry in {
+      'Đạt': 'Nhập kết quả đo.',
+      'Không đạt': 'Ghi rõ lý do không đạt.',
+    }.entries) {
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.key).last);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+    }
+    await tester.enterText(find.byType(TextFormField), '8 °C');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Ghi rõ lý do không đạt.'), findsNothing);
+    final save = find.byKey(const Key('checklist-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Đã lưu kết quả checklist lên máy chủ.'), findsOneWidget);
+    expect(find.text('Không đạt'), findsOneWidget);
+  });
   testWidgets(
     'conflict preserves edits and never displays success; reload confirms discard',
     (tester) async {

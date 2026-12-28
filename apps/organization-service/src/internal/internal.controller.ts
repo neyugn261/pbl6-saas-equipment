@@ -115,6 +115,7 @@ export class InternalController {
   }
 
   /** For Work Order (technician profiles): a live branch of the caller's tenant. */
+  @SiteManagerAccess('equipment:read_site', true)
   @Get('equipment-branches/:branchId')
   @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
   @RequirePermissions('equipment:read')

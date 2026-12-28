@@ -312,8 +312,8 @@ class WorkspaceRepository extends ChangeNotifier {
     this.attachments,
     this.selection,
     WorkspaceStore? store,
-  })  : _rawWrite = write,
-        records = WorkspaceRecords(store ?? MemoryWorkspaceStore());
+  }) : _rawWrite = write,
+       records = WorkspaceRecords(store ?? MemoryWorkspaceStore());
   final GatewayRead read;
   final dynamic _rawWrite;
   GatewayWrite? get write =>
@@ -358,6 +358,8 @@ class WorkspaceRepository extends ChangeNotifier {
               ![
                 'NOT_DONE',
                 'DONE',
+                'PASSED',
+                'FAILED',
                 'NOT_APPLICABLE',
               ].contains(result['status'])) {
             throw const ApiException('WORKSPACE_STORAGE_FAILED');
@@ -405,11 +407,10 @@ class WorkspaceRepository extends ChangeNotifier {
       if (idempotencyKey != null) {
         namedArgs[#idempotencyKey] = idempotencyKey;
       }
-      final res = Function.apply(
-        _rawWrite as Function,
-        [path, body],
-        namedArgs,
-      );
+      final res = Function.apply(_rawWrite as Function, [
+        path,
+        body,
+      ], namedArgs);
       return res is Future ? await res : res;
     } on NoSuchMethodError {
       final res = Function.apply(_rawWrite as Function, [path, body]);

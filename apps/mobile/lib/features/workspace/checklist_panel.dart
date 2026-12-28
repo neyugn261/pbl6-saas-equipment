@@ -63,7 +63,25 @@ class ChecklistPanelState extends State<ChecklistPanel>
       _sameAssignment &&
       (_current?.currentFor(widget.repo.user.id) ?? false) &&
       !(_current?.terminal ?? true);
-  bool get _canSave => _editable && !_busy && !_conflict && !pending;
+  bool get _maintenance =>
+      _data?['maintenance'] == true || _current?.data['type'] == 'MAINTENANCE';
+  String? _noteError(Json item) {
+    final result = _result(item['id'] as String);
+    if ((result['note'] as String).trim().isNotEmpty) return null;
+    return switch (result['status']) {
+      'FAILED' => 'Ghi rõ lý do không đạt.',
+      'PASSED' when item['action'] == 'MEASURE' => 'Nhập kết quả đo.',
+      'NOT_APPLICABLE' => 'Ghi lý do không áp dụng.',
+      _ => null,
+    };
+  }
+
+  bool get _canSave =>
+      _editable &&
+      rows(_data!['items']).every((i) => _noteError(i) == null) &&
+      !_busy &&
+      !_conflict &&
+      !pending;
   bool get _fenced =>
       _pending != null &&
       ((_data?['version'] as int? ?? -1) >
@@ -150,7 +168,13 @@ class ChecklistPanelState extends State<ChecklistPanel>
     for (final result in results) {
       if (result['itemId'] is! String ||
           result['note'] is! String ||
-          !['NOT_DONE', 'DONE', 'NOT_APPLICABLE'].contains(result['status'])) {
+          ![
+            'NOT_DONE',
+            'DONE',
+            'PASSED',
+            'FAILED',
+            'NOT_APPLICABLE',
+          ].contains(result['status'])) {
         throw const ApiException('WORKSPACE_STORAGE_FAILED');
       }
     }
@@ -370,7 +394,7 @@ class ChecklistPanelState extends State<ChecklistPanel>
       );
       if (!mounted) return true;
       setState(() {
-        _data = response;
+        _data = {...response, 'maintenance': _maintenance};
         _results = rows(response['results']);
         _baseVersion = response['version'] as int;
         _dirty = false;
@@ -503,7 +527,8 @@ class ChecklistPanelState extends State<ChecklistPanel>
     final required = items.where((i) => i['required'] == true).toList();
     final done = required.where((i) {
       final r = _result(i['id'] as String);
-      return r['status'] == 'DONE' ||
+      return (['DONE', 'PASSED', 'FAILED'].contains(r['status']) &&
+              _noteError(i) == null) ||
           r['status'] == 'NOT_APPLICABLE' &&
               i['allowNotApplicable'] == true &&
               '${r['note']}'.trim().isNotEmpty;
@@ -569,10 +594,22 @@ class ChecklistPanelState extends State<ChecklistPanel>
                           value: 'NOT_DONE',
                           child: Text('Chưa thực hiện'),
                         ),
-                        const DropdownMenuItem(
-                          value: 'DONE',
-                          child: Text('Đã thực hiện'),
-                        ),
+                        if (_maintenance) ...[
+                          const DropdownMenuItem(
+                            value: 'PASSED',
+                            child: Text('Đạt'),
+                          ),
+                          const DropdownMenuItem(
+                            value: 'FAILED',
+                            child: Text('Không đạt'),
+                          ),
+                        ],
+                        if (!_maintenance ||
+                            _result(item['id'] as String)['status'] == 'DONE')
+                          const DropdownMenuItem(
+                            value: 'DONE',
+                            child: Text('Đã thực hiện'),
+                          ),
                         if (item['allowNotApplicable'] == true)
                           const DropdownMenuItem(
                             value: 'NOT_APPLICABLE',
@@ -593,8 +630,11 @@ class ChecklistPanelState extends State<ChecklistPanel>
                           _result(item['id'] as String)['note'] as String,
                       maxLength: 2000,
                       enabled: editable,
-                      decoration: const InputDecoration(
-                        labelText: 'Ghi chú nội bộ / lý do không áp dụng',
+                      decoration: InputDecoration(
+                        errorText: _noteError(item),
+                        labelText: _maintenance
+                            ? 'Ghi chú / kết quả đo'
+                            : 'Ghi chú nội bộ / lý do không áp dụng',
                       ),
                       onChanged: (v) =>
                           _update(item['id'] as String, 'note', v),

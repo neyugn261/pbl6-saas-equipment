@@ -317,7 +317,7 @@ async function main() {
   let upgrading = false;
   if (fs.existsSync(r.stateFile)) {
     const saved = JSON.parse(fs.readFileSync(r.stateFile, "utf8"));
-    if (saved.ready && [2, 3].includes(saved.version)) {
+    if (saved.ready && [2, 3, 4].includes(saved.version)) {
       let same = false;
       await owner("organization", async (_, read) => {
         const [tenant] = await read(
@@ -327,7 +327,7 @@ async function main() {
         );
         same = tenant?.created_at.toISOString() === saved.created;
       });
-      if (same && saved.version === 3) {
+      if (same && saved.version === 4) {
         console.log("BK already seeded. Preserving current user data.");
         return;
       }
@@ -370,16 +370,17 @@ async function main() {
     await assets();
     await extra();
   }
-  await siteExamples();
+  if (!upgrading || r.state.version < 3) await siteExamples();
+  await enrichDemo();
   await r.idle();
-  await verify();
+  await verify(upgrading);
   r.state.created = (
     await r.dbs.organization.tenant.findUniqueOrThrow({
       where: { id: tenant_id },
     })
   ).createdAt.toISOString();
   r.state.ready = true;
-  r.state.version = 3;
+  r.state.version = 4;
   r.save();
 }
 async function assets() {
@@ -1272,6 +1273,10 @@ async function advance(equipment) {
     if (order.status === "CREATED")
       order = await api("POST", path + "/assign", tokens[manager], {
         technicianId: id("tech" + tech),
+        ...(await slot(
+          id("tech" + tech),
+          day(0, task.scheduledDate.toISOString().slice(0, 10)),
+        )),
       });
     if (order.status === "ASSIGNED")
       order = await api("POST", path + "/accept", techToken, {});
@@ -1286,7 +1291,7 @@ async function advance(equipment) {
           expectedVersion: 0,
           results: o.checklist.map((x) => ({
             itemId: x.id,
-            status: "DONE",
+            status: "PASSED",
             note:
               x.action === "MEASURE"
                 ? n === 16
@@ -1368,6 +1373,7 @@ async function advance(equipment) {
     if (order.status === "CREATED")
       order = await api("POST", route + "/assign", actor, {
         technicianId: id("tech" + tech),
+        ...(await slot(id("tech" + tech), day(n === 32 ? 1 : 0))),
       });
     if (n === 32) continue;
     if (order.status === "ASSIGNED")
@@ -1822,7 +1828,23 @@ async function siteExamples() {
     );
   console.log("Site requests ready");
 }
-async function verify() {
+const { slot, enrichDemo } = require("./v4.cjs")({
+  r,
+  api,
+  data,
+  tokens,
+  tenantId: tenant_id,
+  admin,
+  context,
+  id,
+  branch,
+  machines,
+  S,
+  W,
+  day,
+});
+
+async function verify(upgrading) {
   for (const c of ["AV", "MP", "GL", "HL"]) {
     const token = tokens[staff("CUSTOMER_ADMIN", c)];
     const issues = await api("GET", S + "/issue-reports?pageSize=100", token);
@@ -1838,7 +1860,7 @@ async function verify() {
   for (const b of ["DN", "HCM"]) {
     const actor = tokens[staff("SERVICE_MANAGER", b)];
     const notices = await api("GET", "/api/notifications", actor);
-    if (notices.items[0] && !notices.items[0].readAt)
+    if (!upgrading && notices.items[0] && !notices.items[0].readAt)
       await api(
         "PATCH",
         "/api/notifications/" + notices.items[0].id + "/read",
