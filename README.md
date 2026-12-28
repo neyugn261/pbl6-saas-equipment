@@ -77,6 +77,20 @@ CLOUDFLARE_TUNNEL_TOKEN=
 - **Tem thiết bị** — Khi đổi tên miền, tải lại và in lại tem có URL cũ. Giữ nguyên token, tránh cấp lại QR chỉ để đổi địa chỉ.
 - **Build và log** — Dùng `--force-build` để build lại hoặc `--skip-build` nếu đã có bản build phù hợp. Mặc định dùng HTTP/2, có thể chọn `--protocol=auto`. Log từng phiên nằm tại `.local/quick-tunnel/logs/`.
 
+### Gửi email bằng Gmail
+
+Khi chạy `pnpm demo:domain` hoặc `pnpm demo:public`, điền hai biến sau trong `.env`. Tạo [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords) riêng cho Servio. Để trống cả hai nếu chưa dùng mail.
+
+```dotenv
+DEMO_GMAIL_USER=
+DEMO_GMAIL_APP_PASSWORD=
+```
+
+- `pnpm mail:test` kiểm tra kết nối và xác thực. Thêm `--send` để gửi một thư về chính hộp thư gửi.
+- Khởi động lại phiên demo sau khi đổi cấu hình. Khi SMTP hoạt động, các lời mời và yêu cầu đặt lại mật khẩu gửi thư thật cho người nhận. Liên kết mới dùng URL của phiên hiện tại.
+- Giữ file khóa `.local/mail/activation.key` qua các lần chạy. Nếu đã đặt `IDENTITY_ACTIVATION_ENCRYPTION_KEY`, script ưu tiên khóa đó.
+- Chỉ chọn một cách cấu hình Gmail demo hoặc [SMTP thủ công cho dev:backend](docs/user-guide/vendor-administration.md#gửi-thư-kích-hoạt-qua-gmail).
+
 ## Kiểm tra và xử lý sự cố
 
 | Tình huống | Cách kiểm tra |

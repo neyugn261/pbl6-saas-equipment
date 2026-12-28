@@ -11,6 +11,7 @@ const path = require("node:path");
 const { names, root, req, targets, pause } = require("./runtime.cjs");
 const qr = createRequire(path.join(root, "apps/web/package.json"))("qrcode");
 const { domainOrigin } = require("./domain.cjs");
+const { mailSettings, checkMail } = require("./mail.cjs");
 const local = "http://127.0.0.1:8088";
 const directory = path.join(root, ".local/quick-tunnel");
 const children = new Set();
@@ -23,8 +24,10 @@ const logFile = path.join(
 );
 let log;
 let tunnelSecret;
+let mailSecrets = [];
 function redact(line) {
   if (tunnelSecret) line = line.replaceAll(tunnelSecret, "***");
+  for (const secret of mailSecrets) line = line.replaceAll(secret, "***");
   return stripVTControlCharacters(line)
     .replace(/((?:TUNNEL_TOKEN|--token)[= ]+)[^\s"]+/gi, "$1***")
     .replace(/(\b(?:postgres(?:ql)?|amqps?|rediss?):\/\/)[^\s@]+@/gi, "$1***@")
@@ -299,6 +302,13 @@ async function main(args) {
   });
   if (error) throw Error("Cần cấu hình .env trong thư mục gốc");
   const env = process.env;
+  const mailEnv = {};
+  for (const name of Object.keys(env)) {
+    if (/^(DEMO_GMAIL_|SMTP_|IDENTITY_ACTIVATION_)/.test(name)) {
+      mailEnv[name] = env[name];
+      delete env[name];
+    }
+  }
   tunnelSecret = env.CLOUDFLARE_TUNNEL_TOKEN;
   delete env.CLOUDFLARE_TUNNEL_TOKEN;
   delete env.TUNNEL_TOKEN;
@@ -432,10 +442,24 @@ async function main(args) {
   progress("Kiểm tra các dịch vụ");
 
   const runtime = settings(origin, env);
+  const mail = mailSettings(mailEnv, origin);
+  mailSecrets = [
+    mail?.SMTP_PASSWORD,
+    mail?.IDENTITY_ACTIVATION_ENCRYPTION_KEY,
+  ].filter(Boolean);
+  progress("Kiểm tra SMTP");
+  try {
+    progress("SMTP · " + (await checkMail(mail)), true);
+  } catch (error) {
+    const warning = "SMTP · " + error.message;
+    record("smtp", warning);
+    console.warn("\n  ⚠ " + warning);
+  }
   for (const name of apps)
     launch(process.execPath, ["dist/main.js"], {
       cwd: path.join(root, "apps", name),
-      env: runtime,
+      env:
+        name === "identity-service" && mail ? { ...runtime, ...mail } : runtime,
       background: true,
     });
   await Promise.all(

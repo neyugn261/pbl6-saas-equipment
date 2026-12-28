@@ -41,6 +41,7 @@
     "test:model-policies": "pnpm build:packages && pnpm --filter identity-service --filter organization-service --filter asset-service --filter maintenance-service --filter workorder-service --filter service-request-service --filter api-gateway build && node scripts/test-model-policies.cjs",
     "demo:build": "pnpm build:packages && pnpm --filter api-gateway --filter identity-service --filter organization-service --filter asset-service --filter service-request-service --filter workorder-service --filter maintenance-service --filter inventory-service --filter notification-service build",
     "demo:seed": "pnpm demo:build && node scripts/demo/seed.cjs",
+    "mail:test": "node scripts/demo/mail.cjs",
     "demo:domain": "node scripts/demo/public.cjs --domain",
     "demo:apk": "node scripts/demo/domain.cjs",
     "demo:public": "node scripts/demo/public.cjs",

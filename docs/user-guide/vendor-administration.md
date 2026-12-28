@@ -87,6 +87,8 @@ Mật khẩu lấy từ `SEED_DEMO_PASSWORD`. Seed không gửi thư mời hoặ
 
 ## Gửi thư kích hoạt qua Gmail
 
+Với `pnpm demo:domain` và `pnpm demo:public`, dùng [hai biến Gmail demo](../../README.md#gửi-email-bằng-gmail). Các bước cấu hình SMTP thủ công bên dưới dành cho `pnpm dev:backend`. Tránh bật đồng thời hai cách.
+
 Bạn có thể dùng một Gmail để gửi và nhận thư demo. Ví dụ, từ hộp thư `tenban@gmail.com`, thử mời `tenban+quantri@gmail.com`, `tenban+nhanvien@gmail.com` và `tenban+khachhang@gmail.com`. Cả ba đều về cùng hộp thư. Khi đăng nhập Servio, dùng nguyên địa chỉ đã được mời, bao gồm phần sau dấu `+`. [Cách Gmail xử lý địa chỉ có dấu `+`](https://support.google.com/a/users/answer/9282734#email-variations)
 
 1. Bật Xác minh 2 bước trên Gmail gửi và tạo một **mật khẩu ứng dụng** cho Servio. [Tạo mật khẩu ứng dụng](https://myaccount.google.com/apppasswords)

@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer from 'nodemailer';
 import type { IdentityEnv } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
-import { activationEmail, passwordReissueEmail } from './activation-email';
+import { activationEmail, passwordReissueEmail, passwordResetEmail } from './activation-email';
 import { decryptActivationUrl } from './activation-secret';
 
 function recoveryUrl(base: string | undefined, id: string, route: string) {
@@ -113,10 +113,7 @@ export class ActivationDeliveryWorker
         const base = this.config.get('IDENTITY_ACTIVATION_URL_BASE', { infer: true });
         const forgotUrl = purpose === 'PASSWORD_RESET' ? recoveryUrl(base, job.token.id, 'forgot-password') : '';
         const message = purpose === 'PASSWORD_RESET'
-          ? {
-              subject: 'Mã đặt lại mật khẩu PBL6',
-              text: `Mã đặt lại mật khẩu của bạn: ${link}${forgotUrl ? `\nMở trang đặt lại mật khẩu: ${forgotUrl}` : ''}\nHết hạn lúc ${job.token.expiresAt.toISOString()}. Không chia sẻ mã này. Nếu bạn không yêu cầu, hãy bỏ qua email.`,
-            }
+          ? passwordResetEmail(forgotUrl, link, job.token.expiresAt)
           : purpose === 'ADMIN_PASSWORD_REISSUE'
             ? passwordReissueEmail(recoveryUrl(base, job.token.id, 'reset-reissued-password'), link)
             : activationEmail(link);
