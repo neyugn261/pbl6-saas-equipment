@@ -11,7 +11,7 @@ import { BulkHandoverController } from '../registrations/bulk.controller';
 import { BulkHandoverService } from '../registrations/bulk.service';
 import {
   PublicQrController,
-  PublicQrManagementController,
+  CustomerQrReviewController, PublicQrManagementController,
 } from '../qr/public-qr.controller';
 import { PublicQrService } from '../qr/public-qr.service';
 import { AppliedPoliciesController } from '../model-policies/applied-policies.controller';
@@ -62,7 +62,7 @@ import { DossierService } from '../dossier/dossier.service';
     ImportedCustomerRepresentativeController,
     BulkHandoverController,
     PublicQrController,
-    PublicQrManagementController,
+    CustomerQrReviewController, PublicQrManagementController,
     EquipmentResponsibilityController,
     EquipmentController,
     AppliedPoliciesController,

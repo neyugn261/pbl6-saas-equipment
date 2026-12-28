@@ -202,13 +202,14 @@ paths:
   /public-qr-inquiries:
     get:
       tags: [PublicQR]
-      description: Tenant staff with service_request:review. Branch-scoped paginated contact queue; raw form hashes excluded.
+      description: Customer Admin or assigned Customer Site Manager with issue_report:review. Customer and site scoped. Guest contacts stay in the customer portal.
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-        - { name: status, in: query, schema: { type: string, enum: [NEW, ACKNOWLEDGED, REJECTED] } }
+        - { name: siteId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [NEW, ACKNOWLEDGED, REJECTED, CLOSED_INTERNAL, FORWARDING, FORWARDED] } }
       responses:
-        '200': { description: 'items[{id,equipmentId,equipment,issueType,reportCount,reviewSpam,reports,branchId,contactName,contactPhone,description,status,resolutionNote,resolvedBy,resolvedAt,createdAt,tenantId}], total, page, pageSize' }
+        '200': { description: 'items[{id,equipmentId,equipment,issueType,reportCount,reviewSpam,reports,customerSiteId,serviceRequestId,contactName,contactPhone,description,status,resolutionNote,resolvedBy,resolvedAt,createdAt}], total, page, pageSize' }
   /public-qr-inquiries/{id}/decision:
     post:
       tags: [PublicQR]
@@ -223,11 +224,12 @@ paths:
               additionalProperties: false
               required: [status, note]
               properties:
-                status: { type: string, enum: [ACKNOWLEDGED, REJECTED] }
+                status: { type: string, enum: [ACKNOWLEDGED, REJECTED, CLOSED_INTERNAL, FORWARD] }
+                priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT], description: Required for FORWARD }
                 note: { type: string, minLength: 1, maxLength: 2000 }
       responses:
-        '201': { description: 'id, status. Records actor/time; does not create a Request or Work Order.' }
-        '404': { description: Outside tenant/branch scope }
+        '201': { description: 'id, status, serviceRequestId. FORWARD creates one repair request per inquiry. Retry FORWARDING with the same action.' }
+        '404': { description: Outside customer or site scope }
         '409': { description: Inquiry already handled }
   /parts/{id}/pricing:
     servers:

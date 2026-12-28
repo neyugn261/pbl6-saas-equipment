@@ -204,7 +204,8 @@ describe('equipment HTTP contract (e2e)', () => {
       warranty: { result: 'NO_WARRANTY', warrantyId: null, endDate: null } });
     const ref = await request(app.getHttpServer()).get(`/internal/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${customer}`).expect(200);
-    expect(Object.keys(ref.body).sort()).toEqual(['assetCode', 'customerId', 'customerSiteId', 'defaultServicingBranchId', 'id', 'locationId', 'serviceSetupPending', 'snapshotVersion', 'status']);
+    expect(Object.keys(ref.body).sort()).toEqual(['assetCode', 'customerId', 'customerSiteId', 'defaultServicingBranchId', 'id', 'locationId', 'modelId', 'serviceSetupPending', 'snapshotVersion', 'status']);
+    expect(ref.body.modelId).toBe(modelA);
     expect(ref.body.defaultServicingBranchId).toBe(FIXTURE_BRANCH);
     const history = await request(app.getHttpServer()).get(`/equipment/${equipmentId}/history?page=1&pageSize=5`)
       .set('authorization', `Bearer ${customer}`).expect(200);

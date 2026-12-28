@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   AllowUserTypes,
+  SiteManagerAccess,
   BranchScoped,
   CurrentUser,
   Public,
@@ -165,13 +166,26 @@ export class PublicQrManagementController {
   ) {
     return this.qr.setting(p, id, input.enabled);
   }
+}
+@AllowUserTypes('CUSTOMER')
+@Controller()
+export class CustomerQrReviewController {
+  constructor(private readonly qr: PublicQrService) {}
+  @Get('public-qr-inquiries/:id/forward-context')
+  @SiteManagerAccess('issue_report:review')
+  @RequirePermissions('issue_report:review')
+  context(@CurrentUser() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.qr.forwardContext(p, id);
+  }
   @Get('public-qr-inquiries')
-  @RequirePermissions('service_request:review')
+  @SiteManagerAccess('issue_report:review')
+  @RequirePermissions('issue_report:review')
   list(@CurrentUser() p: Principal, @Query() query: InquiryQuery) {
     return this.qr.list(p, query);
   }
   @Post('public-qr-inquiries/:id/decision')
-  @RequirePermissions('service_request:review')
+  @SiteManagerAccess('issue_report:review')
+  @RequirePermissions('issue_report:review')
   decide(
     @CurrentUser() p: Principal,
     @Param('id', ParseUUIDPipe) id: string,

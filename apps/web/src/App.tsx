@@ -2093,9 +2093,9 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: ["TENANT_ADMIN", "SERVICE_MANAGER"],
     },
     {
-      path: "/app/public-qr-inquiries",
+      path: "/portal/public-qr-inquiries",
       element: <PublicQrInquiriesPage />,
-      roles: ["SERVICE_MANAGER"],
+      roles: ["CUSTOMER_ADMIN","CUSTOMER_SITE_MANAGER"],
     },
     {
       path: "/app/equipment/:id/public-qr",
@@ -2597,6 +2597,7 @@ function Authenticated() {
       "/portal/site",
       "/portal/site-equipment",
       "/portal/issues",
+      "/portal/public-qr-inquiries",
       "/portal/profile",
       "/portal/notifications",
     ].includes(location.pathname) ? (

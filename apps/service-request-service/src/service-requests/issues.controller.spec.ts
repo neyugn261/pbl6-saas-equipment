@@ -1,3 +1,4 @@
+import {ServiceHttpClient} from '@pbl6/service-kit';
 import { IssuesController } from './issues.controller';
 
 const admin = {
@@ -39,4 +40,29 @@ it('separates pending, closed and rejected reports', async () => {
   });
   expect((await filter('SITE_REJECTED')).siteReview).toBe('REJECTED');
   expect((await filter('SITE_PENDING')).siteReview).toBe('WAITING');
+});
+
+it('forwards only the reviewed QR summary and reuses the request after a retry',async()=>{
+  const url=process.env.ASSET_SERVICE_URL;
+  process.env.ASSET_SERVICE_URL='http://asset.test';
+  const source=jest.spyOn(ServiceHttpClient.prototype,'get').mockResolvedValue({
+    equipmentId:'machine',customerSiteId:'site',resolutionNote:'Reviewed fault',forwardPriority:'HIGH',issueType:'Noise'
+  });
+  const insert=jest.fn().mockResolvedValue({id:'sr'});
+  const prepareCreation=jest.fn().mockResolvedValue(insert);
+  const findFirst=jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue({id:'sr'});
+  const update=jest.fn();
+  const tx={serviceRequest:{findFirst,update},$queryRaw:jest.fn()};
+  const db={...tx,$transaction:(callback:(t:typeof tx)=>unknown)=>callback(tx)};
+  const controller=new IssuesController(db as never,{prepareCreation} as never,{} as never,{} as never);
+  try{
+    for(let n=0;n<2;n++)expect(await controller.forwardPublicQr(admin,'qr')).toEqual({serviceRequestId:'sr'});
+    expect(prepareCreation).toHaveBeenCalledWith(admin,{equipmentId:'machine',title:'Noise',type:'REPAIR',description:'Reviewed fault',priority:'HIGH'},'site');
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({where:{id:'sr'},data:{qrInquiryId:'qr'}});
+    await expect(controller.forwardPublicQr({...admin,roles:['CUSTOMER_SITE_MANAGER'],customerSiteId:'other',assignmentRevision:1},'qr')).rejects.toThrow();
+  }finally{
+    source.mockRestore();
+    if(url===undefined)delete process.env.ASSET_SERVICE_URL;else process.env.ASSET_SERVICE_URL=url;
+  }
 });

@@ -127,13 +127,6 @@ const links: NavigationItem[] = [
     roles: ["PLATFORM_ADMIN"],
   },
   {
-    path: "/app/public-qr-inquiries",
-    label: "Báo lỗi QR chờ xác minh",
-    group: "Công việc dịch vụ",
-    icon: "ClipboardList",
-    roles: ["SERVICE_MANAGER"],
-  },
-  {
     path: "/admin/tenants",
     label: "Doanh nghiệp sử dụng",
     group: "Quản lý kinh doanh",
@@ -296,6 +289,13 @@ const links: NavigationItem[] = [
     roles: customer,
   },
   {
+    path: "/portal/public-qr-inquiries",
+    label: "Báo lỗi QR",
+    group: "Dịch vụ & bảo trì",
+    icon: "ClipboardList",
+    roles: ["CUSTOMER_ADMIN","CUSTOMER_SITE_MANAGER"],
+  },
+  {
     path: "/portal/requests",
     label: "Yêu cầu hỗ trợ",
     group: "Dịch vụ & bảo trì",
@@ -369,6 +369,7 @@ export function navigationFor(roles: readonly string[]) {
     )
     .map((item) => ({
       ...item,
+      ...(item.path==="/portal/public-qr-inquiries"&&roles.includes("CUSTOMER_SITE_MANAGER")?{group:"Dịch vụ của bạn"}:{}),
       label:
         roles.includes("SERVICE_MANAGER") && item.path === "/app/service-requests"
           ? "Quản lý dịch vụ"

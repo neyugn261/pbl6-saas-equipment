@@ -47,8 +47,8 @@ async function seed() {
             : ['Có khói hoặc rò điện', 1];
       const key = hash('demo-qr-v1' + e.id);
       await asset.query(
-        `INSERT INTO public_qr_inquiries(tenant_id,equipment_id,branch_id,issue_type,token_hash,request_hash,contact_name,contact_phone,description,created_at)
-   SELECT $1,$2,$3,$4,$5,$5,'Khách demo 01','0900000000',$6,now()-interval '20 minutes'
+        `INSERT INTO public_qr_inquiries(tenant_id,equipment_id,customer_id,customer_site_id,branch_id,issue_type,token_hash,request_hash,contact_name,contact_phone,description,created_at)
+   SELECT $1,$2,$7,$8,$3,$4,$5,$5,'Khách demo 01','0900000000',$6,now()-interval '20 minutes'
    WHERE NOT EXISTS(SELECT 1 FROM public_qr_inquiries WHERE equipment_id=$2 AND issue_type=$4::varchar AND status='NEW') ON CONFLICT DO NOTHING`,
         [
           tenant,
@@ -56,7 +56,7 @@ async function seed() {
           branch,
           type,
           key,
-          'Demo · ' + type + ' khi máy đang chạy.',
+          'Demo · ' + type + ' khi máy đang chạy.',e.customer_id,e.customer_site_id,
         ],
       );
       const group = (

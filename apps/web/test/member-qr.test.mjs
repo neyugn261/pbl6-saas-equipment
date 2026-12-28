@@ -55,6 +55,7 @@ test('customer admin separates personnel and sites from internal reports', () =>
     ['Quản lý doanh nghiệp', 'Chi nhánh', '/portal/locations'],
     ['Quản lý doanh nghiệp', 'Thiết bị', '/portal/equipment'],
     ['Dịch vụ & bảo trì', 'Báo lỗi nội bộ', '/portal/issues'],
+    ['Dịch vụ & bảo trì', 'Báo lỗi QR', '/portal/public-qr-inquiries'],
     ['Dịch vụ & bảo trì', 'Yêu cầu hỗ trợ', '/portal/requests'],
     ['Dịch vụ & bảo trì', 'Lịch bảo trì', '/portal/maintenance'],
     ['Tiện ích', 'Thông báo', '/portal/notifications'],
@@ -64,6 +65,7 @@ test('customer admin separates personnel and sites from internal reports', () =>
   assert.deepEqual(Array.from(manager, item => [item.path, item.group]), [
     ['/portal/site-info', 'Doanh nghiệp của bạn'],
     ['/portal/issues', 'Dịch vụ của bạn'],
+    ['/portal/public-qr-inquiries', 'Dịch vụ của bạn'],
     ['/portal/requests', 'Dịch vụ & bảo trì'],
     ['/portal/maintenance', 'Dịch vụ & bảo trì'],
     ['/portal/notifications', 'Tiện ích'],

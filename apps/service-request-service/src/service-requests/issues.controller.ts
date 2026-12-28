@@ -496,6 +496,32 @@ export class IssuesController {
     return this.review(p, id, input);
   }
   @SiteManagerAccess('service_request:create')
+  @Post('public-qr/:id/forward')
+  @RequirePermissions('issue_report:review','service_request:create')
+  async forwardPublicQr(@CurrentUser() p:Principal,@Param('id',ParseUUIDPipe) id:string){
+    const owner=scope(p);
+    const source=await new ServiceHttpClient({
+      name:'asset-service',baseUrl:process.env.ASSET_SERVICE_URL!,
+    }).get<{equipmentId:string;customerSiteId:string;issueType:string|null;resolutionNote:string;forwardPriority:RequestPriority}>(
+      '/public-qr-inquiries/'+id+'/forward-context',{accessToken:p.accessToken});
+    if((owner.customerSiteId&&owner.customerSiteId!==source.customerSiteId)||!source.resolutionNote?.trim()||!PRIORITIES.includes(source.forwardPriority))throw new ForbiddenException();
+    const where={tenantId:owner.tenantId,customerId:owner.customerId,qrInquiryId:id,equipmentId:source.equipmentId};
+    const previous=await this.db.serviceRequest.findFirst({where,select:{id:true}});
+    if(previous)return {serviceRequestId:previous.id};
+    const insert=await this.requests.prepareCreation(p,{
+      equipmentId:source.equipmentId,type:'REPAIR',priority:source.forwardPriority,
+      title:source.issueType||'Báo lỗi thiết bị qua QR',description:source.resolutionNote
+    },source.customerSiteId);
+    return this.db.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${id}::text, 0))) AS locked`;
+      const prior=await tx.serviceRequest.findFirst({where,select:{id:true}});
+      if(prior)return {serviceRequestId:prior.id};
+      const created=await insert(tx);
+      await tx.serviceRequest.update({where:{id:created.id},data:{qrInquiryId:id}});
+      return {serviceRequestId:created.id};
+    });
+  }
+  @SiteManagerAccess('service_request:create')
   @Post(':id/forward')
   @RequirePermissions('issue_report:review', 'service_request:create')
   async forward(
