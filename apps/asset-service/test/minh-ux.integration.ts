@@ -510,6 +510,36 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     expect(await db.warranty.findFirst({ where: { equipmentId: next.body.registrations[0].equipmentId } }))
       .toMatchObject({ policyVersionId: updated.id, endDate: new Date('2028-11-09') });
   });
+  it('groups independent QR reports, limits repeat browsers and hides contacts', async () => {
+    const http=request(app.getHttpServer());
+    const path='/public/equipment-by-qr/'+token;
+    const submit=async(browserId:string,description:string)=>{
+      const landing=await http.get(path).expect(200);
+      return http.post(path+'/inquiries').send({browserId,issueType:'Không hoạt động',
+        formToken:landing.body.formToken,contactName:'Private reporter',contactPhone:'0901234567',description,consent:true});
+    };
+    const browser=randomUUID();
+    const first=await submit(browser,'Stopped working today');
+    expect(first.status).toBe(201);
+    try {
+      expect((await submit(browser,'Still not working')).status).toBe(429);
+      expect((await submit(randomUUID(),'Same issue today')).status).toBe(201);
+      const result=await http.get(path).expect(200);
+      expect(result.body.openIssues).toContain('Không hoạt động');
+      expect(JSON.stringify(result.body)).not.toContain('Private reporter');
+      const visitor=randomUUID();
+      const quick=await http.post(path+'/inquiries').send({browserId:visitor,issueType:'Không hoạt động',
+        formToken:result.body.formToken,action:'CONFIRM'}).expect(201);
+      expect(quick.body.reference).toMatch(/^QR-([A-F0-9]{4}-){3}[A-F0-9]{4}$/);
+      const tracked=await http.post(path+'/track').send({code:quick.body.reference}).expect(201);
+      expect(tracked.body).toEqual({issueType:'Không hoạt động',status:'NEW',resolvedAt:null});
+      const refresh=await http.get(path).set('x-qr-browser',visitor).expect(200);
+      expect(refresh.body.cooldowns['Không hoạt động']).toBeGreaterThan(0);
+      expect(await db.publicQrReport.count({where:{inquiryId:first.body.reference}})).toBe(2);
+    } finally {
+      await db.publicQrInquiry.delete({where:{id:first.body.reference}});
+    }
+  });
   it('defaults a newly issued code to the public projection and preserves a manual opt-out on replacement', async () => {
     await request(app.getHttpServer())
       .get(`/public/equipment-by-qr/${token}`)
@@ -529,6 +559,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .expect(200);
     expect(Object.keys(publicResult.body).sort()).toEqual(
       [
+        'issueTypes', 'openIssues',
         'formExpiresAt',
         'formToken',
         'model',

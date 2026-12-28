@@ -1,6 +1,8 @@
 import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
+  BadRequestException,
+  HttpException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -44,6 +46,25 @@ const missing = () =>
   });
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
+function types(model: { category: string | null; name: string }) {
+  const groups: [RegExp, string[]][] = [
+    [/điều h[oò]a|máy lạnh/i, ['Không làm lạnh', 'Chảy nước']],
+    [/tủ lạnh|tủ đông/i, ['Không làm lạnh', 'Đóng tuyết']],
+    [/máy giặt/i, ['Không vắt', 'Không xả nước']],
+    [/lọc nước/i, ['Không ra nước', 'Nước có mùi lạ']],
+    [/nóng lạnh|nước nóng/i, ['Không làm nóng', 'Rò nước']],
+    [/tivi|ti vi/i, ['Mất hình', 'Mất tiếng']],
+    [/quạt/i, ['Không quay', 'Gió yếu']],
+  ];
+  return [
+    ...(groups.find(([r]) => r.test(model.category + ' ' + model.name))?.[1] ??
+      []),
+    'Không hoạt động',
+    'Tiếng ồn bất thường',
+    'Có khói hoặc rò điện',
+    'Sự cố khác',
+  ];
+}
 const openInquiryStatuses = ['NEW', 'ACKNOWLEDGED'] as const;
 const normalizeDescription = (value: string) =>
   value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
@@ -76,20 +97,24 @@ export class PublicQrService {
       p,
     );
     if (!site) throw missing();
-    const responsible = eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
+    const responsible =
+      eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
     assertBranchAccess(p, responsible);
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId: eq.tenantId, equipmentId: id, revokedAt: null },
     });
-    const enabled = !!qr?.publicEnabled &&
-      qr.publicEquipmentVersion === eq.snapshotVersion && eq.status !== 'RETIRED';
+    const enabled =
+      !!qr?.publicEnabled &&
+      qr.publicEquipmentVersion === eq.snapshotVersion &&
+      eq.status !== 'RETIRED';
     const branchId = site.siteStatus === 'ACTIVE' ? responsible : null;
     return {
       enabled,
       hasQr: !!qr,
       eligible: eq.status !== 'RETIRED',
       routingReady: !!branchId,
-      acceptingInquiries: enabled && !!branchId && qr?.publicBranchId === branchId,
+      acceptingInquiries:
+        enabled && !!branchId && qr?.publicBranchId === branchId,
       name: eq.displayName ?? eq.assetCode,
       publicUrl: qr
         ? new URL(
@@ -103,7 +128,9 @@ export class PublicQrService {
   }
   async setting(p: Principal, id: string, enabled: boolean) {
     const tenantId = dataScope(p).tenantId;
-    const eq = await this.db.equipment.findFirst({ where: { ...equipmentWhere(equipmentScope(p)), id } });
+    const eq = await this.db.equipment.findFirst({
+      where: { ...equipmentWhere(equipmentScope(p)), id },
+    });
     if (!eq || eq.status === 'RETIRED') throw missing();
     const site = await this.organization.getSite(
       eq.customerId,
@@ -112,7 +139,8 @@ export class PublicQrService {
       p,
     );
     if (!site) throw missing();
-    const responsible = eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
+    const responsible =
+      eq.serviceBranchId ?? site.defaultServicingBranchId ?? eq.soldBranchId;
     assertBranchAccess(p, responsible);
     const qr = await this.db.equipmentQrCode.findFirst({
       where: { tenantId, equipmentId: id, revokedAt: null },
@@ -138,7 +166,8 @@ export class PublicQrService {
         where: { id: qr.id, tenantId, revokedAt: null },
         data: {
           publicEnabled: enabled,
-          publicBranchId: enabled && site.siteStatus === 'ACTIVE' ? responsible : null,
+          publicBranchId:
+            enabled && site.siteStatus === 'ACTIVE' ? responsible : null,
           publicEquipmentVersion: eq.snapshotVersion,
         },
       });
@@ -184,7 +213,7 @@ export class PublicQrService {
       throw missing();
     return qr;
   }
-  async lookup(token: string) {
+  async lookup(token: string, browserId?: string) {
     const qr = await this.load(token),
       day = todayInVietnam();
     const warranty = await this.equipment.warrantyAt(
@@ -192,7 +221,60 @@ export class PublicQrService {
       qr.equipmentId,
       day,
     );
+    const cooldowns: Record<string, number> = {};
+    if (browserId && /^[a-f0-9-]{36}$/i.test(browserId)) {
+      const browserHash = digest(qr.equipmentId + browserId);
+      const filter = {
+        browserHash,
+        createdAt: { gt: new Date(Date.now() - 900000) },
+      };
+      const rows = await this.db.publicQrInquiry.findMany({
+        where: {
+          tenantId: qr.tenantId,
+          equipmentId: qr.equipmentId,
+          OR: [filter, { reports: { some: filter } }],
+        },
+        select: {
+          issueType: true,
+          browserHash: true,
+          createdAt: true,
+          reports: { where: filter, select: { createdAt: true } },
+        },
+      });
+      for (const row of rows)
+        if (row.issueType) {
+          const last = Math.max(
+            row.browserHash === browserHash ? row.createdAt.getTime() : 0,
+            ...row.reports.map((r) => r.createdAt.getTime()),
+          );
+          cooldowns[row.issueType] = Math.max(
+            cooldowns[row.issueType] ?? 0,
+            last + 900000 - Date.now(),
+          );
+        }
+    }
     return {
+      ...(browserId ? { cooldowns } : {}),
+      issueTypes: types(qr.equipment.model),
+      openIssues: qr.publicBranchId
+        ? (
+            await this.db.publicQrInquiry.findMany({
+              where: {
+                tenantId: qr.tenantId,
+                equipmentId: qr.equipmentId,
+                branchId: qr.publicBranchId,
+                status: 'NEW',
+                issueType: {
+                  in: types(qr.equipment.model).filter(
+                    (t) => t !== 'Sự cố khác',
+                  ),
+                },
+              },
+              select: { issueType: true },
+              distinct: ['issueType'],
+            })
+          ).map((r) => r.issueType)
+        : [],
       name: qr.equipment.model.name,
       model: qr.equipment.model.modelCode,
       warrantyStatus: !warranty
@@ -209,10 +291,31 @@ export class PublicQrService {
   }
   private inquiryForm(qrId: string) {
     const expiresAt = Date.now() + 15 * 60 * 1000;
-    const body = Buffer.from(JSON.stringify({
-      qrId, exp: expiresAt, nonce: randomBytes(24).toString('base64url'),
-    })).toString('base64url');
-    return { formToken: `${body}.${this.sign(body)}`, formExpiresAt: new Date(expiresAt).toISOString() };
+    const body = Buffer.from(
+      JSON.stringify({
+        qrId,
+        exp: expiresAt,
+        nonce: randomBytes(24).toString('base64url'),
+      }),
+    ).toString('base64url');
+    return {
+      formToken: `${body}.${this.sign(body)}`,
+      formExpiresAt: new Date(expiresAt).toISOString(),
+    };
+  }
+  async track(token: string, code: string) {
+    const qr = await this.load(token);
+    const tokenHash = digest(code);
+    const row = await this.db.publicQrInquiry.findFirst({
+      where: {
+        tenantId: qr.tenantId,
+        equipmentId: qr.equipmentId,
+        OR: [{ tokenHash }, { reports: { some: { tokenHash } } }],
+      },
+      select: { issueType: true, status: true, resolvedAt: true },
+    });
+    if (!row) throw missing();
+    return row;
   }
   async inquire(token: string, input: PublicInquiryInput) {
     const qr = await this.load(token);
@@ -239,8 +342,36 @@ export class PublicQrService {
       typeof decoded.nonce !== 'string'
     )
       throw missing();
-    const tokenHash = digest(input.formToken),
+    if (
+      input.issueType &&
+      (!types(qr.equipment.model).includes(input.issueType) || !input.browserId)
+    )
+      throw new BadRequestException();
+    const browserHash = input.browserId
+      ? digest(qr.equipmentId + input.browserId)
+      : null;
+    if (input.action && (!input.issueType || !input.browserId))
+      throw new BadRequestException();
+    if (input.action === 'CONFIRM') {
+      if (input.contactName || input.contactPhone || input.description)
+        throw new BadRequestException();
+      input.description = 'Xác nhận cùng gặp sự cố';
+    }
+    const code =
+      'QR-' +
+      digest(this.sign('receipt:' + input.formToken))
+        .slice(0, 16)
+        .toUpperCase()
+        .match(/.{4}/g)!
+        .join('-');
+    const receipt = (id: string) => ({
+      reference: input.action ? code : id,
+      status: 'PENDING_VERIFICATION',
+    });
+    const tokenHash = input.action ? digest(code) : digest(input.formToken),
       requestHash = inputHash({
+        ...(input.action ? { action: input.action } : {}),
+        ...(input.issueType ? { issueType: input.issueType } : {}),
         contactName: input.contactName,
         contactPhone: input.contactPhone,
         description: input.description,
@@ -267,10 +398,67 @@ export class PublicQrService {
             code: 'FORM_ALREADY_SUBMITTED',
             message: 'This form was already used',
           });
-        return { reference: existing.id, status: 'PENDING_VERIFICATION' };
+        return receipt(existing.id);
+      }
+      const replay = await tx.publicQrReport.findUnique({
+        where: { tokenHash },
+      });
+      if (replay) {
+        if (replay.requestHash !== requestHash)
+          throw new ConflictException('Form already used');
+        return receipt(replay.id);
       }
       if (decoded.exp < Date.now() || decoded.exp > Date.now() + 16 * 60 * 1000)
         throw missing();
+      const scope = { tenantId: qr.tenantId, equipmentId: qr.equipmentId };
+      if (browserHash) {
+        const createdAt = { gt: new Date(Date.now() - 900000) };
+        if (
+          await tx.publicQrInquiry.findFirst({
+            where: {
+              ...scope,
+              issueType: input.issueType ?? null,
+              OR: [
+                { browserHash, createdAt },
+                { reports: { some: { browserHash, createdAt } } },
+              ],
+            },
+          })
+        )
+          throw new HttpException(
+            { code: 'QR_BROWSER_WAIT', message: 'Please wait 15 minutes' },
+            429,
+          );
+      }
+      if (input.issueType && input.issueType !== 'Sự cố khác') {
+        const group = await tx.publicQrInquiry.findFirst({
+          where: {
+            ...scope,
+            branchId: active.publicBranchId,
+            issueType: input.issueType,
+            status: 'NEW',
+          },
+        });
+        if (group) {
+          const report = await tx.publicQrReport.create({
+            data: {
+              inquiryId: group.id,
+              browserHash,
+              tokenHash,
+              requestHash,
+              description: input.description,
+              contactName: input.contactName,
+              contactPhone: input.contactPhone,
+            },
+          });
+          return receipt(report.id);
+        }
+      }
+      if (input.action === 'DETAILS' || input.action === 'CONFIRM')
+        throw new ConflictException({
+          code: 'QR_GROUP_CLOSED',
+          message: 'Reload QR',
+        });
       // Anonymous QR reports do not have an account identity. Treat the same
       // normalized description for the same equipment as one open report.
       // The equipment lock above makes this check safe for concurrent submits.
@@ -278,14 +466,18 @@ export class PublicQrService {
         where: {
           tenantId: qr.tenantId,
           equipmentId: qr.equipmentId,
-          status: { in: [...openInquiryStatuses] },
+          branchId: active.publicBranchId,
+          issueType: input.issueType ?? null,
+          status: { in: input.issueType ? ['NEW'] : [...openInquiryStatuses] },
         },
         select: { id: true, description: true },
         take: 25,
         orderBy: { createdAt: 'desc' },
       });
       const duplicate = openReports.find(
-        (row) => normalizeDescription(row.description) === normalizeDescription(input.description),
+        (row) =>
+          normalizeDescription(row.description) ===
+          normalizeDescription(input.description),
       );
       if (duplicate)
         throw new ConflictException({
@@ -297,6 +489,8 @@ export class PublicQrService {
           tenantId: qr.tenantId,
           equipmentId: qr.equipmentId,
           branchId: active.publicBranchId,
+          browserHash,
+          issueType: input.issueType,
           tokenHash,
           requestHash,
           contactName: input.contactName,
@@ -304,7 +498,7 @@ export class PublicQrService {
           description: input.description,
         },
       });
-      return { reference: created.id, status: 'PENDING_VERIFICATION' };
+      return receipt(created.id);
     });
   }
   async list(p: Principal, query: InquiryQuery) {
@@ -316,14 +510,63 @@ export class PublicQrService {
     const [rows, total] = await this.db.$transaction([
       this.db.publicQrInquiry.findMany({
         where,
+        include: {
+          equipment: { select: { assetCode: true, displayName: true } },
+          reports: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              description: true,
+              contactName: true,
+              contactPhone: true,
+              createdAt: true,
+            },
+          },
+        },
         ...toSkipTake(query),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.db.publicQrInquiry.count({ where }),
     ]);
+    const since = new Date(Date.now() - 3600000);
+    const recent = await this.db.publicQrInquiry.findMany({
+      where: {
+        ...where,
+        status: undefined,
+        OR: [
+          { createdAt: { gte: since } },
+          { reports: { some: { createdAt: { gte: since } } } },
+        ],
+        equipmentId: { in: rows.map((r) => r.equipmentId) },
+      },
+      select: {
+        equipmentId: true,
+        createdAt: true,
+        _count: {
+          select: { reports: { where: { createdAt: { gte: since } } } },
+        },
+      },
+    });
+    const counts = new Map<string, number>();
+    for (const r of recent)
+      counts.set(
+        r.equipmentId,
+        (counts.get(r.equipmentId) ?? 0) +
+          r._count.reports +
+          Number(r.createdAt >= since),
+      );
     return toPage(
       rows.map(
-        ({ tokenHash: _tokenHash, requestHash: _requestHash, ...row }) => row,
+        ({
+          tokenHash: _tokenHash,
+          requestHash: _requestHash,
+          browserHash: _browser,
+          ...row
+        }) => ({
+          ...row,
+          reportCount: 1 + row.reports.length,
+          reviewSpam: (counts.get(row.equipmentId) ?? 0) > 10,
+        }),
       ),
       total,
       query,
@@ -337,14 +580,17 @@ export class PublicQrService {
     assertBranchAccess(p, existing.branchId);
     if (!p.permissions.has('service_request:review'))
       throw new ForbiddenException();
-    const changed = await this.db.publicQrInquiry.updateMany({
-      where: { id, tenantId: existing.tenantId, status: 'NEW' },
-      data: {
-        status: input.status,
-        resolutionNote: input.note,
-        resolvedBy: p.userId,
-        resolvedAt: new Date(),
-      },
+    const changed = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id=${existing.tenantId}::uuid AND id=${existing.equipmentId}::uuid FOR UPDATE`;
+      return tx.publicQrInquiry.updateMany({
+        where: { id, tenantId: existing.tenantId, status: 'NEW' },
+        data: {
+          status: input.status,
+          resolutionNote: input.note,
+          resolvedBy: p.userId,
+          resolvedAt: new Date(),
+        },
+      });
     });
     if (!changed.count)
       throw new ConflictException({
