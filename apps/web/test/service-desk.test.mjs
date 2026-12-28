@@ -637,14 +637,15 @@ test('tenant admin manages outstanding invitations and restocks without fetching
 test('invitation dialog resends only to the selected employee and requires confirmation to revoke', async () => {
   const tab=webTab(), h=hooks(), calls=[], results=[]
   const {StaffInvitationDialog}=tab.load('routes/StaffInvitations.tsx',{
+    '../features/workspace/role-workspace':tab.load('features/workspace/role-workspace.ts'),
     react:h.react, 'react/jsx-runtime':h.jsx,'lucide-react':{},
     '../api/client':{api:{identity:async (path,options)=>calls.push([path,options.method])}},
     '../components/Badges':{}, './registration-shared':{}, './registration-data':{},
     './administration-ui':{AdminDialog:'dialog',AccountIdentity:'identity',Feedback:'feedback'},
     './administration-form':{useMutation:()=>({busy:false,run:task=>task()})},
     './TenantProvisioning':{CancelInvitationDialog:'confirm',InvitationState:'status',InvitationDelivery:'delivery'},
-  })
-  const account={id:'u2',email:'mai@example.test',fullName:'Mai',status:'INVITED'}
+  }, { setInterval: () => 1, clearInterval() {} })
+  const account={id:'u2',invitation:{createdAt:'2025-01-01T00:00:00Z'},email:'mai@example.test',fullName:'Mai',status:'INVITED'}
   const render=()=>h.render(StaffInvitationDialog,{account,done:action=>results.push(action),close(){}})
   const click=label=>nodes(render(),n=>n.type==='button' && text(n)===label)[0].props.onClick()
   click('Thu hồi')

@@ -105,6 +105,7 @@ function setup(
         __esModule: true,
         default: "staff-create-dialog",
       },
+      "./AccountControls": { AccountControls: "account-controls" },
       "./StaffInvitations": { __esModule: true, default: "staff-invitations" },
       "./UserManagement": { __esModule: true, default: "user-management" },
       "./TenantProvisioning": { PlatformTenantAdmins: "tenant-admins" },
@@ -598,13 +599,17 @@ test("cancelling a Tenant Admin invitation confirms the target and reloads the l
   assert.equal(cancelButtons(updated).length, 0);
 });
 
-test("tenant staff creation retries only branch assignment after an invited account is created", async () => {
+test("tenant staff creation retries branch assignment without recreating the account and sends the invite only after assignment", async () => {
   const calls = [];
   let created = 0;
   const { tab, host, administration, forms, formGlobals } = setup(
     (url, options) => {
-      calls.push({ url, body: JSON.parse(options.body) });
-      if (calls.length === 1)
+      if (options.method === "GET") {
+        assert.equal(url, "/gateway/api/organization/branches/branch-a");
+        return Response.json({ status: "ACTIVE" });
+      }
+      calls.push({ url, body: options.body ? JSON.parse(options.body) : undefined });
+      if (calls.length === 1 || url.endsWith("/complete"))
         return Response.json({
           user: { id: "staff", email: "staff@example.test" },
         });
@@ -619,6 +624,7 @@ test("tenant staff creation retries only branch assignment after an invited acco
   const { default: StaffCreateDialog } = tab.load(
     "routes/StaffCreateDialog.tsx",
     {
+      "./registration-data": { useDirectory: () => ({ value: { items: [] } }) },
       react: host.react,
       "react/jsx-runtime": host.jsx,
       "../api/client": tab.client,
@@ -660,15 +666,16 @@ test("tenant staff creation retries only branch assignment after an invited acco
   nodes(tree, (node) => node.type === "form")[0].props.onSubmit(submit(fields));
   await settle();
   tree = render();
-  assert.match(strings(tree), /Hãy hoàn tất gán cơ sở/);
+  assert.match(strings(tree), /Hãy hoàn tất gán chi nhánh/);
   nodes(tree, (node) => node.type === "form")[0].props.onSubmit(submit({}));
   await settle();
   assert.match(strings(render()), /Đã thêm nhân viên/);
-  assert.equal(created, 1);
+  assert.equal(created, 2);
   assert.deepEqual(calls, [
     {
       url: "/gateway/api/identity/users",
       body: {
+        deferActivation: true,
         email: fields.email,
         fullName: fields.fullName,
         userType: "TENANT_STAFF",
@@ -682,6 +689,10 @@ test("tenant staff creation retries only branch assignment after an invited acco
     {
       url: "/gateway/api/organization/branches/branch-a/users",
       body: { userId: "staff", isPrimary: true },
+    },
+    {
+      url: "/gateway/api/identity/users/staff-invitations/staff/complete",
+      body: undefined,
     },
   ]);
 });
@@ -1250,6 +1261,9 @@ test("users page opens one management panel for authorized accounts and refreshe
     calls.some((c) => c.options.method === "POST" && c.url.endsWith("/status")),
     false,
   );
+  const reason = "Tạm dừng công tác";
+  const pending = panel.host.render(UserManagement, dialog.props);
+  nodes(pending, n => n.type === "textarea")[0].props.onChange({ target: { value: reason } });
   const confirmation = panel.host.render(UserManagement, dialog.props);
   nodes(
     confirmation,
@@ -1260,7 +1274,7 @@ test("users page opens one management panel for authorized accounts and refreshe
     (c) => c.options.method === "POST" && c.url.endsWith("/status"),
   );
   assert.equal(post.url, "/gateway/api/identity/users/tech/status");
-  assert.deepEqual(JSON.parse(post.options.body), { status: "SUSPENDED" });
+  assert.deepEqual(JSON.parse(post.options.body), { status: "SUSPENDED", reason });
   assert.equal(
     nodes(
       panel.host.render(UserManagement, dialog.props),

@@ -50,7 +50,8 @@ test('login failure stays on the form, translates credential errors and permits 
   assert.equal(p.calls.length,1);assert.ok(nodes(p.render(),n=>n.type==='fieldset')[0].props.disabled)
   release(new Error('Invalid tenant code, email or password'));await flight;await settle()
   const alert=nodes(p.render(),n=>n.props?.role==='alert')[0]
-  assert.match(alert.props.children,/Email hoặc mật khẩu chưa đúng/)
+  assert.match(alert.props.children[0],/Email hoặc mật khẩu chưa đúng/)
+  assert.match(alert.props.children[1].props.children,/kích hoạt tài khoản/)
   assert.equal(p.navigations.length,0);assert.equal(nodes(p.render(),n=>n.type==='fieldset')[0].props.disabled,false)
 })
 

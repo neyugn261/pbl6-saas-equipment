@@ -13,7 +13,7 @@ test("QR scan offers a scoped sign-in when public lookup is unavailable and keep
     [200, null, false],
   ]) {
     const tab = webTab(async () => Response.json({
-      name: "Máy bơm", model: "MB-1", warrantyStatus: "IN_WARRANTY",
+      openIssues: [], issueTypes: ["Sự cố khác"], cooldowns: {}, name: "Máy bơm", model: "MB-1", warrantyStatus: "IN_WARRANTY",
       formToken: canReport ? "fixture" : null, formExpiresAt: canReport ? "2030-01-01" : null,
     }, { status }));
     const h = hooks();
@@ -35,7 +35,7 @@ test("QR scan offers a scoped sign-in when public lookup is unavailable and keep
       "../features/equipment/import-error-files": {},
       "./minh-asset-ux.css": {},
       "../features/equipment/excel-import.css": {},
-    });
+    }, { setInterval: () => 1, clearInterval() {} });
     const { type, props } = h.render(PublicQrLandingPage);
     h.render(type, props);
     await settle();
@@ -46,7 +46,8 @@ test("QR scan offers a scoped sign-in when public lookup is unavailable and keep
       assert.equal(tree.props.to, secure);
     } else {
       assert.equal(nodes(tree, (n) => n.type === "link" && n.props.to === secure).length, 1);
-      assert.equal(nodes(tree, (n) => n.type === "form").length, canReport ? 1 : 0);
+      assert.equal(nodes(tree, (n) => n.type === "form" && n.props.className === "minh-intake-form").length, canReport ? 1 : 0);
+      assert.equal(nodes(tree, n => n.props.className === "qr-history qr-track").length, status === 200 ? 1 : 0);
       assert.equal(nodes(tree, (n) => n.props.role === "alert").length, 0);
       const guidedLink = nodes(tree, (n) => n.props.className === "minh-qr-open");
       assert.equal(guidedLink.length, status === 404 ? 1 : 0);
