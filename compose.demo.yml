@@ -154,6 +154,7 @@ services:
     environment:
       <<: *app-env
       HEALTH_PORT: '3002'
+      REDIS_URL: redis://redis:6379
       ASSET_DATABASE_URL: postgresql://pbl6:${POSTGRES_PASSWORD:?}@postgres:5432/asset_db
       ASSET_QR_PORTAL_BASE_URL: ${DEMO_PUBLIC_URL:?Set the web URL}/
 

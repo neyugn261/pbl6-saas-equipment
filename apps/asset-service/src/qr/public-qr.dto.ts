@@ -15,23 +15,55 @@ const trim = ({ value }: { value: unknown }) =>
 export class PublicQrSettingInput {
   @IsBoolean() enabled: boolean;
 }
+export class QrTrackingInput {
+  @Matches(/^QR-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/) code: string;
+}
 export class PublicInquiryInput {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['NEW', 'CONFIRM', 'DETAILS'])
+  action?: 'NEW' | 'CONFIRM' | 'DETAILS';
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(80)
+  issueType?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^[a-f0-9-]{36}$/i)
+  browserId?: string;
   @IsString() @MaxLength(600) formToken: string;
+  @ValidateIf(
+    (o) =>
+      !['CONFIRM', 'DETAILS'].includes(o.action) || o.contactName !== undefined,
+  )
   @Transform(trim)
   @IsString()
   @MinLength(1)
   @MaxLength(100)
   contactName: string;
-  @Transform(trim)
+  @ValidateIf(
+    (o) =>
+      !['CONFIRM', 'DETAILS'].includes(o.action) ||
+      o.contactPhone !== undefined,
+  )
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/[ .()-]/g, '') : value,
+  )
   @IsString()
-  @Matches(/^\+?[0-9 ()-]{8,30}$/)
+  @Matches(/^(?:0|\+84)(?:[35789]\d{8}|2\d{9})$/)
   contactPhone: string;
+  @ValidateIf((o) => o.action !== 'CONFIRM' || o.description !== undefined)
   @Transform(trim)
   @IsString()
   @MinLength(10)
   @MaxLength(4000)
   description: string;
-  @Equals(true) consent: boolean;
+  @ValidateIf(
+    (o) =>
+      !['CONFIRM', 'DETAILS'].includes(o.action) ||
+      !!o.contactName ||
+      !!o.contactPhone,
+  )
+  @Equals(true)
+  consent: boolean;
 }
 export class InquiryQuery extends PaginationQueryDto {
   @ValidateIf((_, value) => value !== undefined)

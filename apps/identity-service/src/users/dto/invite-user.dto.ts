@@ -1,5 +1,5 @@
 import {
-  IsEmail,
+  IsEmail, IsBoolean,
   IsEnum,
   IsOptional,
   IsString,
@@ -12,6 +12,7 @@ import { ROLE_CODES, USER_TYPES } from '@pbl6/auth';
 import type { RoleCode, UserType } from '@pbl6/auth';
 
 export class InviteUserDto {
+ @IsOptional() @IsBoolean() deferActivation?:boolean;
   @IsEmail()
   @MaxLength(255)
   email!: string;

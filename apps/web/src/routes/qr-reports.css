@@ -1,0 +1,139 @@
+.qr-signal,
+.qr-history {
+  padding: 1rem;
+  border: 1px solid #cddbd4;
+  background: #f3f7f4;
+  color: #203c34;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.qr-signal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.qr-signal small,
+.qr-history small {
+  display: block;
+  color: #48645c;
+  margin-bottom: 0.35rem;
+}
+.qr-signal h2,
+.qr-history p {
+  margin: 0.25rem 0;
+}
+.qr-signal button,
+.qr-history summary {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: #18594c;
+}
+.qr-signal button {
+  padding: 0.7rem 1rem;
+  border: 1px solid #8caf9f;
+  border-radius: 8px;
+  background: white;
+}
+.qr-signal button:hover {
+  background: #e0eee8;
+}
+.qr-history section {
+  padding-top: 0.85rem;
+  margin-top: 0.85rem;
+  border-top: 1px solid #cddbd4;
+}
+.qr-danger {
+  color: #9c341c;
+  background: #fff0e8;
+  padding: 0.5rem 0.8rem;
+  border-radius: 8px;
+}
+.minh-intake-form fieldset {
+  min-width: 0;
+}
+.minh-intake-form select {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  border: 1px solid #bfcac3;
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+
+.minh-public-page {
+  display: grid;
+  gap: 16px;
+}
+.qr-options,
+.qr-contact,
+.qr-track form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.qr-track form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 14px;
+}
+.qr-track input {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #bfcac3;
+  border-radius: 7px;
+  font: inherit;
+  box-sizing: border-box;
+}
+.qr-actions .qr-signal,
+.qr-actions fieldset,
+.qr-receipt {
+  display: grid;
+  gap: 14px;
+}
+.qr-actions .qr-signal {
+  grid-template-columns: 1fr;
+}
+.minh-public-page .qr-alt {
+  background: white;
+  color: #215446;
+  border: 1px solid #acc7bd;
+}
+.minh-public-page .qr-options button:first-child {
+  background: #205e50;
+  color: white;
+}
+.minh-public-page button:hover:not(:disabled) {
+  filter: brightness(0.93);
+}
+.qr-receipt code {
+  font-size: clamp(0.95rem, 4vw, 1.2rem);
+  color: #18594c;
+  background: #eff6f2;
+  padding: 14px;
+  text-align: center;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.qr-actions h2,
+.qr-receipt h2,
+.qr-receipt p {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .qr-options,
+  .qr-contact,
+  .qr-track form {
+    grid-template-columns: 1fr;
+  }
+  .minh-public-page {
+    margin: 0 auto;
+    gap: 12px;
+  }
+  .qr-actions fieldset {
+    padding: 0;
+  }
+}

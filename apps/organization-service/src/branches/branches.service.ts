@@ -30,6 +30,10 @@ export class BranchesService {
     private readonly identity: IdentityClient,
   ) {}
 
+  async ownBranch(user:Principal,id=user.userId){
+    const branch=await this.branches.primaryBranch(requireTenantId(user),id);
+    return {branch:branch?{id:branch.id,name:branch.name}:null};
+  }
   async list(
     tenantId: string,
     query: ListQueryDto,

@@ -50,6 +50,17 @@ export class BranchesController {
     private readonly branches: BranchesService,
     private readonly review: GovernanceService,
   ) {}
+  @Get('review/primary/:id')
+ @RequirePermissions('branch:manage')
+ reviewPrimary(@CurrentUser() p:Principal,@Param('id',ParseUUIDPipe) id:string){return this.branches.ownBranch(p,id)}
+ @Get('review/invitations')
+  @RequirePermissions('branch:manage','user:read')
+  invitations(@CurrentUser() p:Principal){return this.review.invitations(p);}
+
+  @Get('me/primary')
+  @RequirePermissions('branch:read')
+  ownBranch(@CurrentUser() p:Principal){return this.branches.ownBranch(p);}
+
   @Get('review/staff')
   @RequirePermissions('branch:manage', 'user:read')
   staff(@CurrentUser() p: Principal) {

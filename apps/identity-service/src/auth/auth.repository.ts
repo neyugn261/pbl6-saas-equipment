@@ -32,6 +32,10 @@ export class SessionAlreadyRevokedError extends Error {}
 export class AuthRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async updateOwnPhone(id:string,phone:string) {
+    return this.prisma.user.update({where:{id,status:'ACTIVE'},data:{phone},select:{phone:true}});
+  }
+
   async initialChallenge(user: UserWithRoles, tokenHash: string) {
     return this.prisma.$transaction(async tx => {
       const now = new Date();

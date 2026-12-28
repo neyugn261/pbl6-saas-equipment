@@ -21,6 +21,7 @@ function buildProxy(target: string, pathPrefix: string, upstreamPrefix = '') {
     },
     onProxyReq: (proxyReq: ClientRequest, req: IncomingMessage) => {
       const expressReq = req as Request;
+      if (pathPrefix === '/api/assets') proxyReq.setHeader('x-qr-client-ip', req.socket.remoteAddress ?? 'unknown');
       const authorization = expressReq.headers.authorization;
       if (authorization) proxyReq.setHeader('Authorization', authorization);
       const correlationId = expressReq.headers['x-correlation-id'];

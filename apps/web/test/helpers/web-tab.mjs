@@ -31,12 +31,11 @@ export function webTab(fetch, env = {}, storage = new Map()) {
       require: (name) => {
         if (!(name in imports)) {
           if (name.endsWith('/TechnicianSkillsButton')) return { __esModule: true, default: 'technician-skills' }
-          if (name === './maintenance-and-skills.css') return {}
+          if (name.endsWith('.css')) return {}
           if (name.endsWith('/HistoryTable')) return { __esModule: true, default: 'history-table' }
           if (name.endsWith('/MaintenanceAdjustmentButton')) return { __esModule: true, default: 'maintenance-adjustment' }
           if (name.endsWith('/maintenance-label')) return load('features/equipment/maintenance-label.ts')
           if (name.endsWith('/TenantGovernance')) return { StaffDuties: 'staff-duties', WarehouseCells: 'warehouse-cells', BranchReview: 'branch-review' }
-          if (name === './maintenance-checks.css') return {}
         }
         if (!(name in imports)) throw new Error(`Unexpected import ${name}`)
         return imports[name]

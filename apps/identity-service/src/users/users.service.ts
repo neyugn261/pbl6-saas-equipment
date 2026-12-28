@@ -1,3 +1,4 @@
+import { ServiceHttpClient } from '@pbl6/service-kit';
 import {
   BadRequestException,
   ConflictException,
@@ -71,12 +72,21 @@ export class UsersService {
   }
 
   /** Create an INVITED account and a private activation delivery job. */
-  async resendStaff(p:Principal,id:string){
+  async resendStaff(p:Principal,id:string,first=false){
  if(!p.roles.includes('TENANT_ADMIN'))throw new ForbiddenException();
  const token=randomBytes(32).toString('hex'),cipher=this.activationCiphertext(token);
- if(!cipher)throw new ConflictException('Chưa cấu hình gửi thư kích hoạt.');
- const ok=await this.usersRepo.resendStaff(dataScope(p).tenantId,id,p.userId,this.hashToken(token),this.activationExpiry(),cipher);
+ if(first){
+ const baseUrl=this.config.get('ORGANIZATION_SERVICE_URL',{infer:true});
+ if(!baseUrl)throw new ConflictException('Chưa cấu hình dịch vụ chi nhánh.');
+ const http=new ServiceHttpClient({name:'organization-service',baseUrl});
+ const result=await http.get<{branch:{id:string}|null}>('/branches/review/primary/'+id,{accessToken:p.accessToken});
+ if(!result.branch)throw new ConflictException('Hãy gán chi nhánh đang hoạt động trước khi gửi.');
+ }
+ if(!cipher&&!(first&&this.config.get('IDENTITY_EXPOSE_ACTIVATION_TOKEN',{infer:true})))throw new ConflictException('Chưa cấu hình gửi thư kích hoạt.');
+ const ok=await this.usersRepo.resendStaff(dataScope(p).tenantId,id,p.userId,this.hashToken(token),this.activationExpiry(),cipher,first);
+ if(!ok&&first)throw new ConflictException('Hồ sơ đã thay đổi hoặc đã có lời mời. Vui lòng cập nhật danh sách.');
  if(!ok)throw new ConflictException('Chỉ gửi lại lời mời đang chờ sau ít nhất 60 giây.');
+ if(first){const staff=await this.usersRepo.findUserById(id);if(!staff)throw new ConflictException();return this.inviteResult(this.usersRepo.toProfile(staff),token)}
  return {queued:true}
  }
   async inviteUser(
@@ -110,7 +120,8 @@ export class UsersService {
       });
     this.validateRoleAssignment(principal, dto.roles ?? [], dto.userType);
 
-    return this.createInvitation(principal.userId, tenantId, dto);
+    if(dto.deferActivation&&(dto.userType!=='TENANT_STAFF'||!principal.roles.includes('TENANT_ADMIN'))) throw new ForbiddenException();
+ return this.createInvitation(principal.userId, tenantId, dto);
   }
 
   /** Only Platform Admin provisions a Tenant Admin for a known active tenant. */
@@ -172,7 +183,7 @@ export class UsersService {
   }
 
   async cancelStaffInvitation(principal: Principal, userId: string): Promise<void> {
-    await this.cancelInvitation(this.staffInvitationTenant(principal), userId, false);
+    await this.cancelInvitation(this.staffInvitationTenant(principal), userId, false, principal.userId);
   }
 
   private staffInvitationTenant(principal: Principal): string {
@@ -286,16 +297,16 @@ export class UsersService {
     tenantId: string,
     dto: Pick<
       InviteUserDto,
-      'email' | 'fullName' | 'phone' | 'userType' | 'roles'
+      'email' | 'fullName' | 'phone' | 'userType' | 'roles' | 'deferActivation'
     >,
     site?: { provisionCustomerId: string; provisionSiteId: string },
   ): Promise<InviteUserResult> {
-    // Create the account, roles and token together so a failed invitation
-    // never leaves an unactivatable account behind.
+    // A deferred staff record is recoverable from the invitation directory until assigned.
     const rawToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawToken);
     const expiresAt = this.activationExpiry();
     const created = await this.usersRepo.createInvitation({
+ deferActivation:dto.deferActivation,
       ...site,
       tenantId,
       userType: dto.userType,
@@ -315,8 +326,9 @@ export class UsersService {
       throw new Error('User not found after creation');
     }
 
-    this.logger.log(`Invited user ${created.id} in tenant ${tenantId}`);
-    return this.inviteResult(this.usersRepo.toProfile(userWithRoles), rawToken);
+    this.logger.log(`Created account ${created.id} in tenant ${tenantId}`);
+    if(dto.deferActivation)return {user:this.usersRepo.toProfile(userWithRoles)};
+ return this.inviteResult(this.usersRepo.toProfile(userWithRoles), rawToken);
   }
 
   private inviteResult(user: UserProfile, token: string): InviteUserResult {
@@ -499,7 +511,7 @@ export class UsersService {
       userId,
       scope.tenantId,
       user.status,
-      dto.status,false,user.userType==="TENANT_STAFF"?principal.userId:undefined,
+      dto.status,false,user.userType==="TENANT_STAFF"?principal.userId:undefined,dto.reason?.trim() || undefined,
     );
     if (outcome === 'stale') {
       throw new ConflictException({

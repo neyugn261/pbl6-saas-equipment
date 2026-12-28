@@ -22,7 +22,7 @@ export function configureGateway(
     origin: origins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-correlation-id', 'Idempotency-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-correlation-id', 'Idempotency-Key','x-qr-browser'],
   });
 
   const loginLimiter = rateLimit({

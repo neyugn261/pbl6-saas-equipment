@@ -204,3 +204,9 @@ Homepage, trang bảng giá, đăng ký và đăng nhập dùng bộ màu sáng 
 Kiểm tra hồi quy màu: mở `http://localhost:5173/test/fixtures/public-theme.html` khi chạy Vite. Khối “Tối kế thừa” cố tình đặt bộ biến màu tối của CSS cũ ở phần tử cha; các tiêu đề Servio vẫn phải tối và nút chính vẫn phải có chữ trắng.
 
 Cửa đăng nhập: Platform Admin dùng `/platform/login`; các vai trò doanh nghiệp/khách hàng dùng `/login` với email và mật khẩu. Không còn ô chọn tài khoản nền tảng.
+
+### Báo lỗi QR theo nhóm
+
+Sau khi nạp dữ liệu mẫu, chạy `pnpm --filter asset-service db:migrate` và `node --env-file=.env scripts/demo/qr-reports.cjs` tại thư mục gốc. Script chỉ dùng database local, in liên kết theo QR thực tế và không nhân đôi lượt khi chạy lại. SA-001 có 4 lượt, SA-002 có 12 lượt, MB-001 có cảnh báo an toàn. Cảnh báo hơn 10 lượt trong một giờ tự hết khi dữ liệu đã cũ.
+
+Dùng hai trình duyệt khác nhau để gửi cùng loại sự cố. Mở /app/public-qr-inquiries bằng quản lý đúng chi nhánh. Mỗi lượt bổ sung có thông tin liên hệ riêng. Khi nhân viên xác minh hoặc từ chối, lần báo sau tạo nhóm mới. Lượt báo không phải số người duy nhất. Redis giới hạn 30 lần đọc và 5 lần gửi mỗi phút theo IP và mã QR. Khi Redis không khả dụng, bộ đếm tạm chạy riêng trên từng tiến trình. Chỉ mở Asset qua Gateway để tránh tin cậy header từ client trực tiếp.

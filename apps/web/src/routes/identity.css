@@ -1,0 +1,104 @@
+.id-controls,
+.id-note {
+  background: var(--ws-surface, #fff);
+  color: inherit;
+  border: 1px solid #d7dfd6;
+  border-radius: 12px;
+  padding: clamp(14px, 2vw, 22px);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.id-note {
+  background: #f5f7f3;
+  padding: 12px 16px;
+  gap: 5px;
+  display: block;
+  font-size: 0.92rem;
+}
+.id-note summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.id-note[open] {
+  max-height: 14rem;
+  overflow: auto;
+}
+.id-note summary + div {
+  margin-top: 8px;
+}
+.id-context,
+.id-filters {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.id-context > div,
+.id-person,
+.id-field,
+.id-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.id-person small,
+.id-context small {
+  color: #55685f;
+  overflow-wrap: anywhere;
+}
+.id-filters {
+  padding: 12px 2px;
+  grid-template-columns: 1.3fr repeat(4, 1fr);
+}
+.id-filters label,
+.id-field {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.id-filters :is(input, select),
+.id-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  box-sizing: border-box;
+  background: white;
+  color: #23352f;
+  border: 1px solid #cbd5cb;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 400;
+}
+.id-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.id-buttons .ws-button {
+  height: auto;
+  white-space: normal;
+}
+.id-buttons .id-field {
+  flex: 1 1 230px;
+}
+@media (max-width: 960px) {
+  .id-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .id-filters label:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-height: 720px), (max-width: 580px) {
+  .id-filters {
+    max-height: 26vh;
+    overflow: auto;
+    flex: none;
+  }
+  .id-filters label {
+    font-size: 0.8rem;
+  }
+}

@@ -152,7 +152,7 @@ async function main() {
       let inquiry = inquiryList.items.find(row => row.description === inquiryDescription);
       if (!inquiry) {
         assert.ok(!verifyOnly, 'Missing public QR inquiry');
-        const body = { formToken: projection.formToken, contactName: 'Người gửi DEMO UX', contactPhone: '0000000000', description: inquiryDescription, consent: true };
+        const body = { formToken: projection.formToken, contactName: 'Người gửi DEMO UX', contactPhone: '0900000000', description: inquiryDescription, consent: true };
         const result = await call(publicRoute + '/inquiries', null, 'POST', body);
         const repeated = await call(publicRoute + '/inquiries', null, 'POST', body);
         assert.equal(result.reference, repeated.reference, 'Public inquiry replay must not duplicate');

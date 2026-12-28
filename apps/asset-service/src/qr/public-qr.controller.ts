@@ -1,3 +1,5 @@
+import Redis from 'ioredis';
+import { createHash } from 'node:crypto';
 import { EquipmentScoped } from '../equipment/equipment-scope';
 import {
   Body,
@@ -25,6 +27,7 @@ import {
   InquiryDecision,
   InquiryQuery,
   PublicInquiryInput,
+  QrTrackingInput,
   PublicQrSettingInput,
 } from './public-qr.dto';
 import { PublicQrService } from './public-qr.service';
@@ -36,11 +39,34 @@ export class PublicQrController {
   private static readonly WINDOW_MS = 60_000;
   private windows = new Map<string, { count: number; until: number }>();
   constructor(private readonly qr: PublicQrService) {}
-  private limit(request: Request, token: string, write = false) {
+  private readonly redis = process.env.REDIS_URL
+    ? new Redis(process.env.REDIS_URL, {
+        lazyConnect: true,
+        enableOfflineQueue: false,
+        maxRetriesPerRequest: 0,
+        connectTimeout: 1000,
+      }).on('error', () => {
+        /* Local limits stay active during outages. */
+      })
+    : null;
+  onModuleDestroy() {
+    this.redis?.disconnect();
+  }
+  private async limit(request: Request, token: string, write = false) {
     const now = Date.now();
     for (const [key, row] of this.windows)
       if (row.until <= now) this.windows.delete(key);
-    const key = `${write ? 'write' : 'read'}:${request.ip}:${token.slice(0, 50)}`;
+    const key =
+      'qr:rate:' +
+      createHash('sha256')
+        .update(
+          JSON.stringify([
+            write,
+            request.get('x-qr-client-ip') ?? request.ip,
+            token.slice(0, 50),
+          ]),
+        )
+        .digest('hex');
     const row = this.windows.get(key) ?? {
       count: 0,
       until: now + PublicQrController.WINDOW_MS,
@@ -48,6 +74,29 @@ export class PublicQrController {
     const limit = write
       ? PublicQrController.WRITE_LIMIT
       : PublicQrController.READ_LIMIT;
+    if (this.redis?.status === 'wait')
+      await this.redis.connect().catch(() => undefined);
+    if (this.redis?.status === 'ready') {
+      const count = await this.redis
+        .eval(
+          "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n",
+          1,
+          key,
+          PublicQrController.WINDOW_MS,
+        )
+        .catch(() => null);
+      if (typeof count === 'number') {
+        if (count > limit)
+          throw new HttpException(
+            {
+              code: 'PUBLIC_QR_RATE_LIMIT',
+              message: 'Please wait before trying again',
+            },
+            429,
+          );
+        return;
+      }
+    }
     if (
       (!this.windows.has(key) && this.windows.size >= 10000) ||
       ++row.count > limit
@@ -65,19 +114,30 @@ export class PublicQrController {
   @Get(':token')
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
-  lookup(@Req() req: Request, @Param('token') token: string) {
-    this.limit(req, token);
-    return this.qr.lookup(token);
+  async lookup(@Req() req: Request, @Param('token') token: string) {
+    await this.limit(req, token);
+    return this.qr.lookup(token, req.get('x-qr-browser'));
+  }
+  @Public()
+  @Post(':token/track')
+  @Header('Cache-Control', 'no-store')
+  async track(
+    @Req() req: Request,
+    @Param('token') token: string,
+    @Body() body: QrTrackingInput,
+  ) {
+    await this.limit(req, token);
+    return this.qr.track(token, body.code);
   }
   @Public()
   @Post(':token/inquiries')
   @Header('Cache-Control', 'no-store')
-  inquire(
+  async inquire(
     @Req() req: Request,
     @Param('token') token: string,
     @Body() body: PublicInquiryInput,
   ) {
-    this.limit(req, token, true);
+    await this.limit(req, token, true);
     return this.qr.inquire(token, body);
   }
 }

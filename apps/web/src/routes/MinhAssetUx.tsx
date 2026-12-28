@@ -1,3 +1,4 @@
+import "./qr-reports.css";
 import { validLevel } from "./location-order";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
@@ -480,8 +481,11 @@ function BulkHandoverForm({
   const [branchId, setBranchId] = useState("");
   const [branchRevision, reloadBranches] = useState(0);
   const branches = useBranches(needsBranch, branchRevision);
-  const activeBranches = branches.items.filter(branch => branch.status === "ACTIVE");
-  const canChooseFile = !needsBranch || activeBranches.some(branch => branch.id === branchId);
+  const activeBranches = branches.items.filter(
+    (branch) => branch.status === "ACTIVE",
+  );
+  const canChooseFile =
+    !needsBranch || activeBranches.some((branch) => branch.id === branchId);
   const [preparedWorkbookRows, setPreparedWorkbookRows] = useState<
     PreparedWorkbookRow[] | null
   >(null);
@@ -1674,7 +1678,11 @@ function BulkHandoverForm({
   }
   async function submit() {
     if (pending.current || getSessionGeneration() !== generation) return;
-    if (!command && (!canChooseFile || !businessWorkbook || !preparedWorkbookRows)) return;
+    if (
+      !command &&
+      (!canChooseFile || !businessWorkbook || !preparedWorkbookRows)
+    )
+      return;
     const hadCommand = !!command;
     pending.current = true;
     setOperation("submit");
@@ -2095,23 +2103,41 @@ function BulkHandoverForm({
                   required
                   value={branchId}
                   disabled={branches.loading || !activeBranches.length}
-                  onChange={event => {
+                  onChange={(event) => {
                     resetFile();
                     setBranchId(event.target.value);
                   }}
                 >
-                  <option value="">{branches.loading ? "Đang tải chi nhánh…" : "Chọn chi nhánh đại diện"}</option>
-                  {activeBranches.map(branch => (
-                    <option key={branch.id} value={branch.id}>{[branch.code, branch.name].filter(Boolean).join(" · ")}</option>
+                  <option value="">
+                    {branches.loading
+                      ? "Đang tải chi nhánh…"
+                      : "Chọn chi nhánh đại diện"}
+                  </option>
+                  {activeBranches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {[branch.code, branch.name].filter(Boolean).join(" · ")}
+                    </option>
                   ))}
                 </select>
-                {!branches.loading && (branches.error || !activeBranches.length) ? (
+                {!branches.loading &&
+                (branches.error || !activeBranches.length) ? (
                   <p role="alert">
-                    {branches.error ? "Không tải được danh sách chi nhánh." : "Chưa có chi nhánh đang hoạt động."}{" "}
-                    <button type="button" className="ws-text-link" onClick={() => reloadBranches(v => v + 1)}>Tải lại</button>
+                    {branches.error
+                      ? "Không tải được danh sách chi nhánh."
+                      : "Chưa có chi nhánh đang hoạt động."}{" "}
+                    <button
+                      type="button"
+                      className="ws-text-link"
+                      onClick={() => reloadBranches((v) => v + 1)}
+                    >
+                      Tải lại
+                    </button>
                   </p>
                 ) : (
-                  <small>Chi nhánh này được ghi nhận là chi nhánh bán cho mọi thiết bị mới trong lô. Nếu đổi chi nhánh, bạn cần chọn lại tệp.</small>
+                  <small>
+                    Chi nhánh này được ghi nhận là chi nhánh bán cho mọi thiết
+                    bị mới trong lô. Nếu đổi chi nhánh, bạn cần chọn lại tệp.
+                  </small>
                 )}
               </div>
             )}
@@ -2140,7 +2166,9 @@ function BulkHandoverForm({
                 <small>
                   {importFileName
                     ? `${businessWorkbook?.["Thiết bị bàn giao"]?.length ?? 0} dòng thiết bị`
-                    : canChooseFile ? "Tối đa 5 MB và 2.000 dòng" : "Chọn chi nhánh đại diện trước khi chọn tệp"}
+                    : canChooseFile
+                      ? "Tối đa 5 MB và 2.000 dòng"
+                      : "Chọn chi nhánh đại diện trước khi chọn tệp"}
                 </small>
               </span>
             </label>
@@ -2225,8 +2253,9 @@ function BulkHandoverForm({
           )}
           {validCount > 0 && (
             <p className="bulk-import__muted">
-              Mỗi thiết bị mới sẽ được cấp mã QR để tra cứu công khai model và tình trạng bảo hành.
-              Nhập lại thiết bị đã có trong hệ thống sẽ giữ nguyên mã và quyền tra cứu.
+              Mỗi thiết bị mới sẽ được cấp mã QR để tra cứu công khai model và
+              tình trạng bảo hành. Nhập lại thiết bị đã có trong hệ thống sẽ giữ
+              nguyên mã và quyền tra cứu.
             </p>
           )}
           {validCount === 0 && (
@@ -2446,18 +2475,29 @@ function BulkHandoverForm({
 }
 
 type PublicEquipment = {
+  cooldowns?: Record<string, number>;
+  issueTypes: string[];
+  openIssues: string[];
   name: string;
   model: string;
   warrantyStatus: string;
   formToken: string | null;
   formExpiresAt: string | null;
 };
-async function anonymous<T>(path: string, body?: unknown): Promise<T> {
+async function anonymous<T>(
+  path: string,
+  body?: unknown,
+  browser?: string,
+): Promise<T> {
   const response = await fetch(`${bases.asset}${path}`, {
     method: body ? "POST" : "GET",
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    headers: body ? { "Content-Type": "application/json" } : {},
+    headers: body
+      ? { "Content-Type": "application/json" }
+      : browser
+        ? { "x-qr-browser": browser }
+        : {},
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20000),
   });
@@ -2471,15 +2511,19 @@ async function anonymous<T>(path: string, body?: unknown): Promise<T> {
     throw new ApiError(
       response.status,
       "PUBLIC_QR_ERROR",
-      code === "PUBLIC_QR_DUPLICATE_OPEN_INQUIRY"
-        ? "Thiết bị đã có báo lỗi đang mở với cùng nội dung. Vui lòng chờ nhân viên xử lý."
-        : response.status === 429
-          ? "Bạn đã thao tác nhiều lần. Vui lòng chờ một phút rồi thử lại."
-          : body
-            ? response.status === 404
-              ? "Biểu mẫu đã hết hiệu lực hoặc mã không còn nhận báo sự cố công khai. Mở lại trang để kiểm tra."
-              : "Chưa gửi được thông tin. Vui lòng kiểm tra nội dung và thử lại."
-            : "Chưa tải được thông tin tra cứu công khai. Vui lòng thử lại.",
+      code === "QR_GROUP_CLOSED"
+        ? "Sự cố đã được xử lý. Tải lại trang để cập nhật."
+        : code === "QR_BROWSER_WAIT"
+          ? "Bạn đã báo lỗi máy này trong 15 phút qua. Vui lòng chờ đủ 15 phút từ lần gửi trước."
+          : code === "PUBLIC_QR_DUPLICATE_OPEN_INQUIRY"
+            ? "Thiết bị đã có báo lỗi đang mở với cùng nội dung. Vui lòng chờ nhân viên xử lý."
+            : response.status === 429
+              ? "Bạn đã thao tác nhiều lần. Vui lòng chờ một phút rồi thử lại."
+              : body
+                ? response.status === 404
+                  ? "Biểu mẫu đã hết hiệu lực hoặc mã không còn nhận báo sự cố công khai. Mở lại trang để kiểm tra."
+                  : "Chưa gửi được thông tin. Vui lòng kiểm tra nội dung và thử lại."
+                : "Chưa tải được thông tin tra cứu công khai. Vui lòng thử lại.",
     );
   }
   return response.json();
@@ -2490,25 +2534,92 @@ export function PublicQrLandingPage() {
 }
 function PublicQrLanding({ token }: { token: string }) {
   const { profile } = useSession();
+  const [issue, setIssue] = useState("");
+  const [details, setDetails] = useState("");
+  const [browserId] = useState(() => {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(18)), (v) =>
+      v.toString(16).padStart(2, "0"),
+    ).join("");
+    try {
+      const key = "servio.qr.browser";
+      const saved = localStorage.getItem(key);
+      if (saved && /^[a-f0-9]{36}$/.test(saved)) return saved;
+      localStorage.setItem(key, id);
+    } catch {
+      /* Private browsing may disable storage. */
+    }
+    return id;
+  });
   const securePath = `/portal/qr/${encodeURIComponent(token)}/secure`;
   const [data, setData] = useState<PublicEquipment | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [publicUnavailable, setPublicUnavailable] = useState(false);
   const [reference, setReference] = useState("");
-  const [pendingBody, setPendingBody] = useState<Record<
-    string,
-    unknown
-  > | null>(null);
+  const path = "/public/equipment-by-qr/" + encodeURIComponent(token);
+  const [mode, setMode] = useState<"NEW" | "DETAILS" | "CONFIRM">("NEW");
+  const [now, setNow] = useState(Date.now);
+  const [copied, setCopied] = useState(false);
+  const [tracking, setTracking] = useState("");
+  const [result, setResult] = useState("");
+  const [retry, setRetry] = useState<Record<string, unknown> | null>(null);
+  const wait = (type: string) => {
+    return Math.max(
+      0,
+      Math.ceil(((data?.cooldowns?.[type] ?? 0) - now) / 1000),
+    );
+  };
+  const clock = (seconds: number) =>
+    Math.floor(seconds / 60) + " phút " + (seconds % 60) + " giây";
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  async function track() {
+    setResult("Đang tra cứu…");
+    try {
+      const r = await anonymous<{ issueType: string; status: string }>(
+        path + "/track",
+        { code: tracking.trim().toUpperCase() },
+      );
+      setResult(
+        r.issueType +
+          " · " +
+          (r.status === "NEW"
+            ? "Chờ xác minh"
+            : r.status === "ACKNOWLEDGED"
+              ? "Đã liên hệ xác minh"
+              : "Không tiếp nhận"),
+      );
+    } catch (e) {
+      setResult(
+        e instanceof ApiError && [400, 404].includes(e.status)
+          ? "Kiểm tra lại mã tiếp nhận và QR của thiết bị."
+          : "Chưa thể tra cứu. Vui lòng thử lại sau.",
+      );
+    }
+  }
   const inFlight = useRef(false);
   useEffect(() => {
     let active = true;
     anonymous<PublicEquipment>(
       `/public/equipment-by-qr/${encodeURIComponent(token)}`,
+      undefined,
+      browserId,
     ).then(
       (value) => {
         if (active) {
-          setData(value);
+          const stamp = Date.now();
+          setNow(stamp);
+          setData({
+            ...value,
+            cooldowns: Object.fromEntries(
+              Object.entries(value.cooldowns ?? {}).map(([k, v]) => [
+                k,
+                stamp + v,
+              ]),
+            ),
+          });
           setError("");
         }
       },
@@ -2528,35 +2639,67 @@ function PublicQrLanding({ token }: { token: string }) {
     return () => {
       active = false;
     };
-  }, [token]);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!data?.formToken || inFlight.current) return;
-    const form = new FormData(event.currentTarget);
-    const body = pendingBody ?? {
+  }, [token, browserId]);
+  async function send(type: string, action: typeof mode, form?: FormData) {
+    if (!data?.formToken || inFlight.current || wait(type)) return;
+    const contactName = String(form?.get("name") ?? "").trim();
+    const contactPhone = String(form?.get("phone") ?? "").replace(
+      /[ .()-]/g,
+      "",
+    );
+    if (!retry && action !== "CONFIRM") {
+      if (
+        (action === "NEW" || contactPhone) &&
+        !/^(?:0|\+84)(?:[35789]\d{8}|2\d{9})$/.test(contactPhone)
+      )
+        return setError(
+          "Nhập số điện thoại Việt Nam hợp lệ, ví dụ 090 123 4567.",
+        );
+      if (action === "NEW" && !contactName)
+        return setError("Vui lòng nhập họ tên.");
+      if (details.trim().length < 10)
+        return setError("Vui lòng mô tả ít nhất 10 ký tự.");
+      if ((contactName || contactPhone) && !form?.has("consent"))
+        return setError(
+          "Vui lòng đồng ý cho phép liên hệ hoặc bỏ thông tin liên hệ tùy chọn.",
+        );
+    }
+    const body = retry ?? {
+      action,
+      issueType: type,
+      browserId,
       formToken: data.formToken,
-      contactName: form.get("name"),
-      contactPhone: form.get("phone"),
-      description: form.get("description"),
-      consent: form.get("consent") === "on",
+      ...(action === "CONFIRM"
+        ? {}
+        : {
+            description: details.trim(),
+            contactName: contactName || undefined,
+            contactPhone: contactPhone || undefined,
+            consent: form?.has("consent"),
+          }),
     };
-    setPendingBody(body);
     inFlight.current = true;
     setBusy(true);
     setError("");
+    setIssue(type);
+    setMode(action);
     try {
-      const result = await anonymous<{ reference: string }>(
-        `/public/equipment-by-qr/${encodeURIComponent(token)}/inquiries`,
+      const response = await anonymous<{ reference: string }>(
+        path + "/inquiries",
         body,
       );
-      setReference(result.reference);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 400 && !pendingBody)
-        setPendingBody(null);
+
+      setReference(response.reference);
+      setTracking(response.reference);
+      setRetry(null);
+      setResult("");
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status >= 500) setRetry(body);
+      else setRetry(null);
       setError(
-        cause instanceof ApiError
-          ? cause.message
-          : "Chưa xác định được kết quả gửi. Giữ biểu mẫu để thử lại cùng nội dung.",
+        e instanceof ApiError
+          ? e.message
+          : "Kết nối gián đoạn. Thử gửi lại cùng nội dung.",
       );
     } finally {
       inFlight.current = false;
@@ -2573,7 +2716,11 @@ function PublicQrLanding({ token }: { token: string }) {
         <p>Tra cứu bằng mã được dán trên máy.</p>
       </header>
       {error && (
-        <p role="alert" className="m1-error">
+        <p
+          role="alert"
+          ref={(node) => node?.scrollIntoView({ block: "nearest" })}
+          className="m1-error"
+        >
           {error}
         </p>
       )}
@@ -2603,74 +2750,234 @@ function PublicQrLanding({ token }: { token: string }) {
         </section>
       )}
       {reference ? (
-        <section className="m1-card minh-ux-card" role="status">
-          <h2>Đã ghi nhận thông tin</h2>
+        <section className="m1-card minh-ux-card qr-receipt" role="status">
+          <span className="minh-eyebrow">✓ ĐÃ GHI NHẬN</span>
+          <h2>
+            {mode === "CONFIRM"
+              ? "Cảm ơn bạn đã xác nhận"
+              : mode === "DETAILS"
+                ? "Đã nhận thông tin bổ sung"
+                : "Đã nhận báo lỗi"}
+          </h2>
+          <strong>{issue} · Chờ xác minh</strong>
           <p>
-            Nhân viên cần liên hệ xác minh trước khi tiếp nhận thành yêu cầu
-            dịch vụ.
+            Lưu mã riêng này để tra cứu trên trang QR của máy. Chưa có lịch sửa
+            chữa.
           </p>
-          <p>
-            Mã tham chiếu: <code>{reference}</code>
-          </p>
-          <p>Biểu mẫu này chưa đặt lịch hoặc tạo lệnh công việc.</p>
+          <code>{reference}</code>
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(reference);
+                setCopied(true);
+              } catch {
+                setError("Hãy chọn và sao chép mã bên trên.");
+              }
+            }}
+          >
+            {copied ? "✓ Đã sao chép" : "Sao chép mã tiếp nhận"}
+          </button>
+          <button className="qr-alt" onClick={() => window.location.reload()}>
+            Quay lại thiết bị
+          </button>
         </section>
       ) : (
         data?.formToken && (
-          <section className="m1-card minh-ux-card">
-            <h2>Báo sự cố để được liên hệ</h2>
-            <form
-              onSubmit={(event) => void submit(event)}
-              className="minh-intake-form"
-            >
-              <fieldset disabled={busy || !!pendingBody}>
-                <label>
-                  Họ và tên
-                  <input
-                    name="name"
-                    required
-                    maxLength={100}
-                    autoComplete="name"
-                  />
-                </label>
-                <label>
-                  Số điện thoại
-                  <input
-                    name="phone"
-                    required
-                    type="tel"
-                    pattern="\+?[0-9 \(\)\-]{8,30}"
-                    maxLength={30}
-                    autoComplete="tel"
-                  />
-                </label>
-                <label>
-                  Mô tả sự cố
-                  <textarea
-                    name="description"
-                    required
-                    minLength={10}
-                    maxLength={4000}
-                    rows={5}
-                    placeholder="Máy đang gặp vấn đề gì, xuất hiện từ khi nào?"
-                  />
-                </label>
-                <label className="minh-consent">
-                  <input type="checkbox" name="consent" required /> Tôi đồng ý
-                  cung cấp thông tin để doanh nghiệp liên hệ xác minh và xử lý
-                  sự cố.
-                </label>
-              </fieldset>
-              <p>
-                Biểu mẫu có hiệu lực 15 phút. Giữ nguyên nội dung khi thử lại
-                sau lỗi kết nối. Ảnh/video sẽ được bổ sung qua nhân viên sau khi
-                xác minh.
-              </p>
-              <button disabled={busy}>
-                {busy ? "Đang gửi…" : "Gửi thông tin sự cố"}
+          <section className="m1-card minh-ux-card qr-actions">
+            {data.openIssues.length > 0 && <h2>Sự cố đang chờ xác minh</h2>}
+            {data.openIssues.map((type) => (
+              <div className="qr-signal" key={type}>
+                <strong>{type}</strong>
+                {type === "Có khói hoặc rò điện" && (
+                  <p className="qr-danger">
+                    Giữ khoảng cách an toàn và báo ngay cho người phụ trách tại
+                    chỗ.
+                  </p>
+                )}
+                {wait(type) ? (
+                  <span>
+                    ✓ Đã phản hồi · Có thể gửi lại sau {clock(wait(type))}
+                  </span>
+                ) : (
+                  <div className="qr-options">
+                    <button
+                      disabled={busy || !!retry}
+                      onClick={() => void send(type, "CONFIRM")}
+                    >
+                      Tôi cũng gặp sự cố này
+                    </button>
+                    <button
+                      disabled={busy || !!retry}
+                      className="qr-alt"
+                      onClick={() => {
+                        setMode("DETAILS");
+                        setIssue(type);
+                        setDetails("");
+                        setError("");
+                      }}
+                    >
+                      Bổ sung thông tin
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {retry ? (
+              <button disabled={busy} onClick={() => void send(issue, mode)}>
+                Thử gửi lại
               </button>
-            </form>
+            ) : (
+              <form
+                className="minh-intake-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send(
+                    issue,
+                    mode === "DETAILS" ? "DETAILS" : "NEW",
+                    new FormData(e.currentTarget),
+                  );
+                }}
+              >
+                <fieldset disabled={busy} key={mode}>
+                  {mode === "DETAILS" ? (
+                    <>
+                      <h2>Bổ sung · {issue}</h2>
+                      <button
+                        type="button"
+                        className="qr-alt"
+                        onClick={() => {
+                          setMode("NEW");
+                          setIssue("");
+                          setDetails("");
+                          setError("");
+                        }}
+                      >
+                        Quay lại báo lỗi mới
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <h2>
+                        {data.openIssues.length
+                          ? "Báo sự cố khác"
+                          : "Báo sự cố"}
+                      </h2>
+                      <label>
+                        Loại sự cố
+                        <select
+                          required
+                          value={mode === "CONFIRM" ? "" : issue}
+                          onChange={(e) => {
+                            setIssue(e.target.value);
+                            setMode("NEW");
+                            setError("");
+                          }}
+                        >
+                          <option value="">
+                            Chọn dấu hiệu bạn quan sát được
+                          </option>
+                          {data.issueTypes
+                            .filter((t) => !data.openIssues.includes(t))
+                            .map((t) => (
+                              <option key={t}>{t}</option>
+                            ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  {issue === "Có khói hoặc rò điện" && (
+                    <p className="qr-danger">
+                      Giữ khoảng cách an toàn và báo ngay cho người phụ trách
+                      tại chỗ.
+                    </p>
+                  )}
+                  {mode !== "CONFIRM" && wait(issue) > 0 ? (
+                    <p>Đã phản hồi · Có thể gửi lại sau {clock(wait(issue))}</p>
+                  ) : (
+                    <>
+                      <label>
+                        Mô tả sự cố
+                        <textarea
+                          required
+                          minLength={10}
+                          maxLength={4000}
+                          rows={3}
+                          value={details}
+                          onChange={(e) => setDetails(e.target.value)}
+                          placeholder="Bạn quan sát thấy gì và từ khi nào?"
+                        />
+                      </label>
+                      <div className="qr-contact">
+                        <label>
+                          Họ và tên{mode === "DETAILS" ? " (tùy chọn)" : ""}
+                          <input
+                            name="name"
+                            required={mode !== "DETAILS"}
+                            autoComplete="name"
+                            maxLength={100}
+                          />
+                        </label>
+                        <label>
+                          Số điện thoại{mode === "DETAILS" ? " (tùy chọn)" : ""}
+                          <input
+                            name="phone"
+                            type="tel"
+                            maxLength={30}
+                            autoComplete="tel"
+                            required={mode !== "DETAILS"}
+                          />
+                        </label>
+                      </div>
+                      <label className="minh-consent">
+                        <input
+                          type="checkbox"
+                          name="consent"
+                          required={mode !== "DETAILS"}
+                        />{" "}
+                        Tôi đồng ý để nhân viên dùng thông tin liên hệ đã cung
+                        cấp nhằm xác minh sự cố.
+                      </label>
+                      <button disabled={busy}>
+                        {busy
+                          ? "Đang gửi…"
+                          : mode === "DETAILS"
+                            ? "Gửi bổ sung"
+                            : "Gửi báo lỗi"}
+                      </button>
+                    </>
+                  )}
+                </fieldset>
+              </form>
+            )}
           </section>
         )
+      )}
+      {data && (
+        <details className="qr-history qr-track">
+          <summary>Tra cứu tiến độ bằng mã tiếp nhận</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void track();
+            }}
+          >
+            <label>
+              Mã tiếp nhận
+              <input
+                required
+                value={tracking}
+                onChange={(e) => {
+                  setTracking(e.target.value);
+                  setResult("");
+                }}
+                placeholder="QR-XXXX-XXXX-XXXX-XXXX"
+                maxLength={22}
+              />
+            </label>
+            <button>Tra cứu</button>
+          </form>
+          {result && <p role="status">{result}</p>}
+        </details>
       )}
       {data && !data.formToken && (
         <p>
@@ -2754,8 +3061,8 @@ export function PublicQrSettingsPage() {
               {!state.value.hasQr
                 ? "Chưa có mã QR hiệu lực"
                 : state.value.enabled
-                ? "Đang cho phép tra cứu công khai"
-                : "Chỉ xem hồ sơ sau đăng nhập"}
+                  ? "Đang cho phép tra cứu công khai"
+                  : "Chỉ xem hồ sơ sau đăng nhập"}
             </strong>
           </p>
           <p>
@@ -2821,6 +3128,17 @@ export function PublicQrSettingsPage() {
 }
 
 type Inquiry = {
+  equipment: { assetCode: string; displayName: string | null };
+  issueType: string | null;
+  reportCount: number;
+  reviewSpam: boolean;
+  reports: {
+    id: string;
+    createdAt: string;
+    contactName: string;
+    contactPhone: string;
+    description: string;
+  }[];
   id: string;
   equipmentId: string;
   contactName: string;
@@ -2855,7 +3173,41 @@ function InquiryCard({ row, onSaved }: { row: Inquiry; onSaved: () => void }) {
   }
   return (
     <article className="m1-card minh-ux-card">
-      <h2>{row.contactName}</h2>
+      <div className="qr-signal">
+        <div>
+          <small>
+            {row.equipment.assetCode} · {row.equipment.displayName}
+          </small>
+          <h2>{row.issueType || "Báo lỗi thiết bị"}</h2>
+        </div>
+        <strong className={row.reportCount >= 6 ? "qr-danger" : ""}>
+          {row.reportCount} lượt báo
+        </strong>
+      </div>
+      {row.issueType === "Có khói hoặc rò điện" && (
+        <strong className="qr-danger">
+          Nguy cơ mất an toàn · Xác minh ngay
+        </strong>
+      )}
+      {row.reviewSpam && (
+        <p className="qr-danger">
+          Máy nhận hơn 10 lượt trong một giờ. Kiểm tra dấu hiệu gửi bất thường.
+        </p>
+      )}
+      {row.reportCount >= 3 && (
+        <strong>
+          {row.reportCount > 10
+            ? "Cần xác minh sớm"
+            : row.reportCount >= 6
+              ? "Nhiều lượt phản ánh"
+              : "Cần chú ý"}{" "}
+          · Gần nhất{" "}
+          {new Date(row.reports[0]?.createdAt ?? row.createdAt).toLocaleString(
+            "vi-VN",
+          )}
+        </strong>
+      )}
+      <strong>{row.contactName}</strong>
       <p>
         <a href={`tel:${row.contactPhone.replace(/[^+0-9]/g, "")}`}>
           {row.contactPhone}
@@ -2863,6 +3215,21 @@ function InquiryCard({ row, onSaved }: { row: Inquiry; onSaved: () => void }) {
         · {new Date(row.createdAt).toLocaleString("vi-VN")}
       </p>
       <p className="minh-preserve-text">{row.description}</p>
+      {!!row.reports.length && (
+        <details className="qr-history">
+          <summary>Xem {row.reports.length} lượt bổ sung</summary>
+          {row.reports.map((r) => (
+            <section key={r.id}>
+              <small>{new Date(r.createdAt).toLocaleString("vi-VN")}</small>
+              <p>
+                <strong>{r.contactName || "Khách vãng lai"}</strong>
+                {r.contactPhone && " · " + r.contactPhone}
+              </p>
+              <p className="minh-preserve-text">{r.description}</p>
+            </section>
+          ))}
+        </details>
+      )}
       <Link to={`/app/equipment/${row.equipmentId}`}>
         Đối chiếu hồ sơ thiết bị
       </Link>

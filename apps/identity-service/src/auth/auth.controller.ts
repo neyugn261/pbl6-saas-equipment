@@ -4,11 +4,12 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Post,
+  Post, Patch,
   Req,
 } from '@nestjs/common';
 import { SiteManagerAccess, CurrentUser, Public, type Principal } from '@pbl6/auth';
 import type { Request } from 'express';
+import { Matches } from 'class-validator';
 import { AuthService } from './auth.service';
 import {
   ClientContext,
@@ -29,6 +30,9 @@ function clientContext(request: Request): ClientContext {
   };
 }
 
+class OwnPhoneDto {
+  @Matches(/^(?:0|\+84)(?:[35789]\d{8}|2\d{9})$/) phone!: string;
+}
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService, private readonly recovery: PasswordRecoveryService) {}
@@ -88,6 +92,17 @@ export class AuthController {
   }
 
   /** Requires a bearer token (global JwtAuthGuard from @pbl6/auth). */
+  @SiteManagerAccess('customer_site:read_self')
+  @Patch('me/phone')
+  changePhone(@CurrentUser() principal:Principal,@Body() body:OwnPhoneDto){
+    return this.auth.updateOwnPhone(principal,body.phone);
+  }
+
+  @SiteManagerAccess('customer_site:read_self')
+  @Post('logout-all')
+  @HttpCode(204)
+  logoutAll(@CurrentUser() principal:Principal){return this.auth.logoutAll(principal);}
+
   @SiteManagerAccess('customer_site:read_self')
   @Get('me')
   me(@CurrentUser() principal: Principal): Promise<UserProfile> {

@@ -151,6 +151,24 @@ paths:
               schema: { $ref: '#/components/schemas/PublicEquipment' }
         '404': { description: Public QR unavailable; no further distinction }
         '429': { description: Minute window exhausted }
+  /public/equipment-by-qr/{token}/track:
+    post:
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/QrToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^QR-[A-F0-9]{4}(-[A-F0-9]{4}){3}$' }
+      responses:
+        '201': { description: 'issueType, status and resolvedAt only. Code must belong to this equipment.' }
+        '404': { description: Unknown code or unavailable equipment }
+        '429': { description: Read limit exceeded }
   /public/equipment-by-qr/{token}/inquiries:
     post:
       tags: [PublicQR]
@@ -164,15 +182,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [formToken, contactName, contactPhone, description, consent]
+              required: [formToken]
+              description: 'NEW requires name, phone, description and consent. DETAILS requires description and consent if contact supplied. CONFIRM takes no contact or description. All three require browserId and issueType. Omitted action retains legacy full form and UUID response.'
               properties:
+                action: { type: string, enum: [NEW, CONFIRM, DETAILS] }
+                issueType: { type: string, maxLength: 80, description: 'Use a value from issueTypes. Same NEW issue in the same branch and equipment receives a supplemental report except Sự cố khác.' }
+                browserId: { type: string, pattern: '^[a-fA-F0-9-]{36}$', description: 'Required with issueType. One report per browser per equipment and issue type in 15 minutes.' }
                 formToken: { type: string, maxLength: 600 }
                 contactName: { type: string, minLength: 1, maxLength: 100 }
-                contactPhone: { type: string, pattern: '^\+?[0-9 ()-]{8,30}$' }
+                contactPhone: { type: string, pattern: '^(0|\+84)([35789]\d{8}|2\d{9})$' }
                 description: { type: string, minLength: 10, maxLength: 4000 }
                 consent: { type: boolean, enum: [true] }
       responses:
-        '201': { description: 'reference UUID and status=PENDING_VERIFICATION. Same valid form and payload replay the original reference.' }
+        '201': { description: 'reference QR code for action requests (UUID for legacy requests) and status=PENDING_VERIFICATION. Same valid form and payload replay the original reference.' }
         '400': { description: Invalid contact/consent/input fields }
         '404': { description: Invalid/expired capability or unavailable QR }
         '409': { description: Form already used for different content or an open inquiry with the same normalized description already exists for this equipment }
@@ -186,7 +208,7 @@ paths:
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: status, in: query, schema: { type: string, enum: [NEW, ACKNOWLEDGED, REJECTED] } }
       responses:
-        '200': { description: 'items[{id,equipmentId,branchId,contactName,contactPhone,description,status,resolutionNote,resolvedBy,resolvedAt,createdAt,tenantId}], total, page, pageSize' }
+        '200': { description: 'items[{id,equipmentId,equipment,issueType,reportCount,reviewSpam,reports,branchId,contactName,contactPhone,description,status,resolutionNote,resolvedBy,resolvedAt,createdAt,tenantId}], total, page, pageSize' }
   /public-qr-inquiries/{id}/decision:
     post:
       tags: [PublicQR]
@@ -380,6 +402,9 @@ components:
         name: { type: string }
         model: { type: string }
         warrantyStatus: { type: string, enum: [NO_WARRANTY, IN_WARRANTY, OUT_OF_WARRANTY] }
+        cooldowns: { type: object, additionalProperties: { type: integer }, description: Remaining milliseconds per issue for x-qr-browser header }
+        issueTypes: { type: array, items: { type: string } }
+        openIssues: { type: array, items: { type: string }, description: 'Only predefined names of NEW issues. No reporter details.' }
         formToken: { type: [string, 'null'] }
         formExpiresAt: { type: [string, 'null'], format: date-time }
         notice: { type: string }

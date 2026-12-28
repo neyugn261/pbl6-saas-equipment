@@ -1261,7 +1261,7 @@ export function UsersPage({
   );
   const filteredStaff = members.value?.filter(
     (x) =>
-      (branch ? assigned.has(x.id) : !x.roles.includes("TENANT_ADMIN") && x.status === "SUSPENDED") &&
+      (branch ? assigned.has(x.id) : !x.roles.includes("TENANT_ADMIN") && (scope==="unassigned"?!x.assignments.some(a=>a.isPrimary):x.status === "SUSPENDED")) &&
       (!status || x.status === status) &&
       (!role || x.roles.includes(role)) &&
       (x.fullName + " " + x.email)
@@ -1667,7 +1667,7 @@ export function UsersPage({
                 }}
               >
                 <option value="">Tất cả</option>
-                <option value="suspended">Đã khóa · rà soát bàn giao</option>
+                <option value="unassigned">Chưa gán chi nhánh chính</option><option value="suspended">Đã khóa · rà soát bàn giao</option>
               </select>
             </label>
           )}
@@ -1823,6 +1823,7 @@ export function UsersPage({
     </SetupPage>
   );
 }
+import { AccountControls } from './AccountControls'
 export function ProfilePage() {
   const [revision, refresh] = useState(0),
     data = useDirectory<
@@ -1874,6 +1875,7 @@ export function ProfilePage() {
               ]}
             />
           </ServiceCard>
+          <AccountControls phone={account.phone} reload={()=>refresh(x=>x+1)}/>
           <ServiceCard title="Bảo mật tài khoản">
             <div className="account-security-row">
               <strong>Mật khẩu đăng nhập</strong>

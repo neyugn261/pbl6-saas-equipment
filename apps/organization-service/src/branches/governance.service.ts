@@ -196,6 +196,20 @@ export class GovernanceService {
       { isolationLevel: 'Serializable', timeout: 30000 },
     );
   }
+  async invitations(p:Principal) {
+    const tenantId=this.scope(p);
+    const branches=await this.db.branch.findMany({where:{tenantId,deletedAt:null,status:'ACTIVE'},select:{id:true,name:true},orderBy:{name:'asc'}});
+    const primary=await this.db.branchUserAssignment.findMany({
+      where:{tenantId,isPrimary:true,branchId:{in:branches.map(b=>b.id)}},select:{userId:true,branchId:true}});
+    const map=new Map(primary.map(a=>[a.userId,a.branchId]));
+    const items:{id:string;branchId:string|null}[]=[];
+    for(let page=1;;page++){
+      const result=await this.read<{items:{id:string}[];total:number}>(p,'IDENTITY','/users/staff-invitations?pageSize=100&page='+page);
+      items.push(...result.items.map(row=>({...row,branchId:map.get(row.id)??null})));
+      if(!result.items.length||page*100>=result.total)break;
+    }
+    return {branches,items};
+  }
   async staff(p: Principal) {
     const tenantId = this.scope(p);
     const assignments = await this.db.branchUserAssignment.findMany({

@@ -28,6 +28,7 @@ const invitationDetails = {
   orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
   take: 1,
   select: {
+    createdAt: true,
     expiresAt: true,
     usedAt: true,
     activationDelivery: { select: { status: true, sentAt: true, lastError: true } },
@@ -134,8 +135,9 @@ export class UsersRepository {
       tenantId,
       userType: 'TENANT_STAFF',
       status: query.status,
-      roles: { none: { role: { code: 'TENANT_ADMIN' } } },
-      accountTokens: { some: { purpose: 'ACCOUNT_ACTIVATION' } },
+      roles: { none: { role: { code: 'TENANT_ADMIN' } }, ...(query.role?{some:{role:{code:query.role}}}:{}) },
+      ...(query.q?.trim()?{OR:[{fullName:{contains:query.q.trim(),mode:'insensitive'}},{email:{contains:query.q.trim(),mode:'insensitive'}}]}:{}),
+      AND:[{OR:[{status:'INVITED'},{accountTokens:{some:{purpose:'ACCOUNT_ACTIVATION'}}}]}],
     });
   }
 
@@ -148,7 +150,7 @@ export class UsersRepository {
     };
     const where: Prisma.UserWhereInput = query.invitation
       ? { AND: [scope, { status: 'INVITED' }, {
-          accountTokens: query.invitation === 'EXPIRED' ? { none: valid } : { some: valid },
+          accountTokens: query.invitation === 'EXPIRED' ? { none: valid,some:{purpose:'ACCOUNT_ACTIVATION'} } : { some: valid },
         }] }
       : scope;
     const page = { page: query.page ?? 1, pageSize: query.pageSize ?? 20 };
@@ -357,7 +359,7 @@ export class UsersRepository {
     assignedBy: string;
     tokenHash: string;
     expiresAt: Date;
-    activationCiphertext?: string;
+    activationCiphertext?: string; deferActivation?:boolean;
   }): Promise<User> {
     return this.prisma.$transaction(async (tx) => {
       const roles = await tx.role.findMany({
@@ -386,7 +388,7 @@ export class UsersRepository {
           },
         });
       }
-      const token = await tx.accountToken.create({
+      if(!data.deferActivation){const token = await tx.accountToken.create({
         data: {
           userId: user.id,
           purpose: 'ACCOUNT_ACTIVATION',
@@ -403,7 +405,7 @@ export class UsersRepository {
           },
         });
       }
-      if(user.userType==='TENANT_STAFF')await tx.platformAudit.create({data:{tenantId:data.tenantId,actorId:data.assignedBy,targetId:user.id,targetType:'STAFF',action:'STAFF_INVITED',after:{roles:data.roleCodes,status:'INVITED'}}});
+      }if(user.userType==='TENANT_STAFF')await tx.platformAudit.create({data:{tenantId:data.tenantId,actorId:data.assignedBy,targetId:user.id,targetType:'STAFF',action:data.deferActivation?'STAFF_CREATED':'STAFF_INVITED',after:{roles:data.roleCodes,status:'INVITED'}}});
       if (user.userType !== 'PLATFORM_STAFF') {
         await enqueueRecipientSnapshot(tx, user.id);
       }
@@ -543,6 +545,7 @@ export class UsersRepository {
       await tx.user.update({ where: { id: userId }, data: { status: 'DISABLED' } });
       await enqueueRecipientSnapshot(tx, userId);
       await tx.user.delete({ where: { id: userId } });
+      if (!tenantAdmin && actorId) await tx.platformAudit.create({data:{actorId,tenantId,targetId:userId,targetType:'STAFF',action:'STAFF_INVITATION_CANCELLED',before:{status:'INVITED',name:user.fullName},after:{invitation:'CANCELLED'}}});
       if (tenantAdmin && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
         action: 'ADMIN_INVITATION_CANCELLED', targetType: 'TENANT_ADMIN', targetId: userId,
         before: { status: 'INVITED' }, after: { invitation: 'CANCELLED' } } });
@@ -551,17 +554,19 @@ export class UsersRepository {
   }
 
   /** Replaces the user's roles atomically; assignedBy is the caller's userId. */
-  async resendStaff(tenantId:string,userId:string,actorId:string,tokenHash:string,expiresAt:Date,ciphertext:string){
+  async resendStaff(tenantId:string,userId:string,actorId:string,tokenHash:string,expiresAt:Date,ciphertext:string|undefined,first=false){
  return this.prisma.$transaction(async tx=>{
  await lockRecipient(tx,userId);
  const staff=await tx.user.findFirst({where:{id:userId,tenantId,status:'INVITED',userType:'TENANT_STAFF',roles:{none:{role:{code:'TENANT_ADMIN'}}}}});
  if(!staff)return false;
+ const previous=await tx.accountToken.findFirst({where:{userId,purpose:'ACCOUNT_ACTIVATION'}});
+ if(first===Boolean(previous))return false;
  const recent=await tx.accountToken.findFirst({where:{userId,purpose:'ACCOUNT_ACTIVATION',createdAt:{gt:new Date(Date.now()-60000)}}});
  if(recent)return false;
  await tx.accountToken.updateMany({where:{userId,purpose:'ACCOUNT_ACTIVATION',usedAt:null},data:{usedAt:new Date()}});
  const token=await tx.accountToken.create({data:{userId,purpose:'ACCOUNT_ACTIVATION',tokenHash,expiresAt}});
- await tx.activationDelivery.create({data:{tokenId:token.id,email:staff.email,ciphertext}});
- await tx.platformAudit.create({data:{tenantId,actorId,targetId:userId,targetType:'STAFF',action:'STAFF_RESEND',after:{expiresAt:expiresAt.toISOString()}}});
+ if(ciphertext)await tx.activationDelivery.create({data:{tokenId:token.id,email:staff.email,ciphertext}});
+ await tx.platformAudit.create({data:{tenantId,actorId,targetId:userId,targetType:'STAFF',action:first?'STAFF_INVITED':'STAFF_RESEND',after:{expiresAt:expiresAt.toISOString()}}});
  return true
  })
  }
@@ -579,7 +584,10 @@ export class UsersRepository {
     await this.prisma.$transaction(async (tx) => {
       await lockRecipient(tx, userId);
       const staff=await tx.user.findUniqueOrThrow({where:{id:userId},include:{roles:{include:{role:true}}}});
+      const oldRoles=staff.roles.map(r=>r.role.code);
+      if(oldRoles.length===roleCodes.length&&oldRoles.every(r=>roleCodes.includes(r)))return;
       if(staff.userType==='TENANT_STAFF')await tx.platformAudit.create({data:{tenantId:staff.tenantId,actorId:assignedBy,targetId:userId,targetType:'STAFF',action:'STAFF_ROLES',before:{roles:staff.roles.map(x=>x.role.code)},after:{roles:roleCodes}}});
+      await tx.authSession.updateMany({where:{userId,revokedAt:null},data:{revokedAt:new Date()}});
       await tx.userRole.deleteMany({ where: { userId } });
       for (const role of roles) {
         await tx.userRole.create({
@@ -663,6 +671,7 @@ export class UsersRepository {
     nextStatus: string,
     protectLastTenantAdmin = false,
     actorId?: string,
+    reason?: string,
   ): Promise<'updated' | 'last-admin' | 'stale'> {
     return this.prisma.$transaction(async (tx) => {
       if (protectLastTenantAdmin && nextStatus === 'SUSPENDED') {
@@ -695,7 +704,7 @@ export class UsersRepository {
         data: { status: nextStatus },
       });
       if (changed.count !== 1) return 'stale';
-      if (!protectLastTenantAdmin && actorId)await tx.platformAudit.create({data:{tenantId,actorId,targetId:id,targetType:'STAFF',action:'STAFF_STATUS',before:{status:currentStatus},after:{status:nextStatus}}});
+      if (!protectLastTenantAdmin && actorId)await tx.platformAudit.create({data:{tenantId,actorId,targetId:id,targetType:'STAFF',action:'STAFF_STATUS',reason,before:{status:currentStatus},after:{status:nextStatus}}});
       if (protectLastTenantAdmin && actorId) await tx.platformAudit.create({ data: { actorId, tenantId,
         action: 'ADMIN_STATUS_CHANGED', targetType: 'TENANT_ADMIN', targetId: id,
         before: { status: currentStatus }, after: { status: nextStatus } } });

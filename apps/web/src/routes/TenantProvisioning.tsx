@@ -17,7 +17,9 @@ export type TenantAdmin = {
   phone: string | null
   status: string
   activatedAt?: string | null
+  roles?:string[]
   invitation?: {
+    createdAt?:string
     expiresAt: string
     usedAt: string | null
     activationDelivery?: { status: string; lastError: string | null; sentAt?: string | null } | null
@@ -52,6 +54,7 @@ export function InvitationDelivery({ account }: { account: TenantAdmin }) {
   const sentAt = account.invitation?.activationDelivery?.sentAt
   return <>
     <span>{invitationDeliveryStatus(account)}</span>
+    {account.invitation?.activationDelivery?.lastError&&<small>Chưa chuyển được email. Kiểm tra địa chỉ người nhận và thử gửi lại khi hết thời gian chờ.</small>}
     {sentAt && <small>{new Date(sentAt).toLocaleDateString('vi-VN')}</small>}
   </>
 }
