@@ -571,70 +571,105 @@ class ChecklistPanelState extends State<ChecklistPanel>
               const Text(
                 'Checklist đã thay đổi. Giữ bản nháp để đối chiếu hoặc tải lại kết quả máy chủ trước khi sửa tiếp.',
               ),
-            for (final item in items)
+            if (required.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
+                child: LinearProgressIndicator(
+                  value: done / required.length,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            for (final (index, item) in items.indexed)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      '${item['title']}${item['required'] == true ? ' *' : ''}',
-                      style: Theme.of(context).textTheme.titleMedium,
+                      '${index + 1} · ${checklistActionLabel(item["action"])}${item["required"] == true ? " · Bắt buộc" : ""}',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        height: 1.5,
+                      ),
                     ),
+                    const SizedBox(height: 6),
                     Text(
-                      '${checklistActionLabel(item['action'])} · ${item['instructions']}',
+                      item['title'] as String,
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(height: 1.4, fontWeight: FontWeight.w600),
                     ),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('$_baseVersion:${item['id']}:status'),
-                      initialValue:
-                          _result(item['id'] as String)['status'] as String,
-                      decoration: const InputDecoration(labelText: 'Kết quả'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: 'NOT_DONE',
-                          child: Text('Chưa thực hiện'),
-                        ),
-                        if (_maintenance) ...[
-                          const DropdownMenuItem(
-                            value: 'PASSED',
-                            child: Text('Đạt'),
-                          ),
-                          const DropdownMenuItem(
-                            value: 'FAILED',
-                            child: Text('Không đạt'),
-                          ),
-                        ],
-                        if (!_maintenance ||
-                            _result(item['id'] as String)['status'] == 'DONE')
-                          const DropdownMenuItem(
-                            value: 'DONE',
-                            child: Text('Đã thực hiện'),
-                          ),
-                        if (item['allowNotApplicable'] == true)
-                          const DropdownMenuItem(
-                            value: 'NOT_APPLICABLE',
-                            child: Text('Không áp dụng'),
+                    if ((item['instructions'] ?? '')
+                        .toString()
+                        .trim()
+                        .isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        item['instructions'].toString(),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(height: 1.5),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in {
+                          'NOT_DONE': 'Chưa thực hiện',
+                          if (_maintenance) ...{
+                            'PASSED': 'Đạt',
+                            'FAILED': 'Không đạt',
+                          },
+                          if (!_maintenance ||
+                              _result(item['id'] as String)['status'] == 'DONE')
+                            'DONE': 'Đã thực hiện',
+                          if (item['allowNotApplicable'] == true)
+                            'NOT_APPLICABLE': 'Không áp dụng',
+                        }.entries)
+                          ChoiceChip(
+                            label: Text(entry.value),
+                            selected:
+                                _result(item['id'] as String)['status'] ==
+                                entry.key,
+                            selectedColor: entry.key == 'FAILED'
+                                ? Theme.of(context).colorScheme.errorContainer
+                                : null,
+                            onSelected: editable
+                                ? (v) {
+                                    if (v) {
+                                      _update(
+                                        item['id'] as String,
+                                        'status',
+                                        entry.key,
+                                      );
+                                    }
+                                  }
+                                : null,
                           ),
                       ],
-                      onChanged: editable
-                          ? (v) {
-                              if (v != null) {
-                                _update(item['id'] as String, 'status', v);
-                              }
-                            }
-                          : null,
                     ),
+                    const SizedBox(height: 16),
                     TextFormField(
                       key: ValueKey('$_baseVersion:${item['id']}:note'),
                       initialValue:
                           _result(item['id'] as String)['note'] as String,
+                      minLines: 1,
+                      maxLines: 4,
                       maxLength: 2000,
                       enabled: editable,
                       decoration: InputDecoration(
+                        errorMaxLines: 4,
                         errorText: _noteError(item),
                         labelText: _maintenance
                             ? 'Ghi chú / kết quả đo'
-                            : 'Ghi chú nội bộ / lý do không áp dụng',
+                            : 'Ghi chú / lý do',
                       ),
                       onChanged: (v) =>
                           _update(item['id'] as String, 'note', v),

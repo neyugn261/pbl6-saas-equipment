@@ -763,6 +763,7 @@ export class EquipmentService {
           row.soldBranchId,
       ),
       id: row.id,
+      modelId: row.modelId,
       customerId: row.customerId,
       customerSiteId: row.customerSiteId,
       locationId: row.locationId,

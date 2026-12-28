@@ -198,7 +198,7 @@ void main() {
       await t.pumpWidget(panel(repo));
       await t.pumpAndSettle();
       expect(find.text('0/1 mục bắt buộc đã hoàn tất'), findsOneWidget);
-      await tap(t, find.text('Chưa thực hiện'));
+
       await tap(t, find.text('Đã thực hiện').last);
       expect(find.text('1/1 mục bắt buộc đã hoàn tất'), findsOneWidget);
       await tap(t, find.byKey(const Key('checklist-save')));

@@ -55,7 +55,7 @@ test("a timed-out part request survives navigation and reuses the same key and o
   assert.deepEqual(JSON.parse(calls[1].body), body);
 });
 
-test("fulfillment checks for a committed stock movement after the POST response is lost", async () => {
+test("whole-ticket handover checks for a committed stock movement after the POST response is lost", async () => {
   const calls = [];
   let key;
   const tab = webTab(async (url, options) => {
@@ -69,8 +69,8 @@ test("fulfillment checks for a committed stock movement after the POST response 
   const stock = new tab.stock.StockMutation(scope, 0, "requests");
   await stock.execute({
     mode: "FULFILL",
-    path: "/part-requests/" + requestId + "/fulfillments",
-    body: { expectedVersion: 2, quantity: "1", lineId: requestId },
+    path: "/part-requests/" + requestId + "/handover",
+    body: { expectedVersion: 2, planId: "b".repeat(64), custodianUserId: requestId },
   });
   assert.equal(stock.pending, null);
   assert.equal(calls.length, 2);

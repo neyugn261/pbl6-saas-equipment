@@ -162,7 +162,11 @@ class _VisitState extends State<VisitScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _PartPicker(repo: flow.repo),
+      builder: (_) => _PartPicker(
+        repo: flow.repo,
+        orderId: flow.id,
+        warehouseId: warehouse,
+      ),
     );
     if (!mounted || selected == null) return;
     final i = parts.indexWhere((p) => p['id'] == selected['id']);
@@ -747,10 +751,7 @@ class _VisitState extends State<VisitScreen> {
                                 controller: signature,
                                 enabled: !busy,
                               ),
-                              TextButton(
-                                onPressed: signature.clear,
-                                child: const Text('Xóa chữ ký'),
-                              ),
+
                               ExpansionTile(
                                 title: const Text('Không đồng ý báo giá'),
                                 children: [
@@ -859,7 +860,13 @@ class _VisitState extends State<VisitScreen> {
 }
 
 class _PartPicker extends StatefulWidget {
-  const _PartPicker({required this.repo});
+  const _PartPicker({
+    required this.repo,
+    required this.orderId,
+    this.warehouseId,
+  });
+  final String orderId;
+  final String? warehouseId;
   final WorkspaceRepository repo;
   @override
   State<_PartPicker> createState() => _PickerState();
@@ -867,8 +874,10 @@ class _PartPicker extends StatefulWidget {
 
 class _PickerState extends State<_PartPicker> {
   late Future<Json> data = search('');
-  Future<Json> search(String q) => widget.repo.get(
-    '/api/inventory/parts?status=ACTIVE&pageSize=50${q.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q)}'}',
+  Future<Json> search(String q) => widget.repo.compatibleParts(
+    widget.orderId,
+    q,
+    warehouseId: widget.warehouseId,
   );
   @override
   Widget build(BuildContext context) => Padding(
@@ -905,14 +914,22 @@ class _PickerState extends State<_PartPicker> {
               }
               final items = rows(s.data!['items']);
               if (items.isEmpty) {
-                return const Center(child: Text('Không tìm thấy linh kiện.'));
+                return const Center(
+                  child: Text('Không tìm thấy linh kiện tương thích.'),
+                );
               }
               return ListView(
                 children: [
                   for (final p in items)
                     ListTile(
                       title: Text(p['name']),
-                      subtitle: Text(p['sku']),
+                      subtitle: Text(
+                        "${p['sku']} · ${p['stockAvailable'] == null
+                            ? 'Chọn kho để xem tồn'
+                            : num.tryParse(p['stockAvailable'].toString()) == 0
+                            ? 'Hết hàng'
+                            : 'Còn ${p['stockAvailable']} ${p['unit']}'}",
+                      ),
                       trailing: Text(
                         p['standardPrice'] == null
                             ? 'Chưa có giá'

@@ -1,9 +1,20 @@
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
+import { allocationPlan } from './handover';
+import { assertRequestVersion } from './requests.policy';
+import type {
+  OperationContext,
+  RequestBusinessContext,
+} from '../inventory/inventory.repository';
+import { conflict } from '../inventory/policy';
+import type { CompatibleQuery, HandoverInput } from './requests.dto';
 import { DisplayNameLookup } from '@pbl6/service-kit';
 import { assignedWarehouseId } from '../warehouse/warehouse-scope';
 import {
   BadRequestException,
   ForbiddenException,
-  Injectable, Optional,
+  Injectable,
+  Optional,
 } from '@nestjs/common';
 import {
   assertBranchAccess,
@@ -66,7 +77,9 @@ export class InventoryRequestsService {
     return {
       tenantId: requireTenantId(p).toLowerCase(),
       ...(branchId ? { branchId: branchId.toLowerCase() } : {}),
-      ...(assignedWarehouseId(p) ? { warehouseId: assignedWarehouseId(p) } : {}),
+      ...(assignedWarehouseId(p)
+        ? { warehouseId: assignedWarehouseId(p) }
+        : {}),
     };
   }
   private command(p: Principal, key: string, kind: string, payload: unknown) {
@@ -97,6 +110,89 @@ export class InventoryRequestsService {
       wo.currentAssignment?.technicianUserId.toLowerCase() ===
         p.userId.toLowerCase() && wo.currentAssignment.status === 'ACCEPTED'
     );
+  }
+  private async modelId(p: Principal, wo: WorkOrderReference) {
+    if (!wo.equipmentId) throw notFound();
+    const equipment = await this.refs.equipment(wo.equipmentId, p);
+    if (!equipment?.modelId || equipment.customerId !== wo.customerId)
+      throw invalid(
+        'MODEL_REQUIRED',
+        'Không xác định được model của thiết bị.',
+      );
+    return equipment.modelId;
+  }
+  async compatible(p: Principal, id: string, q: CompatibleQuery) {
+    requireRequestCreator(p);
+    const wo = await this.workOrder(p, id.toLowerCase());
+    if (!p.permissions.has('work_order:manage') && !this.assigned(p, wo))
+      throw notFound();
+    if (!wo.branchId) throw notFound();
+    const modelId = await this.modelId(p, wo);
+    const { tenantId } = this.scope(p);
+    const db = this.inventoryRepo.db;
+    const warehouses = await db.warehouse.findMany({
+      where: {
+        tenantId,
+        branchId: wo.branchId,
+        status: 'ACTIVE',
+        id: q.warehouseId,
+      },
+    });
+    if (q.warehouseId && !warehouses.length) throw notFound();
+    const warehouse = warehouses.length === 1 ? warehouses[0] : undefined;
+    const where: Prisma.PartWhereInput = {
+      tenantId,
+      status: 'ACTIVE',
+      compatibleModels: { has: modelId },
+      ...(q.q
+        ? {
+            OR: [
+              { name: { contains: q.q, mode: 'insensitive' } },
+              { sku: { contains: q.q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const [items, total] = await db.$transaction([
+      db.part.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          unit: true,
+          allowFractional: true,
+          status: true,
+          standardPrice: true,
+          currency: true,
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      db.part.count({ where }),
+    ]);
+    const plan = warehouse
+      ? await allocationPlan(
+          db,
+          tenantId,
+          warehouse.id,
+          items.map((r) => ({
+            partId: r.id,
+            quantityAvailableToFulfill: new Prisma.Decimal(0),
+          })),
+        )
+      : null;
+    return json({
+      items: items.map((r, i) => ({
+        ...r,
+        stockAvailable: plan?.picks[i].stockAvailable ?? null,
+      })),
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+      warehouses: warehouses.map(({ id, name }) => ({ id, name })),
+    });
   }
   async createPartRequest(
     p: Principal,
@@ -129,12 +225,25 @@ export class InventoryRequestsService {
     requireRequestableWorkOrder(wo.status);
     if (wo.onsiteManaged) {
       const visit = wo.onsite;
-      if (visit?.step !== 'SUBMITTING' || visit.key !== ctx.key ||
-          !this.assigned(p,wo) || visit.warehouseId !== normalized.warehouseId ||
-          !visit.demand?.length || visit.demand.length !== normalized.lines.length ||
-          !visit.demand.every(item=>normalized.lines.some(line=>line.partId===item.partId &&
-            decimal(line.quantity,true).eq(item.quantity))))
-        throw invalid('ONSITE_DEMAND_REQUIRED','Phiếu phải khớp phương án tại hiện trường.');
+      if (
+        visit?.step !== 'SUBMITTING' ||
+        visit.key !== ctx.key ||
+        !this.assigned(p, wo) ||
+        visit.warehouseId !== normalized.warehouseId ||
+        !visit.demand?.length ||
+        visit.demand.length !== normalized.lines.length ||
+        !visit.demand.every((item) =>
+          normalized.lines.some(
+            (line) =>
+              line.partId === item.partId &&
+              decimal(line.quantity, true).eq(item.quantity),
+          ),
+        )
+      )
+        throw invalid(
+          'ONSITE_DEMAND_REQUIRED',
+          'Phiếu phải khớp phương án tại hiện trường.',
+        );
     }
     if (!p.permissions.has('work_order:manage') && !this.assigned(p, wo))
       throw new ForbiddenException({
@@ -146,10 +255,30 @@ export class InventoryRequestsService {
         'INVALID_WORK_ORDER_REFERENCE',
         'Work Order must supply branch, equipment, customer and business number',
       );
-    const warehouses = await this.inventoryRepo.db.warehouse.findMany({ where: { tenantId: ctx.tenantId, branchId: wo.branchId!, status: 'ACTIVE' } });
-    const selected = normalized.warehouseId ? warehouses.find(w => w.id === normalized.warehouseId) : warehouses.length === 1 ? warehouses[0] : null;
-    if (!selected) throw invalid('REQUEST_WAREHOUSE_REQUIRED', 'Chọn kho xử lý phiếu trong chi nhánh của lệnh.');
-    return this.repo.createPartRequest(ctx, wo, { ...normalized, warehouseId: selected.id });
+    const warehouses = await this.inventoryRepo.db.warehouse.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: wo.branchId!,
+        status: 'ACTIVE',
+      },
+    });
+    const selected = normalized.warehouseId
+      ? warehouses.find((w) => w.id === normalized.warehouseId)
+      : warehouses.length === 1
+        ? warehouses[0]
+        : null;
+    if (!selected)
+      throw invalid(
+        'REQUEST_WAREHOUSE_REQUIRED',
+        'Chọn kho xử lý phiếu trong chi nhánh của lệnh.',
+      );
+    const modelId = await this.modelId(p, wo);
+    return this.repo.createPartRequest(
+      ctx,
+      wo,
+      { ...normalized, warehouseId: selected.id },
+      modelId,
+    );
   }
   private async readablePart(p: Principal, id: string) {
     const row = await this.repo.partRequest(this.scope(p), id.toLowerCase());
@@ -166,17 +295,9 @@ export class InventoryRequestsService {
     const actions: string[] = [];
     if (row.status === 'OPEN' && !view.pendingRecovery) {
       if (p.permissions.has('inventory:issue')) actions.push('fulfill');
-      if (
-        p.permissions.has('inventory:issue') ||
-        p.permissions.has('work_order:manage')
-      )
-        actions.push('close');
+      if (p.permissions.has('work_order:manage')) actions.push('close');
       if (view.fulfillmentStatus === 'NOT_ISSUED') {
-        if (
-          p.permissions.has('inventory:issue') ||
-          p.permissions.has('work_order:manage')
-        )
-          actions.push('reject');
+        if (p.permissions.has('work_order:manage')) actions.push('reject');
         if (
           p.permissions.has('work_order:manage') ||
           (p.permissions.has('work_order:execute') &&
@@ -185,17 +306,41 @@ export class InventoryRequestsService {
           actions.push('cancel');
       }
     }
-    const totals = assignedWarehouseId(p) ? await this.repo.reconciliation(row) : [];
-    const names = await this.names?.lookup('users', totals.flatMap(line =>
-      line.receipts.map(receipt => receipt.custodianUserId)), p);
+    const plan =
+      actions.includes('fulfill') && row.warehouseId
+        ? await allocationPlan(
+            this.inventoryRepo.db,
+            row.tenantId,
+            row.warehouseId,
+            view.lines,
+          )
+        : null;
+    const totals = assignedWarehouseId(p)
+      ? await this.repo.reconciliation(row)
+      : [];
+    const names = await this.names?.lookup(
+      'users',
+      totals.flatMap((line) =>
+        line.receipts.map((receipt) => receipt.custodianUserId),
+      ),
+      p,
+    );
     return json({
       ...view,
-      lines: view.lines.map(line => {
-        const match = totals.find(total => total.id === line.id);
-        if (!match) return line;
-        return { ...line, quantityHeld: match.quantityHeld, quantityReturned: match.quantityReturned,
-          recipients: match.receipts.map(receipt => ({
-            name: receipt.custodianUserId ? names?.get(receipt.custodianUserId)?.name : null,
+      planId: plan?.planId,
+      lines: view.lines.map((line, i) => {
+        const pick = plan?.picks[i];
+        const match = totals.find((total) => total.id === line.id);
+        if (!match) return { ...line, ...pick };
+        return {
+          ...line,
+          ...pick,
+          quantityHeld: match.quantityHeld,
+          quantityReturned: match.quantityReturned,
+          recipients: match.receipts.map((receipt) => ({
+            name: receipt.custodianUserId
+              ? names?.get(receipt.custodianUserId)?.name
+              : null,
             reference: receipt.handoverReference,
           })),
         };
@@ -214,6 +359,82 @@ export class InventoryRequestsService {
       }
     }
     return this.repo.partRequests(scope, q);
+  }
+  async handover(p: Principal, key: string, id: string, input: HandoverInput) {
+    const row = await this.readablePart(p, id);
+    const warehouseId = row.warehouseId;
+    if (!warehouseId || warehouseId !== assignedWarehouseId(p))
+      throw notFound();
+    const cmd = this.command(p, key, 'HANDOVER', input);
+    const replay = (
+      op: Awaited<ReturnType<InventoryRepository['operation']>>,
+    ) => {
+      const b = op.businessContext as RequestBusinessContext | null;
+      if (
+        b?.handoverKey !== cmd.key ||
+        b.partRequestId !== row.id ||
+        b.requestVersion !== input.expectedVersion ||
+        b.custodianUserId !== input.custodianUserId ||
+        b.planId !== input.planId ||
+        op.actorId !== cmd.actorId
+      )
+        throw conflict(
+          'IDEMPOTENCY_KEY_REUSED',
+          'Mã thao tác đã được sử dụng.',
+        );
+      return this.inventory.runHandover(p, op);
+    };
+    const cached = await this.inventoryRepo.db.inventoryOperation.findUnique({
+      where: { tenantId_key: { tenantId: cmd.tenantId, key: cmd.key } },
+    });
+    if (cached) return replay(cached);
+    assertRequestVersion(row, input.expectedVersion);
+    const view = partRequestView(row);
+    if (view.pendingRecovery)
+      throw conflict('REQUEST_PENDING_ISSUE', 'Phiếu đang chờ đối soát.');
+    const plan = await allocationPlan(
+      this.inventoryRepo.db,
+      cmd.tenantId,
+      warehouseId,
+      view.lines,
+    );
+    if (plan.picks.some((r) => !r.enough) || plan.planId !== input.planId)
+      throw conflict(
+        'STOCK_CHANGED',
+        'Tồn kho hoặc lô hàng đã thay đổi. Hãy tải lại phiếu.',
+      );
+    const contexts: OperationContext[] = [];
+    for (const pick of plan.picks.sort((a, b) =>
+      a.partId.localeCompare(b.partId),
+    )) {
+      const line = view.lines.find((l) => l.partId === pick.partId)!;
+      for (const allocation of pick.allocations) {
+        contexts.push({
+          tenantId: cmd.tenantId,
+          actorId: cmd.actorId,
+          key: contexts.length ? randomUUID() : cmd.key,
+          operation: 'ISSUE',
+          request: {
+            warehouseId,
+            workOrderId: row.workOrderId,
+            partId: line.partId,
+            ...allocation,
+          },
+          businessContext: {
+            partRequestId: row.id,
+            partRequestLineId: line.id,
+            requestVersion: input.expectedVersion + contexts.length,
+            custodianUserId: input.custodianUserId,
+            handoverReference: row.requestNo,
+            handoverKey: cmd.key,
+            planId: input.planId,
+          },
+        });
+      }
+    }
+    if (!contexts.length) throw notFound();
+    contexts[0].businessContext!.handoverKeys = contexts.map((c) => c.key);
+    return replay(await this.inventoryRepo.prepareHandover(contexts));
   }
   async fulfill(
     p: Principal,
@@ -234,7 +455,9 @@ export class InventoryRequestsService {
         warehouseId: input.warehouseId,
         partId: line.partId,
         quantity: input.quantity,
-        lotNumber:input.lotNumber,serialNumber:input.serialNumber,expiresOn:input.expiresOn,
+        lotNumber: input.lotNumber,
+        serialNumber: input.serialNumber,
+        expiresOn: input.expiresOn,
         ...(input.note ? { note: input.note } : {}),
       },
       {
@@ -253,6 +476,8 @@ export class InventoryRequestsService {
     input: RequestDecisionInput,
   ) {
     const row = await this.readablePart(p, id);
+    if (action !== 'cancel' && !p.permissions.has('work_order:manage'))
+      throw new ForbiddenException();
     requireDecisionActor(p, action, row.requestedBy);
     await this.repo.decidePartRequest(
       this.scope(p),

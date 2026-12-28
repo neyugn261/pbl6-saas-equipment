@@ -31,7 +31,8 @@ class _LiveReportFormState extends State<LiveReportForm>
       _signerPhone = TextEditingController(),
       _signOffNotes = TextEditingController();
   final _signatureController = SignatureController();
-  String _signOffStatus = 'NOT_APPLICABLE';
+  bool _showExceptions = false;
+  String _signOffStatus = 'SIGNED';
   String? _signatureAttachmentId;
   Object? _assignmentId;
   Timer? _autosave;
@@ -59,7 +60,7 @@ class _LiveReportFormState extends State<LiveReportForm>
         _signOffNotes,
       ].any((c) => c.text.isNotEmpty) ||
       _result != 'RESOLVED' ||
-      _signOffStatus != 'NOT_APPLICABLE' ||
+      _signOffStatus != 'SIGNED' ||
       _signatureController.isNotEmpty;
   bool get _sameAssignment =>
       nested(flow.order?.data ?? {}, 'currentAssignment')['id'] ==
@@ -74,6 +75,7 @@ class _LiveReportFormState extends State<LiveReportForm>
       _problem.text = proposal['diagnosis'];
       _solution.text = proposal['plan'];
       if (visit['step'] == 'REJECTED') {
+        _signOffStatus = 'NOT_APPLICABLE';
         _result = 'UNRESOLVED';
         _unresolvedReason.text = proposal['rejected'];
         _solution.text = 'Khách từ chối, chưa thực hiện sửa chữa.';
@@ -283,7 +285,7 @@ class _LiveReportFormState extends State<LiveReportForm>
           'signerTitle': _signerTitle.text.trim(),
         if (_signerPhone.text.trim().isNotEmpty)
           'signerPhone': _signerPhone.text.trim(),
-        if (_signatureAttachmentId != null)
+        if (_signOffStatus == 'SIGNED' && _signatureAttachmentId != null)
           'signatureAttachmentId': _signatureAttachmentId,
         if (_signOffNotes.text.trim().isNotEmpty)
           'notes': _signOffNotes.text.trim(),
@@ -748,38 +750,44 @@ class _LiveReportFormState extends State<LiveReportForm>
                                   ),
                             ),
                             const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                if (flow.order?.data['onsite']?['step'] !=
-                                    'REPAIR')
-                                  _signOffChip(
-                                    'NOT_APPLICABLE',
-                                    'Không áp dụng',
-                                    'signoff-chip-not-applicable',
+                            if (flow.order?.data['onsite']?['step'] != 'REPAIR')
+                              if (_signOffStatus == 'SIGNED')
+                                TextButton(
+                                  key: const Key('signoff-options'),
+                                  onPressed: () => setState(
+                                    () => _showExceptions = !_showExceptions,
                                   ),
-                                _signOffChip(
-                                  'SIGNED',
-                                  'Khách ký tại chỗ',
-                                  'signoff-chip-signed',
+                                  child: const Text('Khách hàng không thể ký?'),
                                 ),
-                                if (flow.order?.data['onsite']?['step'] !=
-                                    'REPAIR')
+                            if (flow.order?.data['onsite']?['step'] !=
+                                    'REPAIR' &&
+                                (_showExceptions || _signOffStatus != 'SIGNED'))
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _signOffChip(
+                                    'SIGNED',
+                                    'Khách ký tại chỗ',
+                                    'signoff-chip-signed',
+                                  ),
                                   _signOffChip(
                                     'CUSTOMER_ABSENT',
                                     'Khách vắng mặt',
                                     'signoff-chip-absent',
                                   ),
-                                if (flow.order?.data['onsite']?['step'] !=
-                                    'REPAIR')
                                   _signOffChip(
                                     'CUSTOMER_REFUSED',
                                     'Khách từ chối ký',
                                     'signoff-chip-refused',
                                   ),
-                              ],
-                            ),
+                                  _signOffChip(
+                                    'NOT_APPLICABLE',
+                                    'Không áp dụng',
+                                    'signoff-chip-not-applicable',
+                                  ),
+                                ],
+                              ),
                             const SizedBox(height: 16),
                             if (_signOffStatus == 'SIGNED') ...[
                               _textField(
@@ -790,28 +798,20 @@ class _LiveReportFormState extends State<LiveReportForm>
                                 required: true,
                               ),
                               const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _textField(
-                                      'report-signer-title',
-                                      _signerTitle,
-                                      'Chức danh / vai trò *',
-                                      255,
-                                      required: true,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _textField(
-                                      'report-signer-phone',
-                                      _signerPhone,
-                                      'Số điện thoại',
-                                      30,
-                                      keyboardType: TextInputType.phone,
-                                    ),
-                                  ),
-                                ],
+                              _textField(
+                                'report-signer-title',
+                                _signerTitle,
+                                'Chức danh / vai trò *',
+                                255,
+                                required: true,
+                              ),
+                              const SizedBox(height: 12),
+                              _textField(
+                                'report-signer-phone',
+                                _signerPhone,
+                                'Số điện thoại',
+                                30,
+                                keyboardType: TextInputType.phone,
                               ),
                               const SizedBox(height: 16),
                               SignaturePad(

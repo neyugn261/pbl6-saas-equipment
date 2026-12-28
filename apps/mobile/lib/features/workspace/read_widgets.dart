@@ -232,7 +232,10 @@ class WorkCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        Text(order.title, style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          order.title,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(height: 1.4),
+        ),
         const SizedBox(height: 14),
         Wrap(
           spacing: 8,
@@ -266,11 +269,17 @@ class WorkCard extends StatelessWidget {
             ),
           ],
         ),
-        if (order.end != null)
-          Text(
-            'Kết thúc dự kiến: ${dateText(order.end, time: true)}',
-            style: Theme.of(context).textTheme.bodySmall,
+        if (order.end != null) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 25),
+            child: Text(
+              'Kết thúc dự kiến: ${dateText(order.end, time: true)}',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(height: 1.5),
+            ),
           ),
+        ],
       ],
     ),
   );

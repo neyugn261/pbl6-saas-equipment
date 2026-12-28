@@ -77,3 +77,13 @@ export class CreateReturnRequestInput {
 export class ReturnReceiptInput extends ReturnInput {
   @IsInt() @Min(1) expectedVersion: number;
 }
+
+export class CompatibleQuery extends PaginationQueryDto {
+  @ValidateIf(supplied) @IsUUID() warehouseId?: string;
+  @ValidateIf(supplied) @IsString() @MaxLength(100) q?: string;
+}
+export class HandoverInput {
+  @IsInt() @Min(1) expectedVersion: number;
+  @IsUUID() custodianUserId: string;
+  @Matches(/^[a-f0-9]{64}$/) planId: string;
+}

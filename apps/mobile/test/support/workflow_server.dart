@@ -110,7 +110,7 @@ class WorkflowServer {
     if (path.startsWith('/api/inventory/return-requests')) {
       return {'items': clone(returnRequests), 'total': returnRequests.length, 'page': 1, 'pageSize': 20};
     }
-    if (path.startsWith('/api/inventory/parts')) {
+    if (path.contains('/compatible-parts')) {
       return {'items': clone(partsCatalog), 'total': partsCatalog.length, 'page': 1, 'pageSize': 20};
     }
     if (path.endsWith('/dossier')) return fixture.dossier();

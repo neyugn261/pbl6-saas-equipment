@@ -53,6 +53,10 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
   final _selectedLines = <_SelectedLine>[];
 
   List<CatalogPart>? _searchResults;
+  String? _warehouseId;
+  List<Map<String, dynamic>> _warehouses = [];
+  int _sequence = 0;
+  bool _searchFailed = false;
   bool _searching = false;
   bool _submitting = false;
   String? _error;
@@ -74,21 +78,43 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
 
   void _onSearchChanged(String query) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => _doSearch(query));
+    _debounce = Timer(
+      const Duration(milliseconds: 300),
+      () => _doSearch(query),
+    );
   }
 
   Future<void> _doSearch(String query) async {
+    final seq = ++_sequence;
     setState(() => _searching = true);
     try {
-      final results = await widget.repo.searchPartsCatalog(query);
-      if (mounted) {
+      final page = await widget.repo.compatibleParts(
+        widget.workOrderId,
+        query,
+        warehouseId: _warehouseId,
+      );
+      if (!mounted || seq != _sequence) return;
+      setState(() {
+        if (_warehouseId == null) {
+          _warehouses = List<Map<String, dynamic>>.from(
+            page['warehouses'] ?? [],
+          );
+        }
+        if (_warehouses.length == 1) _warehouseId = _warehouses.first['id'];
+        _searchResults = [
+          for (final part in page['items']) CatalogPart.fromJson(part),
+        ];
+        _searchFailed = false;
+        _searching = false;
+      });
+    } catch (_) {
+      if (mounted && seq == _sequence) {
         setState(() {
-          _searchResults = results;
+          _searchFailed = true;
+          _searchResults = null;
           _searching = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _searching = false);
     }
   }
 
@@ -123,6 +149,10 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
       setState(() => _error = 'Vui lòng nhập lý do xin cấp phụ tùng.');
       return;
     }
+    if (_warehouses.length > 1 && _warehouseId == null) {
+      setState(() => _error = 'Chọn kho xử lý.');
+      return;
+    }
     if (_selectedLines.isEmpty) {
       setState(() => _error = 'Vui lòng chọn ít nhất 1 linh kiện.');
       return;
@@ -143,6 +173,7 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
 
       await widget.repo.createPartRequest(
         widget.workOrderId,
+        warehouseId: _warehouseId,
         reason: reason,
         lines: lines,
       );
@@ -150,7 +181,9 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã gửi phiếu xin cấp phụ tùng thành công.')),
+          const SnackBar(
+            content: Text('Đã gửi phiếu xin cấp phụ tùng thành công.'),
+          ),
         );
         widget.onCreated();
       }
@@ -186,9 +219,8 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
               Expanded(
                 child: Text(
                   'Xin cấp phụ tùng',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
               IconButton(
@@ -241,6 +273,31 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
                     onChanged: _onSearchChanged,
                   ),
                   const SizedBox(height: 8),
+                  if (_warehouses.length > 1)
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _warehouseId,
+                      decoration: const InputDecoration(labelText: 'Kho xử lý'),
+                      items: [
+                        for (final w in _warehouses)
+                          DropdownMenuItem<String>(
+                            value: w['id'],
+                            child: Text(w['name']),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        _warehouseId = v;
+                        _doSearch(_searchController.text);
+                      },
+                    ),
+                  const Text('Phụ tùng tương thích với thiết bị'),
+                  if (!_searching && _searchFailed)
+                    TextButton(
+                      onPressed: () => _doSearch(_searchController.text),
+                      child: const Text('Chưa tải được phụ tùng. Thử lại'),
+                    ),
+                  if (!_searching && _searchResults?.isEmpty == true)
+                    const Text('Không tìm thấy phụ tùng tương thích.'),
                   if (_searching)
                     const Padding(
                       padding: EdgeInsets.all(16),
@@ -263,11 +320,25 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
                           final part = _searchResults![i];
                           return ListTile(
                             dense: true,
-                            title: Text(part.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text('SKU: ${part.sku} · Đơn vị: ${part.unit}'),
+                            title: Text(
+                              part.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${part.sku} · ${part.stockAvailable == null
+                                  ? 'Chọn kho để xem tồn'
+                                  : num.tryParse(part.stockAvailable!) == 0
+                                  ? 'Hết hàng'
+                                  : 'Còn ${part.stockAvailable} ${part.unit}'}',
+                            ),
                             trailing: IconButton(
                               key: Key('add-part-${part.id}'),
-                              icon: const Icon(Icons.add_circle_outline, color: AppColors.teal),
+                              icon: const Icon(
+                                Icons.add_circle_outline,
+                                color: AppColors.teal,
+                              ),
                               onPressed: () => _addPart(part),
                             ),
                           );
@@ -278,14 +349,20 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
                   if (_selectedLines.isNotEmpty) ...[
                     Text(
                       'Linh kiện đã chọn (${_selectedLines.length})',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     for (var i = 0; i < _selectedLines.length; i++)
                       Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -294,33 +371,53 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
                                   children: [
                                     Text(
                                       _selectedLines[i].part.name,
-                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                     Text(
                                       '${_selectedLines[i].part.sku} · ${_selectedLines[i].part.unit}',
-                                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                                      style: const TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                icon: const Icon(
+                                  Icons.remove_circle_outline,
+                                  size: 20,
+                                ),
                                 onPressed: _selectedLines[i].quantity > 1
                                     ? () => _updateQuantity(i, -1)
                                     : null,
                               ),
                               Text(
                                 _selectedLines[i].part.allowFractional
-                                    ? _selectedLines[i].quantity.toStringAsFixed(1)
-                                    : _selectedLines[i].quantity.toInt().toString(),
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ? _selectedLines[i].quantity
+                                          .toStringAsFixed(1)
+                                    : _selectedLines[i].quantity
+                                          .toInt()
+                                          .toString(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.add_circle_outline, size: 20),
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  size: 20,
+                                ),
                                 onPressed: () => _updateQuantity(i, 1),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.delete_outline, color: AppColors.berry, size: 20),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  color: AppColors.berry,
+                                  size: 20,
+                                ),
                                 onPressed: () => _removeLine(i),
                               ),
                             ],
@@ -352,10 +449,15 @@ class _CreatePartRequestSheetState extends State<CreatePartRequestSheet> {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.send_outlined),
-            label: Text(_submitting ? 'Đang gửi yêu cầu...' : 'Gửi phiếu xin cấp'),
+            label: Text(
+              _submitting ? 'Đang gửi yêu cầu...' : 'Gửi phiếu xin cấp',
+            ),
           ),
         ],
       ),
@@ -383,15 +485,13 @@ class CreateReturnRequestDialog extends StatefulWidget {
     required VoidCallback onCreated,
   }) => showDialog<void>(
     context: context,
-    builder: (ctx) => CreateReturnRequestDialog(
-      repo: repo,
-      item: item,
-      onCreated: onCreated,
-    ),
+    builder: (ctx) =>
+        CreateReturnRequestDialog(repo: repo, item: item, onCreated: onCreated),
   );
 
   @override
-  State<CreateReturnRequestDialog> createState() => _CreateReturnRequestDialogState();
+  State<CreateReturnRequestDialog> createState() =>
+      _CreateReturnRequestDialogState();
 }
 
 class _CreateReturnRequestDialogState extends State<CreateReturnRequestDialog> {
@@ -403,7 +503,9 @@ class _CreateReturnRequestDialogState extends State<CreateReturnRequestDialog> {
   @override
   void initState() {
     super.initState();
-    _qtyController = TextEditingController(text: widget.item.unreconciled.value);
+    _qtyController = TextEditingController(
+      text: widget.item.unreconciled.value,
+    );
   }
 
   @override
@@ -425,7 +527,10 @@ class _CreateReturnRequestDialogState extends State<CreateReturnRequestDialog> {
       return;
     }
     if (parsedQty > maxQty) {
-      setState(() => _error = 'Số lượng không được vượt quá số chưa đối soát ($maxQty).');
+      setState(
+        () =>
+            _error = 'Số lượng không được vượt quá số chưa đối soát ($maxQty).',
+      );
       return;
     }
     if (reason.isEmpty) {
@@ -494,7 +599,11 @@ class _CreateReturnRequestDialogState extends State<CreateReturnRequestDialog> {
             ),
             child: Text(
               'Số lượng chưa đối soát có thể trả: ${widget.item.unreconciled.value} ${widget.item.unit ?? ''}',
-              style: const TextStyle(color: AppColors.teal, fontSize: 13, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: AppColors.teal,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -540,7 +649,10 @@ class _CreateReturnRequestDialogState extends State<CreateReturnRequestDialog> {
             ? const SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
             : const Text('Gửi đề nghị'),
       ),
@@ -576,7 +688,8 @@ class CancelPartRequestDialog extends StatefulWidget {
   );
 
   @override
-  State<CancelPartRequestDialog> createState() => _CancelPartRequestDialogState();
+  State<CancelPartRequestDialog> createState() =>
+      _CancelPartRequestDialogState();
 }
 
 class _CancelPartRequestDialogState extends State<CancelPartRequestDialog> {
@@ -611,7 +724,9 @@ class _CancelPartRequestDialogState extends State<CancelPartRequestDialog> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã hủy phiếu xin cấp phụ tùng thành công.')),
+          const SnackBar(
+            content: Text('Đã hủy phiếu xin cấp phụ tùng thành công.'),
+          ),
         );
         widget.onCancelled();
       }
@@ -674,7 +789,10 @@ class _CancelPartRequestDialogState extends State<CancelPartRequestDialog> {
             ? const SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
             : const Text('Xác nhận hủy'),
       ),
@@ -710,7 +828,8 @@ class CancelReturnRequestDialog extends StatefulWidget {
   );
 
   @override
-  State<CancelReturnRequestDialog> createState() => _CancelReturnRequestDialogState();
+  State<CancelReturnRequestDialog> createState() =>
+      _CancelReturnRequestDialogState();
 }
 
 class _CancelReturnRequestDialogState extends State<CancelReturnRequestDialog> {
@@ -808,7 +927,10 @@ class _CancelReturnRequestDialogState extends State<CancelReturnRequestDialog> {
             ? const SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
             : const Text('Xác nhận hủy'),
       ),
@@ -870,7 +992,9 @@ class _ConfirmPartUseDialogState extends State<ConfirmPartUseDialog> {
   void initState() {
     super.initState();
     _idempotencyKey = newUuid();
-    _quantityController = TextEditingController(text: widget.item.unreconciled.value);
+    _quantityController = TextEditingController(
+      text: widget.item.unreconciled.value,
+    );
   }
 
   @override
@@ -897,24 +1021,33 @@ class _ConfirmPartUseDialogState extends State<ConfirmPartUseDialog> {
         return;
       }
       if (inputQty.hundredths > widget.item.unreconciled.hundredths) {
-        setState(() => _error = 'Số lượng vượt quá phần chưa đối soát (${widget.item.unreconciled.value}).');
+        setState(
+          () => _error =
+              'Số lượng vượt quá phần chưa đối soát (${widget.item.unreconciled.value}).',
+        );
         return;
       }
     } catch (_) {
-      setState(() => _error = 'Số lượng không hợp lệ (tối đa 2 chữ số thập phân).');
+      setState(
+        () => _error = 'Số lượng không hợp lệ (tối đa 2 chữ số thập phân).',
+      );
       return;
     }
 
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập lý do thay thế / mục đích sử dụng.');
+      setState(
+        () => _error = 'Vui lòng nhập lý do thay thế / mục đích sử dụng.',
+      );
       return;
     }
 
     final disposition = _disposition;
     final removedNote = _removedPartNoteController.text.trim();
     if (disposition != 'NOT_APPLICABLE' && removedNote.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập ghi chú tình trạng bộ phận tháo ra.');
+      setState(
+        () => _error = 'Vui lòng nhập ghi chú tình trạng bộ phận tháo ra.',
+      );
       return;
     }
 
@@ -940,14 +1073,18 @@ class _ConfirmPartUseDialogState extends State<ConfirmPartUseDialog> {
         customerReason: reason,
         removedPartDisposition: disposition,
         removedPartNote: removedNote.isNotEmpty ? removedNote : null,
-        note: _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : null,
+        note: _noteController.text.trim().isNotEmpty
+            ? _noteController.text.trim()
+            : null,
         idempotencyKey: _idempotencyKey,
       );
 
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Xác nhận đã dùng phụ tùng thành công.')),
+          const SnackBar(
+            content: Text('Xác nhận đã dùng phụ tùng thành công.'),
+          ),
         );
         widget.onConfirmed();
       }
@@ -1082,7 +1219,10 @@ class _ConfirmPartUseDialogState extends State<ConfirmPartUseDialog> {
             ? const SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
             : const Text('Xác nhận đã dùng'),
       ),

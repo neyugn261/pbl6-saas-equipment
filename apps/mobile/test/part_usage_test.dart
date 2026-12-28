@@ -10,6 +10,32 @@ import 'support/workflow_server.dart' show workflowUser;
 import 'support/workspace_fixture.dart' show orderId;
 
 void main() {
+  test(
+    'picker uses work order and warehouse scope including zero stock',
+    () async {
+      final repo = WorkspaceRepository((path) async {
+        final uri = Uri.parse(path);
+        expect(
+          uri.path,
+          '/api/inventory/work-orders/$orderId/compatible-parts',
+        );
+        expect(uri.queryParameters['warehouseId'], 'warehouse');
+        expect(uri.queryParameters['q'], 'Bo mạch');
+        return {
+          'items': [
+            {'stockAvailable': '0.00'},
+          ],
+        };
+      }, workflowUser);
+      final result = await repo.compatibleParts(
+        orderId,
+        ' Bo mạch ',
+        warehouseId: 'warehouse',
+      );
+      expect(result['items'][0]['stockAvailable'], '0.00');
+    },
+  );
+
   test('issued minus returned is outstanding, not confirmed use', () {
     final row = PartUsage.forOrder([usage()], orderId).single;
     expect(row.issued.value, '5.50');

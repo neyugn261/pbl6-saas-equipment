@@ -10,7 +10,7 @@ String newUuid() {
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-/// Catalog part item returned from search API /api/inventory/parts
+/// Catalog part item returned from the work order compatible parts API
 class CatalogPart {
   const CatalogPart({
     required this.id,
@@ -18,6 +18,7 @@ class CatalogPart {
     required this.sku,
     required this.unit,
     this.allowFractional = false,
+    this.stockAvailable,
     this.status = 'ACTIVE',
   });
 
@@ -25,6 +26,7 @@ class CatalogPart {
   final String name;
   final String sku;
   final String unit;
+  final String? stockAvailable;
   final bool allowFractional;
   final String status;
 
@@ -33,6 +35,7 @@ class CatalogPart {
     name: json['name'] as String? ?? '',
     sku: json['sku'] as String? ?? '',
     unit: json['unit'] as String? ?? 'Cái',
+    stockAvailable: json["stockAvailable"]?.toString(),
     allowFractional: json['allowFractional'] == true,
     status: json['status'] as String? ?? 'ACTIVE',
   );

@@ -171,10 +171,10 @@ void main() {
 
       // Verify sign-off section is visible on step 2
       expect(find.text('Nghiệm thu tại hiện trường'), findsOneWidget);
-      expect(find.byKey(const Key('signoff-chip-signed')), findsOneWidget);
+      expect(find.byKey(const Key('signoff-chip-absent')), findsNothing);
 
-      // Select "Khách ký tại chỗ"
-      await tap(t, 'signoff-chip-signed');
+      // Signature is the default.
+
       expect(find.byKey(const Key('report-signer-name')), findsOneWidget);
       expect(find.byKey(const Key('report-signer-title')), findsOneWidget);
       expect(find.byKey(const Key('report-signer-phone')), findsOneWidget);
@@ -240,6 +240,7 @@ void main() {
       await fillDiagnosticSteps(t);
 
       // Select "Khách vắng mặt"
+      await tap(t, 'signoff-options');
       await tap(t, 'signoff-chip-absent');
       expect(find.byKey(const Key('report-signoff-notes')), findsOneWidget);
       expect(find.textContaining('Lý do khách hàng vắng mặt *'), findsOneWidget);
@@ -273,6 +274,7 @@ void main() {
       await fillDiagnosticSteps(t);
 
       // Select "Khách từ chối ký"
+      await tap(t, 'signoff-options');
       await tap(t, 'signoff-chip-refused');
       expect(find.byKey(const Key('report-signoff-notes')), findsOneWidget);
       expect(find.textContaining('Lý do khách từ chối ký *'), findsOneWidget);
@@ -306,7 +308,7 @@ void main() {
       await fillDiagnosticSteps(t);
 
       // Select SIGNED and fill name
-      await tap(t, 'signoff-chip-signed');
+
       await enter(t, 'report-signer-name', 'Trần Thị Thu');
       await enter(t, 'report-signer-title', 'Kế toán trưởng');
       await t.pump(const Duration(milliseconds: 300));

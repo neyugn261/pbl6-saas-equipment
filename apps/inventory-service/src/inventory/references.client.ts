@@ -98,7 +98,7 @@ export class ReferencesClient {
         code: 'ASSET_REFERENCE_UNAVAILABLE',
         message: 'Equipment access cannot be verified',
       });
-    return this.assets.getOrNull<{ id: string; customerId: string }>(
+    return this.assets.getOrNull<{ id: string; customerId: string; modelId: string }>(
       `/internal/equipment/${id}`,
       { accessToken: p.accessToken },
     );

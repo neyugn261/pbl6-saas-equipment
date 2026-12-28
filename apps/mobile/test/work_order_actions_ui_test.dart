@@ -27,6 +27,10 @@ void main() {
   }
 
   Future<void> tap(WidgetTester t, String key) async {
+    if (key.startsWith('signoff-')) {
+      await t.ensureVisible(find.byKey(Key(key)));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.byKey(Key(key)));
     await t.pumpAndSettle();
   }
@@ -51,6 +55,8 @@ void main() {
       find.byKey(const Key('report-summary')),
       validReport['customerSummary'] as String,
     );
+    await tap(t, 'signoff-options');
+    await tap(t, 'signoff-chip-not-applicable');
     await tap(t, 'report-next');
   }
 
@@ -176,6 +182,8 @@ void main() {
         find.byKey(const Key('report-summary')),
         'Thiết bị đã được xử lý',
       );
+      await tap(t, 'signoff-options');
+      await tap(t, 'signoff-chip-not-applicable');
       await tap(t, 'report-next');
       expect(find.text('Xem trước · Chưa gửi'), findsOneWidget);
       expect(server.writes, 0);
