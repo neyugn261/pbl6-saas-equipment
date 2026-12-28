@@ -127,13 +127,6 @@ const links: NavigationItem[] = [
     roles: ["PLATFORM_ADMIN"],
   },
   {
-    path: "/portal/public-qr-inquiries",
-    label: "Báo lỗi QR",
-    group: "Dịch vụ & bảo trì",
-    icon: "ClipboardList",
-    roles: ["CUSTOMER_ADMIN","CUSTOMER_SITE_MANAGER"],
-  },
-  {
     path: "/admin/tenants",
     label: "Doanh nghiệp sử dụng",
     group: "Quản lý kinh doanh",
@@ -294,6 +287,13 @@ const links: NavigationItem[] = [
     group: "Dịch vụ & bảo trì",
     icon: "ClipboardList",
     roles: customer,
+  },
+  {
+    path: "/portal/public-qr-inquiries",
+    label: "Báo lỗi QR",
+    group: "Dịch vụ & bảo trì",
+    icon: "ClipboardList",
+    roles: ["CUSTOMER_ADMIN","CUSTOMER_SITE_MANAGER"],
   },
   {
     path: "/portal/requests",
