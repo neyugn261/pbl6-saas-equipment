@@ -53,6 +53,7 @@ export default function UserManagement({
   close: () => void;
   onUpdated: () => void;
 }) {
+  const [reason,setReason]=useState("");
   const [confirming, confirmLock] = useState(false);
   const panelId = useId();
   const [tab, setTab] = useState(
@@ -126,6 +127,11 @@ export default function UserManagement({
           {canAssignRoles && (
             <section id={`${panelId}-roles`} hidden={tab !== "roles"}>
               <h3>Vai trò được cấp</h3>
+              {canAssignBranch && tab==="roles" && (assignedRoles.some(r=>!draftRoles.includes(r))||draftRoles.some(r=>!assignedRoles.includes(r)))&&<div className="id-note">
+                <strong>Kiểm tra trước khi đổi quyền</strong>
+                <p>Nhân viên sẽ phải đăng nhập lại. Hãy bàn giao việc đang làm và đối soát phụ tùng trước khi đổi vai trò.</p>
+                <StaffDuties id={user.id}/>
+              </div>}
               <details className="ta-fold">
                 <summary>Quyền theo vai trò đang chọn</summary>
                 {roles.value?.items
@@ -265,6 +271,9 @@ export default function UserManagement({
                     <p>Tài khoản đang bị chặn đăng nhập.</p>
                   )}
                 </div>
+                {canChangeStatus && canAssignBranch && <label className="id-field">Lý do {status==="ACTIVE"?"tạm khóa":"mở khóa"}
+                  <textarea rows={2} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Ghi lý do để lưu vào nhật ký quản trị" />
+                </label>}
                 {canChangeStatus && (
                   <div
                     className={
@@ -287,11 +296,12 @@ export default function UserManagement({
                           return;
                         }
                         void action.run(async () => {
+                          if(canAssignBranch&&!reason.trim())throw new Error("Vui lòng ghi lý do thay đổi trạng thái.");
                           await api.identity(`/users/${user.id}/status`, {
                             method: "POST",
-                            body: { status: nextStatus },
+                            body: { status: nextStatus, ...(canAssignBranch?{reason:reason.trim()}:{}) },
                           });
-                          setStatus(nextStatus);
+                          setReason("");setStatus(nextStatus);
                           confirmLock(false);
                           action.setMessage(
                             nextStatus === "SUSPENDED"

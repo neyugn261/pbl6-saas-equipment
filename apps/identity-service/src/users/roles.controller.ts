@@ -22,7 +22,7 @@ export class RolesController {
         actorId: q.actorId,
         occurredAt: activityWindow(q),
         action: {
-          in: ['STAFF_INVITED', 'STAFF_ROLES', 'STAFF_STATUS', 'STAFF_RESEND'],
+          in: ['STAFF_CREATED','STAFF_INVITED', 'STAFF_INVITATION_CANCELLED', 'STAFF_ROLES', 'STAFF_STATUS', 'STAFF_RESEND'],
         },
       },
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],

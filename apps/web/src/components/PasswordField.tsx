@@ -12,6 +12,7 @@ export function PasswordField({ label, hint, ...inputProps }: PasswordFieldProps
   const [visible, setVisible] = useState(false)
   const action = visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
   const Icon = visible ? EyeOff : Eye
+  if(inputProps.autoComplete?.includes('new-password')&&!/nhập lại|xác nhận/i.test(label)&&!hint)hint='8–128 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.'
   const hintId = hint ? `${id}-hint` : undefined
 
   return (

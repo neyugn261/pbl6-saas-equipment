@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { safeLoginReturn,sessionAreaForPath,loginPathForArea } from '../auth/entry'
 import { home } from '../auth/access'
 import { activate, useSession } from '../auth/session'
 import { PasswordField } from '../components/PasswordField'
@@ -11,6 +12,8 @@ export default function ActivatePage() {
   const { profile, setProfile } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
+  const area=sessionAreaForPath(location.pathname)
+  const next=safeLoginReturn(new URLSearchParams(location.search).get('next'),area)
   const token = new URLSearchParams(location.hash.slice(1)).get('token')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -31,7 +34,7 @@ export default function ActivatePage() {
     try {
       const user = await activate({ token, password })
       setProfile(user)
-      navigate(home(user.roles), { replace: true })
+      navigate(next??home(user.roles), { replace: true })
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -85,7 +88,7 @@ export default function ActivatePage() {
           </form>
         )}
         <footer className="activation-card__footer">
-          <Link to="/login">
+          <Link to={loginPathForArea(area)}>
             <ArrowLeft size={16} aria-hidden="true" /> Về đăng nhập
           </Link>
         </footer>

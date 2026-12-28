@@ -48,7 +48,7 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
         setPassword('')
         return
       }
-      const message = cause instanceof Error ? cause.message : ''
+      const message = cause instanceof TypeError ? 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối và thử lại.' : cause instanceof Error ? cause.message : ''
       setError(message === 'Invalid tenant code, email or password'
         ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
         : message || 'Chưa thể đăng nhập. Vui lòng thử lại.')
@@ -63,7 +63,7 @@ export default function LoginPage({ area = 'business' }: { area?: SessionArea })
       {!platform && <span className="public-eyebrow">CHÀO MỪNG TRỞ LẠI</span>}
       <h1 id="login-title">{challenge ? 'Đổi mật khẩu tạm' : platform ? 'Đăng nhập quản trị' : 'Đăng nhập'}</h1>
       {!platform && <p>Truy cập không gian làm việc và tiếp tục hành trình phục vụ của bạn.</p>}
-      {error && <p className="m1-error" role="alert" ref={alert} tabIndex={-1}>{error}</p>}
+      {error && <p className="m1-error" role="alert" ref={alert} tabIndex={-1}>{error}{area!=='platform'&&error.startsWith('Email hoặc mật khẩu chưa đúng')&&<small style={{display:'block'}}>Lần đầu đăng nhập? Mở thư mời để kích hoạt tài khoản. Nếu liên kết hết hạn, hãy nhờ quản trị viên gửi lại.</small>}</p>}
       <fieldset className="public-auth-fields" disabled={busy}>
         <label>
           <span>Email</span>

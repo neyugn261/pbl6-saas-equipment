@@ -72,6 +72,7 @@ async function json<T>(path: string, init: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
+    if (response.status >= 500) throw new Error('Dịch vụ xác thực đang tạm gián đoạn. Vui lòng thử lại sau ít phút.')
     if (response.status === 429) {
       const seconds = Number(response.headers.get('Retry-After'))
       const wait = Number.isFinite(seconds) && seconds > 0
@@ -80,6 +81,13 @@ async function json<T>(path: string, init: RequestInit): Promise<T> {
       throw new Error(`Đã vượt giới hạn số lần đăng nhập hoặc xác thực.${wait}`)
     }
     if(body.code==='INITIAL_PASSWORD_REQUIRED' && typeof body.details?.challenge==='string')throw new InitialPasswordRequired(body.details.challenge)
+    const messages:Record<string,string>={
+      ACCOUNT_NOT_ACTIVE:'Tài khoản chưa hoạt động hoặc đã bị khóa. Hãy liên hệ quản trị viên để kiểm tra.',
+      TENANT_NOT_ACTIVE:'Doanh nghiệp đang tạm ngừng hoạt động. Hãy liên hệ quản trị viên.',
+      INVALID_ACTIVATION_TOKEN:'Liên kết đã hết hạn, đã sử dụng hoặc không hợp lệ. Hãy yêu cầu quản trị viên gửi lại lời mời.',
+      SITE_PENDING:'Tài khoản đang chờ phân công cơ sở. Hãy liên hệ quản trị viên.'
+    }
+    if(Object.hasOwn(messages,body.code))throw new Error(messages[body.code])
     throw new Error(body.message || `Identity: ${response.status}`)
   }
   return response.json() as Promise<T>

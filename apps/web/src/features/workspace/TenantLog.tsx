@@ -30,7 +30,8 @@ const groups: Record<string, string> = {
   subscription: "Thuê bao",
 };
 const titles: Record<string, string> = {
-  STAFF_INVITED: "Mời nhân viên",
+  STAFF_INVITATION_CANCELLED: "Thu hồi lời mời nhân viên",
+  STAFF_CREATED:"Tạo hồ sơ nhân viên", STAFF_INVITED: "Mời nhân viên",
   STAFF_BRANCH: "Gán cơ sở chính",
   STAFF_REMOVE: "Gỡ phân công",
   STAFF_ROLES: "Thay đổi vai trò",

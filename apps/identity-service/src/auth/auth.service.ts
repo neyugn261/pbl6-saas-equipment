@@ -199,6 +199,14 @@ export class AuthService {
    * Current account, re-read from the database. Fails once the session has
    * been revoked, even if the access token itself has not expired yet.
    */
+  async updateOwnPhone(principal:Principal,phone:string){
+    const user=await this.me(principal);
+    return this.repository.updateOwnPhone(user.id,phone);
+  }
+  async logoutAll(principal:Principal){
+    const user=await this.me(principal);
+    await this.repository.revokeAllSessions(user.id);
+  }
   async me(principal: Principal): Promise<UserProfile> {
     const [session, user] = await Promise.all([
       this.repository.findSessionById(principal.sessionId),
