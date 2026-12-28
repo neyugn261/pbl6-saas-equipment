@@ -34,7 +34,7 @@ const samples = [
   },
 ];
 
-async function seedInternalIssues(db, { equipment, managers, cases, admin, member, strict }) {
+async function seedInternalIssues(db, { equipment, managers, cases, admin, strict }) {
   const tenantId = catalog.tenant.id;
   const now = Date.now();
   await db.$transaction(async (tx) => {
@@ -52,7 +52,10 @@ async function seedInternalIssues(db, { equipment, managers, cases, admin, membe
         if (strict) throw new Error("Missing equipment or manager for " + sample.code);
         continue;
       }
-      const reporter = sample.review || sample.verified ? member : manager;
+      // Public QR reports are anonymous. Use the Customer Admin as the demo
+      // reporter for reports that were verified or reviewed, so the seed no
+      // longer depends on the retired CUSTOMER_USER account.
+      const reporter = sample.review || sample.verified ? admin : manager;
       const request = sample.request ? await tx.serviceRequest.findFirstOrThrow({
         where: { id: cases[sample.request].id, tenantId, customerId: site.customerId, equipmentId: asset.id },
       }) : null;

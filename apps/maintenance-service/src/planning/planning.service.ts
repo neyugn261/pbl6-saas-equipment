@@ -422,25 +422,29 @@ export class PlanningService {
       }));
     const siteBranches = await this.resolveSiteDefaultBranches(p, sitePairs);
 
+    const selectedBranch = callerBranch ?? q.branchId;
     const enriched = rawEntries.map((entry) => {
       const siteDefaultBranchId = entry.customerSiteId
         ? (siteBranches.get(`${entry.customerId}:${entry.customerSiteId}`) ??
           null)
         : null;
       const branchId = entry.commitmentBranchId ?? siteDefaultBranchId;
+      const visiblePlans = selectedBranch
+        ? entry.plans.filter((plan) => plan.branchId?.toLowerCase() === selectedBranch.toLowerCase())
+        : entry.plans;
       const planningState = resolvePlanningState({
         maintenanceStatus: entry.maintenanceStatus,
-        plans: entry.plans,
+        plans: visiblePlans,
       });
       return {
         ...entry,
         batchGroupKey: batchGroupKey(entry.customerId, entry.modelId, entry.batchCode, entry.maintenanceTerms, entry.registrationId, entry.customerSiteId),
         branchId,
         planningState,
-        planCount: entry.plans.length,
-        plans: entry.plans.map(planResponse),
+        planCount: visiblePlans.length,
+        plans: visiblePlans.map(planResponse),
       };
-    });
+    }).filter((row) => !selectedBranch || row.branchId?.toLowerCase() === selectedBranch.toLowerCase());
 
     // Apply filters
     const search = q.q?.trim().toLowerCase() ?? '';
@@ -463,16 +467,6 @@ export class PlanningService {
       if (q.modelId && row.modelId?.toLowerCase() !== q.modelId.toLowerCase())
         return false;
       if (q.handoverPhase && row.handoverPhase !== q.handoverPhase) return false;
-      if (q.branchId) {
-        if (row.branchId?.toLowerCase() !== q.branchId.toLowerCase())
-          return false;
-      } else if (callerBranch) {
-        if (
-          row.branchId &&
-          row.branchId.toLowerCase() !== callerBranch.toLowerCase()
-        )
-          return false;
-      }
       if (q.batchCode && row.batchCode?.toUpperCase() !== q.batchCode.trim().toUpperCase()) return false;
       if (q.batchGroupKey && row.batchGroupKey !== q.batchGroupKey) return false;
       if (search) {
@@ -555,23 +549,19 @@ export class PlanningService {
       counts: {
         waitingPlanning: enriched.filter(
           (r) =>
-            r.planningState === 'WAITING_PLANNING' &&
-            (!callerBranch || !r.branchId || r.branchId === callerBranch),
+            r.planningState === 'WAITING_PLANNING',
         ).length,
         prepared: enriched.filter(
           (r) =>
-            r.planningState === 'PREPARED' &&
-            (!callerBranch || !r.branchId || r.branchId === callerBranch),
+            r.planningState === 'PREPARED',
         ).length,
         missingCommitment: enriched.filter(
           (r) =>
-            r.planningState === 'MISSING_COMMITMENT' &&
-            (!callerBranch || !r.branchId || r.branchId === callerBranch),
+            r.planningState === 'MISSING_COMMITMENT',
         ).length,
         active: enriched.filter(
           (r) =>
-            r.planningState === 'ACTIVE' &&
-            (!callerBranch || !r.branchId || r.branchId === callerBranch),
+            r.planningState === 'ACTIVE',
         ).length,
       },
     };
@@ -579,6 +569,7 @@ export class PlanningService {
 
   async equipmentContext(p: Principal, equipmentId: string) {
     const tenantId = dataScope(p).tenantId;
+    const callerBranch = staffBranchId(p);
     const [entitlements, commitment, plans] = await Promise.all([
       this.asset
         .get<EntitlementsResponse>(
@@ -591,11 +582,12 @@ export class PlanningService {
         orderBy: [{ updatedAt: 'desc' }],
       }),
       this.db.maintenancePlan.findMany({
-        where: { tenantId, equipmentId },
+        where: { tenantId, equipmentId, ...(callerBranch ? { branchId: callerBranch } : {}) },
         orderBy: [{ createdAt: 'desc' }],
       }),
     ]);
 
+    if (commitment?.branchId) assertBranchAccess(p, commitment.branchId);
     const maintStatus =
       commitment?.maintenanceStatus ??
       entitlements?.commitment?.maintenance?.status ??
@@ -744,6 +736,7 @@ export class PlanningService {
         }),
       ]);
 
+      if (localCommitment?.branchId) assertBranchAccess(p, localCommitment.branchId);
       if (!eq || !eq.customerId || eq.status === 'RETIRED') {
         throw new BadRequestException({
           code: 'EQUIPMENT_NOT_ELIGIBLE',
@@ -980,12 +973,14 @@ export class PlanningService {
         });
 
         if (commitment) {
+          if (commitment.branchId) assertBranchAccess(p, commitment.branchId);
           const matchingPlan = commitment.plans.find(
             (pl) =>
               savedSignature(pl) === inputSignature &&
               ['ACTIVE', 'AWAITING_HANDOVER'].includes(pl.status),
           );
           if (matchingPlan) {
+            assertBranchAccess(p, matchingPlan.branchId);
             createdPlans.push(planResponse(matchingPlan));
             continue;
           }

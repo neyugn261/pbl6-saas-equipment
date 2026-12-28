@@ -751,7 +751,7 @@ test("tenant staff creation opens on the users list and refreshes the current fi
   assert.deepEqual(navigations, []);
 });
 
-test("Customer Admin manages Customer Users without offering staff roles or managing other Customer Admins", async () => {
+test("Customer Admin personnel view no longer offers member invitations", async () => {
   const profile = {
     id: "ca",
     tenantId: "tenant-a",
@@ -799,17 +799,8 @@ test("Customer Admin manages Customer Users without offering staff roles or mana
     tree,
     (n) => n.type === "button" && n.props["aria-haspopup"] === "dialog",
   );
-  assert.equal(managementButtons.length, 1);
-  managementButtons[0].props.onClick();
-  const [dialog] = nodes(
-    host.render(pages.UsersPage),
-    (n) => n.type === "user-management",
-  );
-  assert.equal(dialog.props.user.id, "user");
-  assert.equal(dialog.props.canAssignRoles, false);
-  assert.equal(dialog.props.canAssignBranch, false);
-  assert.ok(strings(tree).includes("/portal/users/invite"));
-  assert.ok(strings(tree).includes("Người dùng khách hàng"));
+  assert.equal(managementButtons.length, 0);
+  assert.doesNotMatch(strings(tree), /\/portal\/users\/invite|Mời nhân viên/);
 });
 
 test("legacy mock flags cannot redirect application data to Prism", () => {
@@ -1050,10 +1041,7 @@ test("site detail keeps the manager in one place and moves site fields into the 
   assert.equal(tree.props.description, undefined);
   assert.equal(nodes(tree, (n) => n.type === "site-accounts").length, 1);
   const tabs = nodes(tree, (n) => n.type === "sections")[0].props.items;
-  assert.equal(
-    tabs.find((t) => t.key === "users").content.type,
-    pages.UsersPage,
-  );
+  assert.equal(tabs.some((t) => t.key === "users"), false);
   const info = tabs.find((t) => t.key === "information").content;
   const fields = strings(info.type(info.props));
   assert.match(fields, /AP-DN/);
@@ -1663,7 +1651,7 @@ test("manager sees read-only information before equipment and personnel for the 
   const tabs = nodes(tree, (n) => n.type === "sections")[0].props.items;
   assert.deepEqual(
     Array.from(tabs, (t) => t.label),
-    ["Thông tin cơ sở", "Địa điểm & thiết bị", "Nhân sự"],
+    ["Thông tin chi nhánh", "Địa điểm & thiết bị"],
   );
   const info = tabs[0].content;
   const view = info.type(info.props);
@@ -1688,8 +1676,6 @@ test("manager sees read-only information before equipment and personnel for the 
       .siteId,
     "a",
   );
-  assert.equal(tabs[2].content.type, pages.UsersPage);
-  assert.equal(tabs[2].content.props.site.id, "a");
 });
 
 test("manager QR report opens the equipment tab instead of the default profile", async () => {
@@ -1748,14 +1734,7 @@ test("site manager only has site invitation and removal, without company account
   host.render(pages.UsersPage);
   await settle();
   const tree = host.render(pages.UsersPage);
-  assert.match(strings(tree), /Mời nhân viên/);
-  assert.doesNotMatch(strings(tree), /Gỡ khỏi cơ sở|Tất cả cơ sở|Gán quản lý/);
-  nodes(tree, (n) => n.props["aria-label"] === "Quản lý An")[0].props.onClick();
-  const dialog = nodes(
-    host.render(pages.UsersPage),
-    (n) => n.props.siteOnly,
-  )[0];
-  assert.equal(typeof dialog.props.membership.remove, "function");
+  assert.doesNotMatch(strings(tree), /Mời nhân viên|Gỡ khỏi cơ sở|Tất cả cơ sở|Gán quản lý/);
 });
 
 test("customer admin can replace the site manager from personnel", async () => {
@@ -1823,7 +1802,7 @@ test("branch personnel shares the people table, scopes assignments and manages a
   const table = render();
   assert.equal(calls.length, 2);
   assert.ok(calls.some(url => url.endsWith("/branches/review/staff")));
-  assert.match(strings(table), /Cơ sở bổ sung/);
+  assert.match(strings(table), /Chi nhánh bổ sung/);
   assert.doesNotMatch(strings(table), /Gỡ phân công|Hồ sơ nhân viên/);
   const toolbar = nodes(table, n => n.type === "table-toolbar")[0];
   assert.match(strings(toolbar.props.actions), /Thêm nhân viên/);
@@ -1856,6 +1835,6 @@ test("employee tab leaves manager actions on the site header", async () => {
   await settle();
   const tree = host.render(pages.UsersPage, { site });
   const toolbar = nodes(tree, (n) => n.type === "table-toolbar")[0];
-  assert.match(strings(toolbar.props.actions), /Mời nhân viên/);
+  assert.doesNotMatch(strings(toolbar.props.actions), /Mời nhân viên/);
   assert.doesNotMatch(strings(tree), /Gán quản lý/);
 });

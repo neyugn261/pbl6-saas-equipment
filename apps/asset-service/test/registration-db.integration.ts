@@ -1,3 +1,5 @@
+import { BranchAccessClient } from '@pbl6/auth';
+import { fixtureBranchContext } from '@pbl6/testing';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -107,6 +109,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
       MAINTENANCE_SERVICE_URL: 'http://placeholder.test',
     });
     const org = {
+      equipmentSites: async () => ({ assigned: [siteId], unassigned: [] }),
       getCustomer: async (id: string) =>
         id === customerId ? { id, status: 'ACTIVE' } : null,
       getSite: async (c: string, s: string) =>
@@ -117,6 +120,7 @@ describe('Equipment registration — real Asset/Maintenance HTTP and dedicated P
     const am = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ConfigService)
       .useValue(ac)
+      .overrideProvider(BranchAccessClient).useValue(fixtureBranchContext())
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue(org)
       .compile();

@@ -55,7 +55,7 @@ paths:
   /bulk-handovers:
     post:
       tags: [Bulk]
-      description: Reconciles equipment identities in the current tenant and creates missing DRAFT registrations. A row with modelCatalog resolves or creates its taxonomy in the same Asset transaction as the equipment. allowPartial=true processes valid rows and isolates row failures with savepoints; absent/false preserves atomic legacy behavior. An identical equipment identity/customer/site/location links the existing registration without changing its policies. Different owners or conflicting workbook identities are blocked. Actor/tenant-scoped Idempotency-Key replays the immutable result; after correcting PARTIAL rows use a new key. Uploading the same workbook under a new key also reconciles existing equipment and registrations. Organization owns customers/sites/locations/contacts and is accessed through its scoped REST APIs; no distributed transaction is claimed. Import does not activate service benefits.
+      description: Reconciles equipment identities in the current tenant and creates missing DRAFT registrations. A row with modelCatalog resolves or creates its taxonomy in the same Asset transaction as the equipment. allowPartial=true processes valid rows and isolates row failures with savepoints; absent/false preserves atomic legacy behavior. An identical equipment identity/customer/site/location links the existing registration without changing its policies. Different owners or conflicting workbook identities are blocked. Actor/tenant-scoped Idempotency-Key replays the immutable result; after correcting PARTIAL rows use a new key. Uploading the same workbook under a new key also reconciles existing equipment and registrations. Organization owns customers/sites/locations/contacts and is accessed through its scoped REST APIs; no distributed transaction is claimed. Each newly created device receives one public QR code in the row transaction. Preview and re-import never issue or rotate codes for existing devices. QR tokens are excluded from batch results. Import does not activate service benefits.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -175,7 +175,7 @@ paths:
         '201': { description: 'reference UUID and status=PENDING_VERIFICATION. Same valid form and payload replay the original reference.' }
         '400': { description: Invalid contact/consent/input fields }
         '404': { description: Invalid/expired capability or unavailable QR }
-        '409': { description: Form already used for different content }
+        '409': { description: Form already used for different content or an open inquiry with the same normalized description already exists for this equipment }
         '429': { description: Submission window exhausted }
   /public-qr-inquiries:
     get:

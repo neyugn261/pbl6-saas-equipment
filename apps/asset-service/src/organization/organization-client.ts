@@ -17,7 +17,10 @@ export interface SiteRef {
   defaultServicingBranchId: string | null;
 }
 
+export type EquipmentSites = { assigned: string[]; unassigned: string[] };
+
 export interface OrganizationClient {
+  equipmentSites?(id: string, principal: Principal): Promise<EquipmentSites>;
   getBranch?(
     id: string,
     principal: Principal,

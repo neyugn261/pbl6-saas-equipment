@@ -2,9 +2,9 @@ import { useSupportRequest } from "../../routes/use-support-request";
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  ArrowRight, Bell, Boxes, CheckCircle2, ChevronRight, ClipboardCheck,
-  ClipboardList, Clock3, FileText, Inbox, PackageCheck, Plus, QrCode,
-  RefreshCw, Users, Wrench, type LucideIcon,
+  ArrowRight, Bell, Boxes, ChevronRight, ClipboardCheck,
+  ClipboardList, FileText, Inbox, PackageCheck, Plus, QrCode,
+  RefreshCw, type LucideIcon,
 } from 'lucide-react';
 import { StatusBadge } from '../../components/Badges';
 import { PageTitle } from '../../components/PageTitle';
@@ -25,16 +25,6 @@ type Queue = {
 type Entry = Issue | { id: string; requestNo: string; equipmentId: string; status: string; type: string; title: string; createdAt: string }
   | EquipmentRecord;
 
-const issueHints: Partial<Record<Issue['displayStatus'], string>> = {
-  SITE_PENDING: 'Báo lỗi của nhân viên đang chờ kiểm tra tại cơ sở.',
-  PROCESSING: 'Báo lỗi đã có yêu cầu dịch vụ đang được xem xét hoặc thực hiện.',
-  COMPLETED: 'Báo lỗi có yêu cầu dịch vụ đã đóng.',
-};
-function issue(label: string, icon: LucideIcon, status?: Issue['displayStatus']): Queue {
-  return { label, icon, hint: status ? issueHints[status] ?? states[status] : 'Các sự cố bạn đã báo tại cơ sở còn quyền truy cập.', kind: 'issue', path: reports + '?' + (status ? 'displayStatus=' + status + '&' : '') };
-}
-const processing = issue('Đang xử lý', Wrench, 'PROCESSING');
-const completed = issue('Đã hoàn thành', CheckCircle2, 'COMPLETED');
 const requestTypes: Record<string, string> = {
   REPAIR: 'Báo sự cố / Sửa chữa',
   WARRANTY: 'Bảo hành', INSPECTION: 'Khảo sát',
@@ -55,10 +45,6 @@ const adminQueues: Queue[] = [
   receipts, sent,
 ];
 const managerQueues: Queue[] = [pending, replies, receipts, sent];
-const userQueues = [
-  issue('Báo lỗi của tôi', ClipboardList),
-  issue('Chờ xác minh', Clock3, 'SITE_PENDING'), processing, completed,
-];
 function listPath(queue: Queue) {
   const path = { issue: 'issues', request: 'requests', receipt: 'equipment' }[queue.kind];
   const search = queue.path.split('?')[1].replace(/&$/, '');
@@ -117,7 +103,7 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
   const admin = role === 'CUSTOMER_ADMIN' && !overview;
   const manager = role === 'CUSTOMER_SITE_MANAGER' || overview;
   const query = overview ? '?siteId=' + encodeURIComponent(siteId) : '';
-  const groups = admin ? adminQueues : manager ? managerQueues : userQueues;
+  const groups = admin ? adminQueues : manager ? managerQueues : adminQueues;
   const sentIndex = groups.indexOf(sent);
   const queues = overview ? groups.map(q => ({ ...q, path: q.path + query.slice(1) + '&' })) : groups;
   const [index, choose] = useState(0);
@@ -146,14 +132,13 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
   const { value, loading, error } = filtered ? filteredResult : results[index];
   const pages = Math.max(1, Math.ceil((value?.total ?? 0) / size));
   const site = overview ? '/portal/locations/' + siteId : '/portal/site-info';
-  const devices = admin ? '/portal/equipment' : manager ? site + '#section=equipment' : '/portal/member/equipment';
+  const devices = admin ? '/portal/equipment' : site + '#section=equipment';
   const links: [LucideIcon, string, string][] = [
-    [Boxes, admin ? 'Thiết bị và nhận máy' : manager ? 'Địa điểm & thiết bị' : 'Thiết bị tại cơ sở', devices],
-    [ClipboardList, admin ? 'Báo lỗi nội bộ' : manager ? 'Báo lỗi cơ sở' : 'Báo lỗi của tôi', '/portal/issues' + query],
+    [Boxes, admin ? 'Thiết bị và nhận máy' : 'Địa điểm & thiết bị', devices],
+    [ClipboardList, admin ? 'Báo lỗi nội bộ' : 'Báo lỗi chi nhánh', '/portal/issues' + query],
   ];
   if (admin || manager) links.push(
     [ClipboardCheck, 'Lịch bảo trì', '/portal/maintenance' + query],
-    [Users, 'Nhân sự', admin ? '/portal/users' : site + '#section=users'],
   );
   links.push([Bell, 'Thông báo', '/portal/notifications']);
   const refresh = () => { go(1); reload(n => n + 1); };
@@ -166,7 +151,7 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
     <header>
       <div>
         <PageTitle title="Bàn làm việc" />
-        <p>{admin ? 'Quản trị khách hàng · Toàn doanh nghiệp' : manager ? 'Quản lý cơ sở · Xác minh và theo dõi báo lỗi' : 'Theo dõi các sự cố bạn đã báo tại cơ sở'}</p>
+        <p>{admin ? 'Quản trị khách hàng · Toàn doanh nghiệp' : manager ? 'Quản lý chi nhánh · Xác minh và theo dõi báo lỗi' : 'Theo dõi các sự cố bạn đã báo tại chi nhánh'}</p>
       </div>
       <div className="cd-actions">
         <button type="button" onClick={refresh} className="ws-button ws-button--secondary"><RefreshCw size={16}/> Làm mới</button>
@@ -224,8 +209,8 @@ export default function CustomerDashboard({ role, siteId }: { role: string; site
       <aside className="cd-panel">
         <h2>Truy cập nhanh</h2>
         {links.map(([Icon, label, path]) => <Link key={path} to={path} state={issueState(path)}><Icon size={17}/>{label}<ArrowRight size={15}/></Link>)}
-        {!admin && !manager && <div className="cd-guide"><QrCode size={26}/><strong>Báo lỗi bằng mã QR</strong>
-          <p>Dùng camera điện thoại quét mã trên máy. Nếu chưa có quyền, hãy liên hệ quản trị viên doanh nghiệp để được cấp quyền tại cơ sở.</p></div>}
+        <div className="cd-guide"><QrCode size={26}/><strong>Báo lỗi bằng mã QR</strong>
+          <p>Ai phát hiện sự cố cũng có thể quét mã QR trên thiết bị để gửi thông tin. Không cần tạo tài khoản trước.</p></div>
       </aside>
     </div>
   </section>;

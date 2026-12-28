@@ -88,7 +88,7 @@ test('admin site desk scopes all queues and uses the selected site for actions',
   assert.ok(links().includes('/portal/requests?siteId=site-a'))
   assert.ok(links().includes('/portal/requests/sr'))
   assert.ok(paths.includes('/portal/maintenance?siteId=site-a'))
-  for(const path of ['/portal/locations/site-a#section=equipment','/portal/locations/site-a#section=users','/portal/issues?id=i'])
+  for(const path of ['/portal/locations/site-a#section=equipment','/portal/issues?id=i'])
     assert.ok(paths.includes(path))
   assert.ok(!paths.some(path=>path.startsWith('/portal/site-info')))
   assert.equal(nodes(render(),n=>n.props['aria-haspopup']==='dialog').length,1)
@@ -100,18 +100,12 @@ test('manager starts with all pending reports and uses site equipment links',()=
   assert.match(calls[0].path,/displayStatus=ACTION_REQUIRED/)
   assert.equal(calls.length,4)
   assert.ok(paths.includes('/portal/site-info#section=equipment'))
-  assert.ok(paths.includes('/portal/site-info#section=users'))
   assert.ok(!paths.includes('/portal/requests/new'))
 })
 
-test('member reads only reports and uses the member device list',()=>{
-  const {calls,links} = desk('CUSTOMER_USER')
-  const paths = links()
-  assert.ok(paths.includes('/portal/member/equipment'))
-  assert.ok(paths.includes('/portal/issues?id=i'))
-  assert.ok(!paths.includes('/portal/members') && !paths.includes('/portal/requests/new'))
-  assert.equal(calls.length,4)
-  assert.ok(calls.every(c=>c.path.startsWith('/service-requests/issue-reports?')))
+test('customer desk explains that QR reports are anonymous',()=>{
+  const {render} = desk('CUSTOMER_ADMIN')
+  assert.match(JSON.stringify(render()), /Không cần tạo tài khoản trước/)
 })
 
 test('failed report load offers retry without showing a false zero',()=>{

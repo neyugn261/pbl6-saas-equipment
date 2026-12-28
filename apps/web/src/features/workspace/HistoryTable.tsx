@@ -24,6 +24,19 @@ function time(value: unknown) {
     : parsed.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 }
 
+function planSnapshot(value: unknown) {
+  const { planName, frequencyValue, frequencyUnit, anchorDate, termMode, termYears, endDate, ...rest } = record(value);
+  const cycle = typeof frequencyValue === "number" &&
+    (frequencyUnit === "MONTH" || frequencyUnit === "YEAR")
+    ? { frequencyValue: frequencyValue + (frequencyUnit === "MONTH" ? " tháng/lần" : " năm/lần") }
+    : { frequencyValue, frequencyUnit };
+  // The reason is already shown separately above the comparison.
+  delete rest.reason;
+  return Object.fromEntries(Object.entries({
+    planName, ...cycle, anchorDate, termMode, termYears, endDate, ...rest,
+  }).filter(([, entry]) => entry !== undefined));
+}
+
 export default function HistoryTable({
   items,
   eventLabel,
@@ -31,6 +44,7 @@ export default function HistoryTable({
   showCustomer = false,
   visibleChangeFields,
   recordKind,
+  openVisit,
 }: {
   items: Row[];
   eventLabel: (event: unknown) => string;
@@ -38,6 +52,7 @@ export default function HistoryTable({
   showCustomer?: boolean;
   visibleChangeFields?: ReadonlySet<string>;
   recordKind?: "plan" | "task";
+  openVisit?: (taskId: string) => void;
 }) {
   const { profile } = useSession();
   const customer = profile?.userType === "CUSTOMER";
@@ -47,6 +62,8 @@ export default function HistoryTable({
   const selected = items.find(
     (row, index) => rowKey(row, index) === selectedKey,
   );
+  const maintenanceEvent = Boolean(recordKind || selected?.planId);
+  const snapshot = maintenanceEvent ? planSnapshot(selected?.context) : record(selected?.context);
   function equipment(row: Row) {
     const context = record(row.context);
     const id = text(row.equipmentId) || text(context.equipmentId);
@@ -89,7 +106,7 @@ export default function HistoryTable({
           <RelatedName
             area="organization"
             path={"/customers/" + customerId}
-            initial={text(context.customerName) || text(row.customerName)}
+            initial={text(context.customerName) || text(row.customerName) || undefined}
             fallback="Chưa tải được tên khách hàng"
           />
         ) : (
@@ -103,7 +120,7 @@ export default function HistoryTable({
               initial={
                 text(context.customerSiteName) ||
                 text(context.siteName) ||
-                text(row.customerSiteName)
+                text(row.customerSiteName) || undefined
               }
               fallback="Chưa tải được tên cơ sở"
             />
@@ -153,7 +170,7 @@ export default function HistoryTable({
     return [...new Set(candidates.map(text).filter(Boolean))].join("\n");
   }
   function links(row: Row) {
-    const result: { to: string; label: string }[] = [];
+    const result: { to: string; label: string; taskId?: string }[] = [];
     const ref = text(row.referenceId),
       type = text(row.referenceType);
     const planId = text(row.planId) || (type === "MAINTENANCE_PLAN" ? ref : "");
@@ -161,9 +178,10 @@ export default function HistoryTable({
     if (taskId && recordKind !== "task")
       result.push({
         to: base + "/maintenance/" + taskId + "?kind=task",
-        label: "Xem công việc và kết quả bảo trì",
+        taskId,
+        label: "Xem kỳ bảo trì",
       });
-    if (planId && recordKind !== "plan")
+    if (planId && !taskId && !recordKind)
       result.push({
         to: base + "/maintenance/" + planId + "?kind=plan",
         label: "Kế hoạch bảo trì",
@@ -220,7 +238,8 @@ export default function HistoryTable({
               const occurred = row.occurredAt ?? row.changedAt ?? row.createdAt;
               const recorded = row.recordedAt ?? row.createdAt;
               const note = notes(row),
-                related = links(row);
+                related = links(row),
+                visitId = related[0]?.taskId;
               return (
                 <tr key={rowKey(row, index)}>
                   <td>
@@ -251,9 +270,11 @@ export default function HistoryTable({
                     {recordKind && note && (
                       <small className="history-table-note" title={note}>{note}</small>
                     )}
-                    {recordKind && related[0] && (
+                    {openVisit && visitId ? (
+                      <button type="button" className="ws-text-link visit-link" onClick={() => openVisit(visitId)}>Xem kỳ bảo trì</button>
+                    ) : recordKind && related[0] && (
                       <Link className="ws-text-link" to={related[0].to}>
-                        {recordKind === "plan" ? "Xem công việc" : "Xem kế hoạch"}
+                        {related[0].label}
                       </Link>
                     )}
                   </td>
@@ -298,7 +319,7 @@ export default function HistoryTable({
             selected.eventType ?? selected.newStatus ?? selected.status,
           )}
           close={() => select(null)}
-          className="history-event-dialog"
+          className={maintenanceEvent ? "history-event-dialog maintenance-event-dialog" : "history-event-dialog"}
         >
           <div className="history-event-body">
             <dl className="history-event-facts">
@@ -345,10 +366,10 @@ export default function HistoryTable({
                 </div>
               </section>
             )}
-            {Object.keys(record(selected.context)).length > 0 && (
+            {Object.keys(snapshot).length > 0 && (
               <details className="sd-history-details">
-                <summary>Thông tin lưu cùng sự kiện</summary>
-                <BusinessValues data={selected.context} />
+                <summary>{maintenanceEvent ? "Kế hoạch tại thời điểm xảy ra sự kiện" : "Thông tin lưu cùng sự kiện"}</summary>
+                <BusinessValues data={snapshot} />
               </details>
             )}
             {selected.completeness === "LEGACY_SUMMARY" && (
@@ -356,20 +377,22 @@ export default function HistoryTable({
                 Lịch sử cũ chưa có đầy đủ chi tiết.
               </p>
             )}
-            {links(selected).length > 0 && (
-              <nav className="history-event-links" aria-label="Hồ sơ nguồn">
-                {links(selected).map((link) => (
-                  <Link
-                    className="ws-button ws-button--secondary"
-                    key={link.to}
-                    to={link.to}
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </nav>
-            )}
           </div>
+          {links(selected).length > 0 && (
+            <nav className="history-event-links" aria-label="Hồ sơ nguồn">
+              {links(selected).map(({ taskId, ...link }, index) => openVisit && taskId ? (
+                <button key={link.to} type="button" className="ws-button" onClick={() => { select(null); openVisit(taskId); }}>Xem kỳ bảo trì</button>
+              ) : (
+                <Link
+                  className={maintenanceEvent && index === 0 ? "ws-button" : "ws-button ws-button--secondary"}
+                  key={link.to}
+                  to={link.to}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+          )}
         </AdminDialog>
       )}
     </>

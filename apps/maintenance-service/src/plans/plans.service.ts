@@ -184,15 +184,15 @@ export class PlansService {
   }
   async tasks(p: Principal, q: ListTasksDto) {
     if (q.branchId) assertBranchAccess(p, q.branchId);
-    const { items, total } = await this.repo.listTasks(dataScope(p), q);
+    const { items, total } = await this.repo.listTasks(branchDataScope(p), q);
     return toPage(items.map(taskResponse), total, q);
   }
   async task(p: Principal, id: string) {
-    return taskResponse(await this.repo.task(dataScope(p), id));
+    return taskResponse(await this.repo.task(branchDataScope(p), id));
   }
   async replacement(p: Principal, id: string, requestId: string) {
     const row = await this.repo.replacement(
-      dataScope(p),
+      branchDataScope(p),
       id,
       requestId,
       p.userId,

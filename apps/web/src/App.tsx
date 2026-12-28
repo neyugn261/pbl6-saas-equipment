@@ -1989,7 +1989,6 @@ const tenantRoles = [
   "TECHNICIAN",
   "INVENTORY_STAFF",
 ];
-import { MemberEquipment } from "./routes/SiteMembers";
 function SiteHome() {
   const { search } = useLocation();
   return new URLSearchParams(search).has("equipment") ? (
@@ -2016,21 +2015,19 @@ function LegacySitePage() {
     pathname === "/portal/members" &&
     profile?.roles.includes("CUSTOMER_ADMIN")
   )
-    return <UsersPage />;
+    return <Navigate replace to={"/portal/locations" + search} />;
   return (
     <Navigate
       replace
       to={
         "/portal/site-info" +
         search +
-        (pathname === "/portal/members"
-          ? "#section=users"
-          : "#section=equipment")
+        "#section=equipment"
       }
     />
   );
 }
-const customerRoles = ["CUSTOMER_ADMIN", "CUSTOMER_USER"];
+const customerRoles = ["CUSTOMER_ADMIN"];
 function HistoryFeedPageRoute() {
   const { id } = useParams();
   return <HistoryFeedPage equipmentId={id} />;
@@ -2428,16 +2425,6 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       roles: ["PLATFORM_ADMIN"],
     },
     {
-      path: "/portal/member",
-      element: <DashboardPage />,
-      roles: ["CUSTOMER_USER"],
-    },
-    {
-      path: "/portal/member/equipment",
-      element: <MemberEquipment />,
-      roles: ["CUSTOMER_USER"],
-    },
-    {
       path: "/portal/members",
       element: <LegacySitePage />,
       roles: ["CUSTOMER_SITE_MANAGER", "CUSTOMER_ADMIN"],
@@ -2460,7 +2447,7 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
     {
       path: "/portal/issues",
       element: <IssueInbox />,
-      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER", "CUSTOMER_USER"],
+      roles: ["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"],
     },
     { path: "/portal", element: <DashboardPage />, roles: customerRoles },
     {
@@ -2573,16 +2560,6 @@ const workspaceRoutes: { path: string; element: ReactNode; roles: string[] }[] =
       element: <ProfilePage />,
       roles: [...customerRoles, "CUSTOMER_SITE_MANAGER"],
     },
-    {
-      path: "/portal/users",
-      element: <UsersPage />,
-      roles: ["CUSTOMER_ADMIN"],
-    },
-    {
-      path: "/portal/users/invite",
-      element: <UsersPage inviting />,
-      roles: ["CUSTOMER_ADMIN"],
-    },
     { path: "/app/profile", element: <ProfilePage />, roles: tenantRoles },
     {
       path: "/admin/profile",
@@ -2601,23 +2578,15 @@ function Authenticated() {
       encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={target} replace />;
   }
+  if (profile.roles.includes("CUSTOMER_USER"))
+    return <Navigate to="/403" replace />;
   const showIssues =
     profile.userType === "CUSTOMER" &&
     location.pathname === "/portal/issues" &&
     (location.state?.issueBackground ||
       new URLSearchParams(location.search).get("id"));
   const background = showIssues ? location.state?.issueBackground : undefined;
-  return profile.roles.includes("CUSTOMER_USER") &&
-    ![
-      "/portal/member",
-      "/portal/member/equipment",
-      "/portal/issues",
-      "/portal/profile",
-      "/portal/notifications",
-    ].includes(location.pathname) &&
-    !/^\/portal\/qr\/[^/]+\/secure$/.test(location.pathname) ? (
-    <Navigate replace to="/portal/member" />
-  ) : profile.roles.includes("CUSTOMER_SITE_MANAGER") &&
+  return profile.roles.includes("CUSTOMER_SITE_MANAGER") &&
     !/^\/portal\/(requests|maintenance|maintenance-history|equipment)(\/|$)/.test(
       location.pathname,
     ) &&
@@ -2745,7 +2714,7 @@ function Authenticated() {
       </Routes>
       {showIssues && (
         <Gate
-          roles={["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER", "CUSTOMER_USER"]}
+          roles={["CUSTOMER_ADMIN", "CUSTOMER_SITE_MANAGER"]}
         >
           <IssueInbox
             key={location.key}

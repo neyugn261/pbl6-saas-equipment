@@ -61,6 +61,26 @@ export class InternalController {
     private readonly branches: BranchesRepository,
   ) {}
 
+  @Get('branches/:id/equipment-sites')
+  @AllowUserTypes('TENANT_STAFF')
+  @RequirePermissions('equipment:read')
+  async equipmentSites(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    const tenantId = requireTenantId(user);
+    const branch = await this.branches.primaryBranch(tenantId, user.userId);
+    if (!branch || branch.id !== id) throw notFound('BRANCH_NOT_FOUND', 'Branch not found');
+    const sites = await this.db.customerSite.findMany({
+      where: {
+        tenantId, deletedAt: null, customer: { deletedAt: null },
+        OR: [{ defaultServicingBranchId: id }, { defaultServicingBranchId: null }],
+      },
+      select: { id: true, defaultServicingBranchId: true },
+    });
+    return {
+      assigned: sites.filter(site => site.defaultServicingBranchId === id).map(site => site.id),
+      unassigned: sites.filter(site => !site.defaultServicingBranchId).map(site => site.id),
+    };
+  }
+
   @Get('staff-branch')
   @AllowUserTypes('TENANT_STAFF')
   @RequirePermissions('branch:read')

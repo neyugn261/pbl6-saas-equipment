@@ -50,22 +50,18 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
     userId,
   });
   const customer = signTestAccessToken({
-    role: 'CUSTOMER_USER',
-    tenantId,
-    customerId,
-  });
-  const customerAdmin = signTestAccessToken({
     role: 'CUSTOMER_ADMIN',
     tenantId,
     customerId,
   });
+  const member = signTestAccessToken({ role: 'CUSTOMER_USER', tenantId, customerId });
   const wrongCustomer = signTestAccessToken({
-    role: 'CUSTOMER_USER',
+    role: 'CUSTOMER_ADMIN',
     tenantId,
     customerId: otherCustomerId,
   });
   const wrongTenant = signTestAccessToken({
-    role: 'CUSTOMER_USER',
+    role: 'CUSTOMER_ADMIN',
     tenantId: otherTenantId,
     customerId,
   });
@@ -78,6 +74,7 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
     reportOrderId: string,
     reportId: string,
     otherOrderId: string,
+    maintenanceTaskId: string,
     maintenanceOrderId: string,
     foreignOrderId: string,
     technicianId: string;
@@ -190,10 +187,11 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
         customerId: otherCustomerId,
       })
     ).id;
+    maintenanceTaskId = randomUUID();
     maintenanceOrderId = (
       await createOrder({
         serviceRequestId: null,
-        maintenanceTaskId: randomUUID(),
+        maintenanceTaskId,
         type: 'MAINTENANCE',
       })
     ).id;
@@ -277,6 +275,56 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
     request(app.getHttpServer())
       .get(`/internal/service-request-attachments/${sourceId}/${id}/download`)
       .auth(token, { type: 'bearer' });
+  it('only shares verified files from this maintenance task with the matching customer', async () => {
+    const path = '/maintenance-tasks/' + maintenanceTaskId + '/shared-attachments';
+    const get = (token: string, suffix = '') =>
+      request(app.getHttpServer()).get(path + suffix).auth(token, { type: 'bearer' });
+    await file(maintenanceOrderId, { visibility: 'INTERNAL' });
+    const page = await get(customer).expect(200);
+    expect(page.body.total).toBe(1);
+    expect(page.body.items[0].id).toBe(maintenanceFile);
+    expect(page.body.items[0]).not.toHaveProperty('storageKey');
+    await get(customer, '/' + woFile + '/download').expect(404);
+    for (const token of [
+      signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId, customerId: otherCustomerId }),
+      signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId: otherTenantId, customerId }),
+    ]) {
+      expect((await get(token).expect(200)).body.total).toBe(0);
+      await get(token, '/' + maintenanceFile + '/download').expect(404);
+    }
+    await get(manager).expect(403);
+    await get(member).expect(403);
+    const saved = await db.workOrderAttachment.findUniqueOrThrow({ where: { id: maintenanceFile } });
+    await storage.write(saved.storageKey, bytes, saved.mimeType);
+    const download = await get(customer, '/' + maintenanceFile + '/download').expect(200);
+    expect(await storage.downloaded(download.body.downloadUrl)).toEqual(bytes);
+    await db.workOrderAttachment.update({ where: { id: maintenanceFile }, data: { visibility: 'INTERNAL' } });
+    expect((await get(customer).expect(200)).body.total).toBe(0);
+    await get(customer, '/' + maintenanceFile + '/download').expect(404);
+  });
+  it('checks the active site assignment before listing and downloading maintenance evidence', async () => {
+    const site = randomUUID();
+    const siteUser = randomUUID();
+    const token = signTestAccessToken({
+      role: 'CUSTOMER_SITE_MANAGER', tenantId, customerId, customerSiteId: site,
+      assignmentRevision: 1, userId: siteUser,
+    });
+    const path = '/maintenance-tasks/' + maintenanceTaskId + '/shared-attachments';
+    const get = (suffix = '') => request(app.getHttpServer()).get(path + suffix).auth(token, { type: 'bearer' });
+    const assignment = { tenantId, customerId, customerSiteId: site, revision: 1, userId: siteUser };
+    const lookup = jest.spyOn(ServiceHttpClient.prototype, 'get').mockResolvedValue(assignment);
+    try {
+      await db.workOrder.update({ where: { id: maintenanceOrderId }, data: { customerSiteId: site } });
+      expect((await get().expect(200)).body.total).toBe(1);
+      await db.workOrder.update({ where: { id: maintenanceOrderId }, data: { customerSiteId: randomUUID() } });
+      expect((await get().expect(200)).body.total).toBe(0);
+      await get('/' + maintenanceFile + '/download').expect(404);
+      lookup.mockResolvedValueOnce({ ...assignment, revision: 2 });
+      await get().expect(403);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
   async function uploaded() {
     const ticket = await request(app.getHttpServer())
       .post(`/work-orders/${reportOrderId}/service-report/attachment-uploads`)
@@ -305,7 +353,7 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
   }
 
   it('unions WO/report files across the same SR and exposes only the five published fields', async () => {
-    for (const token of [customer, customerAdmin, manager]) {
+    for (const token of [customer, manager]) {
       const response = await list(token).expect(200);
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.body.total).toBe(2);
@@ -407,7 +455,7 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
       .expect(401);
     await list(
       signTestAccessToken({
-        role: 'CUSTOMER_USER',
+        role: 'CUSTOMER_ADMIN',
         tenantId,
         customerId,
         expiresIn: -1,
@@ -415,12 +463,13 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
     ).expect(401);
     await list(
       signTestAccessToken({
-        role: 'CUSTOMER_USER',
+        role: 'CUSTOMER_ADMIN',
         tenantId,
         customerId,
         secret: 'not-the-test-secret',
       }),
     ).expect(401);
+    await list(member).expect(403);
     await list(signTestAccessToken({ role: 'PLATFORM_ADMIN' })).expect(403);
     await list(
       signTestAccessToken({ role: 'INVENTORY_STAFF', tenantId }),
@@ -428,7 +477,7 @@ describe(`M3-A4 published SR file projection (${real ? 'real MinIO' : 'storage d
     expect(
       (
         await list(
-          signTestAccessToken({ role: 'CUSTOMER_USER', tenantId }),
+          signTestAccessToken({ role: 'CUSTOMER_ADMIN', tenantId }),
         ).expect(403)
       ).body.code,
     ).toBe('CUSTOMER_SCOPE_MISSING');

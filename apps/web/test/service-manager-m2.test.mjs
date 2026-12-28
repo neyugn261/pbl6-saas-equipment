@@ -62,10 +62,17 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
     },
     maintenance: async (path) => {
       calls.push(path);
+      if (path.startsWith("/maintenance-tasks?")) {
+        const items = overrides.tasks ?? [];
+        return { ...emptyPage, items, total: items.length };
+      }
+      const task = {id:"record", maintenancePlanId:"plan", scheduledDate:"2026-09-30", status:"PENDING", ...overrides.task};
+      if (/^\/maintenance-tasks\/[^/]+$/.test(path)) return task;
       return path.includes("/history?")
         ? overrides.history ?? emptyPage
         : path.includes("/journey?")
           ? {
+              task,
               history: overrides.history ?? emptyPage,
               replacements: [
                 {
@@ -79,9 +86,10 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
               ],
               allowedActions: [],
               waitingFor: "WORK_ORDER_SERVICE",
+              ...overrides.journey,
             }
           : {
-              id: "record",
+              id: kind === "task" ? "plan" : "record",
               name: "Bảo trì bơm",
               status: kind === "task" ? "PENDING" : "ACTIVE",
               equipmentId: "equipment-id",
@@ -109,9 +117,10 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
     "react/jsx-runtime": h.jsx,
     "react-router-dom": {
       Link: "a",
+      useNavigate: () => overrides.navigate ?? (() => {}),
       useParams: () => ({ id: "record" }),
       useLocation: () => ({
-        pathname: "/app/maintenance/record",
+        pathname: overrides.profile?.userType === "CUSTOMER" ? "/portal/maintenance/record" : "/app/maintenance/record",
         state: overrides.entry,
         search: `?kind=${kind}`,
       }),
@@ -151,7 +160,7 @@ function setup(name, asset = dossier, kind = "plan", overrides = {}) {
       Pagination: "pagination",
     },
   });
-  return { calls, render: () => expand(h.render(mod[name])) };
+  return { calls, render: () => h.render(() => expand(mod[name](overrides.props ?? {}))) };
 }
 function text(tree) {
   if (typeof tree === "string" || typeof tree === "number") return String(tree);
@@ -330,12 +339,66 @@ test("maintenance record history filters only maintenance events, validates date
   assert.equal(query().toString(), "page=1&pageSize=20");
 });
 
+test("a plan merges generated tasks with fixed dates and opens only existing visits in place", async () => {
+  const task = {
+    id: "visit-1", scheduledDate: "2026-09-30", workOrderId: "wo-1",
+    status: "COMPLETED", completedAt: "2026-09-30T07:00:00Z",
+    completionSummary: { summary: "Đã vệ sinh" },
+  };
+  const s = setup("MaintenanceRecordPage", dossier, "plan", {
+    maintenance: { fixedDates: ["2026-09-30", "2026-12-31", "2027-03-31"] },
+    tasks: [task], task, journey: { replacements: [], workOrders: [], waitingFor: null },
+    workorders: async () => ({ workOrderNo: "WO-01", status: "COMPLETED", currentTechnicianId: "tech", currentTechnicianName: "Nguyễn Văn A" }),
+  });
+  const load = async () => { s.render(); await settle(); return s.render(); };
+  await load();
+  const page = await load();
+  const table = nodes(page, n => n.type === "table" && n.props["aria-label"] === "Các kỳ bảo trì")[0];
+  assert.deepEqual(nodes(table, n => n.type === "time").map(n => n.props.dateTime),
+    ["2026-09-30", "2026-12-31", "2027-03-31"]);
+  assert.equal(nodes(table, n => n.type === "button").length, 1);
+  assert.equal(s.calls.some(path => path.includes("/journey?")), false);
+  nodes(table, n => n.type === "button")[0].props.onClick();
+  await load();
+  const dialog = nodes(await load(), n => n.type === "admin-dialog")[0];
+  assert.match(dialog.props.title, /30\/09\/2026/);
+  assert.match(text(dialog), /Nguyễn Văn A/);
+  assert.match(text(dialog), /WO-01/);
+  assert.equal(nodes(dialog, n => n.type === "policy")[0].props.record.completionSummary.summary, "Đã vệ sinh");
+  nodes(dialog, n => n.props.children === "Lịch sử kỳ")[0].props.onClick();
+  assert.match(text(s.render()), /Chưa có hoạt động bảo trì/);
+  assert.ok(s.calls.some(path => path.startsWith("/maintenance-tasks/visit-1/journey?")));
+  dialog.props.close();
+  assert.equal(nodes(s.render(), n => n.type === "admin-dialog").length, 0);
+});
+
+test("a legacy task link opens the parent plan and visit without staff work orders for customers", async () => {
+  const navigations = [];
+  const s = setup("MaintenanceRecordPage", dossier, "task", {
+    profile: { userType: "CUSTOMER", roles: ["CUSTOMER_ADMIN"] },
+    task: { workOrderId: "private" },
+    navigate: (...args) => navigations.push(args),
+  });
+  for (let i = 0; i < 3; i++) { s.render(); await settle(); }
+  const tree = s.render();
+  assert.ok(s.calls.includes("/maintenance-plans/plan"));
+  assert.equal(nodes(tree, n => n.type === "attachments" && n.props.kind === "MAINTENANCE_RESULT")[0].props.taskId, "record");
+  assert.ok(s.calls.every(path => !path.startsWith("/work-orders/")));
+  assert.equal(nodes(tree, n => n.props.to?.startsWith("/app/work-orders/")).length, 0);
+  const dialog = nodes(tree, n => n.type === "admin-dialog")[0];
+  assert.match(dialog.props.title, /30\/09\/2026/);
+  dialog.props.close();
+  assert.equal(navigations[0][0], "/portal/maintenance/plan?kind=plan");
+  assert.equal(navigations[0][1].replace, true);
+});
+
 test("maintenance replacement remains pending, links recorded orders and never presents provisional ID as a created order", async () => {
   const s = setup("MaintenanceRecordPage", dossier, "task");
   s.render();
   await settle();
   s.render();
   await settle();
+  s.render(); await settle();
   const tree = s.render(),
     visible = text(tree);
   assert.ok(visible.includes("Đang chờ xác nhận tạo lệnh thay thế"));
@@ -355,4 +418,17 @@ test("maintenance replacement remains pending, links recorded orders and never p
       (n) => n.type === "a" && n.props.to === "/app/work-orders/old-order-uuid",
     ).length,
   );
+});
+test("the order opens visit details directly without a self-link or plan navigation", async () => {
+  const s = setup("OrderRecordDialog", dossier, "plan", {
+    props: { kind: "maintenance", id: "visit", orderId: "source", close() {} },
+    task: { workOrderId: "source" },
+    journey: { plan: { name: "Bảo trì máy" }, workOrders: [], replacements: [] },
+  });
+  for (let i = 0; i < 3; i++) { s.render(); await settle(); }
+  const tree = s.render();
+  assert.equal(nodes(tree, n => n.type === "admin-dialog").length, 1);
+  assert.equal(nodes(tree, n => n.props.to === "/app/work-orders/source").length, 0);
+  assert.ok(s.calls.some(p => p.startsWith("/maintenance-tasks/visit/journey?")));
+  assert.ok(!s.calls.some(p => p.startsWith("/maintenance-plans/")));
 });

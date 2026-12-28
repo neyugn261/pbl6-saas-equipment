@@ -1,3 +1,4 @@
+import { equipmentWhere } from './equipment-scope';
 import {
   ConflictException,
   Injectable,
@@ -5,7 +6,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { DataScope } from '@pbl6/auth';
-import { scopeWhere } from '@pbl6/auth';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId } from '@pbl6/service-kit';
 import {
@@ -87,7 +87,7 @@ function ownerWhere(
   query: EquipmentFilterOptionsQueryDto,
 ): Prisma.EquipmentWhereInput {
   return {
-    ...scopeWhere(scope),
+    ...equipmentWhere(scope),
     ...(scope.customerId === null && query.customerId
       ? { customerId: query.customerId }
       : {}),
@@ -102,9 +102,10 @@ function ownerWhere(
 @Injectable()
 export class EquipmentRepository {
   constructor(private readonly prisma: PrismaService) {}
-  async customerCounts(tenantId: string, ids: string[]) {
+  async customerCounts(scope: DataScope, ids: string[]) {
+    const { tenantId } = scope;
     const today = dbDate(todayInVietnam());
-    const where = { tenantId, customerId: { in: ids } };
+    const where = { ...equipmentWhere(scope), customerId: { in: ids } };
     const [totals, warranty] = await Promise.all([
       this.prisma.equipment.groupBy({
         by: ['customerId'],
@@ -319,6 +320,8 @@ export class EquipmentRepository {
           },
         },
       });
+    const { AND: responsibility, ...owner } = ownerWhere(scope, query);
+    if (responsibility) filterAnd.push(...(Array.isArray(responsibility) ? responsibility : [responsibility]));
     const where: Prisma.EquipmentWhereInput = {
       ...(query.soldBranchId ? { soldBranchId: query.soldBranchId } : {}),
       ...(query.serviceBranchId
@@ -329,7 +332,8 @@ export class EquipmentRepository {
         : query.registrationStatus
           ? { registration: { is: { status: query.registrationStatus } } }
           : {}),
-      ...ownerWhere(scope, query),
+      ...owner,
+      ...(filterAnd.length ? { AND: filterAnd } : {}),
       ...(query.modelId ? { modelId: query.modelId } : {}),
       ...(query.locationId ? { locationId: query.locationId } : {}),
       ...(query.status ? { status: query.status } : {}),
@@ -348,7 +352,6 @@ export class EquipmentRepository {
             ],
           }
         : {}),
-      ...(filterAnd.length ? { AND: filterAnd } : {}),
     };
     const field = query.sort.startsWith('-') ? query.sort.slice(1) : query.sort;
     const direction = query.sort.startsWith('-') ? 'desc' : 'asc';
@@ -447,7 +450,7 @@ export class EquipmentRepository {
   findScoped(scope: DataScope, id: string): Promise<Equipment | null> {
     return this.prisma.equipment.findFirst({
       where: {
-        ...scopeWhere(scope),
+        ...equipmentWhere(scope),
         ...(scope.customerSiteId
           ? { customerSiteId: scope.customerSiteId }
           : {}),
@@ -490,7 +493,7 @@ export class EquipmentRepository {
   locationCounts(scope: DataScope) {
     return this.prisma.equipment.groupBy({
       by: ['locationId'],
-      where: { ...scopeWhere(scope), customerSiteId: scope.customerSiteId },
+      where: { ...equipmentWhere(scope), customerSiteId: scope.customerSiteId },
       _count: true,
     });
   }
@@ -498,7 +501,7 @@ export class EquipmentRepository {
   findDetail(scope: DataScope, id: string): Promise<EquipmentDetailRow | null> {
     return this.prisma.equipment.findFirst({
       where: {
-        ...scopeWhere(scope),
+        ...equipmentWhere(scope),
         ...(scope.customerSiteId
           ? { customerSiteId: scope.customerSiteId }
           : {}),
@@ -648,7 +651,7 @@ export class EquipmentRepository {
       await tx.$queryRaw`SELECT id FROM equipments WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const before = await tx.equipment.findFirst({
         where: {
-          ...scopeWhere(scope),
+          ...equipmentWhere(scope),
           ...(scope.customerSiteId
             ? { customerSiteId: scope.customerSiteId }
             : {}),

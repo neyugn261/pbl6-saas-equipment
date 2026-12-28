@@ -8,21 +8,36 @@ tài khoản đó tham gia nhiều cơ sở. Khi nâng cấp, chỉ các liên k
 và còn hiệu lực được chuyển sang ACTIVE. Tài khoản chỉ gắn với doanh nghiệp không tự có quyền tại mọi cơ sở.
 Organization xác định thành viên và quản lý theo cơ sở. Identity cung cấp tên, email, vai trò và trạng thái của các tài khoản trong phạm vi đó.
 
+## Cập nhật luồng QR hiện hành
+
+Từ phiên bản hiện hành, người quét QR có thể là bất kỳ ai phát hiện sự cố và
+không cần tài khoản trong hệ thống. `CUSTOMER_USER` không còn được cấp mới,
+không còn tài khoản trong seed demo và không còn trang làm việc riêng trên web.
+Customer Admin và Customer Site Manager là hai vai trò khách hàng xử lý báo lỗi
+sau khi xác minh. Định nghĩa role và API thành viên cũ vẫn được giữ để đọc dữ
+liệu lịch sử và bảo đảm tương thích migration, nhưng không được dùng cho luồng
+mới.
+
+QR công khai trả về biểu mẫu có chữ ký, hết hạn sau 15 phút. Mỗi biểu mẫu chỉ
+được gửi một lần, giới hạn 30 lần đọc và 5 lần gửi mỗi phút theo cặp QR/IP.
+Mô tả bắt buộc dài 10–4.000 ký tự. Báo lỗi đang mở có cùng mô tả đã chuẩn hóa
+trên cùng thiết bị sẽ bị từ chối. Biểu mẫu tạo bản ghi chờ xác minh, không tạo
+Service Request hoặc Work Order trực tiếp. CAPTCHA, OTP, nhận diện thiết bị,
+Redis throttling và tải ảnh ẩn danh nằm ngoài phạm vi PBL6.
+
 ## Customer Portal trên điện thoại và máy tính
 
 1. Mỗi cơ sở có tối đa một quản lý đang được phân công. Customer Admin xem nhân sự theo cơ sở trong toàn doanh nghiệp. Site Manager chỉ xem nhân sự tại cơ sở được giao. Customer Admin có thể mời tài khoản mới thay quản lý trong Nhân sự. Không hỗ trợ thu hồi riêng phân công tại cơ sở đang hoạt động. Khi thay người, cả hai tài khoản đều giữ vai trò CUSTOMER_SITE_MANAGER. Quyền tại cơ sở chỉ áp dụng cho người có phân công ACTIVE. Identity kiểm tra mã người cũ và phiên bản phân công trước khi mời. Organization kiểm tra lại cả hai khi thay phân công trong một giao dịch. Người cũ mất quyền ngay khi giao dịch thành công, không chờ kích hoạt tài khoản mới. Thử lại cùng provisionKey chỉ đọc trạng thái phân công.
-   Cả hai được mời nhân viên. Organization kiểm tra cơ sở, Identity chỉ tạo CUSTOMER_USER và gửi lời mời kích hoạt. Organization liên kết nhân viên với doanh nghiệp và cơ sở. Quản lý không có quyền đổi vai trò hay khóa tài khoản toàn doanh nghiệp.
-2. Site Manager hoặc Customer Admin có thể thêm tài khoản CUSTOMER_USER đã kích hoạt của cùng doanh nghiệp bằng email.
-   Mỗi cặp tài khoản và cơ sở chỉ có một dòng. Cấp quyền tạo hoặc cập nhật thành ACTIVE, thu hồi chuyển thành REVOKED.
-   QR chỉ nhận diện thiết bị. Người chưa có quyền liên hệ quản lý cơ sở hoặc Customer Admin. Dữ liệu PENDING và REJECTED cũ được giữ lại, không cấp quyền và không chặn ngừng cơ sở.
-3. Khi quét, tải ảnh và gửi, backend xác thực phạm vi theo tài khoản và cơ sở hiện tại của thiết bị.
-   Chỉ người có quyền ACTIVE mới gửi được. Nếu chưa phân công Site Manager, báo lỗi đi thẳng tới Customer Admin.
-   Chặn báo lỗi đang mở của cùng người cho cùng máy. Tối đa 3 báo lỗi thành công mỗi phút mỗi tài khoản thành viên.
-4. Cả ba vai trò được gửi báo lỗi. Báo lỗi SITE_PENDING thông báo cho Site Manager đúng cơ sở. Site Manager hoặc Customer Admin chọn REJECTED, CLOSED hoặc gửi yêu cầu trực tiếp bằng forward.
+   Việc mời nhân viên theo cơ sở chỉ còn áp dụng cho dữ liệu lịch sử. Không cấp mới CUSTOMER_USER và không dùng thành viên cơ sở để nhận báo lỗi.
+2. Mỗi cơ sở có tối đa một Customer Site Manager đang được phân công. Customer Admin thay người quản lý trực tiếp trong Nhân sự; không có thao tác thu hồi riêng để tạo cơ sở không có người phụ trách.
+   Quan hệ CUSTOMER_USER cũ chỉ được giữ để đọc dữ liệu lịch sử và migration.
+3. Khi quét QR công khai, backend xác thực chữ ký biểu mẫu, thời hạn và giới hạn theo QR/IP. Người gửi không cần đăng nhập, không tải ảnh ẩn danh và không tạo Service Request trực tiếp.
+   Hệ thống từ chối mô tả trùng với báo lỗi đang mở của cùng thiết bị.
+4. Hai vai trò khách hàng được gửi báo lỗi sau khi xác minh. Báo lỗi QR mới ở trạng thái chờ xác minh. Customer Site Manager hoặc Customer Admin chọn REJECTED, CLOSED hoặc gửi yêu cầu trực tiếp bằng forward.
    Bỏ quyết định chuyển cấp. Chuẩn hóa ESCALATED thành null, bỏ site_note, giữ người xác minh để bảo toàn phạm vi đọc, kết quả cuối trong review_note và liên kết yêu cầu dịch vụ. Khi forward từ WAITING, lưu người xác minh và bỏ trạng thái chờ trong cùng giao dịch tạo yêu cầu. Hai lệnh đồng thời chỉ tạo một yêu cầu.
-   Tài khoản thành viên chỉ xem báo lỗi của mình trong cơ sở đang có quyền. Quản lý kế nhiệm xem việc còn mở.
+   Customer Admin xem toàn doanh nghiệp, còn Customer Site Manager chỉ xem cơ sở được giao.
    Site Manager và Customer Admin tạo yêu cầu trực tiếp, bổ sung thông tin và theo dõi bảo trì. Chỉ Customer Admin phản hồi dự toán. Customer Admin chọn cơ sở trên bàn Quản lý cơ sở và giữ nguyên danh tính. Backend kiểm tra phân công Site Manager và giới hạn yêu cầu theo cơ sở hiện tại của thiết bị qua Asset Service.
-5. Trang QR công khai nếu nhà cung cấp đã bật vẫn có biểu mẫu liên hệ riêng. Biểu mẫu đó không tạo Issue Report hay Service Request.
+5. Trang QR công khai nếu nhà cung cấp đã bật có biểu mẫu liên hệ riêng. Biểu mẫu tạo bản ghi `PublicQrInquiry` chờ xác minh, không tạo Issue Report hay Service Request.
    Ứng dụng Flutter phục vụ kỹ thuật viên. Camera điện thoại mở đường dẫn web trên tem.
 
 ## Nhu cầu hỗ trợ khi tạo Service Request

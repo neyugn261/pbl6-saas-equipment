@@ -27,6 +27,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     tenantId,
     userId: actorId,
   });
+  const admin = signTestAccessToken({ role: 'TENANT_ADMIN', tenantId });
   const foreign = signTestAccessToken({
     role: 'SERVICE_MANAGER',
     tenantId: randomUUID(),
@@ -50,6 +51,16 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
     defaultModelId: modelId,
     csv: `assetCode,serialNumber\n${randomUUID()},${randomUUID()}\n${randomUUID()},${randomUUID()}`,
   });
+  const excelBatch = () => ({
+    customerId, customerSiteId: siteId, deliveryMethod: 'CUSTOMER_SITE',
+    rows: [1, 2].map(() => ({
+      modelId, assetCode: randomUUID(), serialNumber: randomUUID(),
+      serviceCommitment: {
+        source: 'SELLER_WORKBOOK', batchCode: 'TEST-QR', sellerHandoverStatus: 'PENDING',
+        warranty: { status: 'UNKNOWN' }, maintenance: { status: 'NO' },
+      },
+    })),
+  });
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(EventsService)
@@ -65,6 +76,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       })
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue({
+        equipmentSites: async (id: string) => ({ assigned: id === branchId ? [siteId, secondSiteId] : [], unassigned: [unallocatedSiteId] }),
         getCustomer: async (id: string, p: { tenantId: string }) =>
           (id === customerId || id === secondCustomerId) && p.tenantId === tenantId
             ? { id, status: 'ACTIVE', code: 'TEST', name: 'Test customer' }
@@ -100,6 +112,10 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
         },
       })
     ).id;
+    await db.catalogueWarranty.create({ data: {
+      tenantId, modelId, code: 'TEST', revision: '1', isCurrent: true,
+      body: { status: 'NO' }, createdBy: actorId,
+    } });
     equipmentId = (
       await db.equipment.create({
         data: {
@@ -122,16 +138,63 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
   afterAll(async () => {
     await app?.close();
   });
+  it('applies equipment responsibility before pagination, dossier, writes, warranty and QR access', async () => {
+    const http = request(app.getHttpServer());
+    const path = '/equipment/' + equipmentId;
+    for (const suffix of ['', '/dossier', '/responsibility', '/history', '/warranties',
+      '/warranty-status', '/qr-codes', '/qr-codes/public', '/applied-policies', '/service-entitlements']) {
+      await http.get(path + suffix).set(headers(otherBranch)).expect(404);
+    }
+    await http.patch(path).set(headers(otherBranch)).send({ displayName: 'Blocked', reason: 'Wrong branch' }).expect(404);
+    await http.post(path + '/qr-codes').set(headers(otherBranch)).expect(404);
+    await http.delete(path + '/qr-codes').set(headers(otherBranch)).expect(404);
+    await http.get('/qr/' + token).set(headers(otherBranch)).expect(404);
+    for (const actor of [manager, admin]) {
+      await http.get(path).set(headers(actor)).expect(200);
+      const result = await http.get(path + '/qr-codes/public').set(headers(actor)).expect(200);
+      expect(result.body.hasQr).toBe(true);
+    }
+    await http.post(path + '/qr-codes').set(headers()).set('If-None-Match', '*').expect(412);
+    const current = await http.get(path + '/qr-codes').set(headers()).expect(200);
+    expect(current.body.code.token).toBe(token);
+    const search = '/equipment?q=PRIVATE-SERIAL&pageSize=1';
+    const denied = await http.get(search).set(headers(otherBranch)).expect(200);
+    expect(denied.body).toMatchObject({ items: [], total: 0, summary: { active: 0 } });
+    const allowed = await http.get(search).set(headers()).expect(200);
+    expect(allowed.body.items[0].id).toBe(equipmentId);
+  });
+  it('prefers an explicit branch, then the site, then the sale, and leaves unallocated equipment to admins', async () => {
+    const another = randomUUID();
+    const http = request(app.getHttpServer());
+    for (const [site, service, sold, allowed] of [
+      [siteId, another, branchId, false],
+      [siteId, null, another, true],
+      [unallocatedSiteId, branchId, another, true],
+      [unallocatedSiteId, null, branchId, true],
+      [unallocatedSiteId, null, null, false],
+    ] as const) {
+      const item = await db.equipment.create({ data: {
+        tenantId, customerId, modelId, assetCode: randomUUID(), serialNumber: randomUUID(),
+        customerSiteId: site, serviceBranchId: service, soldBranchId: sold,
+      } });
+      const path = '/equipment/' + item.id;
+      await http.get(path).set(headers()).expect(allowed ? 200 : 404);
+      await http.get(path + '/qr-codes/public').set(headers()).expect(allowed ? 200 : 404);
+      await http.get(path).set(headers(admin)).expect(200);
+      const list = await http.get('/equipment?q=' + item.assetCode).set(headers()).expect(200);
+      expect(list.body.total).toBe(allowed ? 1 : 0);
+    }
+  });
   it('previews without writes and imports an atomic batch of drafts with replay', async () => {
-    const input = batch(),
-      key = randomUUID(),
+    const input = excelBatch();
+    const key = randomUUID(),
       before = await db.equipment.count({ where: { tenantId } });
     const preview = await request(app.getHttpServer())
       .post('/bulk-handovers/preview')
       .set(headers())
       .send(input)
       .expect(201);
-    expect(preview.body.valid).toBe(true);
+    expect(preview.body).toMatchObject({ valid: true });
     expect(await db.equipment.count({ where: { tenantId } })).toBe(before);
     const created = await request(app.getHttpServer())
       .post('/bulk-handovers')
@@ -140,6 +203,22 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .send(input)
       .expect(201);
     expect(created.body.registrations).toHaveLength(2);
+    const path = '/equipment/' + created.body.registrations[0].equipmentId;
+    const settings = await request(app.getHttpServer()).get(path + '/qr-codes/public').set(headers()).expect(200);
+    expect(settings.body).toMatchObject({ hasQr: true, enabled: true, acceptingInquiries: true });
+    const ids = created.body.registrations.map((r: { equipmentId: string }) => r.equipmentId);
+    const where = { tenantId, equipmentId: { in: ids } };
+    const codes = () => db.equipmentQrCode.findMany({ where, orderBy: { equipmentId: 'asc' } });
+    const issued = await codes();
+    expect(issued).toHaveLength(2);
+    expect(new Set(issued.map(qr => qr.token)).size).toBe(2);
+    for (const qr of issued) {
+      expect(qr.publicBranchId).toBe(branchId);
+      expect(JSON.stringify(created.body)).not.toContain(qr.token);
+      await request(app.getHttpServer()).get('/public/equipment-by-qr/' + qr.token).expect(200);
+    }
+    await request(app.getHttpServer()).get('/equipment-registrations/' + created.body.registrations[0].id)
+      .set(headers(otherBranch)).expect(404);
     expect(
       created.body.registrations.every(
         (r: { status: string }) => r.status === 'DRAFT',
@@ -152,6 +231,14 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .send(input)
       .expect(201);
     expect(replay.body).toEqual(created.body);
+    expect(await codes()).toEqual(issued);
+    const http = request(app.getHttpServer());
+    await http.put(path + '/qr-codes/public').set(headers()).send({ enabled: false }).expect(200);
+    await http.delete('/equipment/' + ids[1] + '/qr-codes').set(headers()).expect(204);
+    const beforeReimport = await codes();
+    await http.post('/bulk-handovers').set(headers()).set('Idempotency-Key', randomUUID()).send(input).expect(201);
+    expect(await codes()).toEqual(beforeReimport);
+    expect(await db.equipmentHistory.count({ where: { ...where, eventType: 'QR_CREATED' } })).toBe(2);
     expect(await db.warranty.count({ where: { tenantId } })).toBe(0);
     await request(app.getHttpServer())
       .post('/bulk-handovers')
@@ -164,10 +251,33 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .set(headers(foreign))
       .expect(404);
   });
+  it('issues QR only for the successful delivered row of a partial workbook', async () => {
+    const input = excelBatch();
+    const rows = input.rows.map((row, index) => ({
+      ...row,
+      handoverDate: index === 0 ? '2025-10-01' : '2099-10-01',
+      serviceCommitment: { ...row.serviceCommitment, sellerHandoverStatus: 'DELIVERED' },
+    }));
+    const beforeQr = await db.equipmentQrCode.count({ where: { tenantId } });
+    const result = await request(app.getHttpServer()).post('/bulk-handovers')
+      .set(headers()).set('Idempotency-Key', randomUUID())
+      .send({ ...input, rows, allowPartial: true }).expect(201);
+    expect(result.body.status).toBe('PARTIAL');
+    expect(result.body.registrations).toHaveLength(1);
+    const [registration] = result.body.registrations;
+    expect(registration.status).toBe('COMPLETED');
+    expect(await db.equipmentQrCode.count({ where: { tenantId } })).toBe(beforeQr + 1);
+    const path = '/equipment/' + registration.equipmentId + '/qr-codes';
+    const qr = await request(app.getHttpServer()).get(path).set(headers()).expect(200);
+    expect(qr.body).toMatchObject({ state: 'ACTIVE', canPrint: true });
+    const landing = await request(app.getHttpServer()).get('/public/equipment-by-qr/' + qr.body.code.token).expect(200);
+    expect(landing.body.formToken).toBeTruthy();
+  });
   it('rolls back every row when a later registration fails', async () => {
     const registrations = app.get(RegistrationService),
       original = registrations.create.bind(registrations);
     const before = await db.equipment.count({ where: { tenantId } });
+    const beforeQr = await db.equipmentQrCode.count({ where: { tenantId } });
     const spy = jest
       .spyOn(registrations, 'create')
       .mockImplementationOnce(original)
@@ -176,13 +286,14 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       .post('/bulk-handovers')
       .set(headers())
       .set('Idempotency-Key', randomUUID())
-      .send(batch())
+      .send(excelBatch())
       .expect(500);
     spy.mockRestore();
+    expect(await db.equipmentQrCode.count({ where: { tenantId } })).toBe(beforeQr);
     expect(await db.equipment.count({ where: { tenantId } })).toBe(before);
   });
   it('serializes simultaneous retries of the same batch without creating extra machines', async () => {
-    const input = batch(),
+    const input = excelBatch(),
       key = randomUUID();
     const before = await db.equipment.count({ where: { tenantId } });
     const values = await Promise.all(
@@ -449,7 +560,7 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
         assetCode: randomUUID(), serialNumber: randomUUID() },
     });
     const { body: issued } = await request(app.getHttpServer())
-      .post(`/equipment/${item.id}/qr-codes`).set(headers()).expect(201);
+      .post(`/equipment/${item.id}/qr-codes`).set(headers(admin)).expect(201);
     const url = `/public/equipment-by-qr/${issued.token}`;
     const { body } = await request(app.getHttpServer()).get(url).expect(200);
     expect(body).toMatchObject({ name: 'Public model', formToken: null, formExpiresAt: null });
@@ -487,6 +598,14 @@ describe('Minh UX Asset — real HTTP and PostgreSQL; Organization is an explici
       'status',
     ]);
     const id = responses[0].body.reference;
+    const freshLanding = await request(app.getHttpServer())
+      .get(`/public/equipment-by-qr/${token}`)
+      .expect(200);
+    const duplicate = await request(app.getHttpServer())
+      .post(`/public/equipment-by-qr/${token}/inquiries`)
+      .send({ ...body, formToken: freshLanding.body.formToken })
+      .expect(409);
+    expect(duplicate.body.code).toBe('PUBLIC_QR_DUPLICATE_OPEN_INQUIRY');
     await request(app.getHttpServer())
       .post(`/public/equipment-by-qr/${token}/inquiries`)
       .send({ ...body, description: 'Different report under same token' })

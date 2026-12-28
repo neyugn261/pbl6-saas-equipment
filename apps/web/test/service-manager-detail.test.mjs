@@ -12,7 +12,7 @@ function setup(order, mutation = async () => ({}), sources = {}) {
   const data = tab.load("features/workspace/service-detail-data.ts");
   tab.session.useSession = () => ({profile:{id:"manager",userType:"TENANT_STAFF",roles:["SERVICE_MANAGER"]}});
   const module = tab.load("features/workspace/ServiceManagerWorkOrder.tsx", {
-    react: h.react,
+    react: { ...h.react, lazy: () => "order-record-dialog", Suspense: "suspense" },
     "react/jsx-runtime": h.jsx,
     "react-router-dom": { Link: "a", Navigate:"redirect", useLocation:()=>({state:{returnTo:"/app/dashboard?tab=maintenance"}}), useParams: () => ({ id: "order" }) },
     "lucide-react": {
@@ -388,4 +388,20 @@ test("completed work shows available results and assignment history without an e
   assert.equal(nodes(tree,n=>n.props.title==="Lịch sử phân công").length,1);
   assert.equal(nodes(tree,n=>n.props.title==="Lịch sử xử lý").length,0);
   assert.equal(nodes(tree,n=>n.props.id==="order-parts").length,0);
+});
+test("related records open a dialog in place and keep the current work order", () => {
+  const s = setup({ ...editable, serviceRequestId: null, maintenanceTaskId: "task", equipmentId: "eq" });
+  const block = nodes(s.page(), n => n.type?.name === "RelatedRecords")[0];
+  const render = () => s.h.render(block.type, block.props);
+  for (const [index, kind, id] of [[0, "maintenance", "task"], [1, "equipment", "eq"]]) {
+    const page = render();
+    assert.equal(nodes(page, n => n.type === "a").length, 0);
+    nodes(page, n => n.props["aria-haspopup"] === "dialog")[index].props.onClick();
+    const dialog = nodes(render(), n => n.type === "order-record-dialog")[0];
+    assert.equal(dialog.props.kind, kind);
+    assert.equal(dialog.props.id, id);
+    assert.equal(dialog.props.orderId, "order");
+    dialog.props.close();
+    assert.equal(nodes(render(), n => n.type === "order-record-dialog").length, 0);
+  }
 });

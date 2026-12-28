@@ -14,9 +14,9 @@ import {
 import { instant, todayVN, vnLocal } from "./service-request/dispatch-calendar";
 import { DirectoryPicker } from "../../routes/registration-shared";
 import { PriorityBadge } from "../../components/Badges";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye } from "lucide-react";
 import { api, ApiError } from "../../api/client";
 import { getSessionGeneration, useSession } from "../../auth/session";
 import { technicianName } from "../../display-names";
@@ -40,12 +40,45 @@ import {
   RefreshButton,
   ServiceCard,
   ServiceFacts,
-  ServiceLink,
   ServiceNotice,
   ServiceProgress,
 } from "./ServiceDetailUI";
 import "./service-request/service-request-workspace.css";
 import "./work-order-workspace.css";
+
+const OrderRecordDialog = lazy(() =>
+  import("../../routes/M2Pages").then(({ OrderRecordDialog }) => ({ default: OrderRecordDialog })),
+);
+
+type OrderRecord = { kind: "request" | "maintenance" | "equipment"; id: string };
+
+function RelatedRecords({ order, orderId, refresh }: { order: Row; orderId: string; refresh: () => void }) {
+  const [selected, setSelected] = useState<OrderRecord | null>(null);
+  const records = [
+    { kind: "request", id: order.serviceRequestId, label: "Yêu cầu dịch vụ gốc" },
+    { kind: "maintenance", id: order.maintenanceTaskId, label: "Kỳ bảo trì gốc" },
+    { kind: "equipment", id: order.equipmentId, label: "Lịch sử thiết bị đã ghi nhận" },
+  ] as const;
+  if (!records.some(record => record.id)) return null;
+  return (
+    <ServiceCard title="Hồ sơ liên quan">
+      {records.map(({ kind, id, label }) => id ? (
+        <button key={kind} type="button" className="sd-related-link wo-record-button"
+          aria-haspopup="dialog" onClick={() => setSelected({ kind, id: String(id) })}>
+          {label}<Eye size={16} aria-hidden="true" />
+        </button>
+      ) : null)}
+      {selected && (
+        <Suspense fallback={<p role="status">Đang tải hồ sơ…</p>}>
+          <OrderRecordDialog {...selected} orderId={orderId} close={(updated) => {
+            setSelected(null);
+            if (updated) refresh();
+          }} />
+        </Suspense>
+      )}
+    </ServiceCard>
+  );
+}
 
 type Source = { status: string; data: Row | null };
 function sliceRows(source: unknown): Row[] {
@@ -965,6 +998,7 @@ export default function ServiceManagerWorkOrder({
                       Boolean(reportSlice.data) && (
                         <AttachmentsPanel
                           kind="SERVICE_REPORT"
+                          canUpload={manager && completed}
                           workOrderId={id}
                           title="Tài liệu kèm báo cáo"
                           refreshKey={revision}
@@ -1158,27 +1192,7 @@ export default function ServiceManagerWorkOrder({
                     )}
                   </div>
                 )}
-                {!embedded && <ServiceCard title="Hồ sơ liên quan">
-                  {Boolean(row.serviceRequestId) && (
-                    <ServiceLink
-                      to={`/app/service-requests/${row.serviceRequestId}`}
-                    >
-                      Yêu cầu dịch vụ gốc
-                    </ServiceLink>
-                  )}
-                  {Boolean(row.maintenanceTaskId) && (
-                    <ServiceLink
-                      to={`/app/maintenance/${row.maintenanceTaskId}?kind=task`}
-                    >
-                      Công việc bảo trì gốc
-                    </ServiceLink>
-                  )}
-                  <ServiceLink
-                    to={`/app/equipment/${row.equipmentId}/timeline`}
-                  >
-                    Lịch sử thiết bị đã ghi nhận
-                  </ServiceLink>
-                </ServiceCard>}
+                {!embedded && <RelatedRecords key={id} order={row} orderId={id} refresh={refresh} />}
               </aside>
             </div>
             {(completed || hasReport) && (

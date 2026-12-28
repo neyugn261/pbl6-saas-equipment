@@ -172,6 +172,7 @@ describe('Model catalogue → selected package → actual service schedules (two
       .useValue(fixtureBranchContext())
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue({
+        equipmentSites: async () => ({ assigned: [siteId, secondSiteId], unassigned: [] }),
         getCustomer: async (id: string, p: { tenantId: string }) =>
           id === customerId && p.tenantId === tenantId
             ? { id, status: 'ACTIVE' }

@@ -61,6 +61,9 @@ export class PatchPlanDto {
   @ValidateIf(optional) @IsIn(statuses) status?: string;
 }
 export class ListPlansDto extends PaginationQueryDto {
+  @ValidateIf(optional)
+  @IsIn(['PENDING', 'WORK_ORDER_CREATED', 'COMPLETED', 'FAILED', 'CANCELLED', 'FAILED_CHECKS'])
+  taskStatus?: string;
   @ValidateIf(optional) @IsIn(['7', '15', '30']) dueDays?: string;
   @ValidateIf(optional) @IsString() @MaxLength(100) q?: string;
   @ValidateIf(optional) @IsUUID() siteId?: string;

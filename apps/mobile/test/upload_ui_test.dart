@@ -72,6 +72,22 @@ void main() {
   Widget screen(WorkspaceRepository repo) => MaterialApp(
     home: JobReadScreen(repo: repo, id: orderId),
   );
+  testWidgets('technician shares an attachment directly with the customer', (t) async {
+    final backend = UploadBackend();
+    final workspace = repo(backend, MemoryWorkspaceStore(), MemoryUploadFiles());
+    addTearDown(workspace.dispose);
+    await t.pumpWidget(screen(workspace));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Tệp'));
+    await tap(t, find.byKey(const Key('attachment-pick-wo-camera')));
+    expect(workspace.pendingUploads[orderId]!.shareWithCustomer, isFalse);
+    await tap(t, find.text('Nội bộ và khách hàng'));
+    final draft = workspace.pendingUploads[orderId]!;
+    expect(AttachmentAttempt.restore(draft.toJson(), draft.bytes).shareWithCustomer, isTrue);
+    await tap(t, find.byKey(const Key('attachment-resume')));
+    expect(backend.prepared?['visibility'], 'CUSTOMER');
+  });
+
   testWidgets(
     'selection stages a durable preview without POST; WO cannot complete with unsent evidence',
     (t) async {

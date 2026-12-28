@@ -6,7 +6,10 @@ info:
     ADR 0012 INITIAL_SETUP_LINKED audit entries are staff-only and excluded from
     customer history pages/counts, including explicit event filters.
     ADR 0010 supplement to maintenance.yaml, owned by Minh. All endpoints require
-    maintenance:read; CUSTOMER is limited to CUSTOMER_ADMIN by current RBAC.
+    maintenance:read. Service Managers see only the primary branch of the caller,
+    including counts, plan history and task journeys. Tenant Admin sees all branches
+    within the tenant. Customer Admin is scoped to the customer, and Customer Site
+    Manager to the assigned customer site.
     Scope follows the current local Plan customer snapshot. Snapshots are eventually
     consistent with Asset moves. Entry context preserves the Plan/site/schedule at
     recording; task customer/site remains its creation-time snapshot.
@@ -19,7 +22,10 @@ paths:
     get:
       summary: Exact counts, earliest active due date, overdue work and bounded attention preview
       x-permissions: [maintenance:read]
-      parameters: [{ name: equipmentId, in: query, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: equipmentId, in: query, schema: { type: string, format: uuid } }
+        - { name: branchId, in: query, description: Optional Tenant Admin filter, schema: { type: string, format: uuid } }
+        - { name: siteId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Scoped aggregate computed over all matching rows, independent of preview truncation
@@ -32,6 +38,8 @@ paths:
       summary: Global scoped Plan/Task audit feed
       x-permissions: [maintenance:read]
       parameters: &HistoryParameters
+        - { name: branchId, in: query, description: Staff only within authorized branches, schema: { type: string, format: uuid } }
+        - { name: siteId, in: query, schema: { type: string, format: uuid } }
         - { $ref: './maintenance.yaml#/components/parameters/Page' }
         - { $ref: './maintenance.yaml#/components/parameters/PageSize' }
         - { name: equipmentId, in: query, schema: { type: string, format: uuid } }

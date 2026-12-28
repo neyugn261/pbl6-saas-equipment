@@ -20,7 +20,6 @@ import type { PrepareAttachmentDto } from './attachment.dto';
 import { storageUnavailable } from './attachment-storage';
 import {
   assertMutation,
-  assertVisibility,
   ATTEMPT_LEASE_MS,
   CLEANUP_GRACE_MS,
   fingerprint,
@@ -197,12 +196,10 @@ export class AttachmentsRepository {
             });
           }
           this.assertIntentOpen(upload, now);
-          assertMutation(p, parent);
-          assertVisibility(p, input.visibility ?? 'INTERNAL');
+          assertMutation(p, parent, 'upload');
           return upload;
         }
-        assertMutation(p, parent);
-        assertVisibility(p, input.visibility ?? 'INTERNAL');
+        assertMutation(p, parent, 'upload');
         const attached =
           type === 'WORK_ORDER'
             ? await tx.workOrderAttachment.count({
@@ -301,8 +298,7 @@ export class AttachmentsRepository {
           if (upload.status === 'ATTACHED')
             return { upload, attachment: await this.result(tx, upload) };
           this.assertIntentOpen(upload, now);
-          assertMutation(p, parent);
-          assertVisibility(p, upload.visibility);
+          assertMutation(p, parent, 'upload');
           if (upload.leaseExpiresAt && upload.leaseExpiresAt > now)
             throw conflict(
               'UPLOAD_IN_PROGRESS',
@@ -346,8 +342,7 @@ export class AttachmentsRepository {
         const upload = await this.lockUpload(tx, attempt.id);
         if (upload.status === 'ATTACHED') return this.result(tx, upload);
         this.assertIntentOpen(upload, now);
-        assertMutation(p, parent);
-        assertVisibility(p, upload.visibility);
+        assertMutation(p, parent, 'upload');
         if (
           !sameUuid(upload.uploadedBy, p.userId) ||
           upload.attemptId !== attempt.attemptId ||

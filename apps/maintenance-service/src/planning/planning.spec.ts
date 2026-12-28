@@ -414,5 +414,23 @@ describe('K1 PlanningService.queue deduplication & filtering', () => {
     expect(res.items[0].equipmentId).toBe(EQ_ID);
     expect(res.items[0].planningState).toBe('WAITING_PLANNING');
     expect(res.counts.waitingPlanning).toBe(1);
+
+    const manager = createPrincipal();
+    const unassigned = await service.queue(manager, { page: 1, pageSize: 20 });
+    expect(unassigned.items).toHaveLength(0);
+    expect(unassigned.groups).toHaveLength(0);
+    expect(unassigned.counts.waitingPlanning).toBe(0);
+    const branches = jest.spyOn(
+      service as unknown as { resolveSiteDefaultBranches: () => Promise<Map<string, string>> },
+      'resolveSiteDefaultBranches',
+    );
+    branches.mockResolvedValue(new Map([[`${CUST_ID}:${SITE_ID}`, BRANCH_ID]]));
+    const own = await service.queue(manager, { page: 1, pageSize: 20 });
+    expect(own.items).toHaveLength(1);
+    expect(own.counts.waitingPlanning).toBe(1);
+    branches.mockResolvedValue(new Map([[`${CUST_ID}:${SITE_ID}`, 'other']]));
+    const other = await service.queue(manager, { page: 1, pageSize: 20 });
+    expect(other.items).toHaveLength(0);
+    expect(other.counts.waitingPlanning).toBe(0);
   });
 });

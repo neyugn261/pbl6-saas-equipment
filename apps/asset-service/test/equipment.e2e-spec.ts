@@ -26,6 +26,10 @@ const siteB = '00000000-0000-4000-8000-000000000202';
 const locationA = '00000000-0000-4000-8000-000000000301';
 const modelA = '00000000-0000-4000-8000-000000000401';
 const equipmentId = '00000000-0000-4000-8000-000000000501';
+const staffScope = {
+  tenantId: tenantA, customerId: null,
+  routing: { branchId: FIXTURE_BRANCH, assigned: [siteA], unassigned: [siteB] },
+};
 const staff = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId: tenantA });
 const staffB = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId: tenantB });
 const dispatcher = signTestAccessToken({ role: 'DISPATCHER', tenantId: tenantA });
@@ -35,7 +39,7 @@ const now = new Date('2026-10-21T00:00:00.000Z');
 const equipmentRow = (overrides: Record<string, unknown> = {}) => ({
   id: equipmentId, tenantId: tenantA, modelId: modelA, customerId: customerA,
   customerSiteId: siteA, locationId: locationA, assetCode: 'P-01', serialNumber: 'S-01',
-  snapshotVersion: 0,
+  snapshotVersion: 0, soldBranchId: FIXTURE_BRANCH,
   installationDate: null, handoverDate: null, status: 'ACTIVE', createdAt: now, updatedAt: now,
   ...overrides,
 });
@@ -222,11 +226,11 @@ describe('equipment HTTP contract (e2e)', () => {
     await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ customerSiteId: siteB }).expect(200);
     expect(repository.patchWithHistory).toHaveBeenCalledWith(
-      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { customerSiteId: siteB }, undefined, ['SERVICE_MANAGER'], undefined, undefined, undefined);
+      staffScope, equipmentId, expect.any(String), { customerSiteId: siteB }, undefined, ['SERVICE_MANAGER'], undefined, undefined, undefined);
     await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ locationId: locationA }).expect(200);
     expect(repository.patchWithHistory).toHaveBeenCalledWith(
-      { tenantId: tenantA, customerId: null }, equipmentId, expect.any(String), { locationId: locationA }, siteA, ['SERVICE_MANAGER'], undefined, undefined, undefined);
+      staffScope, equipmentId, expect.any(String), { locationId: locationA }, siteA, ['SERVICE_MANAGER'], undefined, undefined, undefined);
     const badLocation = await request(app.getHttpServer()).patch(`/equipment/${equipmentId}`)
       .set('authorization', `Bearer ${staff}`).send({ customerSiteId: siteB, locationId: locationA }).expect(422);
     expect(badLocation.body.code).toBe('LOCATION_NOT_IN_SITE');
@@ -255,7 +259,7 @@ describe('equipment HTTP contract (e2e)', () => {
       .set('authorization', `Bearer ${staff}`).expect(400);
     await request(app.getHttpServer()).get('/equipment?warranty=IN_WARRANTY&sort=assetCode&q=pump')
       .set('authorization', `Bearer ${staff}`).expect(200);
-    expect(repository.list).toHaveBeenCalledWith({ tenantId: tenantA, customerId: null },
+    expect(repository.list).toHaveBeenCalledWith(staffScope,
       expect.objectContaining({ warranty: 'IN_WARRANTY', sort: 'assetCode', q: 'pump' }));
     repository.warrantyAt.mockResolvedValueOnce({ id: randomUUID(), startDate: new Date('1900-01-01'), endDate: new Date('2999-12-31') });
     const res = await request(app.getHttpServer()).get(`/equipment/${equipmentId}`)
@@ -331,7 +335,7 @@ describe('equipment HTTP contract (e2e)', () => {
       .set('authorization', `Bearer ${customer}`).send({ reason: 'test' }).expect(403);
     await request(app.getHttpServer()).post(`/warranties/${created.body.id}/void`)
       .set('authorization', `Bearer ${staff}`).send({ reason: 'test' }).expect(200);
-    expect(warranties.void).toHaveBeenCalledWith({ tenantId: tenantA, customerId: null }, created.body.id,
+    expect(warranties.void).toHaveBeenCalledWith(staffScope, created.body.id,
       expect.any(String), 'test', undefined, ['SERVICE_MANAGER']);
   });
 
@@ -347,9 +351,9 @@ describe('equipment HTTP contract (e2e)', () => {
       .set('authorization', `Bearer ${staff}`).expect(201);
     expect(issued.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(issued.body.url).toBe(`http://portal.test/portal/qr/${issued.body.token}`);
-    expect(qrCodes.issue).toHaveBeenCalledWith({ tenantId: tenantA, customerId: null }, equipmentId,
+    expect(qrCodes.issue).toHaveBeenCalledWith(staffScope, equipmentId,
       expect.any(String), issued.body.token, ['SERVICE_MANAGER'],
-      { snapshotVersion: 0, branchId: FIXTURE_BRANCH });
+      { snapshotVersion: 0, branchId: FIXTURE_BRANCH }, false);
     await request(app.getHttpServer()).get(`/qr/${issued.body.token}`).expect(401);
     await request(app.getHttpServer()).get('/qr/short')
       .set('authorization', `Bearer ${staff}`).expect(400);

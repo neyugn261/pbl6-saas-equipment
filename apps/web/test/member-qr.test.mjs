@@ -2,15 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hooks, nodes, webTab } from './helpers/web-tab.mjs'
 
-test('member navigation limits the portal to site assets, own reports and account', () => {
+test('retired Customer User has no portal workspace', () => {
   const tab=webTab()
   const {navigationFor}=tab.load('features/workspace/role-workspace.ts')
   const {home,creators}=tab.load('auth/access.ts')
-  assert.equal(home(['CUSTOMER_USER']),'/portal/member')
+  assert.equal(home(['CUSTOMER_USER']),'/403')
   assert.ok(!creators.includes('CUSTOMER_USER'))
   assert.ok(creators.includes('CUSTOMER_SITE_MANAGER'))
-  assert.deepEqual(Array.from(navigationFor(['CUSTOMER_USER']),n=>n.path).sort(),
-    ['/portal/issues','/portal/member/equipment','/portal/notifications','/portal/profile'])
+  assert.deepEqual(Array.from(navigationFor(['CUSTOMER_USER']),n=>n.path), [])
 })
 
 test('QR requires active membership and falls back to customer admin without a site manager', async () => {
@@ -42,7 +41,7 @@ test('QR requires active membership and falls back to customer admin without a s
   scan={...scan,membership:'ACTIVE',hasManager:false}
   assert.match(JSON.stringify(render()), /Gửi báo lỗi cho quản trị khách hàng/)
   scan={...scan,hasManager:true}
-  assert.match(JSON.stringify(render()), /Gửi báo lỗi cho quản lý cơ sở/)
+  assert.match(JSON.stringify(render()), /Gửi báo lỗi cho quản lý chi nhánh/)
   await forms()[0].props.onSubmit({preventDefault(){},currentTarget:{}})
   assert.deepEqual(calls[0],['/reports','qr-code','device'])
   assert.equal(calls[1],'/portal/issues?id=report')
@@ -53,8 +52,7 @@ test('customer admin separates personnel and sites from internal reports', () =>
   const nav = Array.from(navigationFor(['CUSTOMER_ADMIN']))
   assert.deepEqual(nav.map(({ group, label, path }) => [group, label, path]), [
     ['Quản lý doanh nghiệp', 'Thông tin doanh nghiệp', '/portal/company'],
-    ['Quản lý doanh nghiệp', 'Cơ sở', '/portal/locations'],
-    ['Quản lý doanh nghiệp', 'Nhân sự', '/portal/users'],
+    ['Quản lý doanh nghiệp', 'Chi nhánh', '/portal/locations'],
     ['Quản lý doanh nghiệp', 'Thiết bị', '/portal/equipment'],
     ['Dịch vụ & bảo trì', 'Báo lỗi nội bộ', '/portal/issues'],
     ['Dịch vụ & bảo trì', 'Yêu cầu hỗ trợ', '/portal/requests'],

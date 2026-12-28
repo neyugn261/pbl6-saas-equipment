@@ -8,6 +8,7 @@ import { isTechnicianOnly } from '../work-orders/work-orders.repository';
 import { missing } from '../common/errors';
 import { forbidden, MAX_ATTACHMENT_BYTES } from './attachment.policy';
 
+export type PublishedSource = string | { taskId: string };
 export interface PublishedAttachment {
   id: string;
   fileName: string;
@@ -30,14 +31,15 @@ const metadata = (row: PublishedAttachment): PublishedAttachment => ({
 export class PublishedAttachmentsRepository {
   constructor(private readonly db: PrismaService) {}
 
-  private orderScope(p: Principal, serviceRequestId: string) {
+  private orderScope(p: Principal, sourceId: PublishedSource) {
     const scope = dataScope(p);
     if (p.userType === 'TENANT_STAFF' && !p.permissions.has('work_order:read'))
       throw forbidden();
     const conditions = [
       Prisma.sql`w.tenant_id = ${scope.tenantId}::uuid`,
-      Prisma.sql`w.service_request_id = ${serviceRequestId}::uuid`,
-      Prisma.sql`w.maintenance_task_id IS NULL`,
+      typeof sourceId === 'string'
+        ? Prisma.sql`w.service_request_id = ${sourceId}::uuid AND w.maintenance_task_id IS NULL`
+        : Prisma.sql`w.maintenance_task_id = ${sourceId.taskId}::uuid AND w.service_request_id IS NULL AND w.type = 'MAINTENANCE'`,
     ];
     const branchId = staffBranchId(p);
     if (branchId) conditions.push(Prisma.sql`w.branch_id = ${branchId}::uuid`);
@@ -75,15 +77,18 @@ export class PublishedAttachmentsRepository {
     )`;
   }
 
-  list(p: Principal, serviceRequestId: string, query: PaginationQueryDto) {
-    const scope = this.orderScope(p, serviceRequestId);
+  list(p: Principal, sourceId: PublishedSource, query: PaginationQueryDto) {
+    const scope = this.orderScope(p, sourceId);
     return this.db.$transaction(
       async (tx) => {
         // No matching local WO is source 404, never a guess about SR ownership.
         const orders = await tx.$queryRaw<
           { id: string }[]
         >`SELECT w.id FROM work_orders w WHERE ${scope} LIMIT 1`;
-        if (!orders.length) throw missing('WORK_ORDER_NOT_FOUND');
+        if (!orders.length) {
+          if (typeof sourceId !== 'string') return toPage<PublishedAttachment>([], 0, query);
+          throw missing('WORK_ORDER_NOT_FOUND');
+        }
         const source = this.published(scope);
         const [count] = await tx.$queryRaw<
           { total: bigint }[]
@@ -97,8 +102,8 @@ export class PublishedAttachmentsRepository {
     );
   }
 
-  async download(p: Principal, serviceRequestId: string, attachmentId: string) {
-    const source = this.published(this.orderScope(p, serviceRequestId));
+  async download(p: Principal, sourceId: PublishedSource, attachmentId: string) {
+    const source = this.published(this.orderScope(p, sourceId));
     const rows = await this.db.$queryRaw<PublishedDownload[]>`${source}
       SELECT id, "fileName", "mimeType", "sizeBytes", "createdAt", "storageKey"
       FROM published WHERE id = ${attachmentId}::uuid LIMIT 2`;

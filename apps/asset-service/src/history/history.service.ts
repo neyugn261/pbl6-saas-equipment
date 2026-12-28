@@ -1,9 +1,10 @@
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { type Principal } from '@pbl6/auth';
 import { PaginationQueryDto, toPage } from '@pbl6/service-kit';
 import {
   IsIn,
@@ -85,13 +86,13 @@ export function historyResponse(row: EquipmentHistory, customer = false) {
 export class HistoryService {
   constructor(private readonly db: PrismaService) {}
   async latestCompletion(principal: Principal, equipmentId: string) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const row = await this.db.equipmentHistory.findFirst({
       where: {
         tenantId: scope.tenantId,
         equipmentId,
         eventType: 'WORK_ORDER_COMPLETED',
-        equipment: scopeWhere(scope),
+        equipment: equipmentWhere(scope),
       },
       orderBy: [{ occurredAt: 'desc' }, { id: 'asc' }],
     });
@@ -103,7 +104,7 @@ export class HistoryService {
     query: HistoryFeedQuery,
     equipmentId?: string,
   ) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     if (query.from && query.to && new Date(query.from) > new Date(query.to))
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
@@ -112,7 +113,7 @@ export class HistoryService {
     if (
       equipmentId &&
       !(await this.db.equipment.findFirst({
-        where: { ...scopeWhere(scope), id: equipmentId },
+        where: { ...equipmentWhere(scope), id: equipmentId },
       }))
     )
       throw new NotFoundException({
@@ -124,11 +125,11 @@ export class HistoryService {
       ...historyVisibility(principal.userType === 'CUSTOMER'),
       tenantId: scope.tenantId,
       equipment: {
-        ...scopeWhere(scope),
+        ...equipmentWhere(scope),
         ...(scope.customerId === null && query.customerId
           ? { customerId: query.customerId }
           : {}),
-        ...(query.siteId ? { customerSiteId: query.siteId } : {}),
+        ...(scope.customerSiteId || !query.siteId ? {} : { customerSiteId: query.siteId }),
       },
       ...(equipmentId || query.equipmentId
         ? { equipmentId: equipmentId ?? query.equipmentId }
@@ -168,12 +169,12 @@ export class HistoryService {
   }
 
   async detail(principal: Principal, id: string) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const row = await this.db.equipmentHistory.findFirst({
       where: {
         id,
         tenantId: scope.tenantId,
-        equipment: scopeWhere(scope),
+        equipment: equipmentWhere(scope),
         ...historyVisibility(principal.userType === 'CUSTOMER'),
       },
     });
@@ -186,12 +187,12 @@ export class HistoryService {
   }
 
   async warranty(principal: Principal, id: string, query: HistoryFeedQuery) {
-    const scope = dataScope(principal);
+    const scope = equipmentScope(principal);
     const row = await this.db.warranty.findFirst({
       where: {
         id,
         tenantId: scope.tenantId,
-        equipment: scopeWhere(scope),
+        equipment: equipmentWhere(scope),
       },
     });
     if (!row)
@@ -218,7 +219,7 @@ export class HistoryService {
   }
 
   async model(principal: Principal, id: string, query: PaginationQueryDto) {
-    const { tenantId } = dataScope(principal);
+    const { tenantId } = equipmentScope(principal);
     const model = await this.db.equipmentModel.findFirst({
       where: { tenantId, id },
     });

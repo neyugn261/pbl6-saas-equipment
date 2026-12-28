@@ -1,3 +1,4 @@
+import { equipmentScope, equipmentWhere } from '../equipment/equipment-scope';
 import {
   ConflictException,
   Inject,
@@ -5,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { dataScope, scopeWhere, type Principal } from '@pbl6/auth';
+import { type Principal } from '@pbl6/auth';
 import { ServiceHttpClient } from '@pbl6/service-kit';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service';
@@ -95,7 +96,7 @@ export class SellerIntakeService {
       const catalog = data.modelCatalog;
       const models = catalog ? [] : await this.db.equipmentModel.findMany({
         where: {
-          tenantId: dataScope(p).tenantId,
+          tenantId: equipmentScope(p).tenantId,
           status: 'ACTIVE',
           modelCode: text(row, 'modelCode'),
           manufacturerRef: {
@@ -238,7 +239,7 @@ export class SellerIntakeService {
   }
   async entitlements(p: Principal, equipmentId: string) {
     const eq = await this.db.equipment.findFirst({
-      where: { ...scopeWhere(dataScope(p)), id: equipmentId },
+      where: { ...equipmentWhere(equipmentScope(p)), id: equipmentId },
       include: { registration: true },
     });
     if (
@@ -262,7 +263,7 @@ export class SellerIntakeService {
   async importedRepresentative(p: Principal, customerId: string) {
     if (!(await this.organization.getCustomer(customerId, p))) throw new NotFoundException();
     const rows = await this.db.equipmentRegistration.findMany({
-      where: { tenantId: dataScope(p).tenantId, equipment: { customerId }, importedCommitment: { not: Prisma.DbNull } },
+      where: { tenantId: equipmentScope(p).tenantId, equipment: { ...equipmentWhere(equipmentScope(p)), customerId }, importedCommitment: { not: Prisma.DbNull } },
       select: { importedCommitment: true },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     });
@@ -272,9 +273,9 @@ export class SellerIntakeService {
   async queue(p: Principal, q: SellerQueueQuery) {
     const rows = await this.db.equipmentRegistration.findMany({
       where: {
-        tenantId: dataScope(p).tenantId,
+        tenantId: equipmentScope(p).tenantId,
         importedCommitment: { not: Prisma.DbNull },
-        ...(q.customerId ? { equipment: { customerId: q.customerId } } : {}),
+        equipment: { ...equipmentWhere(equipmentScope(p)), customerId: q.customerId },
       },
       include: { equipment: { include: { model: true } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],

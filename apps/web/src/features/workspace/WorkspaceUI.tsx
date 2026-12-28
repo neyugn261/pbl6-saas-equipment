@@ -210,6 +210,7 @@ export function RelatedName({
       row?.displayName ??
       row?.fullName ??
       row?.name ??
+      row?.workOrderNo ??
       row?.assetCode ??
       row?.employeeCode,
     data.loading ? "Đang tải tên…" : fallback,

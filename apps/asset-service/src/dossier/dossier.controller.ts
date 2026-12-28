@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import { Controller, Get, Header, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   AllowUserTypes,
@@ -10,6 +11,7 @@ import { PaginationQueryDto } from '@pbl6/service-kit';
 @Controller('equipment/:equipmentId')
 @RequirePermissions('equipment:read')
 @AllowUserTypes('TENANT_STAFF', 'CUSTOMER')
+@EquipmentScoped()
 export class DossierController {
   constructor(private readonly dossier: DossierService) {}
   @Get('service-parts') parts(

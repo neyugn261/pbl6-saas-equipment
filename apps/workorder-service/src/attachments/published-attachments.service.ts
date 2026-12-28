@@ -11,7 +11,7 @@ import {
   ATTACHMENT_STORAGE,
   type AttachmentStorage,
 } from './attachment-storage';
-import { PublishedAttachmentsRepository } from './published-attachments.repository';
+import { PublishedAttachmentsRepository, type PublishedSource } from './published-attachments.repository';
 
 @Injectable()
 export class PublishedAttachmentsService {
@@ -32,19 +32,19 @@ export class PublishedAttachmentsService {
       });
     }
   }
-  list(p: Principal, serviceRequestId: string, query: PaginationQueryDto) {
+  list(p: Principal, source: PublishedSource, query: PaginationQueryDto) {
     return this.read(() =>
-      this.repo.list(p, serviceRequestId.toLowerCase(), query),
+      this.repo.list(p, typeof source === 'string' ? source.toLowerCase() : source, query),
     );
   }
-  async download(p: Principal, serviceRequestId: string, attachmentId: string) {
-    const srId = serviceRequestId.toLowerCase(),
+  async download(p: Principal, source: PublishedSource, attachmentId: string) {
+    const sourceId = typeof source === 'string' ? source.toLowerCase() : source,
       id = attachmentId.toLowerCase();
-    const file = await this.read(() => this.repo.download(p, srId, id));
+    const file = await this.read(() => this.repo.download(p, sourceId, id));
     const ticket = await this.storage.download(file.storageKey, file.fileName);
     // Storage HEAD/signing happens outside DB transactions. A hide/delete or
     // assignment change during I/O must not release the newly signed ticket.
-    const current = await this.read(() => this.repo.download(p, srId, id));
+    const current = await this.read(() => this.repo.download(p, sourceId, id));
     if (
       current.storageKey !== file.storageKey ||
       current.fileName !== file.fileName

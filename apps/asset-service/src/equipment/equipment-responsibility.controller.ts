@@ -1,3 +1,4 @@
+import { EquipmentScoped, equipmentScope, equipmentWhere } from './equipment-scope';
 import {
   BadRequestException,
   Body,
@@ -39,6 +40,7 @@ class ResponsibilityInput {
 }
 @Controller('equipment/:id/responsibility')
 @AllowUserTypes('TENANT_STAFF')
+@EquipmentScoped()
 export class EquipmentResponsibilityController {
   constructor(
     private readonly db: PrismaService,
@@ -52,7 +54,7 @@ export class EquipmentResponsibilityController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     const eq = await this.db.equipment.findFirst({
-      where: { id, tenantId: dataScope(p).tenantId },
+      where: { ...equipmentWhere(equipmentScope(p)), id },
     });
     if (!eq) throw new NotFoundException();
     const site = await this.organization.getSite(

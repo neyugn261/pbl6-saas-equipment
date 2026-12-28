@@ -1,6 +1,8 @@
 // Test-only child process. The parent owns the isolated DB/bucket and fixtures.
 const { requireTestDatabaseUrl } = require('@pbl6/testing');
-const { NestFactory } = require('@nestjs/core');
+const { Test } = require('@nestjs/testing');
+const { BranchAccessClient } = require('@pbl6/auth');
+const { fixtureBranchContext } = require('@pbl6/testing');
 const { configureApp, createLogger } = require('@pbl6/service-kit');
 const { AppModule } = require('../../dist/app.module');
 const {
@@ -13,7 +15,9 @@ async function main() {
   const testURL = requireTestDatabaseUrl('WORKORDER_TEST_DATABASE_URL');
   if (process.env.WORKORDER_DATABASE_URL !== testURL)
     throw new Error('Worker must use the guarded test database');
-  const app = await NestFactory.create(AppModule, { logger: false });
+  const testModule = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(BranchAccessClient).useValue(fixtureBranchContext()).compile();
+  const app = testModule.createNestApplication({ logger: false });
   configureApp(app, { logger: createLogger('a6-cleanup-worker') });
   await app.listen(0, '127.0.0.1');
   process.on('message', async (message) => {

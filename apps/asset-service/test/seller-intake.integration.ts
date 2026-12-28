@@ -116,6 +116,7 @@ describe('H4–H7 seller intake HTTP and owning PostgreSQL; explicit upstream AP
       .useValue(fixtureBranchContext())
       .overrideProvider(ORGANIZATION_CLIENT)
       .useValue({
+        equipmentSites: async () => ({ assigned: [siteId], unassigned: [] }),
         getCustomer: async (id: string, p: { tenantId: string }) =>
           p.tenantId === tenantId &&
           [customerId, otherCustomer].some((c) => c === id)

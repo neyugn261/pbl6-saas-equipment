@@ -29,6 +29,10 @@ paths:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
         - { name: branchId, in: query, description: Restrict results to an accessible branch, schema: { type: string, format: uuid } }
+        - name: taskStatus
+          in: query
+          description: Return plans with at least one matching task. FAILED_CHECKS matches completed tasks with a failed checklist item.
+          schema: { type: string, enum: [PENDING, WORK_ORDER_CREATED, COMPLETED, FAILED, CANCELLED, FAILED_CHECKS] }
         - { name: q, in: query, description: Case-insensitive plan name search, schema: { type: string, maxLength: 100 } }
         - { name: siteId, in: query, description: Filter by site within the authenticated scope, schema: { type: string, format: uuid } }
         - name: equipmentId
@@ -126,7 +130,10 @@ paths:
     get:
       tags: [Tasks]
       summary: List scheduled tasks in the caller's scope
-      description: Tasks are created by the scheduler, never by a public POST.
+      description: |
+        Tasks are created by the scheduler. Lists, details, and replacement requests
+        inherit the owning plan’s branch. Service Managers are always restricted to
+        their primary branch. Tenant Admin can access all branches of the tenant.
       x-permissions: [maintenance:read]
       x-user-types: [TENANT_STAFF, CUSTOMER]
       parameters:
@@ -136,6 +143,7 @@ paths:
         - name: equipmentId
           in: query
           schema: { type: string, format: uuid }
+        - { name: branchId, in: query, description: Filter within authorized branches, schema: { type: string, format: uuid } }
         - name: planId
           in: query
           schema: { type: string, format: uuid }

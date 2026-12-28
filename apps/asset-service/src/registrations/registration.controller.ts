@@ -1,3 +1,4 @@
+import { EquipmentScoped } from '../equipment/equipment-scope';
 import { Type } from 'class-transformer';
 import { IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
 import { ScheduleOverrideDto } from '../model-policies/schedule-override.dto';
@@ -40,7 +41,6 @@ import {
 import {
   SiteManagerAccess,
   AllowUserTypes,
-  BranchScoped,
   CurrentUser,
   RequirePermissions,
   type Principal,
@@ -69,9 +69,9 @@ export class CustomerReceiptController {
 }
 
 @Controller('equipment-registrations')
-@BranchScoped()
 @AllowUserTypes('TENANT_STAFF')
 @RequirePermissions('equipment:manage')
+@EquipmentScoped()
 export class RegistrationController {
   constructor(
     private readonly service: RegistrationService,

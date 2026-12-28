@@ -2223,6 +2223,12 @@ function BulkHandoverForm({
               .
             </p>
           )}
+          {validCount > 0 && (
+            <p className="bulk-import__muted">
+              Mỗi thiết bị mới sẽ được cấp mã QR để tra cứu công khai model và tình trạng bảo hành.
+              Nhập lại thiết bị đã có trong hệ thống sẽ giữ nguyên mã và quyền tra cứu.
+            </p>
+          )}
           {validCount === 0 && (
             <p>Chưa thể nhập thiết bị. Sửa các dòng lỗi rồi chọn lại file.</p>
           )}
@@ -2455,18 +2461,27 @@ async function anonymous<T>(path: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    let code = "";
+    try {
+      code = String((await response.clone().json())?.code ?? "");
+    } catch {
+      // Keep the public form usable when an intermediary returns non-JSON.
+    }
     throw new ApiError(
       response.status,
       "PUBLIC_QR_ERROR",
-      response.status === 429
-        ? "Bạn đã thao tác nhiều lần. Vui lòng chờ một phút rồi thử lại."
-        : body
-          ? response.status === 404
-            ? "Biểu mẫu đã hết hiệu lực hoặc mã không còn nhận báo sự cố công khai. Mở lại trang để kiểm tra."
-            : "Chưa gửi được thông tin. Vui lòng kiểm tra nội dung và thử lại."
-          : "Chưa tải được thông tin tra cứu công khai. Vui lòng thử lại.",
+      code === "PUBLIC_QR_DUPLICATE_OPEN_INQUIRY"
+        ? "Thiết bị đã có báo lỗi đang mở với cùng nội dung. Vui lòng chờ nhân viên xử lý."
+        : response.status === 429
+          ? "Bạn đã thao tác nhiều lần. Vui lòng chờ một phút rồi thử lại."
+          : body
+            ? response.status === 404
+              ? "Biểu mẫu đã hết hiệu lực hoặc mã không còn nhận báo sự cố công khai. Mở lại trang để kiểm tra."
+              : "Chưa gửi được thông tin. Vui lòng kiểm tra nội dung và thử lại."
+            : "Chưa tải được thông tin tra cứu công khai. Vui lòng thử lại.",
     );
+  }
   return response.json();
 }
 export function PublicQrLandingPage() {
@@ -2683,6 +2698,11 @@ function PublicQrLanding({ token }: { token: string }) {
   );
 }
 
+const qrSettingsError = (cause: unknown) =>
+  cause instanceof ApiError && [403, 404].includes(cause.status)
+    ? "Không thể cấu hình QR. Thiết bị không khả dụng hoặc nằm ngoài phạm vi quản lý của bạn."
+    : errorText(cause);
+
 type QrSettings = {
   enabled: boolean;
   hasQr: boolean;
@@ -2701,6 +2721,7 @@ export function PublicQrSettingsPage() {
     "assetM2",
     `/equipment/${id}/qr-codes/public`,
     revision,
+    qrSettingsError,
   );
   async function setPublic(enabled: boolean) {
     setBusy(true);
@@ -2712,7 +2733,7 @@ export function PublicQrSettingsPage() {
       });
       setRevision((v) => v + 1);
     } catch (cause) {
-      setError(errorText(cause));
+      setError(qrSettingsError(cause));
     } finally {
       setBusy(false);
     }
@@ -2730,7 +2751,9 @@ export function PublicQrSettingsPage() {
           <p>
             Trạng thái:{" "}
             <strong>
-              {state.value.enabled
+              {!state.value.hasQr
+                ? "Chưa có mã QR hiệu lực"
+                : state.value.enabled
                 ? "Đang cho phép tra cứu công khai"
                 : "Chỉ xem hồ sơ sau đăng nhập"}
             </strong>

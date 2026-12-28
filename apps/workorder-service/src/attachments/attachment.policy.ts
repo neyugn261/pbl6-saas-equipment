@@ -45,8 +45,14 @@ export function validatePrepare(input: PrepareAttachmentDto) {
       HttpStatus.PAYLOAD_TOO_LARGE,
     );
 }
-export function assertMutation(p: Principal, parent: AttachmentParent) {
-  const manager = p.permissions.has('work_order:manage');
+export function assertMutation(
+  p: Principal,
+  parent: AttachmentParent,
+  operation: 'upload' | 'moderate' = 'moderate',
+) {
+  // Managers can moderate evidence, but only the assigned technician records it.
+  const manager = p.permissions.has('work_order:manage') &&
+    (parent.type === 'REPORT' || operation === 'moderate');
   const execute = p.permissions.has('work_order:execute');
   if (parent.type === 'REPORT') {
     if (
@@ -64,6 +70,7 @@ export function assertMutation(p: Principal, parent: AttachmentParent) {
         'Report files require a completed Work Order',
       );
   } else {
+    if (!manager && !execute) throw forbidden();
     const states = manager
       ? [
           'CREATED',
@@ -90,10 +97,6 @@ export function assertMutation(p: Principal, parent: AttachmentParent) {
     )
       throw forbidden();
   }
-}
-export function assertVisibility(p: Principal, visibility: string) {
-  if (visibility === 'CUSTOMER' && !p.permissions.has('work_order:manage'))
-    throw forbidden();
 }
 export const fingerprint = (values: unknown[]) =>
   createHash('sha256').update(JSON.stringify(values)).digest('hex');

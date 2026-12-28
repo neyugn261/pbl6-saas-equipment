@@ -66,7 +66,7 @@ export const decisionQueues: DecisionQueue[] = [
     resource: "/maintenance-tasks",
     status: "FAILED",
     kind: "task",
-    list: "/app/maintenance?tab=tasks",
+    list: "/app/maintenance?tab=plans",
     guidance:
       "Đọc hành trình bảo trì, nguyên nhân và các lệnh đã thực hiện để quyết định bước tiếp theo.",
   },
@@ -167,7 +167,7 @@ export function queuePath(queue: DecisionQueue, sort: string, woType = "") {
 export function queueListPath(queue: DecisionQueue, sort: string, woType = "") {
   const [path, search] = queue.list.split("?");
   const params = new URLSearchParams(search);
-  params.set("status", queue.status);
+  params.set(queue.kind === "task" ? "taskStatus" : "status", queue.status);
   if (["request", "order"].includes(queue.kind)) params.set("sort", sort);
   if (queue.kind === "order" && woType) params.set("type", woType);
   return `${path}?${params}`;

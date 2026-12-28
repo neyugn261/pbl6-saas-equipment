@@ -7,8 +7,8 @@ const tab = webTab(async () => {
 });
 const roles = tab.load("features/workspace/role-workspace.ts");
 
-test("customer workspaces stay in the portal and Customer User has no people administration", () => {
-  for (const role of ["CUSTOMER_ADMIN", "CUSTOMER_USER"]) {
+test("customer admin workspace stays in the portal without the retired member role", () => {
+  for (const role of ["CUSTOMER_ADMIN"]) {
     const nav = roles.navigationFor([role]);
     assert.ok(nav.length > 3);
     assert.ok(nav.every((item) => item.path.startsWith("/portal/")));
@@ -20,18 +20,6 @@ test("customer workspaces stay in the portal and Customer User has no people adm
       false,
     );
   }
-  assert.equal(
-    roles
-      .navigationFor(["CUSTOMER_USER"])
-      .some((item) => item.path === "/portal/users"),
-    false,
-  );
-  assert.equal(
-    roles
-      .navigationFor(["CUSTOMER_ADMIN"])
-      .some((item) => item.path === "/portal/users"),
-    true,
-  );
 });
 test("all eight roles have a workspace; platform administration and stock mutations are not added to unrelated roles", () => {
   for (const role of Object.keys(roles.roleNames)) {
@@ -161,6 +149,7 @@ test("plan creation submits one intent; an unknown result never reports saved or
   const { PlanCreate } = local.load(
     "features/workspace/OperationsPages.tsx",
     {
+      "./use-list-query": {},
       '../../routes/use-support-request': {},
       './TableToolbar': { default: 'table-toolbar' },
       react: h.react,
@@ -250,7 +239,9 @@ function operationsFixture(profile, search, response) {
   const names = ["Badge", "DataState", "EmptyState", "EntityPicker", "EquipmentIdentity", "NextStep", "PageHeading", "Pagination", "RelatedName", "SearchField"];
   const icons = ["ArrowRight", "CalendarDays", "CheckCircle2", "Clock3", "Eye", "Info", "Plus", "RefreshCw", "Users", "Wrench"];
   let params = new URLSearchParams(search);
+  const router = { Link: "a", useSearchParams: () => [params, next => { params = typeof next === "function" ? next(params) : next; }] };
   const module = local.load("features/workspace/OperationsPages.tsx", {
+    "./use-list-query": local.load("features/workspace/use-list-query.ts", { react: h.react, "react-router-dom": router }),
     "../../routes/use-support-request": local.load("routes/use-support-request.tsx", {
       react: {...h.react, Suspense: "suspense"},
       "./LazyRequestForm": {RequestForm:"request-form"},
@@ -258,7 +249,7 @@ function operationsFixture(profile, search, response) {
     }),
     './TableToolbar': { __esModule: true, default: 'table-toolbar' },
     react: h.react, "react/jsx-runtime": h.jsx,
-    "react-router-dom": { Link: "a", useSearchParams: () => [params, next => { params = typeof next === "function" ? next(params) : next; }] },
+    "react-router-dom": router,
     "lucide-react": Object.fromEntries(icons.map(name => [name, name])),
     "../../auth/session": session, "../../api/client": local.client,
     "../../components/Badges": { PriorityBadge: "PriorityBadge" },
@@ -482,7 +473,7 @@ test('equipment identity uses the model name when needed and does not repeat the
 
 test("customer maintenance tabs retain equipment and reset filters specific to the previous tab", () => {
   for (const [page, active, target] of [
-    ["WorkspaceMaintenancePage", "tasks", "history"],
+    ["WorkspaceMaintenancePage", "plans", "history"],
     ["WorkspaceMaintenanceHistoryPage", "history", "plans"],
   ]) {
     const fixture = operationsFixture({ roles: ["CUSTOMER_ADMIN"], userType: "CUSTOMER" },
@@ -490,10 +481,89 @@ test("customer maintenance tabs retain equipment and reset filters specific to t
     const tree = fixture.render(page);
     const tabs = nodes(tree, n => n.props.active === active)[0];
     const buttons = nodes(tabs.type(tabs.props), n => n.type === "button");
-    assert.equal(buttons.length, 3);
-    buttons[target === "history" ? 2 : 0].props.onClick();
+    assert.equal(buttons.length, 2);
+    buttons[target === "history" ? 1 : 0].props.onClick();
     assert.deepEqual([...new URLSearchParams(fixture.params())], [["tab", target], ["equipmentId", "machine"]]);
   }
+});
+
+test("the old task queue opens filtered plans without a separate task tab", () => {
+  const fixture = operationsFixture({roles:["SERVICE_MANAGER"], userType:"TENANT_STAFF"},
+    "tab=tasks&status=FAILED&branchId=dn", { items: [{ id: "plan", name: "Bảo trì máy" }], total: 1 });
+  const tree = fixture.render("WorkspaceMaintenancePage");
+  const tabs = nodes(tree, n => n.props["aria-label"] === "Nhóm bảo trì")[0];
+  assert.deepEqual(nodes(tabs, n => n.type === "button").map(n => n.props.children),
+    ["Kế hoạch bảo trì", "Thiết bị cần lập lịch", "Lịch sử tổng hợp"]);
+  const url = new URL(fixture.calls[0].path, "http://local");
+  assert.equal(url.pathname, "/maintenance-plans");
+  assert.equal(url.searchParams.get("taskStatus"), "FAILED");
+  assert.equal(url.searchParams.get("status"), null);
+  assert.equal(url.searchParams.get("branchId"), "dn");
+  assert.ok(nodes(tree, n => n.props.to === "/app/maintenance/plan?kind=plan").length);
+});
+
+test("maintenance history keeps the selected branch for the feed and both record pickers", () => {
+  const fixture = operationsFixture({roles:["TENANT_ADMIN"], userType:"TENANT_STAFF"},
+    "tab=history&branchId=dn&equipmentId=machine", { items: [], total: 0 });
+  const render = () => fixture.render("WorkspaceMaintenanceHistoryPage");
+  nodes(render(), n => n.props["aria-controls"] === "maintenance-history-advanced")[0].props.onClick();
+  const pickers = nodes(render(), n => n.type === "EntityPicker" && n.props.area === "maintenance");
+  assert.equal(pickers.length, 2);
+  for (const path of [fixture.calls[0].path, ...pickers.map(n => n.props.path)]) {
+    const params = new URL(path, "http://local").searchParams;
+    assert.equal(params.get("branchId"), "dn");
+    assert.equal(params.get("equipmentId"), "machine");
+  }
+});
+
+function historyFixture(userType) {
+  const h = hooks();
+  const {default: History} = webTab().load("features/workspace/HistoryTable.tsx", {
+    react:h.react, "react/jsx-runtime":h.jsx, "react-router-dom":{Link:"a"}, "lucide-react":{},
+    "../../auth/session":{useSession:()=>({profile:{userType}})},
+    "../../routes/administration-ui":{AdminDialog:"dialog"}, "./history-table.css":{},
+    "./role-workspace":{roleNames:{}}, "./WorkspaceUI":{EquipmentIdentity:"equipment",RelatedName:"name"},
+    "./ServiceDetailUI":{BusinessChanges:"BusinessChanges",BusinessValues:"BusinessValues"},
+  });
+  return { h, History };
+}
+
+test("maintenance directory resolves missing customer names and opens the shared event dialog", () => {
+  const { h, History } = historyFixture("TENANT_STAFF");
+  const props = {
+    items: [{ id: "event", planId: "plan", taskId: "task", eventType: "WORK_ORDER_CREATED",
+      context: { customerId: "cus", customerSiteId: "site", planName: "Bảo trì SA-003",
+        frequencyUnit: "MONTH", frequencyValue: 3, reason: "Điều chỉnh lịch" } }],
+    label: "Lịch sử tổng hợp", showCustomer: true, eventLabel: () => "Tạo lệnh công việc",
+  };
+  const list = h.render(History, props);
+  const names = nodes(list, n => n.type === "name");
+  assert.deepEqual(names.map(n => n.props.path), ["/customers/cus", "/sites/site"]);
+  assert.ok(names.every(n => n.props.initial === undefined));
+  nodes(list, n => n.type === "button")[0].props.onClick();
+  const detail = h.render(History, props);
+  const dialog = nodes(detail, n => n.type === "dialog")[0];
+  assert.match(dialog.props.className, /maintenance-event-dialog/);
+  const snapshot = nodes(dialog, n => n.type === "BusinessValues")[0].props.data;
+  assert.equal(snapshot.frequencyValue, "3 tháng/lần");
+  assert.equal(snapshot.reason, undefined);
+  assert.equal(props.items[0].context.frequencyValue, 3);
+  assert.deepEqual(nodes(dialog, n => n.type === "a" && n.props.to.startsWith("/app/maintenance/"))
+    .map(n => n.props.to), ["/app/maintenance/task?kind=task"]);
+});
+
+test("plan history opens the selected visit in place and retains the plan view", () => {
+  const { h, History } = historyFixture("TENANT_STAFF");
+  const opened = [];
+  const props = {
+    items: [{ id: "event", planId: "plan", taskId: "visit", eventType: "WORK_ORDER_CREATED" }],
+    label: "Lịch sử kế hoạch", recordKind: "plan", eventLabel: () => "Tạo lệnh công việc",
+    openVisit: id => opened.push(id),
+  };
+  const list = h.render(History, props);
+  assert.equal(nodes(list, n => n.type === "a").length, 0);
+  nodes(list, n => n.type === "button" && n.props.children === "Xem kỳ bảo trì")[0].props.onClick();
+  assert.deepEqual(opened, ["visit"]);
 });
 
 test("customer maintenance history never renders internal notes and uses inclusive Vietnam date bounds", () => {
@@ -505,14 +575,7 @@ test("customer maintenance history never renders internal notes and uses inclusi
     } }], total: 1,
   });
   const tree = fixture.render("WorkspaceMaintenanceHistoryPage");
-  const h = hooks();
-  const {default: History} = webTab().load("features/workspace/HistoryTable.tsx", {
-    react:h.react, "react/jsx-runtime":h.jsx, "react-router-dom":{Link:"a"}, "lucide-react":{},
-    "../../auth/session":{useSession:()=>({profile:{userType:"CUSTOMER"}})},
-    "../../routes/administration-ui":{AdminDialog:"dialog"}, "./history-table.css":{},
-    "./role-workspace":{roleNames:{}}, "./WorkspaceUI":{EquipmentIdentity:"equipment",RelatedName:"name"},
-    "./ServiceDetailUI":{BusinessChanges:"BusinessChanges",BusinessValues:"BusinessValues"},
-  });
+  const { h, History } = historyFixture("CUSTOMER");
   const props = nodes(tree, n => n.type === "history-table")[0].props;
   const table = h.render(History, props);
   nodes(table, n=> n.type==="button" && n.props["aria-label"]?.startsWith("Xem chi tiết"))[0].props.onClick();
@@ -540,9 +603,10 @@ test("customer maintenance history never renders internal notes and uses inclusi
     assert.equal(JSON.stringify(list).includes("Repeated plan name"), false);
     nodes(list, n => n.type === "button")[0].props.onClick();
     const inspected = h.render(History, scoped);
-    const target = recordKind === "plan" ? "t1?kind=task" : "p1?kind=plan";
+    const target = "t1?kind=task";
     const links = nodes(inspected, n => n.type === "a").map(n => n.props.to);
-    assert.ok(links.length > 0 && links.every(to => to === "/portal/maintenance/" + target));
+    if (recordKind === "task") assert.equal(links.length, 0);
+    else assert.ok(links.length > 0 && links.every(to => to === "/portal/maintenance/" + target));
     assert.equal(JSON.stringify(inspected).includes("PRIVATE_"), false);
     nodes(inspected, n => n.type === "dialog")[0].props.close();
     assert.equal(nodes(h.render(History, scoped), n => n.type === "dialog").length, 0);

@@ -9,6 +9,7 @@ const {
   requireTestDatabaseUrl,
   testJwtEnv,
   signTestAccessToken,
+  FIXTURE_BRANCH,
 } = require('@pbl6/testing');
 const {
   S3Client,
@@ -116,6 +117,7 @@ async function main() {
     const order = await db.workOrder.create({
       data: {
         tenantId,
+        branchId: FIXTURE_BRANCH,
         workOrderNo: `WO-A6-${randomUUID()}`,
         serviceRequestId: randomUUID(),
         equipmentId: randomUUID(),
@@ -126,7 +128,14 @@ async function main() {
       },
     });
     const first = await start(false);
-    const token = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId });
+    const userId = randomUUID();
+    const tech = await db.technician.create({
+      data: { tenantId, userId, employeeCode: 'ATTACH-TEST', branchId: FIXTURE_BRANCH },
+    });
+    await db.workOrderAssignment.create({
+      data: { tenantId, workOrderId: order.id, technicianId: tech.id, assignedBy: randomUUID(), status: 'ACCEPTED' },
+    });
+    const token = signTestAccessToken({ role: 'TECHNICIAN', tenantId, userId });
     const bytes = Buffer.from('%PDF-1.7\nA6 durable cleanup\n%%EOF');
     async function api(base, path, method = 'GET', body, key, expected = 200) {
       const result = await fetch(base + path, {
@@ -319,7 +328,9 @@ async function main() {
         'attachmentUploadIntent',
         'workOrderAttachment',
         'workLog',
+        'workOrderAssignment',
         'workOrder',
+        'technician',
       ])
         await db[model].deleteMany({ where: { tenantId } });
     } finally {

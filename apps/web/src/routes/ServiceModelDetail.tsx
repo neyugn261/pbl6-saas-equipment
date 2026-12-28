@@ -46,7 +46,9 @@ export function ServiceModelDetail({
   back: string;
 }) {
   const { profile } = useSession();
-  const canManagePackages = !!profile?.roles.includes("SERVICE_MANAGER");
+  const canManagePackages = !!profile?.roles.some(
+    (role) => role === "TENANT_ADMIN" || role === "SERVICE_MANAGER",
+  );
   const [revision, refresh] = useState(0);
   const [showRetired, setShowRetired] = useState(false);
   const [editingPackage, setEditingPackage] = useState<{
@@ -75,6 +77,7 @@ export function ServiceModelDetail({
     revision,
   );
   const policy = warranty.value?.items[0];
+  const canPublishPackage = canManagePackages && model.value?.status === "ACTIVE";
   async function action(work: () => Promise<void>, kind = "save") {
     if (guard.current) return;
     guard.current = true;
@@ -220,9 +223,9 @@ export function ServiceModelDetail({
           </ServiceCard>
           <ServiceCard
             title="Gói bảo trì theo model"
-            description="Gói quy định thời hạn, tần suất và giá trọn gói; mỗi lần bảo trì được gắn với một kế hoạch công việc."
+            description="Gói dùng chung cho các chi nhánh. Khi bàn giao, mỗi thiết bị áp dụng phiên bản đã chọn. Tạo phiên bản mới hoặc ngừng gói vẫn giữ quyền lợi đã chốt."
             actions={
-              canManagePackages && (
+              canPublishPackage && (
                 <button
                   type="button"
                   className="ws-button"
@@ -301,7 +304,7 @@ export function ServiceModelDetail({
                       </p>
                       <details className="service-package-workplans">
                         <summary>
-                          Xem hạng mục theo kỳ ({item.body.plans.length} kế hoạch)
+                          Xem hạng mục theo kỳ ({item.body.plans.length} nhóm công việc)
                         </summary>
                         <div className="mc-plans">
                           {item.body.plans.map(plan => (
@@ -326,7 +329,7 @@ export function ServiceModelDetail({
                         </p>
                       )}
                       <div className="service-catalogue-actions">
-                        {canManagePackages && (
+                        {canPublishPackage && (
                           <button
                             className="ws-button ws-button--secondary"
                             type="button"
@@ -377,7 +380,7 @@ export function ServiceModelDetail({
           </ServiceCard>
         </>
       )}
-      {editingPackage && canManagePackages && model.value && (
+      {editingPackage && canPublishPackage && model.value && (
         <ServicePackageEditor
           key={editingPackage.existing?.id ?? "new"}
           modelName={model.value.name}

@@ -64,7 +64,7 @@ describe('H3 row reconciliation', () => {
     const service = new BulkHandoverService(db as unknown as PrismaService, {} as RegistrationService, {} as EquipmentService, {} as EquipmentModelRepository);
     const result = await service.batchPolicies(p, row.modelId);
     expect(result.items.map(group => [group.batchCode, group.equipment.length])).toEqual([['LO-01', 2], ['LO-02', 1]]);
-    expect(db.equipmentRegistration.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId: p.tenantId, equipment: { modelId: row.modelId } }) }));
+    expect(db.equipmentRegistration.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId: p.tenantId, equipment: { tenantId: p.tenantId, modelId: row.modelId } }) }));
   });
   it('requires batch evidence, derives rights without a manually created model policy and isolates reimports by lot', async () => {
     const { p, input, row, service, db } = setup();

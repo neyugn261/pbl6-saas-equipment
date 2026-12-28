@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { siteScopeWhere, type DataScope } from '@pbl6/auth';
+import { planScopeWhere } from './plan-scope';
 import { randomUUID } from 'node:crypto';
 import { enqueueEvent, Events } from '@pbl6/event-contracts';
 import { getCorrelationId } from '@pbl6/service-kit';
@@ -41,7 +42,17 @@ export class PlansRepository {
   async list(scope: DataScope, q: ListPlansDto) {
     const today = calendarDate(vietnamToday());
     const where: Prisma.MaintenancePlanWhereInput = {
-      ...siteScopeWhere(scope),
+      ...planScopeWhere(scope, q.branchId),
+      ...(q.taskStatus ? {
+        tasks: {
+          some: q.taskStatus === 'FAILED_CHECKS'
+            ? {
+                status: 'COMPLETED',
+                completionSummary: { path: ['checklist'], array_contains: [{ status: 'FAILED' }] },
+              }
+            : { status: q.taskStatus },
+        },
+      } : {}),
       ...(!scope.customerSiteId && q.siteId
         ? { customerSiteId: q.siteId }
         : {}),
@@ -69,7 +80,6 @@ export class PlansRepository {
           }
         : {}),
       ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
-      branchId: scope.branchId ?? q.branchId,
       ...(q.status ? { status: q.status } : {}),
       ...(q.q ? { name: { contains: q.q, mode: 'insensitive' as const } } : {}),
     };
@@ -229,8 +239,7 @@ export class PlansRepository {
       await lockPlan(tx, scope.tenantId, id);
       const before = await tx.maintenancePlan.findFirst({
         where: {
-          ...siteScopeWhere(scope),
-          ...(scope.branchId ? { branchId: scope.branchId } : {}),
+          ...planScopeWhere(scope),
           id,
         },
       });
@@ -428,12 +437,11 @@ export class PlansRepository {
     const where: Prisma.MaintenanceTaskWhereInput = {
       tenantId: scope.tenantId,
       maintenancePlan: {
-        ...siteScopeWhere(scope),
+        ...planScopeWhere(scope, q.branchId),
         ...(!scope.customerSiteId && q.siteId
           ? { customerSiteId: q.siteId }
           : {}),
         ...(q.equipmentId ? { equipmentId: q.equipmentId } : {}),
-        ...(q.branchId ? { branchId: q.branchId } : {}),
       },
       ...(q.planId ? { maintenancePlanId: q.planId } : {}),
       ...(q.status ? { status: q.status } : {}),
@@ -485,7 +493,7 @@ export class PlansRepository {
       where: {
         tenantId: scope.tenantId,
         id,
-        maintenancePlan: { ...siteScopeWhere(scope) },
+        maintenancePlan: planScopeWhere(scope),
       },
       include: { maintenancePlan: { select: { equipmentId: true } } },
     });
@@ -502,7 +510,7 @@ export class PlansRepository {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM maintenance_tasks WHERE tenant_id = ${scope.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const task = await tx.maintenanceTask.findFirst({
-        where: { id, tenantId: scope.tenantId },
+        where: { id, tenantId: scope.tenantId, maintenancePlan: planScopeWhere(scope) },
         include: { maintenancePlan: true },
       });
       if (!task) throw missing();

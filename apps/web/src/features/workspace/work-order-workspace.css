@@ -35,3 +35,45 @@
   color: var(--shop-ink);
   font: inherit;
 }
+.workshop-shell button.wo-record-button {
+  width: 100%; border: 0; border-bottom: 1px solid var(--shop-line);
+  background: none; padding: 12px 0; cursor: pointer; text-align: left;
+  font: inherit; font-weight: 600; color: var(--shop-accent);
+}
+.wo-record-button svg { flex: none; }
+.workshop-shell button.wo-record-button:last-of-type { border-bottom: 0; }
+.workshop-shell dialog.admin-dialog.wo-record-dialog {
+  width: min(1080px, calc(100vw - 32px)); max-width: none;
+  max-height: calc(100dvh - 32px); padding: 0 !important; border-radius: 12px !important;
+  overflow: hidden;
+}
+.workshop-shell dialog.wo-record-dialog[open] { display: flex; flex-direction: column; }
+.workshop-shell dialog.wo-record-dialog::backdrop {
+  background: color-mix(in srgb, var(--shop-canvas) 78%, transparent);
+  backdrop-filter: blur(2px);
+}
+.wo-record-dialog > .registration-modal-header { margin: 0; flex: none; padding: 16px 20px; }
+.wo-record-body { overflow: auto; overscroll-behavior: contain; padding: clamp(12px, 2vw, 20px); }
+.wo-record-body > .equipment-history-page { margin: 0; padding: 0; }
+.wo-record-body > h3 { margin: 0 0 16px; overflow-wrap: anywhere; }
+.wo-record-body > .sd-facts { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-bottom: 16px; }
+.workshop-shell .m2-editor:has(.file-audience) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.workshop-shell .m2-editor > fieldset.file-audience {
+  display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 0; margin: 0; border: none;
+}
+.file-audience legend { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.file-audience p { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--shop-muted); }
+.workshop-shell .file-audience button {
+  padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--shop-muted); border-radius: 8px; border: 1px solid var(--shop-line); background: var(--shop-paper);
+}
+.workshop-shell .file-audience button[aria-pressed="true"] {
+  color: var(--shop-accent); border-color: currentColor;
+  background: color-mix(in srgb, var(--shop-accent) 7%, var(--shop-paper));
+}
+.request-result-attachments li.shared-file-row { flex-wrap: wrap; justify-content: flex-start; }
+.shared-file-row > span { flex: 1 1 180px; min-width: 0; }
+.m2-linked-list .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.m2-linked-list li > span:has(.shared-file-preview) { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.shared-file-preview { flex: 1 0 100%; order: 5; width: 100%; max-height: 60dvh; object-fit: contain; border-radius: 8px; }
+.maintenance-visit-body > .request-result-attachments.sd-card { margin-top: 16px; }

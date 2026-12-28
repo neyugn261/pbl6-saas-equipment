@@ -151,7 +151,7 @@ unique keys, concurrent writes, history, and warranty date boundaries. The
 `test:db` applies Asset's migrations to the dedicated test database before the
 suite runs.
 
-The dev seed owns only `asset_db`: two models, six equipment and five warranties (four current, one expired; one equipment has none). Initial dates are relative to the first seed day and never shifted on rerun. The root `demo:seed` command also creates six QR codes, published model policy defaults and completed registration history through APIs. [Fixtures](../../docs/api/fixtures.md).
+The dev seed owns only `asset_db`: two models, six equipment and five warranties (four current, one expired, one equipment has none). Initial dates are relative to the first seed day and never shifted on rerun. On a fresh database, `demo:seed` issues QR codes for the six base machines through the API. Workbook import automatically issues a public QR for each new device, including the four batch fixtures and MB-HL-04 and MB-BM-01. Preview and re-import preserve existing codes, revocations and visibility settings. Older devices without a code can use manual issuance in the equipment dossier. [Fixtures](../../docs/api/fixtures.md).
 
 ## Initial equipment registration (ADR 0012)
 

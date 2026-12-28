@@ -68,6 +68,14 @@ When a servicing branch is bound, lookup issues an HMAC capability with a 15-min
 
 Inquiries live in asset_db because the QR owns the intake capability; they are unverified contact messages, not Service Requests or Work Orders. They capture the servicing branch configured when public access was enabled. Routing changes in Organization need staff review/re-enable; no live anonymous cross-service lookup is claimed. Branch staff see only their assigned inquiry queue. A handler records ACKNOWLEDGED or REJECTED plus a reason and actor/time; a second decision conflicts. Staff creates a real Request through the existing authorized process after verification. Automatic conversion, media upload and new notification events require Huy's contract and are not included.
 
+The public intake keeps only the protections needed for this project. The signed form
+expires after 15 minutes and can be submitted once. The gateway limits a QR/IP pair
+to five writes per minute and thirty reads per minute. The description remains
+required and is limited to 4,000 characters. A second open inquiry with the same
+normalized description for the same equipment is rejected while the first inquiry
+is NEW or ACKNOWLEDGED. CAPTCHA, OTP, device fingerprinting, Redis-specific
+throttling and anonymous media upload remain out of scope.
+
 The public endpoint has bounded in-memory minute windows (30 reads / 5 submissions per IP+QR per minute). A single Gateway can share an upstream IP, and several service replicas do not share the limiter. Production needs a trusted proxy policy and an edge/shared limiter, TLS, log URL redaction (QR capabilities must not enter access logs), monitoring and an agreed contact-data retention/purge policy. No automatic deletion of contact evidence is implemented without a retention decision. This is a local MVP capability, not approval to open an Internet deployment.
 
 ## Schema and compatibility

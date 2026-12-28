@@ -21,9 +21,10 @@ type UploadTicket = {
   expiresAt: string
 }
 type Signature = { id: string; label: string; signer: string; date: string }
-type Props = { title?: string; refreshKey?: number } & (
+type Props = { title?: string; refreshKey?: number; canUpload?: boolean } & (
   | { kind: 'WORK_ORDER'; workOrderId: string; signatures?: Signature[] }
   | { kind: 'SERVICE_REPORT'; workOrderId: string }
+  | { kind: 'MAINTENANCE_RESULT'; taskId: string; standalone?: boolean }
   | { kind: 'SERVICE_REQUEST_RESULT'; requestId: string; standalone?: boolean }
 )
 
@@ -60,6 +61,8 @@ function listPath(props: Props, page: number) {
     return `/work-orders/${encodeURIComponent(props.workOrderId)}/attachments${query}`
   if (props.kind === 'SERVICE_REPORT')
     return `/work-orders/${encodeURIComponent(props.workOrderId)}/service-report/attachments${query}`
+  if (props.kind === 'MAINTENANCE_RESULT')
+    return `/maintenance-tasks/${encodeURIComponent(props.taskId)}/shared-attachments${query}`
   return `/service-requests/${encodeURIComponent(props.requestId)}/result/attachments${query}`
 }
 
@@ -152,6 +155,9 @@ export function AttachmentsPanel(props: Props) {
   const { profile } = useSession()
   const sessionGeneration = getSessionGeneration()
   const canManage = Boolean(profile?.roles.includes('SERVICE_MANAGER'))
+  const mayUpload = props.canUpload && (
+    profile?.roles.includes('TECHNICIAN') || (props.kind === 'SERVICE_REPORT' && canManage)
+  )
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [listState, setListState] = useState<{ key: string; rows: Attachment[]; total: number; error: string }>(
@@ -166,7 +172,8 @@ export function AttachmentsPanel(props: Props) {
     idempotencyKey: string
     generation: number
   } | null>(null)
-  const uploadPath = preparePath(props)
+  const uploadPath = mayUpload ? preparePath(props) : null
+  const [preview, setPreview] = useState<{ id: string; url: string; key: string } | null>(null)
   const isRequestResult = props.kind === 'SERVICE_REQUEST_RESULT'
   const path = listPath(props, page)
   const signatures = props.kind === 'WORK_ORDER' ? props.signatures : undefined
@@ -194,7 +201,7 @@ export function AttachmentsPanel(props: Props) {
 
   async function upload(file?: File) {
     if (!file || pendingFinalize?.generation === getSessionGeneration()) return
-    const path = preparePath(props)
+    const path = uploadPath
     if (!path) return
     if (!mimeTypes.has(file.type)) {
       reportError('Chỉ hỗ trợ JPEG, PNG và PDF.')
@@ -221,7 +228,7 @@ export function AttachmentsPanel(props: Props) {
           mimeType: file.type,
           sizeBytes: file.size,
           checksumSha256: await checksum(file),
-          visibility: canManage ? visibility : 'INTERNAL',
+          visibility,
         },
       })
       if (getSessionGeneration() !== uploadGeneration)
@@ -261,6 +268,7 @@ export function AttachmentsPanel(props: Props) {
       )
       if (getSessionGeneration() !== uploadGeneration) return
       setPendingFinalize(null)
+      setVisibility('INTERNAL')
       setRevision((value) => value + 1)
     } catch (cause) {
       if (getSessionGeneration() !== uploadGeneration) return
@@ -306,6 +314,7 @@ export function AttachmentsPanel(props: Props) {
       )
       if (getSessionGeneration() !== operation.generation) return
       setPendingFinalize(null)
+      setVisibility('INTERNAL')
       setRevision((value) => value + 1)
     } catch (cause) {
       if (getSessionGeneration() !== operation.generation) return
@@ -329,6 +338,7 @@ export function AttachmentsPanel(props: Props) {
       )
       if (getSessionGeneration() !== operation.generation) return
       setPendingFinalize(null)
+      setVisibility('INTERNAL')
       setRevision((value) => value + 1)
     } catch (cause) {
       if (getSessionGeneration() !== operation.generation) return
@@ -340,7 +350,7 @@ export function AttachmentsPanel(props: Props) {
     }
   }
 
-  async function download(attachmentId: string) {
+  async function download(attachmentId: string, view = false) {
     const operationGeneration = getSessionGeneration()
     setBusy(true)
     setError('')
@@ -348,7 +358,9 @@ export function AttachmentsPanel(props: Props) {
     try {
       const path = props.kind === 'SERVICE_REQUEST_RESULT'
         ? `/service-requests/${encodeURIComponent(props.requestId)}/result/attachments/${encodeURIComponent(attachmentId)}/download`
-        : `/attachments/${encodeURIComponent(attachmentId)}/download`
+        : props.kind === 'MAINTENANCE_RESULT'
+          ? `/maintenance-tasks/${encodeURIComponent(props.taskId)}/shared-attachments/${encodeURIComponent(attachmentId)}/download`
+          : `/attachments/${encodeURIComponent(attachmentId)}/download`
       const ticket = props.kind === 'SERVICE_REQUEST_RESULT'
         ? await api.requestsLive<{ downloadUrl: string; expiresAt: string }>(path)
         : await api.workorders<{ downloadUrl: string; expiresAt: string }>(path)
@@ -359,7 +371,8 @@ export function AttachmentsPanel(props: Props) {
         expired(ticket.expiresAt)) {
         throw new Error('Download ticket không hợp lệ hoặc đã hết hạn.')
       }
-      window.location.assign(ticket.downloadUrl)
+      if (view) setPreview({ id: attachmentId, url: url.href, key: queryKey })
+      else window.location.assign(ticket.downloadUrl)
     } catch (cause) {
       setError(apiMessage(cause))
       setErrorGeneration(operationGeneration)
@@ -392,14 +405,29 @@ export function AttachmentsPanel(props: Props) {
     setErrorGeneration(getSessionGeneration())
   }
 
-  if (isRequestResult) {
+  function imagePreview(row: Attachment) {
+    if (row.mimeType !== 'image/jpeg' && row.mimeType !== 'image/png') return null
+    const open = preview?.key === queryKey && preview.id === row.id
+    return <>
+      <button type="button" className="ws-button ws-button--secondary" disabled={busy}
+        aria-expanded={open} onClick={() => open ? setPreview(null) : void download(row.id, true)}>
+        {open ? 'Đóng ảnh' : 'Xem ảnh'}
+      </button>
+      {open && <img className="shared-file-preview" alt={row.fileName} src={preview.url}
+        referrerPolicy="no-referrer" onError={() => { setPreview(null); reportError('Không tải được ảnh. Vui lòng thử lại.') }} />}
+    </>
+  }
+
+  if (isRequestResult || props.kind === 'MAINTENANCE_RESULT') {
+    const title = isRequestResult ? 'Tệp kết quả dịch vụ' : 'Ảnh và tệp được chia sẻ'
     if (listLoading || (!listState.error && !rows.length && page === 1)) return null
-    return <section className={props.standalone ? 'sd-card request-result-attachments' : 'request-result-attachments'} aria-label="Tệp kết quả dịch vụ">
-      <h3>Tệp kết quả dịch vụ</h3>
+    return <section className={props.standalone ? 'sd-card request-result-attachments' : 'request-result-attachments'} aria-label={title}>
+      <h3>{title}</h3>
       {error && errorGeneration === sessionGeneration && <p role="alert">{error}</p>}
       {listState.error ? <p role="alert">{listState.error} <button type="button" onClick={() => setRevision(value => value + 1)}>Thử lại</button></p>
-        : <ul>{rows.map(row => <li key={row.id}>
+        : <ul>{rows.map(row => <li key={row.id} className="shared-file-row">
           <span>{row.fileName}<small>{row.mimeType.split('/')[1]?.toUpperCase()} · {Math.ceil(row.sizeBytes / 1024)} KB</small></span>
+          {imagePreview(row)}
           <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={() => void download(row.id)}>Tải xuống</button>
         </li>)}</ul>}
       {(page > 1 || total > 20) && <div className="registration-pagination">
@@ -412,17 +440,20 @@ export function AttachmentsPanel(props: Props) {
 
   const editor = (
     <div className="m2-editor">
-      {canManage && (
-        <label>
-          Hiển thị
-          <select value={visibility} onChange={(event) => setVisibility(event.target.value as Visibility)}>
-            <option value="INTERNAL">Nội bộ</option>
-            <option value="CUSTOMER">Khách hàng</option>
-          </select>
-        </label>
-      )}
+      <fieldset className="file-audience" disabled={busy || pendingFinalize?.generation === sessionGeneration}>
+        <legend>Ai có thể xem tệp này?</legend>
+        {(['INTERNAL', 'CUSTOMER'] as const).map(option => (
+          <button key={option} type="button" aria-pressed={visibility === option}
+            onClick={() => setVisibility(option)}>
+            {option === 'INTERNAL' ? 'Chỉ nội bộ' : 'Nội bộ và khách hàng'}
+          </button>
+        ))}
+        <p>{visibility === 'INTERNAL'
+          ? 'Chỉ nhân viên có quyền xem hồ sơ được xem tệp này.'
+          : 'Khách hàng có quyền xem hồ sơ sẽ thấy tên tệp và có thể tải xuống ngay sau khi lưu.'}</p>
+      </fieldset>
       <label>
-        Chọn file
+        Chọn tệp
         <input
           type="file"
           accept="image/jpeg,image/png,application/pdf"
@@ -434,7 +465,7 @@ export function AttachmentsPanel(props: Props) {
           }}
         />
       </label>
-      <p>JPEG, PNG hoặc PDF; tối đa 10 MB. Tệp được hiển thị sau khi hệ thống kiểm tra và lưu thành công.</p>
+      <p>Chọn tệp để tải lên ngay. Hỗ trợ JPEG, PNG hoặc PDF tối đa 10 MB.</p>
       {pendingFinalize?.generation === sessionGeneration && (
         <div role="status">
           Tệp đã tải lên đang chờ xác nhận lưu vào hồ sơ.
@@ -454,21 +485,22 @@ export function AttachmentsPanel(props: Props) {
       <li key={row.id}>
         <span>
           <strong>{row.fileName}</strong> · {row.mimeType} · {row.sizeBytes} byte
-          {row.visibility ? ` · ${row.visibility === 'CUSTOMER' ? 'Khách hàng' : 'Nội bộ'}` : ''}
+          {row.visibility ? ` · ${row.visibility === 'CUSTOMER' ? 'Nội bộ và khách hàng' : 'Chỉ nội bộ'}` : ''}
         </span>
-        <span>
+        <span className="file-actions">
+          {!url && imagePreview(row)}
           {url ? (
             <a className="ws-text-link" href={url} download={row.fileName}>
               Tải xuống
             </a>
           ) : (
-            <button disabled={busy} onClick={() => void download(row.id)}>
+            <button type="button" className="ws-button ws-button--secondary" disabled={busy} onClick={() => void download(row.id)}>
               Tải xuống
             </button>
           )}
           {canManage && (
             <>
-              <button
+              <button type="button" className="ws-button ws-button--secondary"
                 disabled={busy}
                 onClick={() =>
                   void changeAttachment(row.id, 'PATCH', {
@@ -476,12 +508,12 @@ export function AttachmentsPanel(props: Props) {
                   })
                 }
               >
-                {row.visibility === 'CUSTOMER' ? 'Ẩn với khách' : 'Công bố cho khách'}
+                {row.visibility === 'CUSTOMER' ? 'Chuyển về nội bộ' : 'Chia sẻ với khách hàng'}
               </button>
             </>
           )}
-          {(canManage || row.uploadedBy === profile?.id) && (
-            <button
+          {mayUpload && (canManage || row.uploadedBy === profile?.id) && (
+            <button type="button" className="ws-button ws-button--secondary"
               disabled={busy}
               onClick={() => {
                 if (window.confirm(`Xóa tệp "${row.fileName}"?`)) void changeAttachment(row.id, 'DELETE')
@@ -510,7 +542,7 @@ export function AttachmentsPanel(props: Props) {
                   <details className="sq-signature-file">
                     <summary>
                       Tệp gốc
-                      {row.visibility ? (row.visibility === 'CUSTOMER' ? ' · Khách hàng' : ' · Nội bộ') : ''}
+                      {row.visibility ? (row.visibility === 'CUSTOMER' ? ' · Nội bộ và khách hàng' : ' · Chỉ nội bộ') : ''}
                     </summary>
                     <ul className="m2-linked-list">{renderFile(row, url)}</ul>
                   </details>
@@ -549,7 +581,7 @@ export function AttachmentsPanel(props: Props) {
             <p>
               {rows.length
                 ? 'Các tệp chữ ký nằm trong thẻ tương ứng ở trên.'
-                : 'Chưa có tệp được công bố trong phạm vi này.'}
+                : 'Chưa có tệp đính kèm.'}
             </p>
           ) : (
             <ul className="m2-linked-list">{otherFiles.map((row) => renderFile(row))}</ul>

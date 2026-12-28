@@ -56,7 +56,7 @@ export default function ServiceManagerShell({
     : customer
       ? "Dịch vụ thiết bị của bạn"
       : roleNames[role];
-  const homePath = platform ? "/admin/dashboard" : role === 'CUSTOMER_USER' ? '/portal/member'
+  const homePath = platform ? "/admin/dashboard"
     : role === 'CUSTOMER_SITE_MANAGER' ? '/portal/site' : customer ? '/portal' : '/dashboard';
   const homeLabel = customer
     ? "Bàn làm việc"
@@ -73,9 +73,9 @@ export default function ServiceManagerShell({
     item.path.endsWith("/equipment-history"),
   );
   const footerPath = role === 'CUSTOMER_ADMIN' ? '/portal/equipment' :
-    role==='CUSTOMER_USER'?'/portal/member/equipment':role==='CUSTOMER_SITE_MANAGER'?'/portal/site-info':history?.path ??
+    role==='CUSTOMER_SITE_MANAGER'?'/portal/site-info':history?.path ??
     (platform ? "/admin/tenants" : "/app/inventory/warehouses");
-  const footerLabel = role === 'CUSTOMER_ADMIN' ? 'Thiết bị' : role==='CUSTOMER_USER'?'Thiết bị của cơ sở':role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
+  const footerLabel = role === 'CUSTOMER_ADMIN' ? 'Thiết bị' : role==='CUSTOMER_SITE_MANAGER'?'Cơ sở của tôi':history
     ? (profile.roles.includes('SERVICE_MANAGER') ? 'Lịch sử sự kiện đã ghi nhận' : 'Lịch sử thiết bị đã ghi nhận')
     : platform
       ? "Doanh nghiệp sử dụng"
@@ -97,7 +97,6 @@ export default function ServiceManagerShell({
     "/admin",
     "/admin/dashboard",
     "/portal",
-    "/portal/member",
     "/portal/site",
   ].includes(location.pathname);
   const activeGroup = section?.group ?? groups[0];

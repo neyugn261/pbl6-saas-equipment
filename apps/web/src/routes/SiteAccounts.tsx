@@ -19,7 +19,7 @@ function inviteError(err: unknown) {
   const details = Array.isArray(err.details) ? err.details.join(' ') : '';
   if (details.includes('email')) return 'Email nhận lời mời không hợp lệ.';
   if (details.includes('phone')) return 'Số điện thoại dài tối đa 30 ký tự.';
-  return 'Kiểm tra lại họ tên, email và cơ sở được chọn.';
+  return 'Kiểm tra lại họ tên, email và chi nhánh được chọn.';
 }
 
 type InviteSite = Site & { manager?: Assignment['manager'] };
@@ -97,18 +97,18 @@ export function ManagerInviteDialog({ sites, close, changed, personnel, initial 
       {error && <p role="alert" className="m1-error">{error}</p>}
       {notice ? <p role="status" className="admin-dialog-context">{notice}</p>
         : pending ? <p role="status">Lời mời đã được tạo nhưng chưa gán được {pending.site.name}. Thử lại để hoàn tất phân công mà không gửi thêm email.</p>
-        : !available ? !error && <p role="status">Đang kiểm tra cơ sở…</p>
-        : !ready ? <p>{allowReplacement ? 'Không có cơ sở đang hoạt động.' : 'Không có cơ sở đang hoạt động còn trống.'}</p>
+        : !available ? !error && <p role="status">Đang kiểm tra chi nhánh…</p>
+        : !ready ? <p>{allowReplacement ? 'Không có chi nhánh đang hoạt động.' : 'Không có chi nhánh đang hoạt động còn trống.'}</p>
         : <fieldset className="ws-form-grid" disabled={busy}>
-          <label style={{gridColumn: '1 / -1'}}><span>Cơ sở phụ trách <span className="admin-required" aria-hidden="true">*</span></span>
+          <label style={{gridColumn: '1 / -1'}}><span>Chi nhánh phụ trách <span className="admin-required" aria-hidden="true">*</span></span>
             <select name="customerSiteId" required value={selected} onChange={event => choose(event.target.value)}>
-              <option value="" disabled>Chọn cơ sở</option>
+              <option value="" disabled>Chọn chi nhánh</option>
               {available.map(site => <option key={site.id} value={site.id}>{site.name}{site.code && ' · ' + site.code}{site.manager && ' · Đã có quản lý'}</option>)}
             </select>
           </label>
           {current && <div key={current.userId} className="manager-replace-warning">
             <strong>Quản lý hiện tại · {previous ? previous.fullName + ' · ' + previous.email : 'Danh sách đã thay đổi'}</strong>
-            <p>Khi gán thành công, người cũ sẽ rời cơ sở và mất quyền truy cập ngay. Người mới cần kích hoạt tài khoản qua email.</p>
+            <p>Khi gán thành công, người cũ sẽ rời chi nhánh và mất quyền truy cập ngay. Người mới cần kích hoạt tài khoản qua email.</p>
             <label><input type="checkbox" name="replace" value="yes" required disabled={!previous}/> Tôi xác nhận thay quản lý hiện tại</label>
           </div>}
           <Field name="fullName" label="Họ tên" required max={150} />
@@ -172,7 +172,7 @@ export function SiteAccounts({ site, detail = false, manage, revision = 0, chang
       {account?.fullName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || <UserCog size={20} />}
     </span>}
     <span className="portal-manager-identity">
-      {detail && <small>Quản lý cơ sở</small>}
+      {detail && <small>Quản lý chi nhánh</small>}
       <span className="portal-manager-name">{link ? account?.fullName || 'Đang đồng bộ' : 'Chưa phân công'}</span>
       {detail && account && <span className="portal-manager-email">{account.email}</span>}
     </span>
@@ -196,7 +196,7 @@ export function SiteAccounts({ site, detail = false, manage, revision = 0, chang
         </div>}
         {mode === 'view' ? <>
           {(manage || detail || options.length > 0) && <div className="personnel-action">
-            <div><h3>Thay quản lý</h3><p>Người hiện tại sẽ rời cơ sở khi gán người mới thành công.</p></div>
+            <div><h3>Thay quản lý</h3><p>Người hiện tại sẽ rời chi nhánh khi gán người mới thành công.</p></div>
             <div className="personnel-buttons">
               {(manage || detail) && <button className="ws-button ws-button--primary" type="button" onClick={manage?.replace ?? (() => select('invite'))}>Mời và thay quản lý</button>}
               {options.length > 0 && <button className="ws-button ws-button--secondary" type="button" onClick={() => select('assign')}>Chọn người có sẵn</button>}

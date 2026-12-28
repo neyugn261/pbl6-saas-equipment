@@ -25,6 +25,7 @@ void main() {
         }),
         api: (method, path, {body, idempotencyKey}) async {
           if (path.endsWith('/attachment-uploads')) {
+            expect((body as Map)['visibility'], 'INTERNAL');
             prepareCalls++;
             prepareKey ??= idempotencyKey;
             expect(idempotencyKey, prepareKey);

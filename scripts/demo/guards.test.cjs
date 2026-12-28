@@ -90,7 +90,8 @@ test("business labels have practical codes and fault titles; account emails rema
         );
     }
   assert.equal(catalog.tenant.code, "MP");
-  assert.equal(catalog.users.length, 18);
+  assert.equal(catalog.users.length, 15);
+  assert.equal(catalog.users.filter((u) => u.role === "CUSTOMER_USER").length, 0);
   assert.ok(
     catalog.users
       .filter((u) => u.userType !== "PLATFORM_STAFF")
@@ -142,16 +143,9 @@ test('Customer Admin represents each customer and only AP-HCM and AP-DN have dem
     assert.equal(owners.length, 1);
     assert.equal(owners[0].customerSiteId, null);
   }
-  for (const [code, branch, email] of [
-    ['AP-HCM', 'HCM', 'customer.user@demo.local'],
-    ['AP-DN', 'DN', 'member.ap@demo.local'],
-  ]) {
+  for (const [code, branch] of [['AP-HCM', 'HCM'], ['AP-DN', 'DN']]) {
     const site = catalog.sites.find(s => s.code === code);
     assert.equal(site.defaultServicingBranchId, catalog.branches.find(b => b.code === branch).id);
-    const user = catalog.users.find(u => u.email === email);
-    assert.equal(user.customerId, site.customerId);
-    assert.equal(user.customerSiteId, site.id);
-    assert.equal(user.role, 'CUSTOMER_USER');
   }
   assert.equal(managers.length, 2);
   for (const [code, email] of [['AP-HCM', 'manager.hcm@demo.local'], ['AP-DN', 'manager.dn@demo.local']]) {

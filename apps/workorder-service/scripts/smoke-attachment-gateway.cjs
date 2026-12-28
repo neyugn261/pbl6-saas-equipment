@@ -7,6 +7,7 @@ const {
   requireTestDatabaseUrl,
   testJwtEnv,
   signTestAccessToken,
+  FIXTURE_BRANCH,
 } = require('@pbl6/testing');
 const {
   S3Client,
@@ -70,7 +71,12 @@ async function main() {
     await admin.send(new CreateBucketCommand({ Bucket }));
     const { AppModule } = require('../dist/app.module');
     const { PrismaService } = require('../dist/prisma/prisma.service');
-    wo = await NestFactory.create(AppModule, { logger: false });
+    const { Test } = require('@nestjs/testing');
+    const { BranchAccessClient } = require('@pbl6/auth');
+    const { fixtureBranchContext } = require('@pbl6/testing');
+    const testModule = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(BranchAccessClient).useValue(fixtureBranchContext()).compile();
+    wo = testModule.createNestApplication({ logger: false });
     configureApp(wo, { logger: createLogger('attachment-gateway-smoke') });
     await wo.listen(0, '127.0.0.1');
     db = wo.get(PrismaService);
@@ -88,6 +94,7 @@ async function main() {
     const order = await db.workOrder.create({
       data: {
         tenantId,
+        branchId: FIXTURE_BRANCH,
         workOrderNo: `WO-SMOKE-${randomUUID()}`,
         serviceRequestId: randomUUID(),
         equipmentId: randomUUID(),
@@ -97,7 +104,14 @@ async function main() {
         status: 'IN_PROGRESS',
       },
     });
-    const token = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId });
+    const userId = randomUUID();
+    const tech = await db.technician.create({
+      data: { tenantId, userId, employeeCode: 'ATTACH-TEST', branchId: FIXTURE_BRANCH },
+    });
+    await db.workOrderAssignment.create({
+      data: { tenantId, workOrderId: order.id, technicianId: tech.id, assignedBy: randomUUID(), status: 'ACCEPTED' },
+    });
+    const token = signTestAccessToken({ role: 'TECHNICIAN', tenantId, userId });
     async function api(
       path,
       method = 'GET',
@@ -191,9 +205,10 @@ async function main() {
       Buffer.from(await (await fetch(link.downloadUrl)).arrayBuffer()),
       bytes,
     );
-    await api(`/attachments/${file.id}`, 'PATCH', { visibility: 'CUSTOMER' });
+    const manager = signTestAccessToken({ role: 'SERVICE_MANAGER', tenantId });
+    await api(`/attachments/${file.id}`, 'PATCH', { visibility: 'CUSTOMER' }, undefined, 200, manager);
     const customer = signTestAccessToken({
-      role: 'CUSTOMER_USER',
+      role: 'CUSTOMER_ADMIN',
       tenantId,
       customerId: order.customerId,
     });
@@ -294,7 +309,9 @@ async function main() {
         'attachmentUploadIntent',
         'workOrderAttachment',
         'workLog',
+        'workOrderAssignment',
         'workOrder',
+        'technician',
       ])
         await db[model].deleteMany({ where: { tenantId } });
     }

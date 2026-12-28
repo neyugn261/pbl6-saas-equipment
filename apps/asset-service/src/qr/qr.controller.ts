@@ -1,8 +1,10 @@
-import { Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { EquipmentScoped } from '../equipment/equipment-scope';
+import { Controller, Delete, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { SiteManagerAccess, AllowUserTypes, CurrentUser, RequirePermissions, type Principal } from '@pbl6/auth';
 import { QrService } from './qr.service';
 
 @Controller('equipment/:equipmentId/qr-codes')
+@EquipmentScoped()
 export class EquipmentQrController {
   constructor(private readonly qr: QrService) {}
 
@@ -25,8 +27,12 @@ export class EquipmentQrController {
   @Post()
   @RequirePermissions('qr:manage')
   @AllowUserTypes('TENANT_STAFF')
-  issue(@CurrentUser() principal: Principal, @Param('equipmentId', ParseUUIDPipe) id: string) {
-    return this.qr.issue(principal, id);
+  issue(
+    @CurrentUser() principal: Principal,
+    @Param('equipmentId', ParseUUIDPipe) id: string,
+    @Headers('if-none-match') ifNoneMatch?: string,
+  ) {
+    return this.qr.issue(principal, id, ifNoneMatch === '*');
   }
 
   @Delete()
@@ -39,6 +45,7 @@ export class EquipmentQrController {
 }
 
 @Controller('qr')
+@EquipmentScoped()
 export class QrController {
   constructor(private readonly qr: QrService) {}
 
